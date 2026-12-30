@@ -116,6 +116,8 @@ public:
     bool isLoop;
     Flow[] breaks = [];
     Flow[] continues = [];
+    // Variablen, deren Verengung ein eingesetztes Lambda in der Schleife aufhebt (clearsInLoop)
+    IdSet clears = new IdSet();
     constructor(bool isLoop) {
         this.isLoop = isLoop;
     }
@@ -212,6 +214,21 @@ public:
     constructor(own Ret? ret, bool ownLambda) {
         this.ret = ret;
         this.ownLambda = ownLambda;
+    }
+}
+
+// Rumpf eines eingesetzten Lambdas einer Kette (Desugar.region, R-13.110)
+class InlineBody {
+public:
+    // Variablen unter dieser Nummer erfasst es nur (R-10.7)
+    i64 first;
+    // finally-Blöcke um die Kette: Der Rumpf gehört nicht zu ihnen (R-9.10)
+    i64 inFinally;
+    // erfasste Variablen, deren Verengung er aufhebt (R-6.13), wie Frame.clears
+    IdSet clears = new IdSet();
+    constructor(i64 first, i64 inFinally) {
+        this.first = first;
+        this.inFinally = inFinally;
     }
 }
 
@@ -389,6 +406,8 @@ private:
     i64 ctorInitAt = 0;
     // Der nächste invoke ruft den Basiskonstruktor: this ist erst nach den Argumenten geliehen
     bool baseInvoke = false;
+    // Der Initialisierer einer statischen Konstante wird geprüft: ++ und -- darin meldet R-7.3
+    bool constInit = false;
     // Ein Argument von : base(…) benutzt this und ist schon gemeldet
     bool baseUsesThis = false;
     // das Feld, das die laufende Zuweisung setzt: sein Zugriff im Ziel liest nicht
@@ -434,9 +453,10 @@ private:
     IdSet andOrF = new IdSet();
     // das nächste Array-Literal ist der Puffer einer Kette ($seqv, R-4.51)
     bool chainBuffer = false;
-    // je eingesetztem Lambda einer Kette, in dem die Prüfung steht: Variablen unter dieser Nummer
-    // erfasst es nur (R-10.7)
-    i64[] inlined = [];
+    // Variablen, deren Verengung ein eingesetztes Lambda in der zuletzt geprüften Schleife aufhebt
+    IdSet loopClears = new IdSet();
+    // je eingesetztem Lambda einer Kette, in dem die Prüfung steht
+    InlineBody[] inlined = [];
     // Merker, den die Anweisung vor dem nächsten break gesetzt hat (leaveChain); -1: keiner
     i64 chainFlag = -1;
     // Stände an break aus for über eine Kette, bis zum Ende ihres Blocks
@@ -723,7 +743,8 @@ public:
 
     // Teilausdruck, der zur Laufzeit Code ausführen würde: Aufruf, Erzeugung, Lambda, ++/-- (R-7.3)
     static (bool, i32, i32) runsCode(Node e) {
-        if (e.kind == "call" || e.kind == "new" || e.kind == "lambda" || e.kind == "postinc" || e.kind == "postdec") {
+        if (e.kind == "call" || e.kind == "new" || e.kind == "lambda" || e.kind == "postinc" || e.kind == "postdec"
+            || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
             return (true, e.line, e.col);
         }
         for (Node k : e.kids) {
@@ -1350,7 +1371,9 @@ private:
                     // R-7.3: Über shared wäre die Konstante veränderbar, und jeder Thread erreicht sie
                     err(m.kids[1].line, m.kids[1].col, "R-7.3", "A static constant cannot contain a shared or weak value (" + show(fty) + ")");
                 }
+                constInit = Program::flag(m, "static");
                 fieldInit(fty, m.kids[2]);
+                constInit = false;
                 if (Program::flag(m, "static")) {
                     // R-7.3, R-12.8: der Wert steht zur Übersetzungszeit fest; kein Code läuft vor main
                     (bool bad, i32 bl, i32 bc) = Checker::runsCode(m.kids[2]);
@@ -2986,12 +3009,23 @@ private:
         if (v >= 0 && types.isNullable(want) && !flow.dead) {
             flow.unnarrow(v, "R-6.11");
             // R-6.13: auch außerhalb eines Lambdas und in der Bedingung, in der e steht
-            for (i64 f = captureFrom(v); f < frames.length; f++) {
-                frames[f].clears.add(v);
-            }
+            clearsOutside(v);
             noteLoss();
         }
         return true;
+    }
+
+    // Vermerkt an jedem Lambda, das die Variable id erfasst, auch an einem eingesetzten, dass sein Rumpf
+    // ihre Verengung aufhebt (R-6.13). Die Hilfsvariablen einer Kette gehören ihr selbst.
+    void clearsOutside(i64 id) mut {
+        for (i64 f = captureFrom(id); f < frames.length; f++) {
+            frames[f].clears.add(id);
+        }
+        for (i64 i = 0; i < inlined.length; i++) {
+            if (id < inlined[i].first) {
+                inlined[i].clears.add(id);
+            }
+        }
     }
 
     // Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
@@ -3490,9 +3524,7 @@ private:
             flow.unnarrow(id, "R-6.11");
             noteLoss();
             // R-6.13: Die Zuweisung in einem Lambda hebt die Verengung auch außerhalb auf.
-            for (i64 f = captureFrom(id); f < frames.length; f++) {
-                frames[f].clears.add(id);
-            }
+            clearsOutside(id);
         } else {
             flow.addNonnull(id);
             discard flow.takeLost(id);
@@ -3703,7 +3735,7 @@ private:
     // Das Lambda einer Stufe erfasst eine Variable auch dann nur, wenn sein Rumpf in der Schleife steht
     // (R-13.110); die Hilfsvariablen der Kette gehören ihr selbst
     bool inlineCapture(i64 id) {
-        if (inlined.length == 0 || id >= inlined[inlined.length - 1]) {
+        if (inlined.length == 0 || id >= inlined[inlined.length - 1].first) {
             return false;
         }
         i64 li = localById(id);
@@ -3781,7 +3813,11 @@ private:
             ProbeState st = beginSpec();
             flow = head.dup();
             (Flow back, Flow exit) = loopPass(s);
-            Flow next = head.join(back, "R-6.9", "R-5.16");
+            Flow start = head.dup();
+            for (i64 id : loopClears.items) {
+                start.unnarrow(id, "R-6.13");
+            }
+            Flow next = start.join(back, "R-6.9", "R-5.16");
             if (next.sameFacts(head) || next.sameBelow(head, limit)) {
                 commitSpec();
                 flow = exit;
@@ -3796,6 +3832,7 @@ private:
         frames[top()].jumps.push(new Jump(true));
         (Flow back, Flow exit) = loopOnce(s);
         Jump j = frames[top()].jumps.pop();
+        loopClears = j.clears.dup();
         for (Flow c : j.continues) {
             back = back.join(c, "R-6.9", "R-5.16");
         }
@@ -3992,11 +4029,16 @@ private:
         // Ein Ende in Zeile 0 stammt aus der Umschreibung einer Kette (Desugar.region): 1 der Rumpf eines
         // eingesetzten Lambdas, 2 darin der Rumpf einer Schleife von flatMap, der nicht mehr dazugehört
         bool lambda = b.text == "end=0:1";
-        i64 outside = -1;
+        InlineBody? outside = null;
+        i64 t = top();
+        i64 inFinally = frames[t].inFinally;
         if (lambda) {
-            inlined.push(nextId);
+            inlined.push(new InlineBody(nextId, inFinally));
+            frames[t].inFinally = 0;
         } else if (b.text == "end=0:2" && inlined.length > 0) {
-            outside = inlined.pop();
+            InlineBody around = inlined.pop();
+            frames[t].inFinally = around.inFinally;
+            outside = around;
         }
         pushScope();
         bool c = stmts(b);
@@ -4005,12 +4047,36 @@ private:
         }
         popScope();
         if (lambda) {
-            discard inlined.pop();
+            // R-6.13: Was der Rumpf aufhebt, ist hinter dem Lambda nicht mehr verengt und, weil er in einer
+            // Schleife steht, auch an seinem Anfang nicht
+            InlineBody done = inlined.pop();
+            for (i64 id : done.clears.items) {
+                clearsInLoop(id);
+                if (!flow.dead) {
+                    flow.unnarrow(id, "R-6.13");
+                }
+            }
+            if (!flow.dead && done.clears.items.length > 0) {
+                noteLoss();
+            }
         }
-        if (outside >= 0) {
+        if (outside != null) {
             inlined.push(outside);
         }
+        frames[t].inFinally = inFinally;
         return c;
+    }
+
+    // Die Schleife um ein eingesetztes Lambda beginnt jeden Durchlauf ohne die Verengung von id, auch wenn
+    // sein Rumpf nie normal endet (R-6.13)
+    void clearsInLoop(i64 id) mut {
+        i64 t = top();
+        for (i64 i = frames[t].jumps.length - 1; i >= 0; i--) {
+            if (frames[t].jumps[i].isLoop) {
+                frames[t].jumps[i].clears.add(id);
+                return;
+            }
+        }
     }
 
     // Hinter den Schleifen einer Kette, die Quelle von for ist, geht es auch mit den Ständen an break
@@ -5552,6 +5618,9 @@ private:
             if (pl != null) {
                 discard writable(pl, e.line, e.col, "R-5.13", false);
                 access(pl, true, e.line, e.col);
+            } else if (!types.isError(t) && !constInit) {
+                // eine statische Konstante ohne Klasse davor (Y im Rumpf) hat keinen Ort
+                err(e.line, e.col, "R-8.18", exprText(e) + " is part of a static constant");
             }
             return t;
         }
@@ -5594,7 +5663,9 @@ private:
         if (e.kind == "paren") {
             return lvalue(e.kids[0]);
         }
-        err(e.line, e.col, "R-8.19", "Invalid assignment target");
+        if (!constInit) {
+            err(e.line, e.col, "R-8.19", "Invalid assignment target");
+        }
         return types.error();
     }
 
@@ -8703,7 +8774,7 @@ private:
                 continue;
             }
             if (errorsIn(x, -1) == 0) {
-                any = any || types.isError(shapes[i].ty);
+                any = any || types.hasError(shapes[i].ty);
                 continue;
             }
             discard expr(x, -1);
@@ -8747,6 +8818,14 @@ private:
             string q = types.prim(pt);
             if (types.isError(pt)) {
                 r = 0;
+            } else if (q == "") {
+                // R-4.22, R-7.17: für ein Mixin zählt das Literal mit seinem Standardtyp
+                string d = Num::defaultInt(a.neg, a.mag);
+                i64 dt = types.ofPrim(d);
+                if (!Num::fits(a.neg, a.mag, d) || !assignable(dt, pt)) {
+                    return -1;
+                }
+                r = 2;
             } else if (!Num::fits(a.neg, a.mag, q) || (Num::isFloat(q) && a.ftext != "" && !Num::floatFits(a.ftext, q))) {
                 // auch der Typ ohne Zusammenhang passt nur, wenn der Wert in ihm liegt (R-4.7)
                 return -1;
@@ -8755,6 +8834,7 @@ private:
             }
         } else if (a.kind == 2) {
             string q = types.prim(pt);
+            i64 dt = types.ofPrim("f64");
             if (q == "f64") {
                 r = 0;
             } else if (q == "f32") {
@@ -8765,6 +8845,9 @@ private:
                 r = 1;
             } else if (types.isError(pt)) {
                 r = 0;
+            } else if (assignable(dt, pt)) {
+                // R-4.22, R-7.17: für ein Mixin zählt das Literal mit seinem Standardtyp
+                r = 2;
             } else {
                 return -1;
             }

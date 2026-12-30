@@ -340,7 +340,7 @@ pub(crate) fn const_shift(op: ast::BinaryOp, x: ConstInt, y: ConstInt) -> ConstI
 pub type TScope = Vec<ParamId>;
 
 /// M63: Steht in `t` ein Typ nach einem gemeldeten Fehler (dann keine Folgemeldung)?
-fn has_error(t: &Ty) -> bool {
+pub fn has_error(t: &Ty) -> bool {
     match t {
         Ty::Error => true,
         Ty::Named(_, a) | Ty::Tuple(a) => a.iter().any(has_error),
@@ -1691,12 +1691,10 @@ impl Program {
             if self.defs[k].kind != DefKind::Class || k == *d {
                 continue;
             }
-            let ct = Ty::Named(k, self.defs[k].tparams.iter().map(|&p| Ty::Param(p)).collect());
-            let blocks = if mixin {
-                self.supertypes(&ct).iter().any(|s| matches!(s, Ty::Named(m, _) if m == d)) && !self.fields_transferable(&ct, &mut vec![t.clone()])
-            } else {
-                self.is_subclass(k, *d) && !self.own_fields_transferable(&self.sub_type_for(&ct, t), &mut vec![t.clone()])
-            };
+            let blocks = self.types_under(k, t).iter().any(|st| {
+                let seen = &mut vec![t.clone()];
+                !if mixin { self.fields_transferable(st, seen) } else { self.own_fields_transferable(st, seen) }
+            });
             let name = self.defs[k].name.as_str();
             if blocks && first.is_none_or(|f| name < f) {
                 first = Some(name);
@@ -1713,30 +1711,139 @@ impl Program {
         self.transferable_in(t, &mut Vec::new())
     }
 
-    /// Typ der Unterklasse `st` mit den Typargumenten, die ihr Basistyp `b` vorgibt (R-16.7): aus
-    /// `Child<U> : Base<U>` wird für `Base<i32>` `Child<i32>`; was `b` nicht festlegt, bleibt offen.
-    fn sub_type_for(&self, st: &Ty, b: &Ty) -> Ty {
-        let Ty::Named(bd, ba) = b else { return st.clone() };
-        let mut map = HashMap::new();
-        if let Some(Ty::Named(_, sa)) = self.supertypes(st).into_iter().find(|s| matches!(s, Ty::Named(d, _) if d == bd)) {
-            for (x, y) in sa.iter().zip(ba) {
-                if let Ty::Param(p) = x {
-                    map.insert(*p, y.clone());
+    /// Typen der Klasse `s`, deren Werte in einem Ort vom Typ `b` liegen können, einer Basisklasse
+    /// oder eines Mixins von `s` (R-16.7): aus `Child<U> : Base<U[]>` wird für `Base<i32[]>`
+    /// `Child<i32>`, für `Base<i32>` keiner. Was `b` nicht festlegt, bleibt offen. Mehrere gibt es,
+    /// wenn `s` ein Mixin mit verschiedenen Typargumenten importiert.
+    fn types_under(&self, s: DefId, b: &Ty) -> Vec<Ty> {
+        let own = &self.defs[s].tparams;
+        let st = Ty::Named(s, own.iter().map(|&p| Ty::Param(p)).collect());
+        let mut out = Vec::new();
+        for sup in self.supertypes(&st) {
+            if matches!((&sup, b), (Ty::Named(x, _), Ty::Named(y, _)) if x == y) {
+                let mut fit = HashMap::new();
+                if self.fits(&sup, b, own, &mut fit) {
+                    out.push(st.subst(&fit.into_iter().map(|(p, (t, _))| (p, t)).collect()));
                 }
             }
         }
-        st.subst(&map)
+        out
+    }
+
+    /// Kann `a` derselbe Typ sein wie `b`, und mit welchen Typargumenten? `own` sind die Typ-Parameter
+    /// der Klasse, in deren Kopf `a` steht; jeder andere Typ-Parameter kann jeder Typ sein. Der zweite
+    /// Wert in `fit`: Der Parameter stand bisher nur als `U?`, ein `?` am Wert kann also zu `U` gehören.
+    fn fits(&self, a: &Ty, b: &Ty, own: &[ParamId], fit: &mut HashMap<ParamId, (Ty, bool)>) -> bool {
+        let non_null = |t: &Ty| if let Ty::Nullable(x) = t { (**x).clone() } else { t.clone() };
+        match (a, b) {
+            (Ty::Param(p), _) if own.contains(p) => match fit.get(p).cloned() {
+                None => {
+                    fit.insert(*p, (b.clone(), false));
+                    true
+                }
+                Some((v, false)) => self.fits(&v, b, &[], fit),
+                Some((v, true)) => {
+                    let ok = self.fits(&v, &non_null(b), &[], fit);
+                    if ok {
+                        fit.insert(*p, (b.clone(), false));
+                    }
+                    ok
+                }
+            },
+            (Ty::Error, _) | (_, Ty::Error) => {
+                for x in a.parts() {
+                    self.fits(x, b, own, fit);
+                }
+                true
+            }
+            (Ty::Param(_), _) | (_, Ty::Param(_)) => true,
+            (Ty::Formed(Form::Shared, x), Ty::Formed(Form::Shared, y)) => self.fits(x, y, own, fit),
+            // R-4.52: Vor einem kopierbaren Typ ändert `shared` nichts
+            (Ty::Formed(Form::Shared, x), y) => self.uncopyable(x) != 2 && self.uncopyable(y) != 2 && self.fits(x, y, own, fit),
+            (x, Ty::Formed(Form::Shared, y)) => self.uncopyable(x) != 2 && self.uncopyable(y) != 2 && self.fits(x, y, own, fit),
+            (Ty::Nullable(x), Ty::Nullable(y)) => match &**x {
+                // `U?` passt zu `X?` mit `U = X` und mit `U = X?`
+                Ty::Param(p) if own.contains(p) => match fit.get(p).cloned() {
+                    Some((v, _)) => self.fits(&non_null(&v), y, &[], fit),
+                    None => {
+                        fit.insert(*p, ((**y).clone(), true));
+                        true
+                    }
+                },
+                _ => self.fits(x, y, own, fit),
+            },
+            (Ty::Array(_, Some(n)), Ty::Array(_, Some(m))) if n != m => false,
+            (Ty::Func(ps, _), Ty::Func(qs, _)) if ps.iter().map(|p| p.mode).ne(qs.iter().map(|q| q.mode)) => false,
+            (Ty::Formed(f, _), Ty::Formed(g, _)) if f != g => false,
+            (Ty::Named(x, _), Ty::Named(y, _)) if x != y => false,
+            (Ty::Named(..), Ty::Named(..))
+            | (Ty::Tuple(_), Ty::Tuple(_))
+            | (Ty::Func(..), Ty::Func(..))
+            | (Ty::Formed(..), Ty::Formed(..))
+            | (Ty::Vector(_), Ty::Vector(_))
+            | (Ty::Array(..), Ty::Array(..))
+            | (Ty::Slice(_), Ty::Slice(_)) => {
+                let (xs, ys) = (a.parts(), b.parts());
+                xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| self.fits(x, y, own, fit))
+            }
+            _ => a == b,
+        }
+    }
+
+    /// Schachtelung, ab der die Prüfung auf Übertragbarkeit einen Typ kürzt (`cut`)
+    const CUT: usize = 8;
+
+    /// Ist `t` mehr als `n`-fach geschachtelt?
+    fn deeper(t: &Ty, n: usize) -> bool {
+        t.parts().iter().any(|x| n == 0 || Self::deeper(x, n - 1))
+    }
+
+    /// `t` ohne die Teile unterhalb der Tiefe `n`: An ihrer Stelle steht der Fehlertyp, der zu allem
+    /// passt. So endet die Prüfung auch bei Typen, die dabei wachsen (`Node<T>` mit einem Feld
+    /// `Node<T[]>?`). `None`, wenn ein solcher Teil nicht übertragbar ist.
+    fn cut(&self, t: &Ty, n: usize, seen: &mut Vec<Ty>) -> Option<Ty> {
+        if t.parts().is_empty() {
+            return Some(t.clone());
+        }
+        if n == 0 {
+            return self.solid(t, seen).then_some(Ty::Error);
+        }
+        let mut go = |x: &Ty| self.cut(x, n - 1, seen);
+        Some(match t {
+            Ty::Named(d, a) => Ty::Named(*d, a.iter().map(&mut go).collect::<Option<_>>()?),
+            Ty::Tuple(a) => Ty::Tuple(a.iter().map(&mut go).collect::<Option<_>>()?),
+            Ty::Vector(x) => Ty::Vector(Box::new(go(x)?)),
+            Ty::Array(x, len) => Ty::Array(Box::new(go(x)?), *len),
+            Ty::Slice(x) => Ty::Slice(Box::new(go(x)?)),
+            Ty::Nullable(x) => Ty::Nullable(Box::new(go(x)?)),
+            Ty::Formed(f, x) => Ty::Formed(*f, Box::new(go(x)?)),
+            Ty::Func(ps, r) => {
+                let ps = ps.iter().map(|p| Some(FParam { ty: go(&p.ty)?, mode: p.mode })).collect::<Option<_>>()?;
+                Ty::Func(ps, Box::new(go(r)?))
+            }
+            other => other.clone(),
+        })
+    }
+
+    /// Ist `t` mit allen seinen Teilen übertragbar?
+    fn solid(&self, t: &Ty, seen: &mut Vec<Ty>) -> bool {
+        self.transferable_in(t, seen) && t.parts().iter().all(|x| self.solid(x, seen))
     }
 
     fn transferable_in(&self, t: &Ty, seen: &mut Vec<Ty>) -> bool {
         match t {
             Ty::Error | Ty::Null | Ty::Prim(_) => true,
             Ty::Void | Ty::Func(..) => false,
-            Ty::Formed(Form::Shared | Form::Weak, _) => false,
+            // R-4.52: Vor einem kopierbaren Typ ändert `shared` nichts
+            Ty::Formed(Form::Shared, x) => self.uncopyable(x) == 0 && self.transferable_in(x, seen),
+            Ty::Formed(Form::Weak, _) => false,
             Ty::Formed(_, x) | Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x) => self.transferable_in(x, seen),
             Ty::Tuple(xs) => xs.iter().all(|x| self.transferable_in(x, seen)),
             Ty::Param(p) => self.constraints_of(*p).iter().any(|c| matches!(c, Ty::Named(d, _) if self.is_transferable_mixin(*d))),
             Ty::Named(d, args) => {
+                if Self::deeper(t, Self::CUT) {
+                    return self.cut(t, Self::CUT, seen).is_some_and(|flat| self.transferable_in(&flat, seen));
+                }
                 if seen.contains(t) {
                     return true;
                 }
@@ -1760,19 +1867,12 @@ impl Program {
                         // jede Unterklasse im Programm: Der Wert kann zur Laufzeit eine sein
                         (0..self.defs.len()).all(|s| {
                             s == *d || self.defs[s].kind != DefKind::Class || !self.is_subclass(s, *d) || {
-                                let st = Ty::Named(s, self.defs[s].tparams.iter().map(|&p| Ty::Param(p)).collect());
-                                let st = self.sub_type_for(&st, t);
-                                self.own_fields_transferable(&st, seen)
+                                self.types_under(s, t).iter().all(|st| self.own_fields_transferable(st, seen))
                             }
                         })
                     }
-                    DefKind::Mixin => (0..self.defs.len()).all(|c| {
-                        if self.defs[c].kind != DefKind::Class {
-                            return true;
-                        }
-                        let ct = Ty::Named(c, self.defs[c].tparams.iter().map(|&p| Ty::Param(p)).collect());
-                        !self.supertypes(&ct).iter().any(|s| matches!(s, Ty::Named(m, _) if m == d)) || self.fields_transferable(&ct, seen)
-                    }),
+                    DefKind::Mixin => (0..self.defs.len())
+                        .all(|c| self.defs[c].kind != DefKind::Class || self.types_under(c, t).iter().all(|ct| self.fields_transferable(ct, seen))),
                 }
             }
         }

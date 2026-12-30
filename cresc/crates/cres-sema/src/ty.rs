@@ -144,6 +144,16 @@ impl Ty {
         }
     }
 
+    /// Typen, aus denen dieser unmittelbar besteht, bei `Func` das Ergebnis zuletzt
+    pub fn parts(&self) -> Vec<&Ty> {
+        match self {
+            Ty::Named(_, a) | Ty::Tuple(a) => a.iter().collect(),
+            Ty::Vector(t) | Ty::Array(t, _) | Ty::Slice(t) | Ty::Nullable(t) | Ty::Formed(_, t) => vec![t],
+            Ty::Func(ps, r) => ps.iter().map(|p| &p.ty).chain([&**r]).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn mentions_param(&self) -> bool {
         match self {
             Ty::Param(_) => true,

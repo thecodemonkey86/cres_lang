@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/f
+// Erwartet: fehlerfrei (eine Unterklasse zählt mit den Typargumenten, unter denen sie zum Typ passt).
+// Child<U> gehört zu Base<(U, i64)[]>; Same<U> nur zu Base<(X, X)>, Texts nur zu Base<string>,
+// Holder<U> nur zu Slot<shared X>.
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Middle<V> : Base<V[]> {
+public:
+    V? middle;
+}
+
+class Child<U> : Middle<(U, i64)> {
+public:
+    U? child;
+}
+
+class Same<U> : Base<(U, U)> {
+public:
+    shared Box? box;
+}
+
+class Texts : Base<string> {
+public:
+    shared Box? box;
+}
+
+class Slot<T> {
+public:
+    T? value;
+}
+
+class Holder<U> : Slot<shared U> {
+public:
+    weak U? held;
+}
+
+i32 main(string[] args) {
+    Check::test(new Base<(i32, i64)[]>());
+    Check::test(new Middle<(string, i64)>());
+    Check::test(new Child<i32>());
+    Check::test(new Base<(i32, string)>());
+    Check::test(new Base<i32>());
+    Check::test(new Slot<Box>());
+    Check::test(new Base<Base<i32[]>>());
+    return 0;
+}

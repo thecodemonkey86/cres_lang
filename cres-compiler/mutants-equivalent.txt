@@ -437,12 +437,12 @@ crescc:boundTypes:+9:if-negate:0  # C: beide Zweige melden R-8.7 an derselben St
 #    ein Feld von this, und dafür antwortet writable vor der Frage nach whole; ein Feld, ein Element und
 #    ein Tupelelement haben mindestens einen Schritt im Pfad (prefix, auch für [ ]).
 cresc:lvalue:+53:bool-flip:0  # U: Name eines Felds
-cresc:lvalue:+67:bool-flip:0  # U: Element
-cresc:lvalue:+84:bool-flip:0  # U: Feld oder Tupelelement
+cresc:lvalue:+70:bool-flip:0  # U: Element
+cresc:lvalue:+87:bool-flip:0  # U: Feld oder Tupelelement
 cresc:read_base:+11:return-flip:0  # M: nicht erreichbar. Ohne ?. und as über dem letzten Bereich ist der Pfad selbst ein Ort (den nimmt place_below_as vorher, bei ref und bei case), oder die Suche endet am Bereich
 crescc:lvalue:+62:bool-flip:0  # U: Name eines Felds
-crescc:lvalue:+77:bool-flip:0  # U: Element
-crescc:lvalue:+95:bool-flip:0  # U: Feld oder Tupelelement
+crescc:lvalue:+80:bool-flip:0  # U: Element
+crescc:lvalue:+98:bool-flip:0  # U: Feld oder Tupelelement
 # W: Die Schranke at < n.kids.length (valueWritten) greift nie: Eine Zuweisung, ++, -- und ein Argument haben
 #    immer ein Kind, und bei ref ist at das letzte Kind.
 crescc:valueWritten:+8:relop:0  # W

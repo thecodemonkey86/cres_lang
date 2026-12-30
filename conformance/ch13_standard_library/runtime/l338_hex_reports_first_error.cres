@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.58
+// Erwartet: Ausgabe "abc 3\n0g 1\n00g 2\ng00 0\n 00 0\nabcde!f 5\na 1\nABab 2\n0 0"; Exit-Code 0
+// Gemeldet wird die erste ungültige Ziffer, und nur wenn alle gültig sind und eine fehlt, das Ende.
+using cres.encoding.Hex;
+using cres.encoding.EncodingException;
+
+class Work {
+public:
+    static void show(string s) {
+        try {
+            print(s + " " + Hex::decode(s).length.toString());
+        } catch (EncodingException e) {
+            print(s + " " + e.position.toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    for (string s : ["abc", "0g", "00g", "g00", " 00", "abcde!f", "a", "ABab"]) {
+        Work::show(s);
+    }
+    print("0 " + Hex::decode("").length.toString());
+    return 0;
+}

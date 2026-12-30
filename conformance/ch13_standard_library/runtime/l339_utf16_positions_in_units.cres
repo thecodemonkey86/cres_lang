@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.60
+// Erwartet: Ausgabe "units 1\nunits 0\nunits 3\nunits 2\nbytes 2\nbytes 6\nbytes 0\nbytes 4\nbytes 2\nA"; Exit-Code 0
+// fromUnits zählt die Stelle in Einheiten ui16, decode in Bytes.
+using cres.encoding.Utf16;
+using cres.encoding.EncodingException;
+
+class Work {
+public:
+    static void units(ui16[] u) {
+        try {
+            print(Utf16::fromUnits(u));
+        } catch (EncodingException e) {
+            print("units " + e.position.toString());
+        }
+    }
+
+    static void bytes(ui16[] u, bool big, bool odd) {
+        byte[] b = [];
+        for (ui16 x : u) {
+            byte hi = cast<byte>(cast<ui8>(x >> 8));
+            byte lo = cast<byte>(cast<ui8>(x & 0xFF));
+            b.push(big ? hi : lo);
+            b.push(big ? lo : hi);
+        }
+        if (odd) {
+            discard b.pop();
+        }
+        try {
+            print(Utf16::decode(b, big));
+        } catch (EncodingException e) {
+            print("bytes " + e.position.toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Work::units([0x41, 0xDC00]);
+    Work::units([0xD800, 0x41]);
+    Work::units([0xD83D, 0xDE00, 0x41, 0xD800]);
+    Work::units([0xD83D, 0xDE00, 0xDE00]);
+    Work::bytes([0x41, 0xDC00], true, false);
+    Work::bytes([0xD83D, 0xDE00, 0x41, 0xD800], false, false);
+    Work::bytes([0xD800, 0x41], true, false);
+    Work::bytes([0xD83D, 0xDE00, 0xDE00], false, false);
+    Work::bytes([0x41, 0x42], false, true);
+    Work::units([0x41]);
+    return 0;
+}

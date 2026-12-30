@@ -14,8 +14,24 @@ using compiler.project.ProjectKind;
 using compiler.project.SourceFile;
 using compiler.project.Diag;
 
+// Typargumente einer Klasse, unter denen ihr Kopf zu einem Typ passt (Program.fits)
+export class Fit {
+public:
+    Subst map = new Subst();
+    // je Eintrag: Der Parameter stand bisher nur als U?, ein ? am Wert kann also zu U gehören
+    bool[] loose = [];
+
+    void bind(i64 p, i64 v, bool open) mut {
+        map.keys.push(p);
+        map.vals.push(v);
+        loose.push(open);
+    }
+}
+
 export class Program {
 public:
+    // Schachtelung, ab der die Prüfung auf Übertragbarkeit einen Typ kürzt (cut)
+    static const i64 CUT = 8;
     TypeDef[] defs = [];
     TParam[] tparams = [];
     // where-Schranken der Methode, deren Kopf oder Rumpf gerade geprüft wird (R-7.30): Typ-Parameter
@@ -2606,17 +2622,10 @@ public:
             if (defs[k].kind != DefKind::Class || k == d) {
                 continue;
             }
-            i64 ct = selfType(mut T, k);
-            i64[] seen = [t];
             bool blocks = false;
-            if (isMixin) {
-                for (i64 sup : supertypes(mut T, ct)) {
-                    blocks = blocks || (T.kind(sup) == TK::Named && T.idOf(sup) == d);
-                }
-                blocks = blocks && !fieldsTransferable(mut T, ct, mut seen);
-            } else if (isSubclass(T, k, d)) {
-                i64 st = subTypeFor(mut T, ct, t);
-                blocks = !ownFieldsTransferable(mut T, st, mut seen);
+            for (i64 st : typesUnder(mut T, k, t)) {
+                i64[] seen = [t];
+                blocks = blocks || !(isMixin ? fieldsTransferable(mut T, st, mut seen) : ownFieldsTransferable(mut T, st, mut seen));
             }
             if (blocks) {
                 names.push(defs[k].name);
@@ -2648,8 +2657,13 @@ public:
         if (T.kind(t) == TK::Error || T.kind(t) == TK::Null || T.kind(t) == TK::Prim) {
             return true;
         }
-        if (T.kind(t) == TK::Void || T.kind(t) == TK::Func || T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) {
+        if (T.kind(t) == TK::Void || T.kind(t) == TK::Func || T.kind(t) == TK::Weak) {
             return false;
+        }
+        if (T.kind(t) == TK::Shared) {
+            // R-4.52: Vor einem kopierbaren Typ ändert shared nichts
+            var plain = T.arg(t, 0);
+            return uncopyable(T, plain) == 0 && transferableIn(mut T, plain, mut seen);
         }
         if (T.kind(t) == TK::Nullable || T.kind(t) == TK::Vector || T.kind(t) == TK::Array || T.kind(t) == TK::Slice) {
             var tArg = T.arg(t, 0);
@@ -2670,6 +2684,10 @@ public:
                 }
             }
             return false;
+        }
+        if (deeper(T, t, CUT)) {
+            i64 flat = cut(mut T, t, CUT, mut seen);
+            return flat >= 0 && transferableIn(mut T, flat, mut seen);
         }
         if (hasTy(seen, t)) {
             return true;
@@ -2705,10 +2723,10 @@ public:
                 if (s == d || defs[s].kind != DefKind::Class || !isSubclass(T, s, d)) {
                     continue;
                 }
-                i64 sub = selfType(mut T, s);
-                i64 st = subTypeFor(mut T, sub, t);
-                if (!ownFieldsTransferable(mut T, st, mut seen)) {
-                    return false;
+                for (i64 st : typesUnder(mut T, s, t)) {
+                    if (!ownFieldsTransferable(mut T, st, mut seen)) {
+                        return false;
+                    }
                 }
             }
             return true;
@@ -2718,38 +2736,160 @@ public:
             if (defs[c].kind != DefKind::Class) {
                 continue;
             }
-            i64 ct = selfType(mut T, c);
-            bool imports = false;
-            for (i64 s : supertypes(mut T, ct)) {
-                if (T.kind(s) == TK::Named && T.idOf(s) == d) {
-                    imports = true;
+            for (i64 ct : typesUnder(mut T, c, t)) {
+                if (!fieldsTransferable(mut T, ct, mut seen)) {
+                    return false;
                 }
             }
-            if (imports && !fieldsTransferable(mut T, ct, mut seen)) {
+        }
+        return true;
+    }
+
+    // Typen der Klasse s, deren Werte in einem Ort vom Typ b liegen können, einer Basisklasse oder
+    // eines Mixins von s (R-16.7): aus Child<U> : Base<U[]> wird für Base<i32[]> Child<i32>, für
+    // Base<i32> keiner. Was b nicht festlegt, bleibt offen. Mehrere gibt es, wenn s ein Mixin mit
+    // verschiedenen Typargumenten importiert.
+    i64[] typesUnder(mut Types T, i64 s, i64 b) {
+        i64 st = selfType(mut T, s);
+        i64[] out = [];
+        for (i64 sup : supertypes(mut T, st)) {
+            if (T.kind(sup) == TK::Named && T.idOf(sup) == T.idOf(b)) {
+                Fit fit = new Fit();
+                if (fits(mut T, sup, b, defs[s].tparams, mut fit)) {
+                    i64 found = T.subst(st, fit.map);
+                    out.push(found);
+                }
+            }
+        }
+        return out;
+    }
+
+    // Kann a derselbe Typ sein wie b, und mit welchen Typargumenten? params sind die Typ-Parameter der
+    // Klasse, in deren Kopf a steht; jeder andere Typ-Parameter kann jeder Typ sein.
+    bool fits(mut Types T, i64 a, i64 b, i64[] params, mut Fit fit) {
+        i64[] none = [];
+        TK ka = T.kind(a);
+        TK kb = T.kind(b);
+        if (ka == TK::Param && hasTy(params, T.idOf(a))) {
+            i64 k = indexOfInt(fit.map.keys, T.idOf(a));
+            if (k < 0) {
+                fit.bind(T.idOf(a), b, false);
+                return true;
+            }
+            i64 v = fit.map.vals[k];
+            if (!fit.loose[k]) {
+                return fits(mut T, v, b, none, mut fit);
+            }
+            i64 inner = nonNull(T, b);
+            if (!fits(mut T, v, inner, none, mut fit)) {
+                return false;
+            }
+            fit.map.vals[k] = b;
+            fit.loose[k] = false;
+            return true;
+        }
+        if (ka == TK::Error || kb == TK::Error) {
+            for (i64 x : T.args(a)) {
+                discard fits(mut T, x, b, params, mut fit);
+            }
+            return true;
+        }
+        if (ka == TK::Param || kb == TK::Param) {
+            return true;
+        }
+        if ((ka == TK::Shared) != (kb == TK::Shared)) {
+            // R-4.52: Vor einem kopierbaren Typ ändert shared nichts
+            i64 x = ka == TK::Shared ? T.arg(a, 0) : a;
+            i64 y = kb == TK::Shared ? T.arg(b, 0) : b;
+            return uncopyable(T, x) != 2 && uncopyable(T, y) != 2 && fits(mut T, x, y, params, mut fit);
+        }
+        if (ka != kb || T.idOf(a) != T.idOf(b) || T.nargs(a) != T.nargs(b)) {
+            return false;
+        }
+        // Zwei Funktionstypen mit gleich vielen Parametern haben gleich viele Modi
+        for (i64 i = 0; i < T.nmodes(a); i++) {
+            if (T.mode(a, i) != T.mode(b, i)) {
+                return false;
+            }
+        }
+        if (T.size(a) >= 0 && T.size(b) >= 0 && T.size(a) != T.size(b)) {
+            return false;
+        }
+        if (T.nargs(a) == 0) {
+            return a == b;
+        }
+        if (ka == TK::Nullable && T.kind(T.arg(a, 0)) == TK::Param && hasTy(params, T.idOf(T.arg(a, 0)))) {
+            // U? passt zu X? mit U = X und mit U = X?
+            i64 u = T.idOf(T.arg(a, 0));
+            i64 k = indexOfInt(fit.map.keys, u);
+            i64 inner = T.arg(b, 0);
+            if (k >= 0) {
+                i64 v = nonNull(T, fit.map.vals[k]);
+                return fits(mut T, v, inner, none, mut fit);
+            }
+            fit.bind(u, inner, true);
+            return true;
+        }
+        for (i64 i = 0; i < T.nargs(a); i++) {
+            var ai = T.arg(a, i);
+            var bi = T.arg(b, i);
+            if (!fits(mut T, ai, bi, params, mut fit)) {
                 return false;
             }
         }
         return true;
     }
 
-    // Typ der Unterklasse st mit den Typargumenten, die ihr Basistyp b vorgibt (R-16.7): aus
-    // Child<U> : Base<U> wird für Base<i32> Child<i32>; was b nicht festlegt, bleibt offen
-    i64 subTypeFor(mut Types T, i64 st, i64 b) {
-        Subst map = new Subst();
-        for (i64 s : supertypes(mut T, st)) {
-            if (T.kind(s) == TK::Named && T.idOf(s) == T.idOf(b)) {
-                i64[] sa = T.args(s);
-                i64[] ba = T.args(b);
-                for (i64 i = 0; i < sa.length && i < ba.length; i++) {
-                    if (T.kind(sa[i]) == TK::Param) {
-                        map.keys.push(T.idOf(sa[i]));
-                        map.vals.push(ba[i]);
-                    }
-                }
-                break;
+    static i64 nonNull(Types T, i64 t) {
+        return T.kind(t) == TK::Nullable ? T.arg(t, 0) : t;
+    }
+
+    // Ist t mehr als n-fach geschachtelt?
+    bool deeper(Types T, i64 t, i64 n) {
+        for (i64 x : T.args(t)) {
+            if (n == 0 || deeper(T, x, n - 1)) {
+                return true;
             }
         }
-        return T.subst(st, map);
+        return false;
+    }
+
+    // t ohne die Teile unterhalb der Tiefe n: An ihrer Stelle steht der Fehlertyp, der zu allem passt.
+    // So endet die Prüfung auch bei Typen, die dabei wachsen (Node<T> mit einem Feld Node<T[]>?). -1,
+    // wenn ein solcher Teil nicht übertragbar ist
+    i64 cut(mut Types T, i64 t, i64 n, mut i64[] seen) {
+        if (T.nargs(t) == 0) {
+            return t;
+        }
+        if (n == 0) {
+            return solid(mut T, t, mut seen) ? T.error() : -1;
+        }
+        i64[] targs = [];
+        for (i64 x : T.args(t)) {
+            i64 c = cut(mut T, x, n - 1, mut seen);
+            if (c < 0) {
+                return -1;
+            }
+            targs.push(c);
+        }
+        TK k = T.kind(t);
+        i64 id = T.idOf(t);
+        i64 size = T.size(t);
+        Mode[] modes = T.modes(t);
+        return T.make(k, "", id, size, targs, modes);
+    }
+
+    // Ist t mit allen seinen Teilen übertragbar?
+    bool solid(mut Types T, i64 t, mut i64[] seen) {
+        if (!transferableIn(mut T, t, mut seen)) {
+            return false;
+        }
+        for (i64 x : T.args(t)) {
+            if (!solid(mut T, x, mut seen)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Felder der Klasse selbst (mit eingesetzten Typargumenten). Map und Set sind eingebaut und

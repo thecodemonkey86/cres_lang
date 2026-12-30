@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.4, R-7.17, R-4.22
+// Erwartet: Ausgabe "base 5\nleaf\nbase -1\nother\nbase x\ntext\nleaf base"; Exit-Code 0
+// Der Konstruktor der Basisklasse läuft auch, wenn ein Literal an einen Mixin-Parameter geht.
+using cres.core.Hashable;
+
+class Base {
+public:
+    bool ready = false;
+
+    constructor(Hashable x, string text) {
+        ready = true;
+        print("base " + text);
+    }
+
+    virtual string name(Hashable x) { return "base"; }
+}
+
+class Leaf : Base {
+public:
+    constructor() : base(5, "5") { print("leaf"); }
+    constructor(i32 n) : base(-1, "-1") { print("other"); }
+    constructor(string s) : base(s, s) { print("text"); }
+
+    override string name(Hashable x) { return "leaf " + base.name(1); }
+}
+
+i32 main(string[] args) {
+    Leaf a = new Leaf();
+    Leaf b = new Leaf(1);
+    Leaf c = new Leaf("x");
+    print(a.ready && b.ready && c.ready ? a.name(2) : "not ready");
+    return 0;
+}

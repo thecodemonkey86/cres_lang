@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ob shared T ein geteilter Verweis ist, entscheidet erst das Typargument).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Cell<T : Transferable> {
+public:
+    shared T? value;
+
+    void check() {
+        Check::test(value); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    (new Cell<i32>()).check();
+    return 0;
+}

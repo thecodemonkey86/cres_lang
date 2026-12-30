@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Element mit zwei Teilen verlangt zwei Parameter).
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    i32[] v = [1, 2, 3];
+    Map<i32, i64> m = v.seq().enumerate().countBy((i32 q) => q); // FEHLER
+    print(m.length().toString());
+    return 0;
+}

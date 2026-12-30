@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.10, R-9.4, R-13.110
+// Erwartet: Ausgabe "x\ndirect\nx\n1\nnested 2 1\nn first 1\nx\nmap\nx\nflat 12\nx\nfilter\nend"; Exit-Code 0
+// Ein Lambda ist eine eigene Methode: Sein throw steht nicht im finally-Block, in dem die Kette steht,
+// auch wenn der Übersetzer den Rumpf in die Schleife der Kette einsetzt.
+class Work {
+public:
+    static void run(i32[] v, i32 kind) {
+        if (kind == 2) {
+            throw new Exception("first");
+        }
+        print("x");
+    }
+
+    static void clean(i32[] v, i32 kind) {
+        try {
+            run(v, kind);
+        } finally {
+            if (kind == 0) {
+                v.seq().forEach((i32 a) => { throw new Exception("direct"); });
+            } else if (kind == 1) {
+                v.seq().forEach((i32 a) => {
+                    print(a.toString());
+                    v.seq().forEach((i32 b) => {
+                        if (a + b == 3) {
+                            throw new Exception("nested " + b.toString() + " " + a.toString());
+                        }
+                    });
+                });
+            } else if (kind == 2) {
+                v.seq().forEach((i32 a) => {
+                    if (a == 1) {
+                        throw new Exception("n");
+                    }
+                });
+            } else if (kind == 3) {
+                i64 n = v.seq().map((i32 a) => {
+                    if (a == 1) {
+                        throw new Exception("map");
+                    }
+                    return a;
+                }).sum();
+                print(n.toString());
+            } else if (kind == 4) {
+                v.seq().flatMap((i32 a) => v.seq().map((i32 b) => a * 10 + b)).forEach((i32 c) => {
+                    if (c == 12) {
+                        throw new Exception("flat " + c.toString());
+                    }
+                });
+            } else {
+                i64 n = v.seq().filter((i32 a) => {
+                    if (a == 1) {
+                        throw new Exception("filter");
+                    }
+                    return true;
+                }).count();
+                print(n.toString());
+            }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    for (i32 kind = 0; kind < 6; kind++) {
+        try {
+            Work::clean(v, kind);
+        } catch (Exception e) {
+            string more = e.suppressed.length == 0 ? "" : " " + e.suppressed[0].message + " " + e.suppressed.length.toString();
+            print(e.message + more);
+        }
+    }
+    print("end");
+    return 0;
+}

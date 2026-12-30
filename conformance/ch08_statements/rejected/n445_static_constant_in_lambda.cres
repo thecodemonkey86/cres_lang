@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Aussage: R-8.18/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Zuweisung an eine statische Konstante in einem Lambda).
+class K {
+public:
+    static const i32 Y = 7;
+
+    static void run(Func<void> f) {
+        f();
+    }
+
+    static void set() {
+        run(() => { Y = 8; }); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    K::set();
+    return 0;
+}

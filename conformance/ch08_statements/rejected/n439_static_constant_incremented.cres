@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Aussage: R-8.18/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (++ an einer statischen Konstante der eigenen Klasse).
+class K {
+public:
+    static const i32 Y = 7;
+    static const i32[] V = [1, 2];
+
+    static void set() {
+        i32 x = Y++; // FEHLER
+        print(x.toString());
+    }
+}
+
+i32 main(string[] args) {
+    K::set();
+    return 0;
+}
