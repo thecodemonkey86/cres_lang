@@ -5,7 +5,7 @@ Run:  python -X utf8 fr-model/transfer/test_model.py
   (a) the 42 programs of the review that led to M68, with the verdicts it asked for
   (b) crosscheck.txt: what an independent reader of the specification expected for 120 cases of the table
   (c) matches() against its definition: every choice of type arguments that makes the head the type, by trying all
-  (d) small programs with one answer each: enums, `Map`, notes about `T`, the difference between the readings
+  (d) small programs with one answer each: enums, `Map`, notes about `T`, what a head says about `T`, the two readings
   (e) every statement id that the model and the table cite exists in the catalog, in both languages
 """
 
@@ -202,21 +202,53 @@ def single():
     check("d", "Base<T> with Null<U> : Base<U?>", transferable(p, cls("Base", T), [("T", [TRANSFERABLE])]), True)
     p.add("Under", params=[("U", [])], base=cls("Base", cls("List", U)), fields=[U])
     check("d", "Base<T> with Under<U> : Base<List<U>>", transferable(p, cls("Base", T), [("T", [TRANSFERABLE])]), False)
-    # the readings: T : Transferable excludes no class (F-55), so Kid counts for T = shared Box (F-56)
+    # `Transferable` excludes nothing (F-55, F-56): what a class below holds with T = shared Box counts
+    safe, other = [("T", [TRANSFERABLE])], [("T", [])]
     p = programs.prelude()
     p.add("Base", params=[("A", [])])
     p.add("Kid", base=cls("Base", shared(BOX)), fields=[shared(BOX)])
-    a = model.Judge(p, model.candidates(p, [cls("Base", T)])).answer(cls("Base", T), [("T", [TRANSFERABLE])])
-    check("d", "why Base<T> is rejected", (a.ok, a.why, a.witness), (False, model.ANY, {"T": shared(BOX)}))
-    # which of T and U stands for the other: the checkers answer by the order of the type arguments (F-56)
+    a = model.Judge(p, model.candidates(p, [cls("Base", T)])).answer(cls("Base", T), safe)
+    check("d", "why Base<T> is rejected", (a.ok, a.why, a.witness), (False, model.RULE, {"T": shared(BOX)}))
+    # nor does the constraint of a class below say anything about a type that the checked type gives (R-16.7/o), in
+    # whatever order the type arguments stand
+    for bounds in ([TRANSFERABLE], []):
+        p = programs.prelude()
+        p.add("One", params=[("A", [])])
+        p.add("Two", params=[("A", []), ("B", [])])
+        p.add("KidOne", params=[("U", bounds)], base=cls("One", nullable(U)), fields=[nullable(U)])
+        p.add("KidTwo", params=[("U", bounds)], base=cls("Two", nullable(U), nullable(U)), fields=[nullable(U)])
+        for t in (cls("One", T), cls("One", nullable(T)), cls("Two", nullable(T), T), cls("Two", T, nullable(T))):
+            check("d", f"{t} with a class for U?", (transferable(p, t, other), transferable(p, t, safe)), (False, True))
+    # a type parameter that the head leaves open counts as in the body (R-16.7/g)
+    for bounds in ([TRANSFERABLE], []):
+        p = programs.prelude()
+        p.add("One", params=[("A", [])])
+        p.add("Kid", params=[("U", bounds)], base=cls("One", I32), fields=[U])
+        check("d", f"One<i32>, U free with {bounds}", transferable(p, cls("One", I32)), bool(bounds))
+    # T : Transferable as shared X does not exclude a class for X (F-56)
+    for bounds, field, want in (([cls("Need")], shared(BOX), False), ([cls("Need")], shared(U), True), ([], shared(U), True),
+                                ([], U, True), ([COPYABLE], shared(BOX), False)):
+        p = programs.prelude()
+        p.add("One", params=[("A", [])])
+        p.add("Kid", params=[("U", bounds)], base=cls("One", shared(U)), fields=[field])
+        check("d", f"One<T>, U for shared U with {bounds} and {field}", transferable(p, cls("One", T), safe), want)
+    # what the head says about T counts instead of the constraint of T, but only for T
     p = programs.prelude()
-    p.add("Base", params=[("A", []), ("B", [])])
-    p.add("Kid", params=[("U", [TRANSFERABLE])], base=cls("Base", nullable(U), nullable(U)), fields=[nullable(U)])
-    for args in ((nullable(T), T), (T, nullable(T))):
-        judge = model.Judge(p, model.candidates(p, [cls("Base", *args)]))
-        a = judge.answer(cls("Base", *args), [("T", [])])
-        b = judge.answer(cls("Base", *args), [("T", [])], head=True)
-        check("d", "Base<T?, T> and Base<T, T?> with Kid<U : Transferable> : Base<U?, U?>", (a.ok, b.ok, b.why), (True, False, model.HEAD))
+    programs.library(p)
+    p.add("Two", params=[("A", []), ("B", [])])
+    p.add("Kid", params=[("U", [])], base=cls("Two", U, shared(BOX)), fields=[U])
+    p.add("Four", params=[("A", []), ("B", []), ("C", []), ("D", [])])
+    p.add("Link", params=[("U", []), ("V", [])], base=cls("Four", U, V, V, shared(BOX)), fields=[U])
+    p.add("Six", params=[("A", []), ("B", [])])
+    p.add("Part", params=[("U", []), ("V", [])], base=cls("Six", U, tup(V, shared(BOX))), fields=[V])
+    p.add("Ten", params=[("A", []), ("B", [])])
+    p.add("Inner", params=[("U", []), ("V", [])], base=cls("Ten", U, cls("Box2", V)), fields=[U])
+    p.add("Box2", params=[("A", [])], fields=[param("A")])
+    S = param("S")
+    both = safe + [("S", [TRANSFERABLE])]
+    for t, want in ((cls("Two", T, T), False), (cls("Two", T, S), True), (cls("Four", T, T, S, S), False), (cls("Four", T, S, S, S), True),
+                    (cls("Four", T, S, S, T), False), (cls("Six", T, T), True), (cls("Six", T, S), True), (cls("Ten", T, T), False), (cls("Ten", T, S), True)):
+        check("d", f"{t}, T and S : Transferable", transferable(p, t, both), want)
     # a constraint with two type parameters: the model knows that only V = i32 has such a U
     p = programs.prelude()
     p.add("Base", params=[("A", [])])
@@ -224,7 +256,7 @@ def single():
     p.add("Bad", base=cls("W", cls("Arg")), fields=[shared(BOX)])
     p.add("Kid", params=[("U", [cls("Of", V)]), ("V", [])], base=cls("Base", V), fields=[cls("W", U)])
     judge = model.Judge(p, model.candidates(p, [cls("Base", I32)]))
-    check("d", "Base<i32>, U : Of<i32>", judge.answer(cls("Base", I32)).why, model.EXACT)
+    check("d", "Base<i32>, U : Of<i32>", judge.answer(cls("Base", I32)).why, model.RULE)
     check("d", "Base<string>, U : Of<string>", judge.answer(cls("Base", STRING)).why, model.LOOSE)
 
 

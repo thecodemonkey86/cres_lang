@@ -13,27 +13,20 @@ The question for one closed type is the greatest fixpoint of R-16.7/b and /m, an
 follow everything a value of the type can hold (fields, base classes, subclasses, importing classes); the type is
 transferable if nothing on the way is `weak`, a function value or `shared` before a type that is not copyable.
 
-Three questions remain that closed types alone do not settle; `reading` says how the model answers them:
+A type parameter `T : Transferable` of generic code stands for every type, because the constraint excludes nothing (F-55,
+F-56), but a value of the type T counts as transferable (R-16.8). So a closed type at the place of T carries a note about
+what is known there. What is known about T holds for the parts of the type that T stands for, but not for the type
+arguments of a class (R-16.7/l), and only as long as T is open: if a head says what T is, the class below holds that
+type (`Kid<U> : Two<U, shared Box>` for `Two<T, T>` is `Kid<shared Box>`). Therefore the note also says which type
+parameter it belongs to; see settle. A type parameter of a class below gets its note from the checked type alone,
+whatever its own constraints are (R-16.7/o); only one that the head leaves open counts as in the body (R-16.7/g).
 
-  EXACT  the `T : Transferable` of the checked generic code stands for the types that are transferable
-  FORM   it stands for every type that can be transferable by its form. Nothing follows for the type arguments of a
-         class (R-16.7/l): if T is `List<U>`, U can be anything
-  ANY    it stands for every type, because the constraint `Transferable` excludes no class (F-55, F-56)
+Section 24z of the design decisions names two things where a checker may reject more than that: a type that grows without
+end (Answer.grown), and that a constraint `U : Of<V>` tells a checker nothing about V. For the second one the model
+answers in two readings:
 
-If EXACT finds a type argument with which the type is not transferable, a checker must reject; if not even ANY finds
-one, it must accept, except for what section 24z names. In between it rejects, and Answer.why says for which reason.
-Section 24z names two things that concern these programs: a type that grows without end (Answer.grown), and that a
-constraint `U : Of<V>` tells a checker nothing about V:
-
-  LOOSE  like ANY, and `U : Of<V>` only asks whether U is some `Of<...>`
-
-One more reading belongs to the open question F-56, and here a checker may answer either way. With
-`class Kid<U : Transferable> : Base<U?, U?>`, the type `Base<T, T?>` can be a `Kid<shared Box>` only if somebody
-breaks the constraint. The checkers take U from the head there and count it as in the body of Kid, but from T in
-`Base<T?, T>`:
-
-  HEAD   like ANY, and `Transferable` says nothing about a type parameter of a class that a head fixes, or about
-         a T that a head fixes
+  RULE   as described above; if it finds a type argument with which the type is not transferable, a checker must reject
+  LOOSE  `U : Of<V>` only asks whether U is some `Of<...>`; if only this reading finds one, a checker may reject
 
 A type parameter without `Transferable` can stand for anything that meets its constraints (R-16.8, R-16.7/g), also
 for classes that this program does not contain: IMAGINARY is such a class. It meets every constraint that a class can
@@ -47,11 +40,10 @@ from collections import namedtuple
 from transfer.terms import (COPYABLE, I32, NEW, STRING, TRANSFERABLE, Decl, cls, depth, nullable, params_of, parts,
                             rebuild, shared, show, size, subst, subterms, tup, vector, weak)
 
-EXACT, FORM, ANY, HEAD, LOOSE = "exact", "form", "any", "head", "loose"
+RULE, LOOSE = "rule", "loose"
 WHOLE, OPEN = 1, 2
-# notes about a closed type that stands at the place of a type parameter T, the weakest first
-PART = 0            # a part of T about which nothing is known
-OPEN_T = 1          # T itself, about which nothing is known (R-16.8)
+# notes about a closed type that stands at the place of a type parameter, the weakest first
+NOTHING = 0         # nothing is known about it (R-16.8)
 SAFE = 2            # transferable, because T or the whole that it is a part of is (R-16.8, R-16.7/l)
 COPIED = 3          # transferable and copyable: X where `shared X` is transferable (R-16.7/h)
 IMAGINARY = cls("Imaginary")
@@ -68,7 +60,8 @@ class TooLarge(Exception):
     """more types than the model follows; the answer stays open and is counted apart"""
 
 
-# ---- closed types, some of them at the place of a type parameter: ("known", note, t)
+# ---- closed types, some of them at the place of a type parameter: ("known", note, t, who).
+# who: (number of the type parameter within the type, and from there the way to a part of what it stands for)
 
 def plain(t):
     """t without the notes about type parameters"""
@@ -78,11 +71,6 @@ def plain(t):
     return rebuild(t, [plain(p) for p in ps]) if ps else t
 
 
-def as_part(t):
-    """the same type at the place of a part of the type parameter"""
-    return ("known", PART, t[2]) if t[0] == "known" and t[1] == OPEN_T else t
-
-
 def is_nullable(t):
     return t[0] == "nullable" or t[0] == "known" and is_nullable(t[2])
 
@@ -90,7 +78,7 @@ def is_nullable(t):
 def not_null(t):
     """X for the type X?"""
     if t[0] == "known":
-        return ("known", as_part(t)[1], not_null(t[2])) if is_nullable(t[2]) else t
+        return ("known", t[1], not_null(t[2]), t[3] + ("?",)) if is_nullable(t[2]) else t
     return not_null(t[1]) if t[0] == "nullable" else t
 
 
@@ -99,28 +87,99 @@ def opened(t):
     parts of `X?`, `X[]`, `X[n]`, `(X, Y)` and `shared X`, but not for the type arguments of a class (R-16.7/l)"""
     if t[0] != "known":
         return t
-    _, note, inner = t
-    if inner[0] == "known":
-        return opened(inner)
+    _, note, inner, who = t
+    if inner[0] == "nullable":
+        return ("nullable", not_null(t))
     if note < SAFE or inner[0] in ("class", "func"):
-        note = PART
+        note = NOTHING
     elif inner[0] == "shared":
         note = COPIED
+    elif inner[0] != "tuple":
+        note = SAFE         # a vector and an array are not copyable, whatever their elements are
     ps = parts(inner)
-    return rebuild(inner, [("known", note, p) for p in ps]) if ps else inner
+    return rebuild(inner, [("known", note, p, who + (i,)) for i, p in enumerate(ps)]) if ps else inner
+
+
+def nulls(t):
+    """the types with a note that not_null opens"""
+    if t[0] == "known":
+        return [t] if is_nullable(t[2]) else []
+    return nulls(t[1]) if t[0] == "nullable" else []
+
+
+# What a match says about the type parameters of the checked type, besides the type arguments: ("form", t) the head says
+# what the type t with a note is, ("same", a, b) both are the same type. matches collects it at args[FACTS].
+FACTS = ""
 
 
 def join(a, b):
-    """what is known if the same type stands at both places"""
+    """(the type that stands at both places, facts)"""
     if a == b:
-        return a
+        return a, ()
     if a[0] == "known" and b[0] == "known":
-        return ("known", max(a[1], b[1]), a[2])
+        return a, (("same", a, b),)
     if is_nullable(a):
-        return nullable(join(not_null(a), not_null(b)))
+        x, facts = join(not_null(a), not_null(b))
+        return nullable(x), facts + tuple(("form", y) for y in nulls(a) + nulls(b))
+    facts = tuple(("form", x) for x in (a, b) if x[0] == "known")
     a, b = opened(a), opened(b)
-    ps = [join(x, y) for x, y in zip(parts(a), parts(b))]
-    return rebuild(a, ps) if ps else a
+    ps = []
+    for x, y in zip(parts(a), parts(b)):
+        x, more = join(x, y)
+        ps.append(x)
+        facts += more
+    return rebuild(a, ps) if ps else a, facts
+
+
+def settle(args):
+    """the type arguments of a match with all that its facts say: a type parameter whose form the head gives is replaced
+    by that form, two that are the same type share what is known about them, and the rest gets new numbers"""
+    args = dict(args)
+    facts = args.pop(FACTS, ())
+    same = {}
+
+    def find(who):
+        while True:
+            if len(who) > 1:
+                who = find(who[:-1]) + who[-1:]
+            if who not in same:
+                return who
+            who = same[who]
+
+    links = [(f[1][3], f[2][3]) for f in facts if f[0] == "same"]
+    while links:
+        a, b = map(find, links.pop())
+        if a != b:
+            a, b = sorted((a, b), key=lambda who: (len(who), repr(who)), reverse=True)
+            for k in [k for k in same if k[:len(a)] == a]:
+                # what was known about the parts of a is known about those of b
+                links.append((b + k[len(a):], same.pop(k)))
+            same[a] = b
+    form = {find(f[1][3]) for f in facts if f[0] == "form"}
+    notes, numbers = {}, {}
+    todo = [x for f in facts for x in f[1:]] + [x for t in args.values() for x in noted(t)]
+    while todo:
+        t = todo.pop()
+        who = find(t[3])
+        if notes.get(who, -1) < t[1]:
+            notes[who] = t[1]
+            if who in form:
+                todo += noted(opened(t))
+
+    def done(t):
+        if t[0] != "known":
+            ps = parts(t)
+            return rebuild(t, [done(p) for p in ps]) if ps else t
+        who = find(t[3])
+        t = ("known", notes[who], t[2], who)
+        return done(opened(t)) if who in form else t[:3] + ((numbers.setdefault(who, len(numbers)),),)
+
+    return {u: done(t) for u, t in args.items()}
+
+
+def noted(t):
+    """the types with a note in t"""
+    return [t] if t[0] == "known" else [x for p in parts(t) for x in noted(p)]
 
 
 def matches(head, t, args=None):
@@ -130,19 +189,24 @@ def matches(head, t, args=None):
         u = head[1]
         if u not in args:
             return [{**args, u: t}]
-        return [{**args, u: join(args[u], t)}] if plain(args[u]) == plain(t) else []
+        if plain(args[u]) != plain(t):
+            return []
+        x, facts = join(args[u], t)
+        return [{**args, u: x, FACTS: args.get(FACTS, ()) + facts}]
     if head[0] == "nullable":
         if not is_nullable(t):
             return []
-        out = matches(head[1], not_null(t), args)
+        known = {**args, FACTS: args.get(FACTS, ()) + tuple(("form", x) for x in nulls(t))}
+        out = matches(head[1], not_null(t), known)
         if head[1][0] == "param":
-            # X?? is X?, so U? is the type X? with U = X and with U = X? (R-6.20). If a type parameter stands for
-            # X?, U is a part of it here as well
-            out += matches(head[1], as_part(t), args)
+            # X?? is X?, so U? is the type X? with U = X and with U = X? (R-6.20)
+            out += matches(head[1], t, args)
         return out
     if is_nullable(t):
         return []
-    t = opened(t)
+    if t[0] == "known":
+        args = {**args, FACTS: args.get(FACTS, ()) + (("form", t),)}
+        t = opened(t)
     if head[0] != t[0] or head[0] == "prim" and head != t or head[0] == "class" and head[1] != t[1] \
             or head[0] == "array" and head[2] != t[2] or len(parts(head)) != len(parts(t)):
         return []
@@ -152,21 +216,11 @@ def matches(head, t, args=None):
     return found
 
 
-def fixed(head, t):
-    """the closed types that stand for a type parameter of the asking code where head names a type itself"""
-    if t[0] == "known" and not params_of(head):
-        return {plain(t)}
-    if head[0] == "param":
-        return set()
-    head, t = (x[1] if x[0] == "nullable" else x for x in (head, opened(not_null(t))))
-    return set().union(*map(fixed, parts(head), parts(t)))
-
-
 class Model:
     """the question of R-16.7 for one program; types: closed types to put in place of the type parameters of generic
     code; free: how many of them also for a type parameter of a class that its head leaves open"""
 
-    def __init__(self, program, types, reading=EXACT, free=60, most=20000):
+    def __init__(self, program, types, reading=RULE, free=60, most=20000):
         self.program = program
         self.types = types
         self.free = types[:free]
@@ -193,8 +247,10 @@ class Model:
     def copyable(self, t):
         """R-5.26"""
         form = t[0]
-        if form in ("prim", "shared", "weak"):
+        if form in ("prim", "shared", "weak") or form == "known" and t[1] == COPIED:
             return True
+        if form == "known":
+            return self.copyable(t[2])
         if form in ("nullable", "tuple"):
             return all(map(self.copyable, parts(t)))
         return form == "class" and self.decls[t[1]].kind == "enum" and not self.decls[t[1]].fields
@@ -230,8 +286,6 @@ class Model:
         """is there a class with these type arguments? A choice that violates a constraint is none; only
         `Transferable` excludes nothing (R-16.7/j, F-55)"""
         closed = {u: plain(t) for u, t in args.items()}
-        if any(t[0] == "known" and t[1] == COPIED and not self.copyable(closed[u]) for u, t in args.items()):
-            return False
         if self.reading == LOOSE:
             return all(self.meets_some(closed[u], b if isinstance(b, str) else subst(b, {u: closed[u]}))
                        for u, bounds in params for b in bounds)
@@ -244,48 +298,21 @@ class Model:
         return t[0] == "class" and self.decls[t[1]].kind != "enum" \
             and any(matches(bound, s) for s in [t] + self.program.supertypes(t))
 
-    def values(self, bounds, types, reading):
+    def values(self, bounds, types, who):
         """those of types that a type parameter with these constraints can stand for (R-16.8, R-16.7/g and /l)"""
-        out = []
-        for t in types:
-            if not all(self.meets(t, b) for b in bounds if isinstance(b, str) or not params_of(b)):
-                continue
-            if TRANSFERABLE not in bounds:
-                out.append(("known", OPEN_T, t))
-            elif reading == EXACT:
-                self.start(t)
-                if self.reach([t]) is None:
-                    out.append(("known", OPEN_T, t))
-            elif reading in (ANY, HEAD, LOOSE) or self.by_form(t):
-                out.append(("known", SAFE, t))
-        return out
-
-    def by_form(self, t):
-        """can t be transferable, whatever its classes are?"""
-        if t[0] in ("weak", "func"):
-            return False
-        if t[0] == "shared":
-            return self.copyable(t[1]) and self.by_form(t[1])
-        return t[0] == "class" or all(map(self.by_form, parts(t)))
+        note = SAFE if TRANSFERABLE in bounds else NOTHING
+        return [("known", note, t, who) for t in types
+                if all(self.meets(t, b) for b in bounds if isinstance(b, str) or not params_of(b))]
 
     # ---- what a value holds
 
     def under(self, name, head, t):
         """the types of the class `name` whose values a place of the type t can hold; head is its supertype there"""
         params = self.decls[name].params
-        for args in matches(head, t):
-            if self.reading == HEAD:
-                there = fixed(head, t)
-                args = {u: plain(a) if plain(a) in there else a for u, a in args.items()}
-            for u, bounds in params:
-                if self.reading != HEAD and TRANSFERABLE in bounds and u in args and args[u][0] == "known" and args[u][1] == PART:
-                    # `Kid<U : Transferable> : Base<U[]>` for `Base<T>`: U is a part of T, so it stays open and counts
-                    # as in the body of Kid (F-56)
-                    args[u] = ("known", SAFE, args[u][2])
+        for args in map(settle, matches(head, t)):
+            # a type parameter of the class that nothing fixes counts as in its body (R-16.7/g)
             free = [(u, bounds) for u, bounds in params if u not in args]
-            # a type parameter of a class that nothing fixes counts as in its body (R-16.7/g)
-            reading = FORM if self.reading == EXACT else self.reading
-            for more in itertools.product(*[self.values(bounds, self.free, reading) for _, bounds in free]):
+            for more in itertools.product(*[self.values(bounds, self.free, (u,)) for u, bounds in free]):
                 self.work -= 10     # about as much time as so many types take
                 chosen = {**args, **{u: t for (u, _), t in zip(free, more)}}
                 if self.exists(params, chosen):
@@ -316,7 +343,7 @@ class Model:
             return None
         if form == "shared":
             # nothing changes before a copyable type (R-16.7/h, R-4.52)
-            return [t[1]] if self.copyable(plain(t[1])) else None
+            return [t[1]] if self.copyable(t[1]) else None
         if form != "class":
             return parts(t)
         kind = self.decls[t[1]].kind
@@ -396,7 +423,7 @@ class Model:
 
     def choices(self, params, few=None):
         """every choice of closed types for the type parameters of generic code"""
-        values = [self.values(bounds, self.types, self.reading)[:few] for _, bounds in params]
+        values = [self.values(bounds, self.types, (u,))[:few] for u, bounds in params]
         for chosen in itertools.product(*values):
             args = {u: t for (u, _), t in zip(params, chosen)}
             if self.exists(params, args):
@@ -457,31 +484,25 @@ class Judge:
     """the readings of one program"""
 
     def __init__(self, program, types, free=60, most=20000):
-        self.models = {r: Model(program, types, r, free, most) for r in (EXACT, FORM, ANY, HEAD, LOOSE)}
+        self.models = {r: Model(program, types, r, free, most) for r in (RULE, LOOSE)}
         self.params = [p for d in program.decls.values() for p in d.params]
 
-    def answer(self, t, params=(), few=None, head=False):
+    def answer(self, t, params=(), few=None):
         """Answer for a type in generic code with the type parameters params ([(name, [constraint])]); few: only the
-        first so many types for each of them, if there are several; head: with the reading HEAD, for a type that a
-        checker rejects"""
+        first so many types for each of them, if there are several"""
         params = involved(t, params)
         few = few if len(params) > 1 else None
-        grown, all_params = 0, self.params + list(params)
-        readings = (EXACT, FORM, ANY) if any(TRANSFERABLE in bounds for _, bounds in all_params) else (EXACT,)
-        if any(params_of(b) not in ([], [u]) for u, bounds in all_params for b in bounds if not isinstance(b, str)):
-            readings += (LOOSE,)
-        if head and len(readings) > 1:
-            readings += (HEAD,)
+        grown, readings = 0, [RULE]
+        if any(params_of(b) not in ([], [u]) for u, bounds in self.params + list(params) for b in bounds if not isinstance(b, str)):
+            readings.append(LOOSE)
         for reading in readings:
             found = self.models[reading].refuted(t, params, few)
-            if reading != EXACT or len(readings) == 1:
-                # EXACT looks into the types that `T : Transferable` stands for; for generic code they are closed
-                grown = max(grown, self.models[reading].grown)
+            grown = max(grown, self.models[reading].grown)
             if found:
                 return Answer(False, reading, found[0], found[1], grown)
         return Answer(True, "", {}, [], grown)
 
-    def blockers(self, t, params=(), reading=ANY, few=None):
+    def blockers(self, t, params=(), reading=RULE, few=None):
         """classes that the message names; see Model.blockers"""
         return self.models[reading].blockers(t, params, few)
 

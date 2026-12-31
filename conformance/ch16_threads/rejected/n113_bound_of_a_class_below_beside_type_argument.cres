@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-16.8
+// Aussage: R-16.7/o, R-16.7/l
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (steht T für List<U>, folgt aus T : Transferable nichts für U, und die Schranke von U sagt nichts, F-56).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class List<A> { }
+
+class Base<A> { }
+
+class Kid<U : Transferable> : Base<List<U>> {
+public:
+    U? value;
+}
+
+class Generic {
+public:
+    static void f<T : Transferable>(Base<T> x) {
+        Check::test(x); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

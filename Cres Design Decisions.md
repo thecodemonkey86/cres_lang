@@ -1007,7 +1007,15 @@ Laid down on 31.12.2026 with M68. The reference model `fr-model/transfer/` deriv
 - [E] R-16.7: The chapter now says about the rest of a type that grows without end what only §24z said so far: it has to be transferable itself with all its parts. So with `class Node<T> { Node<T[]>? next; }`, `Node<shared Box>` is not transferable, although no field holds a `T`.
 - [E] R-16.7: A class counts for a mixin also if it imports it through another one. `SortedMap`, `SortedSet` and `StringBuilder` are classes like any other; only `Map` and `Set` do not hold their entries in fields.
 - [E] R-16.10: A generic exception class is checked at its definition like generic code. Rejected: to check every choice of type arguments on its own; the error would then not stand at the class that has it.
-- Open (F-56): does the constraint `Transferable` count when other types are in question? With `T : Transferable`, both checkers also consider in generic code that `T` is not transferable. At a class below they do not judge uniformly: with `class Kid<U : Transferable> : Base<U?, U?>`, `Base<T, T?>` is allowed and `Base<T?, T>` is not. That is not unsafe, because there is no value with a violated constraint.
+- F-56, whether `Transferable` counts when other types are in question, stayed open here and was decided on the same day (§24ab).
+
+## 24ab. `Transferable` excludes nothing anywhere (31.12.2026)
+
+Laid down on 31.12.2026. The reference model for M68 showed that both checkers do not treat the constraint `Transferable` uniformly when other types are in question. The user decided F-56 as proposed.
+
+- [E] F-56, R-16.7, R-16.8: `Transferable` excludes nothing, neither a class (F-55) nor a type that a type parameter stands for. With `T : Transferable`, a value of the type `T` still counts as transferable, and so do the parts of the type that `T` stands for. But for a type parameter of a subclass or of an importing class, only what the checked type says about it counts. With `class Kid<U : Transferable> : Base<U?, U?>` and a field `U?`, `Base<T, T?>` was allowed without a constraint on `T`, and `Base<T?, T>` was not; now both are transferable only with `T : Transferable`. If the checked type does not determine a type parameter (`class Kid<V : Transferable> : Base<i32>`), it counts as in the body, as before.
+- [E] F-56, R-16.7: The same holds for what follows from `Transferable`. If `T` is transferable and stands for `shared U`, `U` has to be copyable, and classes never are. Both checkers therefore left out `class Kid<U : Need> : Base<shared U>` for `Base<T>`, but not `class Kid : Base<shared Yes>`. Now both count.
+- Consequence: both checkers reject a little more generic code, in the decision table 432 of 165,480 cases. Only classes below the checked type are concerned that can hold a non-transferable value if somebody violates the constraint. Verdicts on closed types do not change. Rejected: to count only types that can be transferable. That would have allowed more code, but in F-55 it led to the contradiction that a type is transferable exactly if it is not. Also rejected: to keep the dependence on the order of the type arguments.
 
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 

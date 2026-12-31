@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-16.8
+// Aussage: R-16.7/o
+// Erwartet: fehlerfrei (der Kopf von Kid legt S fest, über T sagt er nichts).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Two<A, B> { }
+
+class Kid<U> : Two<U, shared Box> {
+public:
+    U? value;
+}
+
+class Generic {
+public:
+    static void both<T : Transferable, S : Transferable>(Two<T, S> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

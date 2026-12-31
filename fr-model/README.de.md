@@ -55,7 +55,7 @@ py -X utf8 ../cres-compiler/combos.py --transfer          # Entscheidungstabelle
 | `transfer/compare.py` | Vergleich mit den Prüfern; Endcode 1 bei einer Abweichung |
 | `transfer/test_model.py`, `transfer/crosscheck.txt` | Prüfung des Modells; 120 Urteile eines Lesers, der nur die Kapitel kannte |
 
-`compare.py` unterscheidet, was es findet. Eine Abweichung ist ein Typ, den ein Prüfer annimmt und das Modell nicht, oder einer, den er ohne benannten Grund ablehnt. Gezählt, aber keine Abweichung ist eine Ablehnung, die auf einer Näherung aus §24z oder auf der offenen Frage F-56 beruht. `open` heißt, dass das Modell selbst keine Antwort hat, weil ein Typ zu schnell wächst.
+`compare.py` unterscheidet, was es findet. Eine Abweichung ist ein Typ, den ein Prüfer annimmt und das Modell nicht, oder einer, den er ohne benannten Grund ablehnt. Gezählt, aber keine Abweichung ist eine Ablehnung, die auf einer Näherung aus §24z beruht. `open` heißt, dass das Modell selbst keine Antwort hat, weil ein Typ zu schnell wächst.
 
 ## Textform
 

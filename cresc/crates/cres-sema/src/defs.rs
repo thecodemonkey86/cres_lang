@@ -1556,8 +1556,9 @@ impl Program {
         }
     }
 
-    /// Was über einen Typ-Parameter bekannt ist: 1 übertragbar, 2 kopierbar, 4 eine Klasse. Außer den
-    /// eingebauten Schranken erfüllt sie nur eine Klasse.
+    /// Was über einen Typ-Parameter bekannt ist: 1 übertragbar, 2 kopierbar, 4 eine Klasse, 8 kopierbar, wenn er
+    /// übertragbar ist (`X`, wo `shared X` für ein `T : Transferable` steht). Außer den eingebauten Schranken
+    /// erfüllt sie nur eine Klasse.
     fn known(&self, tp: ParamId) -> u8 {
         if (UNKNOWN..WANTED).contains(&tp) {
             return self.unknown(tp).known;
@@ -1574,7 +1575,7 @@ impl Program {
 
     /// Trägt der Typ-Parameter die Schranke `Copyable` (R-7.29)?
     pub fn param_copyable(&self, tp: ParamId) -> bool {
-        self.known(tp) & 2 != 0
+        self.known(tp) & 10 != 0
     }
 
     /// Ist `t` ein kopierbarer Typ (R-5.26)? Ein Typ-Parameter ist es mit der Schranke `Copyable`.
@@ -1851,7 +1852,7 @@ impl Program {
                 let mut clash = false;
                 for q in found.params() {
                     let u = self.opened(q, &fit);
-                    // Eine Klasse ist nie kopierbar
+                    // Eine Klasse ist nie kopierbar. Was nur aus `Transferable` folgt, schließt nichts aus (F-56)
                     clash |= u.known & 6 == 6;
                     if q >= UNKNOWN || u != self.unknown(q) {
                         let nr = names.len() + 1;
@@ -1966,7 +1967,7 @@ impl Program {
     }
 
     /// Was für den Typ-Parameter `q` gilt, der mit `fit` offen bleibt: Mit `T : Transferable` und `T = U?` ist
-    /// auch `U` übertragbar.
+    /// auch `U` übertragbar. Legt der geprüfte Typ `q` fest, zählt nur, was über diesen bekannt ist (F-56).
     fn opened(&self, q: ParamId, fit: &Fit) -> Unknown {
         /// Was davon für `q` gilt, wenn `known` für `t` gilt
         fn within(t: &Ty, q: ParamId, known: u8) -> u8 {
@@ -1974,12 +1975,12 @@ impl Program {
                 Ty::Param(p) => return if *p == q { known } else { 0 },
                 Ty::Nullable(_) | Ty::Tuple(_) => known,
                 Ty::Vector(_) | Ty::Array(..) | Ty::Slice(_) => known & 1,
-                Ty::Formed(Form::Shared, _) if known & 1 != 0 => 3,
+                Ty::Formed(Form::Shared, _) if known & 1 != 0 => 9,
                 _ => 0,
             };
             t.parts().iter().fold(0, |all, x| all | within(x, q, part))
         }
-        let mut u = self.unknown(q);
+        let mut u = if fit.map.values().any(|v| v.mentions(q)) { self.given(q) } else { self.unknown(q) };
         for (&p, v) in &fit.map {
             let from = self.given(p);
             u.known |= within(v, q, from.known);
@@ -1994,7 +1995,7 @@ impl Program {
     }
 
     /// Was `p` an den Typ weitergibt, für den er steht. Bei einem gesuchten Typ-Parameter zählt die Schranke
-    /// `Transferable` nicht, weil sie keine Klasse ausschließt (F-55).
+    /// `Transferable` nicht, weil sie nichts ausschließt (F-55, F-56).
     fn given(&self, p: ParamId) -> Unknown {
         let mut u = self.unknown(p);
         if p >= WANTED {

@@ -11,8 +11,6 @@
 Every checked type gets one of these results:
 
   same           model and checkers agree
-  F-56           the model accepts only if `T : Transferable` excludes the types that are not transferable (open
-                 question F-56); the checkers reject
   approximation  the checkers reject for a reason that section 24z of the design decisions names: a type that grows
                  without end (its cut rest must be transferable, and behind `shared` it counts as not copyable), or a
                  constraint that names another type parameter
@@ -83,19 +81,19 @@ class Verdicts:
     def __init__(self, p, queries, seed):
         self.p, self.queries, self.seed, self.judges = p, queries, seed, {}
 
-    def answer(self, q, step, head=False):
+    def answer(self, q, step):
         most, free, few = self.STEPS[step]
         if step not in self.judges:
             types = model.candidates(self.p, [x.type for x in self.queries], most, random.Random(self.seed), step > 0)
             self.judges[step] = model.Judge(self.p, types, free, most=2000)
-        return self.judges[step].answer(q.type, q.params, few, head)
+        return self.judges[step].answer(q.type, q.params, few)
 
 
 def judge(v, q, no):
     """(result, text) for one checked type; no: the checkers that reject it"""
     try:
         for step in range(len(v.STEPS)):
-            a = v.answer(q, step, any(no.values()))
+            a = v.answer(q, step)
             if not a.ok or a.grown == model.OPEN:
                 break
     except (model.TooLarge, RecursionError):
@@ -113,7 +111,7 @@ def judge(v, q, no):
         return ("approximation", "constraint with another type parameter") if rejects else ("same", "accepted")
     if not rejects:
         return "DEVIATION", "accepted, model: " + model.explain(a)
-    return ("F-56", "") if a.why in (model.ANY, model.HEAD) else ("same", "rejected")
+    return "same", "rejected"
 
 
 def one(job):

@@ -1007,7 +1007,15 @@ Festgelegt am 31.12.2026 mit M68. Das Referenzmodell `fr-model/transfer/` leitet
 - [E] R-16.7: Vom Rest eines endlos wachsenden Typs steht jetzt im Kapitel, was bisher nur §24z sagte: Er muss mit allen seinen Teilen selbst übertragbar sein. Mit `class Node<T> { Node<T[]>? next; }` ist also `Node<shared Box>` nicht übertragbar, obwohl kein Feld einen `T` hält.
 - [E] R-16.7: Eine Klasse zählt für ein Mixin auch, wenn sie es über ein anderes importiert. `SortedMap`, `SortedSet` und `StringBuilder` sind Klassen wie andere; nur `Map` und `Set` halten ihre Einträge nicht in Feldern.
 - [E] R-16.10: Eine generische Ausnahmeklasse wird an ihrer Definition geprüft wie generischer Code. Verworfen: jede Belegung einzeln zu prüfen; der Fehler stünde dann nicht bei der Klasse, die ihn hat.
-- Offen (F-56): Zählt die Schranke `Transferable`, wenn es um andere Typen geht? Mit `T : Transferable` rechnen beide Prüfer in generischem Code auch damit, dass `T` nicht übertragbar ist. An einer Klasse darunter urteilen sie nicht einheitlich: Mit `class Kid<U : Transferable> : Base<U?, U?>` ist `Base<T, T?>` erlaubt und `Base<T?, T>` nicht. Unsicher ist das nicht, weil es keinen Wert mit verletzter Schranke gibt.
+- F-56, ob `Transferable` zählt, wenn es um andere Typen geht, blieb hier offen und ist am selben Tag entschieden (§24ab).
+
+## 24ab. `Transferable` schließt nirgends etwas aus (31.12.2026)
+
+Festgelegt am 31.12.2026. Das Referenzmodell zu M68 zeigte, dass beide Prüfer die Schranke `Transferable` nicht einheitlich behandeln, wenn es um andere Typen geht. Der Nutzer hat F-56 nach Vorschlag entschieden.
+
+- [E] F-56, R-16.7, R-16.8: `Transferable` schließt nichts aus, weder eine Klasse (F-55) noch einen Typ, für den ein Typ-Parameter steht. Ein Wert vom Typ `T` gilt mit `T : Transferable` weiter als übertragbar, ebenso die Teile des Typs, für den `T` steht. Für einen Typ-Parameter einer Unterklasse oder importierenden Klasse zählt aber nur, was der geprüfte Typ über ihn sagt. Mit `class Kid<U : Transferable> : Base<U?, U?>` und einem Feld `U?` war `Base<T, T?>` ohne Schranke an `T` erlaubt und `Base<T?, T>` nicht; jetzt sind beide nur mit `T : Transferable` übertragbar. Legt der geprüfte Typ einen Typ-Parameter nicht fest (`class Kid<V : Transferable> : Base<i32>`), gilt er wie bisher wie im Rumpf.
+- [E] F-56, R-16.7: Dasselbe gilt für das, was aus `Transferable` folgt. Ist `T` übertragbar und steht für `shared U`, muss `U` kopierbar sein, und Klassen sind das nie. Beide Prüfer ließen deshalb `class Kid<U : Need> : Base<shared U>` für `Base<T>` weg, `class Kid : Base<shared Yes>` dagegen nicht. Jetzt zählen beide.
+- Folge: Beide Prüfer lehnen etwas mehr generischen Code ab, in der Entscheidungstabelle 432 von 165.480 Fällen. Betroffen sind nur Klassen unter dem geprüften Typ, die einen nicht übertragbaren Wert halten können, wenn jemand die Schranke verletzt. Urteile über geschlossene Typen ändern sich nicht. Verworfen: nur Typen zu zählen, die übertragbar sein können. Das hätte mehr Code erlaubt, aber in F-55 zu dem Widerspruch geführt, dass ein Typ genau dann übertragbar ist, wenn er es nicht ist. Verworfen auch: es bei der Abhängigkeit von der Reihenfolge der Typargumente zu lassen.
 
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 

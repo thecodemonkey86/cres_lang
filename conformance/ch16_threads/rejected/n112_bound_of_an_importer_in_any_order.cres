@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-16.8
+// Aussage: R-16.7/o, R-16.7/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Two<T, T?> ist wie Two<T?, T> nur mit übertragbarem T übertragbar, F-56).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+mixin Two<A, B> { }
+
+class Kid<U : Transferable> {
+    import Two<U?, U?>;
+
+public:
+    U? value;
+}
+
+class Generic {
+public:
+    static void f<T>(Two<T, T?> x) {
+        Check::test(x); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

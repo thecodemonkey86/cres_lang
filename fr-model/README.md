@@ -55,7 +55,7 @@ py -X utf8 ../cres-compiler/combos.py --transfer          # Decision table (rule
 | `transfer/compare.py` | Comparison with the checkers; exit code 1 for a deviation |
 | `transfer/test_model.py`, `transfer/crosscheck.txt` | Check of the model; 120 verdicts of a reader who knew only the chapters |
 
-`compare.py` tells apart what it finds. A deviation is a type that a checker accepts and the model does not, or one that it rejects without a named reason. A rejection that rests on an approximation from §24z or on the open question F-56 is counted, but it is no deviation. `open` means that the model itself has no answer because a type grows too fast.
+`compare.py` tells apart what it finds. A deviation is a type that a checker accepts and the model does not, or one that it rejects without a named reason. A rejection that rests on an approximation from §24z is counted, but it is no deviation. `open` means that the model itself has no answer because a type grows too fast.
 
 ## Text form
 

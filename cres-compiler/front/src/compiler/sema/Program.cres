@@ -2430,8 +2430,9 @@ public:
         return (copy(tparams[p].constraints), tparams[p].needsNew);
     }
 
-    // Was über einen Typ-Parameter bekannt ist: 1 übertragbar, 2 kopierbar, 4 eine Klasse. Außer den
-    // eingebauten Schranken erfüllt sie nur eine Klasse.
+    // Was über einen Typ-Parameter bekannt ist: 1 übertragbar, 2 kopierbar, 4 eine Klasse, 8 kopierbar, wenn
+    // er übertragbar ist (X, wo shared X für ein T : Transferable steht). Außer den eingebauten Schranken
+    // erfüllt sie nur eine Klasse.
     i64 known(Types T, i64 tp) {
         if (tp >= Types::UNKNOWN && tp < Types::WANTED) {
             return T.unknowns[tp - Types::UNKNOWN].known;
@@ -2448,7 +2449,7 @@ public:
 
     // Trägt der Typ-Parameter die Schranke Copyable (R-7.29)?
     bool paramCopyable(Types T, i64 tp) {
-        return (known(T, tp) & 2) != 0;
+        return (known(T, tp) & 10) != 0;
     }
 
     // Ist t ein kopierbarer Typ (R-5.26)? Ein Typ-Parameter ist es mit der Schranke Copyable.
@@ -2890,7 +2891,8 @@ public:
                 bool clash = false;
                 for (i64 q : T.params(found)) {
                     Unknown u = opened(T, q, fit);
-                    // Eine Klasse ist nie kopierbar
+                    // Eine Klasse ist nie kopierbar. Was nur aus Transferable folgt, schließt nichts aus
+                    // (F-56)
                     clash = clash || (u.known & 6) == 6;
                     if (q >= Types::UNKNOWN || !u.same(unknown(T, q))) {
                         u.nr = names.keys.length + 1;
@@ -3071,9 +3073,13 @@ public:
     }
 
     // Was für den Typ-Parameter q gilt, der mit fit offen bleibt: Mit T : Transferable und T = U? ist auch U
-    // übertragbar.
+    // übertragbar. Legt der geprüfte Typ q fest, zählt nur, was über diesen bekannt ist (F-56).
     Unknown opened(Types T, i64 q, Fit fit) {
-        Unknown u = unknown(T, q);
+        bool bound = false;
+        for (i64 v : fit.map.vals) {
+            bound = bound || T.params(v).contains(q);
+        }
+        Unknown u = bound ? given(T, q) : unknown(T, q);
         for (i64 i = 0; i < fit.map.keys.length; i++) {
             i64 v = fit.map.vals[i];
             Unknown from = given(T, fit.map.keys[i]);
@@ -3106,7 +3112,7 @@ public:
         } else if (k == TK::Vector || k == TK::Array || k == TK::Slice) {
             part = known & 1;
         } else if (k == TK::Shared && (known & 1) != 0) {
-            part = 3;
+            part = 9;
         }
         i64 all = 0;
         for (i64 x : T.args(t)) {
@@ -3116,7 +3122,7 @@ public:
     }
 
     // Was p an den Typ weitergibt, für den er steht. Bei einem gesuchten Typ-Parameter zählt die Schranke
-    // Transferable nicht, weil sie keine Klasse ausschließt (F-55).
+    // Transferable nicht, weil sie nichts ausschließt (F-55, F-56).
     Unknown given(Types T, i64 p) {
         Unknown u = unknown(T, p);
         if (p >= Types::WANTED) {

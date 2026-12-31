@@ -11,8 +11,8 @@ A type is a tuple whose first element names its form:
   ("shared", t)  ("weak", t)
   ("func", (p, ...), r)     Func<p, ..., r>
   ("param", name)           type parameter of the declaration in which the type is written
-  ("known", note, t)        only inside the model: the closed type t at a place where the text names a type
-                            parameter; note says what is known about that parameter (R-16.8), see model.py
+  ("known", note, t, who)   only inside the model: the closed type t at a place where the text names the type
+                            parameter who; note says what is known about it (R-16.8), see model.py
 
 This module only builds and prints; the verdicts are in model.py.
 """

@@ -282,7 +282,7 @@ def verdicts(groups):
             key = t, tuple(tuple(bounds) for _, bounds in params)
             if key not in known:
                 a = judge.answer(t, params)
-                names = [] if a.ok and a.grown != model.OPEN else judge.blockers(t, params, a.why or model.ANY)
+                names = [] if a.ok and a.grown != model.OPEN else judge.blockers(t, params, a.why or model.RULE)
                 known[key] = a, names[0] if names else None
             a, name = known[key]
             if a.ok and a.grown != model.OPEN:

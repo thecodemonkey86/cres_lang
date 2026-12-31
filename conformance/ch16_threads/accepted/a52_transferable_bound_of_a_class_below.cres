@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-16.8
+// Aussage: R-16.7/o, R-16.7/g, R-16.7/l
+// Erwartet: fehlerfrei (U ist übertragbar, weil T es ist, und V, weil kein Typ es festlegt).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class One<A> { }
+
+class KidOne<U : Transferable> : One<U?> {
+public:
+    U? value;
+}
+
+class Two<A, B> { }
+
+class KidTwo<U : Transferable> : Two<U?, U?> {
+public:
+    U? value;
+}
+
+class Three<A> { }
+
+class KidThree<V : Transferable> : Three<i32> {
+public:
+    V? value;
+}
+
+class Four<A> { }
+
+class KidFour<U> : Four<shared U> {
+public:
+    shared U? value;
+}
+
+class Generic {
+public:
+    static void part<T : Transferable>(One<T> x) {
+        Check::test(x);
+    }
+
+    static void nullable<T : Transferable>(One<T?> x) {
+        Check::test(x);
+    }
+
+    static void first<T : Transferable>(Two<T, T?> x) {
+        Check::test(x);
+    }
+
+    static void second<T : Transferable>(Two<T?, T> x) {
+        Check::test(x);
+    }
+
+    static void free(Three<i32> x) {
+        Check::test(x);
+    }
+
+    static void whole<T : Transferable>(Four<T> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

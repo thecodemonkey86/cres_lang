@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-16.8
+// Aussage: R-16.7/o
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (in Kid ist T der Typ shared Box, und Kid<shared Box> hält ihn in value).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Two<A, B> { }
+
+class Kid<U> : Two<U, shared Box> {
+public:
+    U? value;
+}
+
+class Generic {
+public:
+    static void f<T : Transferable>(Two<T, T> x) {
+        Check::test(x); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}
