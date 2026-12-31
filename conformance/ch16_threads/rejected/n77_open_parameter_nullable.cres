@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-6.20
+// Aussage: R-16.7/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (für V = i32? hält Inner<i32, V> ein Pair<i32?, i32?>, und Odd ist eines).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Pair<A, B> { }
+
+class Odd : Pair<i32?, i32?> {
+public:
+    shared Box? box;
+}
+
+class Outer<A> { }
+
+class Inner<W, V> : Outer<W> {
+public:
+    Pair<V, V?>? pair;
+}
+
+i32 main(string[] args) {
+    Outer<i32> x = new Outer<i32>();
+    Check::test(x); // FEHLER
+    return 0;
+}

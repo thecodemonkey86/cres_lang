@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/g
+// Erwartet: fehlerfrei (die Prüfung endet, obwohl jede Runde einen neuen offenen Typ-Parameter bringt).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Node<T> {
+public:
+    Link<T>? link;
+}
+
+class Link<T> { }
+
+// V legt Link<T> nicht fest
+class Step<T, V> : Link<T> {
+public:
+    Node<V>? next;
+}
+
+i32 main(string[] args) {
+    Node<i32> x = new Node<i32>();
+    x.link = new Step<i32, shared Box>();
+    Check::test(x);
+    return 0;
+}

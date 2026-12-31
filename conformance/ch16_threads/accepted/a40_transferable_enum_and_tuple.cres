@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/f
+// Erwartet: fehlerfrei (die Varianten von Shape und die Elemente des Tupels sind übertragbar, das Tag<Shape> also auch).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Item {
+public:
+    i64[] parts = [];
+}
+
+enum Shape { Dot, Line(i64 from, i64 to), Named(string name, Item item) }
+
+class Tag<T> {
+public:
+    T? value;
+}
+
+i32 main(string[] args) {
+    Check::test(Shape::Line(1, 2));
+    Check::test((1, "a", true));
+    Check::test(new Tag<Shape>());
+    Check::test(new Tag<(i32, Shape)>());
+    return 0;
+}

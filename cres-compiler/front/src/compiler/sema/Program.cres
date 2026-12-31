@@ -14,24 +14,62 @@ using compiler.project.ProjectKind;
 using compiler.project.SourceFile;
 using compiler.project.Diag;
 
-// Typargumente einer Klasse, unter denen ihr Kopf zu einem Typ passt (Program.fits)
+// Typargumente, unter denen zwei Typen derselbe sind (Program.unify)
 export class Fit {
 public:
+    // je Typ-Parameter sein Typ, in dem alle anderen schon eingesetzt sind
     Subst map = new Subst();
-    // je Eintrag: Der Parameter stand bisher nur als U?, ein ? am Wert kann also zu U gehören
-    bool[] loose = [];
+    // letzte vergebene Nummer eines offenen Typ-Parameters (Unknown.nr)
+    i64 nr = 0;
+    // Typ-Parameter, die nur als T? vorkommen: T = X? ergibt dort nichts anderes als T = X
+    i64[] onlyNullable = [];
 
-    void bind(i64 p, i64 v, bool open) mut {
-        map.keys.push(p);
-        map.vals.push(v);
-        loose.push(open);
+    constructor() { }
+
+    copy(Fit o) {
+        map = copy(o.map);
+        nr = o.nr;
+        onlyNullable = copy(o.onlyNullable);
+    }
+}
+
+// Stand einer Prüfung auf Übertragbarkeit (R-16.7)
+export class Reach {
+public:
+    // Typen, die schon geprüft sind oder gerade geprüft werden: Es gilt der größte Fixpunkt
+    Set<i64> seen = new Set<i64>();
+    // Wachsen die Typargumente dieser Klasse dabei ohne Ende, ohne und mit einem offenen Typ-Parameter
+    // (Program.grows)?
+    Map<(i64, bool), bool> grows = new Map<(i64, bool), bool>();
+    // Steht der Fehlertyp für den Rest eines gekürzten Typs (Program.cut)?
+    bool cut = false;
+    // So viele Ebenen bleiben höchstens von einem Typ, der dabei ohne Ende wächst
+    i64 levels;
+    // Zahl der Typen aus solchen Klassen, gezählt erst nach den ersten Program.TYPES Typen
+    i64 grown = 0;
+
+    constructor(i64 levels) {
+        this.levels = levels;
+    }
+
+    // Sind es zu viele? Mit weniger Ebenen dürfen es mehr sein.
+    bool full() {
+        return grown > Program::TYPES * Program::CUT / levels;
     }
 }
 
 export class Program {
 public:
-    // Schachtelung, ab der die Prüfung auf Übertragbarkeit einen Typ kürzt (cut)
+    // So viele Ebenen und Teile vergleicht die Prüfung auf Übertragbarkeit von einem Typ, der dabei ohne
+    // Ende wächst (cut)
     static const i64 CUT = 8;
+    static const i64 PARTS = 500;
+    // So viele solche Typen prüft sie, bevor sie es mit weniger Ebenen versucht (settled)
+    static const i64 TYPES = 500;
+    // So viele Typ-Parameter merkt sich Unknown.like. Ohne Grenze gäbe es mit jeder Klasse, deren
+    // Typ-Parameter eine andere Schranke hat, doppelt so viele Typen zu prüfen. Fehlt eine Schranke, lehnt
+    // die Prüfung höchstens zu viel ab.
+    static const i64 LIKE = 3;
     TypeDef[] defs = [];
     TParam[] tparams = [];
     // where-Schranken der Methode, deren Kopf oder Rumpf gerade geprüft wird (R-7.30): Typ-Parameter
@@ -1939,23 +1977,22 @@ private:
                     }
                     // where-Schranken (R-7.30) gelten schon für die Typen im Kopf
                     WhereInfo? wi = null;
+                    i64 head = pending.length;
                     if (m.kids.length > 5 && m.kids[5].kind == "where") {
-                        checkPending(mut T);
                         WhereInfo w = new WhereInfo();
                         whereOf(mut T, file, def, scope, m.kids[5], modifier, mut w.params, mut w.cons);
                         for (i64 k = 0; k < w.params.length; k++) {
                             w.args.push(T.param(w.params[k]));
-                            whereP.push(w.params[k]);
-                            whereC.push(w.cons[k]);
                         }
                         wi = w;
                     }
                     PInfo[] ps = params(mut T, file, scope, m.kids[3], "R-7.1");
                     Ret ret = resolveRet(mut T, file, scope, m.kids[0]);
-                    if (whereP.length > 0) {
-                        checkPending(mut T);
-                        whereP = [];
-                        whereC = [];
+                    if (wi != null) {
+                        for (i64 k = head; k < pending.length; k++) {
+                            pending[k].whereP = copy(wi.params);
+                            pending[k].whereC = copy(wi.cons);
+                        }
                     }
                     Access acc = access;
                     if (isMixin) {
@@ -2211,29 +2248,35 @@ public:
 
     // Erfüllt t das Mixin m (R-4.42, R-7.26)?
     bool satisfies(mut Types T, i64 t, i64 m) {
+        return canSatisfy(mut T, t, m, false);
+    }
+
+    // satisfies; mit open die Frage, ob t das Mixin m erfüllen kann, solange Typ-Parameter in beiden offen
+    // sind. Transferable schließt dabei nichts aus (F-55): Sonst könnte ein Typ genau dann übertragbar
+    // sein, wenn er es nicht ist.
+    bool canSatisfy(mut Types T, i64 t, i64 m, bool open) {
         if (T.kind(m) != TK::Named) {
             return true;
         }
         string mname = defs[T.idOf(m)].fullName();
-        if (T.isError(t)) {
+        if (T.isError(t) || open && T.kind(t) == TK::Param) {
             return true;
         }
         if (mname == "cres.sync.Transferable") {
-            return transferable(mut T, t);
+            return open || transferable(mut T, t);
         }
         if (mname == "cres.core.Copyable") {
-            return copyable(T, t);
+            return open ? uncopyable(T, t) != 2 : copyable(T, t);
         }
         bool eqOrHash = mname == "cres.core.Equatable" || mname == "cres.core.Hashable";
         if (T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) {
             // R-4.42: shared X erfüllt Equatable, Comparable und Hashable, wenn X sie erfüllt: Ihre
             // Methoden leihen nur, verglichen und gehasht wird das Objekt hinter dem Verweis. weak X
             // erfüllt keine Schranke, das Objekt kann schon freigegeben sein
-            if (T.nargs(m) > 0 && T.isError(T.arg(m, 0))) {
+            if (!open && T.nargs(m) > 0 && T.isError(T.arg(m, 0))) {
                 return true;
             }
-            bool self = T.nargs(m) == 0 || T.arg(m, 0) == t;
-            if (T.kind(t) == TK::Weak || !self || !(eqOrHash || mname == "cres.core.Comparable")) {
+            if (T.kind(t) == TK::Weak || !(eqOrHash || mname == "cres.core.Comparable") || !firstArgIs(mut T, m, t, open)) {
                 return false;
             }
             i64 x = T.arg(t, 0);
@@ -2243,10 +2286,10 @@ public:
                 i64 mid = T.idOf(m);
                 xm = T.named(mid, xargs);
             }
-            return satisfies(mut T, x, xm);
+            return canSatisfy(mut T, x, xm, open);
         }
         i64 u = t;
-        bool selfArg = T.nargs(m) == 0 || T.isError(T.arg(m, 0)) || (T.arg(m, 0) == u);
+        bool selfArg = firstArgIs(mut T, m, u, open);
         if (T.kind(u) == TK::Prim) {
             if (eqOrHash) {
                 return selfArg;
@@ -2279,7 +2322,7 @@ public:
                     i64 mid = T.idOf(m);
                     em = T.named(mid, eargs);
                 }
-                if (!satisfies(mut T, e, em)) {
+                if (!canSatisfy(mut T, e, em, open)) {
                     return false;
                 }
             }
@@ -2294,14 +2337,45 @@ public:
             return false;
         }
         if (T.kind(u) == TK::Named) {
-            return upcasts(mut T, t, m);
+            for (i64 s : supertypes(mut T, t)) {
+                if (same(mut T, s, m, open)) {
+                    return true;
+                }
+            }
+            return same(mut T, t, m, open);
         }
         return false;
+    }
+
+    // Steht im Mixin m der Typ t als Typargument, wie bei Equatable<T>, oder hat m keines?
+    bool firstArgIs(mut Types T, i64 m, i64 t, bool open) {
+        if (T.nargs(m) == 0) {
+            return true;
+        }
+        i64 a = T.arg(m, 0);
+        return T.isError(a) || same(mut T, a, t, open);
+    }
+
+    // Sind a und b derselbe Typ? Mit open genügt es, dass sie es sein können (unify)
+    bool same(mut Types T, i64 a, i64 b, bool open) {
+        if (a == b || !open) {
+            return a == b;
+        }
+        Fit none = noFit(T, [a, b]);
+        Fit[] fits = [];
+        unify(mut T, a, b, none, mut fits);
+        return fits.length > 0;
     }
 
     // Die eingebaute Einschränkung cres.sync.Transferable (R-16.8)
     bool isTransferableMixin(i64 d) {
         return defs[d].kind == DefKind::Mixin && defs[d].name == "Transferable" && defs[d].pkg == "cres.sync";
+    }
+
+    // Eingebaute Schranken, die auch Werte ohne Klasse erfüllen (R-4.42)
+    bool isValueMixin(i64 d) {
+        string name = defs[d].fullName();
+        return name == "cres.core.Equatable" || name == "cres.core.Hashable" || name == "cres.core.Comparable";
     }
 
     // Die eingebaute Schranke cres.core.Copyable (R-7.29)
@@ -2346,19 +2420,35 @@ public:
         return false;
     }
 
+    // constraintsOf und paramNeedsNew, auch für einen gesuchten Typ-Parameter (Types.WANTED): Für ihn gilt nur
+    // seine Deklaration.
+    (i64[], bool) declared(i64 tp) {
+        if (tp < Types::WANTED) {
+            return (constraintsOf(tp), paramNeedsNew(tp));
+        }
+        i64 p = tp - Types::WANTED;
+        return (copy(tparams[p].constraints), tparams[p].needsNew);
+    }
+
+    // Was über einen Typ-Parameter bekannt ist: 1 übertragbar, 2 kopierbar, 4 eine Klasse. Außer den
+    // eingebauten Schranken erfüllt sie nur eine Klasse.
+    i64 known(Types T, i64 tp) {
+        if (tp >= Types::UNKNOWN && tp < Types::WANTED) {
+            return T.unknowns[tp - Types::UNKNOWN].known;
+        }
+        (i64[] bounds, bool needsNew) = declared(tp);
+        i64 all = needsNew ? 4 : 0;
+        for (i64 c : bounds) {
+            if (T.kind(c) == TK::Named && !isValueMixin(T.idOf(c))) {
+                all = all | (isTransferableMixin(T.idOf(c)) ? 1 : (isCopyableMixin(T.idOf(c)) ? 2 : 4));
+            }
+        }
+        return all;
+    }
+
     // Trägt der Typ-Parameter die Schranke Copyable (R-7.29)?
     bool paramCopyable(Types T, i64 tp) {
-        for (i64 c : tparams[tp].constraints) {
-            if (T.kind(c) == TK::Named && isCopyableMixin(T.idOf(c))) {
-                return true;
-            }
-        }
-        for (i64 i = 0; i < whereP.length; i++) {
-            if (whereP[i] == tp && whereC[i] >= 0 && T.kind(whereC[i]) == TK::Named && isCopyableMixin(T.idOf(whereC[i]))) {
-                return true;
-            }
-        }
-        return false;
+        return (known(T, tp) & 2) != 0;
     }
 
     // Ist t ein kopierbarer Typ (R-5.26)? Ein Typ-Parameter ist es mit der Schranke Copyable.
@@ -2611,11 +2701,8 @@ public:
         }
         i64 d = T.idOf(t);
         bool isMixin = defs[d].kind == DefKind::Mixin;
-        if (!isMixin) {
-            i64[] own1 = [t];
-            if (defs[d].kind != DefKind::Class || !fieldsTransferable(mut T, t, mut own1)) {
-                return "";
-            }
+        if (!isMixin && (defs[d].kind != DefKind::Class || !settled(t, (mut Reach reach) => fieldsTransferable(mut T, t, mut reach)))) {
+            return "";
         }
         string[] names = [];
         for (i64 k = 0; k < defs.length; k++) {
@@ -2624,8 +2711,8 @@ public:
             }
             bool blocks = false;
             for (i64 st : typesUnder(mut T, k, t)) {
-                i64[] seen = [t];
-                blocks = blocks || !(isMixin ? fieldsTransferable(mut T, st, mut seen) : ownFieldsTransferable(mut T, st, mut seen));
+                blocks = blocks || !settled(t, (mut Reach reach) =>
+                    isMixin ? fieldsTransferable(mut T, st, mut reach) : ownFieldsTransferable(mut T, st, mut reach));
             }
             if (blocks) {
                 names.push(defs[k].name);
@@ -2640,8 +2727,24 @@ public:
 
     // R-16.7: Darf ein Wert dieses Typs in einen anderen Thread gelangen?
     bool transferable(mut Types T, i64 t) {
-        i64[] seen = [];
-        return transferableIn(mut T, t, mut seen);
+        return settled(-1, (mut Reach reach) => transferableIn(mut T, t, mut reach));
+    }
+
+    // Ergebnis der Prüfung check; der Typ seen gilt dabei als übertragbar (-1: keiner). Entstehen aus
+    // Klassen, deren Typargumente ohne Ende wachsen, zu viele Typen, beginnt sie von vorn und kürzt diese
+    // auf halb so viele Ebenen. So hängt das Ergebnis nicht von der Reihenfolge der Klassen ab.
+    static bool settled(i64 seen, Func<mut Reach, bool> check) {
+        for (i64 levels = CUT; levels > 0; levels = levels / 2) {
+            Reach reach = new Reach(levels);
+            if (seen >= 0) {
+                reach.seen.add(seen);
+            }
+            bool ok = check(mut reach);
+            if (!reach.full()) {
+                return ok;
+            }
+        }
+        return false;
     }
 
     // eigener Typ einer Klasse mit ihren Typ-Parametern als Argumenten
@@ -2653,7 +2756,7 @@ public:
         return T.named(d, args);
     }
 
-    bool transferableIn(mut Types T, i64 t, mut i64[] seen) {
+    bool transferableIn(mut Types T, i64 t, mut Reach reach) {
         if (T.kind(t) == TK::Error || T.kind(t) == TK::Null || T.kind(t) == TK::Prim) {
             return true;
         }
@@ -2661,53 +2764,50 @@ public:
             return false;
         }
         if (T.kind(t) == TK::Shared) {
-            // R-4.52: Vor einem kopierbaren Typ ändert shared nichts
+            // R-4.52: Vor einem kopierbaren Typ ändert shared nichts. Von einem gekürzten Rest weiß
+            // niemand, ob er kopierbar ist
             var plain = T.arg(t, 0);
-            return uncopyable(T, plain) == 0 && transferableIn(mut T, plain, mut seen);
+            return uncopyable(T, plain) == 0 && !(reach.cut && T.hasError(plain)) && transferableIn(mut T, plain, mut reach);
         }
         if (T.kind(t) == TK::Nullable || T.kind(t) == TK::Vector || T.kind(t) == TK::Array || T.kind(t) == TK::Slice) {
             var tArg = T.arg(t, 0);
-            return transferableIn(mut T, tArg, mut seen);
+            return transferableIn(mut T, tArg, mut reach);
         }
         if (T.kind(t) == TK::Tuple) {
             for (i64 x : T.args(t)) {
-                if (!transferableIn(mut T, x, mut seen)) {
+                if (!transferableIn(mut T, x, mut reach)) {
                     return false;
                 }
             }
             return true;
         }
         if (T.kind(t) == TK::Param) {
-            for (i64 c : constraintsOf(T.idOf(t))) {
-                if (T.kind(c) == TK::Named && isTransferableMixin(T.idOf(c))) {
-                    return true;
-                }
-            }
-            return false;
+            return (known(T, T.idOf(t)) & 1) != 0;
         }
-        if (deeper(T, t, CUT)) {
-            i64 flat = cut(mut T, t, CUT, mut seen);
-            return flat >= 0 && transferableIn(mut T, flat, mut seen);
-        }
-        if (hasTy(seen, t)) {
-            return true;
-        }
-        seen.push(t);
         i64 d = T.idOf(t);
-        if (defs[d].pkg == "cres.sync" && projStd[defs[d].project]) {
-            string n = defs[d].name;
-            return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver" || n == "ThreadPool" || n == "Select"
-                || n == "Mutex" || n == "RwLock" || n == "AtomicI64" || n == "AtomicBool";
+        i64 levels = room(T, t, reach.levels);
+        if (deeper(T, t, levels) && growing(mut T, t, mut reach)) {
+            i64 flat = cut(mut T, t, levels, mut reach);
+            return flat >= 0 && transferableIn(mut T, flat, mut reach);
         }
-        if (defs[d].isExtern) {
+        if (reach.seen.contains(t)) {
             return true;
+        }
+        reach.seen.add(t);
+        if (reach.seen.length() > TYPES && growing(mut T, t, mut reach)) {
+            reach.grown++;
+            if (reach.full()) {
+                return false;
+            }
+        }
+        bool? fixed = transferFixed(d);
+        if (fixed != null) {
+            return fixed;
         }
         if (defs[d].kind == DefKind::Enum) {
-            Subst map = substMap(d, T.args(t));
             for (VariantInfo v : defs[d].variants) {
                 for (PInfo f : v.fields) {
-                    var substTy = T.subst(f.ty, map);
-                    if (!transferableIn(mut T, substTy, mut seen)) {
+                    if (!transferableIn(mut T, f.ty, mut reach)) {
                         return false;
                     }
                 }
@@ -2715,7 +2815,7 @@ public:
             return true;
         }
         if (defs[d].kind == DefKind::Class) {
-            if (!fieldsTransferable(mut T, t, mut seen)) {
+            if (!fieldsTransferable(mut T, t, mut reach)) {
                 return false;
             }
             // jede Unterklasse im Programm: Der Wert kann zur Laufzeit eine sein
@@ -2724,7 +2824,7 @@ public:
                     continue;
                 }
                 for (i64 st : typesUnder(mut T, s, t)) {
-                    if (!ownFieldsTransferable(mut T, st, mut seen)) {
+                    if (!ownFieldsTransferable(mut T, st, mut reach)) {
                         return false;
                     }
                 }
@@ -2737,7 +2837,7 @@ public:
                 continue;
             }
             for (i64 ct : typesUnder(mut T, c, t)) {
-                if (!fieldsTransferable(mut T, ct, mut seen)) {
+                if (!fieldsTransferable(mut T, ct, mut reach)) {
                     return false;
                 }
             }
@@ -2745,18 +2845,61 @@ public:
         return true;
     }
 
+    // R-16.7: Klassen, bei denen die Übertragbarkeit nicht von ihren Feldern abhängt; sonst null
+    bool? transferFixed(i64 d) {
+        if (defs[d].pkg == "cres.sync" && projStd[defs[d].project]) {
+            string n = defs[d].name;
+            return n == "Thread" || n == "Task" || n == "Sender" || n == "Receiver" || n == "ThreadPool" || n == "Select"
+                || n == "Mutex" || n == "RwLock" || n == "AtomicI64" || n == "AtomicBool";
+        }
+        if (defs[d].isExtern) {
+            return true;
+        }
+        return null;
+    }
+
     // Typen der Klasse s, deren Werte in einem Ort vom Typ b liegen können, einer Basisklasse oder
     // eines Mixins von s (R-16.7): aus Child<U> : Base<U[]> wird für Base<i32[]> Child<i32>, für
-    // Base<i32> keiner. Was b nicht festlegt, bleibt offen. Mehrere gibt es, wenn s ein Mixin mit
-    // verschiedenen Typargumenten importiert.
+    // Base<i32> keiner. Mehrere gibt es, wenn s ein Mixin mit verschiedenen Typargumenten importiert
+    // oder mehr als eine Belegung passt (unify). Eine Belegung, die eine Schranke von s nicht erfüllt,
+    // zählt nicht. Was b nicht festlegt, bleibt offen (Unknown).
     i64[] typesUnder(mut Types T, i64 s, i64 b) {
-        i64 st = selfType(mut T, s);
+        i64[] args = [];
+        for (i64 tp : defs[s].tparams) {
+            args.push(T.param(tp + Types::WANTED));
+        }
+        i64 st = T.named(s, args);
+        Fit none = noFit(T, [b]);
         i64[] out = [];
+        Set<i64> seen = new Set<i64>();
         for (i64 sup : supertypes(mut T, st)) {
-            if (T.kind(sup) == TK::Named && T.idOf(sup) == T.idOf(b)) {
-                Fit fit = new Fit();
-                if (fits(mut T, sup, b, defs[s].tparams, mut fit)) {
-                    i64 found = T.subst(st, fit.map);
+            if (T.kind(sup) != TK::Named || T.idOf(sup) != T.idOf(b)) {
+                continue;
+            }
+            Fit[] fits = [];
+            unify(mut T, sup, b, none, mut fits);
+            for (Fit fit : fits) {
+                if (!allowed(mut T, fit)) {
+                    continue;
+                }
+                i64 found = T.subst(st, fit.map);
+                // Die offenen zählen in der Reihenfolge ihrer ersten Stelle, damit derselbe Typ derselbe
+                // bleibt. Einer aus geprüftem Code, über den nicht mehr bekannt ist als vorher, bleibt, was er
+                // war
+                Subst names = new Subst();
+                bool clash = false;
+                for (i64 q : T.params(found)) {
+                    Unknown u = opened(T, q, fit);
+                    // Eine Klasse ist nie kopierbar
+                    clash = clash || (u.known & 6) == 6;
+                    if (q >= Types::UNKNOWN || !u.same(unknown(T, q))) {
+                        u.nr = names.keys.length + 1;
+                        names.put(q, T.unknown(u));
+                    }
+                }
+                found = T.subst(found, names);
+                if (!clash && !seen.contains(found)) {
+                    seen.add(found);
                     out.push(found);
                 }
             }
@@ -2764,84 +2907,258 @@ public:
         return out;
     }
 
-    // Kann a derselbe Typ sein wie b, und mit welchen Typargumenten? params sind die Typ-Parameter der
-    // Klasse, in deren Kopf a steht; jeder andere Typ-Parameter kann jeder Typ sein.
-    bool fits(mut Types T, i64 a, i64 b, i64[] params, mut Fit fit) {
-        i64[] none = [];
-        TK ka = T.kind(a);
-        TK kb = T.kind(b);
-        if (ka == TK::Param && hasTy(params, T.idOf(a))) {
-            i64 k = indexOfInt(fit.map.keys, T.idOf(a));
-            if (k < 0) {
-                fit.bind(T.idOf(a), b, false);
+    // Anfang für unify: noch kein Typargument, und neue offene Typ-Parameter zählen hinter denen in ts
+    Fit noFit(Types T, i64[] ts) {
+        Fit fit = new Fit();
+        for (i64 t : ts) {
+            for (i64 p : T.params(t)) {
+                i64 nr = unknown(T, p).nr;
+                if (nr > fit.nr) {
+                    fit.nr = nr;
+                }
+                bool only = true;
+                for (i64 x : ts) {
+                    only = only && !bare(T, x, p);
+                }
+                if (only) {
+                    fit.onlyNullable.push(p);
+                }
+            }
+        }
+        return fit;
+    }
+
+    // Kommt der Typ-Parameter p in t anders vor als mit ?
+    bool bare(Types T, i64 t, i64 p) {
+        if (T.kind(t) == TK::Param) {
+            return T.idOf(t) == p;
+        }
+        for (i64 x : T.args(t)) {
+            if (!(T.kind(t) == TK::Nullable && T.kind(x) == TK::Param) && bare(T, x, p)) {
                 return true;
             }
-            i64 v = fit.map.vals[k];
-            if (!fit.loose[k]) {
-                return fits(mut T, v, b, none, mut fit);
-            }
-            i64 inner = nonNull(T, b);
-            if (!fits(mut T, v, inner, none, mut fit)) {
-                return false;
-            }
-            fit.map.vals[k] = b;
-            fit.loose[k] = false;
-            return true;
         }
-        if (ka == TK::Error || kb == TK::Error) {
-            for (i64 x : T.args(a)) {
-                discard fits(mut T, x, b, params, mut fit);
-            }
-            return true;
+        return false;
+    }
+
+    // Unter welchen Typargumenten sind x und y derselbe Typ? Jedes Ergebnis erweitert fit und kommt zu
+    // out; mehrere gibt es, weil U? sowohl mit U = X als auch mit U = X? der Typ X? ist (R-6.20). Der
+    // Fehlertyp kann an jeder Stelle ein anderer übertragbarer Typ sein (cut).
+    void unify(mut Types T, i64 x, i64 y, Fit fit, mut Fit[] out) {
+        i64 a = T.subst(x, fit.map);
+        i64 b = T.subst(y, fit.map);
+        if (a == b) {
+            out.push(copy(fit));
+            return;
         }
+        TK ka = T.kind(a);
+        TK kb = T.kind(b);
         if (ka == TK::Param || kb == TK::Param) {
-            return true;
+            // Von zweien bleibt der mit der kleineren Nummer stehen: zuerst einer aus geprüftem Code, zuletzt
+            // ein gesuchter
+            bool left = kb != TK::Param || ka == TK::Param && T.idOf(a) > T.idOf(b);
+            bind(mut T, left ? a : b, left ? b : a, fit, mut out);
+            return;
         }
-        if ((ka == TK::Shared) != (kb == TK::Shared)) {
-            // R-4.52: Vor einem kopierbaren Typ ändert shared nichts
-            i64 x = ka == TK::Shared ? T.arg(a, 0) : a;
-            i64 y = kb == TK::Shared ? T.arg(b, 0) : b;
-            return uncopyable(T, x) != 2 && uncopyable(T, y) != 2 && fits(mut T, x, y, params, mut fit);
+        i64[] xs = T.args(a);
+        i64[] ys = T.args(b);
+        if (ka == TK::Error || kb == TK::Error) {
+            i64[] parts = ka == TK::Error ? ys : xs;
+            i64[] rest = [];
+            for (i64 k = 0; k < parts.length; k++) {
+                rest.push(T.error());
+            }
+            unifyAll(mut T, rest, parts, fit, mut out);
+            return;
         }
-        if (ka != kb || T.idOf(a) != T.idOf(b) || T.nargs(a) != T.nargs(b)) {
-            return false;
+        if (ka != kb || T.idOf(a) != T.idOf(b) || xs.length != ys.length || xs.length == 0) {
+            return;
+        }
+        if (T.size(a) >= 0 && T.size(b) >= 0 && T.size(a) != T.size(b)) {
+            return;
         }
         // Zwei Funktionstypen mit gleich vielen Parametern haben gleich viele Modi
         for (i64 i = 0; i < T.nmodes(a); i++) {
             if (T.mode(a, i) != T.mode(b, i)) {
-                return false;
+                return;
             }
         }
-        if (T.size(a) >= 0 && T.size(b) >= 0 && T.size(a) != T.size(b)) {
-            return false;
+        unifyAll(mut T, xs, ys, fit, mut out);
+        if (ka == TK::Nullable && T.kind(xs[0]) == TK::Param && !fit.onlyNullable.contains(T.idOf(xs[0]))) {
+            unify(mut T, xs[0], b, fit, mut out);
         }
-        if (T.nargs(a) == 0) {
-            return a == b;
+        if (ka == TK::Nullable && T.kind(ys[0]) == TK::Param && !fit.onlyNullable.contains(T.idOf(ys[0]))) {
+            unify(mut T, ys[0], a, fit, mut out);
         }
-        if (ka == TK::Nullable && T.kind(T.arg(a, 0)) == TK::Param && hasTy(params, T.idOf(T.arg(a, 0)))) {
-            // U? passt zu X? mit U = X und mit U = X?
-            i64 u = T.idOf(T.arg(a, 0));
-            i64 k = indexOfInt(fit.map.keys, u);
-            i64 inner = T.arg(b, 0);
-            if (k >= 0) {
-                i64 v = nonNull(T, fit.map.vals[k]);
-                return fits(mut T, v, inner, none, mut fit);
+    }
+
+    // unify für mehrere Paare von Typen zugleich
+    void unifyAll(mut Types T, i64[] xs, i64[] ys, Fit fit, mut Fit[] out) {
+        Fit[] fits = [];
+        fits.push(copy(fit));
+        for (i64 i = 0; i < xs.length; i++) {
+            Fit[] next = [];
+            for (Fit f : fits) {
+                unify(mut T, xs[i], ys[i], f, mut next);
             }
-            fit.bind(u, inner, true);
-            return true;
+            fits = next;
         }
-        for (i64 i = 0; i < T.nargs(a); i++) {
-            var ai = T.arg(a, i);
-            var bi = T.arg(b, i);
-            if (!fits(mut T, ai, bi, params, mut fit)) {
+        for (Fit f : fits) {
+            out.push(copy(f));
+        }
+    }
+
+    // Setzt x für den Typ-Parameter t ein. T und T[] sind nie derselbe Typ, T und T? sind es mit jedem
+    // nullbaren: T ist dann M?, und für M gilt, was für T gilt.
+    void bind(mut Types T, i64 t, i64 x, Fit fit, mut Fit[] out) {
+        i64 p = T.idOf(t);
+        i64 v = x;
+        Fit more = copy(fit);
+        if (x == T.nullable(t)) {
+            more.nr++;
+            Unknown m = given(T, p);
+            m.nr = more.nr;
+            i64 inner = T.unknown(m);
+            v = T.nullable(inner);
+        }
+        if (T.mentions(v, t)) {
+            return;
+        }
+        Subst one = new Subst();
+        one.put(p, v);
+        for (i64 i = 0; i < more.map.vals.length; i++) {
+            more.map.vals[i] = T.subst(fit.map.vals[i], one);
+        }
+        more.map.put(p, v);
+        out.push(more);
+    }
+
+    // Erfüllen die Typargumente in fit die Schranken ihrer Typ-Parameter (R-7.25, R-7.26)? Es genügt,
+    // dass sie es mit dem können, was noch offen ist.
+    bool allowed(mut Types T, Fit fit) {
+        for (i64 i = 0; i < fit.map.keys.length; i++) {
+            i64 p = fit.map.keys[i];
+            i64 v = fit.map.vals[i];
+            if (T.kind(v) == TK::Error || T.kind(v) == TK::Param) {
+                continue;
+            }
+            Unknown u = unknown(T, p);
+            if ((u.known & 2) != 0 && uncopyable(T, v) == 2) {
                 return false;
+            }
+            for (i64 of : u.like) {
+                (i64[] bounds, bool needsNew) = declared(of);
+                if (needsNew && !satisfiesNew(T, v)) {
+                    return false;
+                }
+                for (i64 c : bounds) {
+                    // Die Schranke kann andere Typ-Parameter ihrer Deklaration nennen. Bei einem offenen ist
+                    // nicht mehr bekannt, wofür sie stehen: Dort passt jeder Typ
+                    Subst named = new Subst();
+                    for (i64 q : T.params(c)) {
+                        i64 other = of < Types::WANTED ? q : q + Types::WANTED;
+                        i64 o = T.param(other);
+                        named.put(q, other == of ? v : (p == of ? T.subst(o, fit.map) : T.error()));
+                    }
+                    i64 bound = T.subst(c, named);
+                    if (!canSatisfy(mut T, v, bound, true)) {
+                        return false;
+                    }
+                }
             }
         }
         return true;
     }
 
-    static i64 nonNull(Types T, i64 t) {
-        return T.kind(t) == TK::Nullable ? T.arg(t, 0) : t;
+    // Was für den Typ-Parameter q gilt, der mit fit offen bleibt: Mit T : Transferable und T = U? ist auch U
+    // übertragbar.
+    Unknown opened(Types T, i64 q, Fit fit) {
+        Unknown u = unknown(T, q);
+        for (i64 i = 0; i < fit.map.keys.length; i++) {
+            i64 v = fit.map.vals[i];
+            Unknown from = given(T, fit.map.keys[i]);
+            u.known = u.known | within(T, v, q, from.known);
+            if (T.kind(v) != TK::Param || T.idOf(v) != q) {
+                continue;
+            }
+            for (i64 p : from.like) {
+                if (!u.like.contains(p)) {
+                    u.like.push(p);
+                }
+            }
+        }
+        u.like.sort();
+        while (u.like.length > LIKE) {
+            discard u.like.pop();
+        }
+        return u;
+    }
+
+    // Was davon für den Typ-Parameter q gilt, wenn known für t gilt
+    i64 within(Types T, i64 t, i64 q, i64 known) {
+        TK k = T.kind(t);
+        if (k == TK::Param) {
+            return T.idOf(t) == q ? known : 0;
+        }
+        i64 part = 0;
+        if (k == TK::Nullable || k == TK::Tuple) {
+            part = known;
+        } else if (k == TK::Vector || k == TK::Array || k == TK::Slice) {
+            part = known & 1;
+        } else if (k == TK::Shared && (known & 1) != 0) {
+            part = 3;
+        }
+        i64 all = 0;
+        for (i64 x : T.args(t)) {
+            all = all | within(T, x, q, part);
+        }
+        return all;
+    }
+
+    // Was p an den Typ weitergibt, für den er steht. Bei einem gesuchten Typ-Parameter zählt die Schranke
+    // Transferable nicht, weil sie keine Klasse ausschließt (F-55).
+    Unknown given(Types T, i64 p) {
+        Unknown u = unknown(T, p);
+        if (p >= Types::WANTED) {
+            u.known = u.known & 6;
+        }
+        return u;
+    }
+
+    // Ein Typ-Parameter so, wie er in den geprüften Typen steht: was über ihn bekannt ist und welche
+    // Schranken er hat
+    Unknown unknown(Types T, i64 p) {
+        if (p >= Types::UNKNOWN && p < Types::WANTED) {
+            return copy(T.unknowns[p - Types::UNKNOWN]);
+        }
+        (i64[] bounds, bool needsNew) = declared(p);
+        bool more = needsNew;
+        for (i64 c : bounds) {
+            more = more || T.kind(c) != TK::Named || !isTransferableMixin(T.idOf(c)) && !isCopyableMixin(T.idOf(c));
+        }
+        i64[] like = [];
+        if (more) {
+            like.push(p);
+        }
+        return new Unknown(like, known(T, p));
+    }
+
+    // Wie viele von so vielen Ebenen des Typs t passen in die Grenze PARTS?
+    i64 room(Types T, i64 t, i64 levels) {
+        i64 n = levels;
+        while (n > 1 && countParts(T, t, n) > PARTS) {
+            n--;
+        }
+        return n;
+    }
+
+    // Zahl der Teile von t bis zur Tiefe n; über PARTS genügt „mehr“
+    i64 countParts(Types T, i64 t, i64 n) {
+        i64 sum = 0;
+        for (i64 i = 0; n > 0 && sum <= PARTS && i < T.nargs(t); i++) {
+            sum += 1 + countParts(T, T.arg(t, i), n - 1);
+        }
+        return sum;
     }
 
     // Ist t mehr als n-fach geschachtelt?
@@ -2855,24 +3172,28 @@ public:
     }
 
     // t ohne die Teile unterhalb der Tiefe n: An ihrer Stelle steht der Fehlertyp, der zu allem passt.
-    // So endet die Prüfung auch bei Typen, die dabei wachsen (Node<T> mit einem Feld Node<T[]>?). -1,
-    // wenn ein solcher Teil nicht übertragbar ist
-    i64 cut(mut Types T, i64 t, i64 n, mut i64[] seen) {
+    // So endet die Prüfung auch bei Typen, die dabei ohne Ende wachsen (grows). -1, wenn ein solcher
+    // Teil nicht übertragbar ist
+    i64 cut(mut Types T, i64 t, i64 n, mut Reach reach) {
         if (T.nargs(t) == 0) {
             return t;
         }
         if (n == 0) {
-            return solid(mut T, t, mut seen) ? T.error() : -1;
+            reach.cut = true;
+            return solid(mut T, t, mut reach) ? T.error() : -1;
         }
         i64[] targs = [];
         for (i64 x : T.args(t)) {
-            i64 c = cut(mut T, x, n - 1, mut seen);
+            i64 c = cut(mut T, x, n - 1, mut reach);
             if (c < 0) {
                 return -1;
             }
             targs.push(c);
         }
         TK k = T.kind(t);
+        if (k == TK::Nullable) {
+            return T.nullable(targs[0]);
+        }
         i64 id = T.idOf(t);
         i64 size = T.size(t);
         Mode[] modes = T.modes(t);
@@ -2880,28 +3201,169 @@ public:
     }
 
     // Ist t mit allen seinen Teilen übertragbar?
-    bool solid(mut Types T, i64 t, mut i64[] seen) {
-        if (!transferableIn(mut T, t, mut seen)) {
+    bool solid(mut Types T, i64 t, mut Reach reach) {
+        if (!transferableIn(mut T, t, mut reach)) {
             return false;
         }
         for (i64 x : T.args(t)) {
-            if (!solid(mut T, x, mut seen)) {
+            if (!solid(mut T, x, mut reach)) {
                 return false;
             }
         }
         return true;
     }
 
+    // grows für die Klasse des Typs t, je Prüfung nur einmal bestimmt
+    bool growing(mut Types T, i64 t, mut Reach reach) {
+        (i64, bool) key = (T.idOf(t), T.mentionsParam(t));
+        bool? known = reach.grows.get(key);
+        if (known != null) {
+            return known;
+        }
+        bool g = grows(mut T, key.0, key.1);
+        reach.grows.put(key, g);
+        return g;
+    }
+
+    // Wächst ein Typargument der Klasse d ohne Ende, wenn die Prüfung auf Übertragbarkeit ihren Feldern,
+    // Basisklassen und Unterklassen folgt? Dann führt ein Weg von ihrem Typ-Parameter zu ihm zurück, auf
+    // dem mehr Ebenen dazukommen als wegfallen (flows).
+    bool grows(mut Types T, i64 d, bool open) {
+        if (defs[d].tparams.length == 0) {
+            return false;
+        }
+        (i64, i64, i64)[] steps = flows(mut T, open);
+        for (i64 p : defs[d].tparams) {
+            bool[] to = reached(steps, p, false);
+            bool[] from = reached(steps, p, true);
+            i64[] depth = [];
+            for (i64 q = 0; q < tparams.length; q++) {
+                depth.push(0);
+            }
+            // Ohne einen solchen Kreis steht die größte Tiefe nach so vielen Runden fest, wie es
+            // Typ-Parameter gibt
+            bool more = true;
+            for (i64 round = 0; more && round <= tparams.length; round++) {
+                more = false;
+                for ((i64 a, i64 b, i64 by) : steps) {
+                    if (to[a] && from[a] && to[b] && from[b] && depth[a] + by > depth[b]) {
+                        depth[b] = depth[a] + by;
+                        more = true;
+                    }
+                }
+            }
+            if (more) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Welche Typ-Parameter erreicht man über steps von p aus, mit back: von welchen aus erreicht man p?
+    bool[] reached((i64, i64, i64)[] steps, i64 p, bool back) {
+        bool[] found = [];
+        for (i64 q = 0; q < tparams.length; q++) {
+            found.push(q == p);
+        }
+        bool more = true;
+        while (more) {
+            more = false;
+            for ((i64 a, i64 b, i64 _) : steps) {
+                i64 from = back ? b : a;
+                i64 to = back ? a : b;
+                if (found[from] && !found[to]) {
+                    found[to] = true;
+                    more = true;
+                }
+            }
+        }
+        return found;
+    }
+
+    // Wie die Prüfung Typargumente weitergibt: von welchem Typ-Parameter an welchen und wie viele Ebenen
+    // tiefer. Ein Feld Node<T[]>? in Node<T> gibt T eine Ebene tiefer an T weiter, Child<U> : Base<U[]>
+    // umgekehrt das Typargument von Base eine Ebene flacher an U.
+    //
+    // Mit open ist im Typ noch ein Typ-Parameter offen. Child<U, V> : Base<U, U, V> macht dann aus
+    // Base<X, Y[], X> auch für V ein Y[], und Child<U, V> : Base<U[], V> aus Base<X, X> ein U[]: Steht im Kopf
+    // ein Typ-Parameter zweimal oder neben einem anderen tiefer, kann jedes Typargument jedem beliebig
+    // viele Ebenen geben.
+    (i64, i64, i64)[] flows(mut Types T, bool open) {
+        (i64, i64, i64)[] out = [];
+        for (i64 d = 0; d < defs.length; d++) {
+            if (defs[d].kind != DefKind::Class || transferFixed(d) != null) {
+                continue;
+            }
+            i64[] held = [];
+            for (FieldInfo f : defs[d].fields) {
+                if (!f.isStatic) {
+                    held.push(f.ty);
+                }
+            }
+            if (defs[d].baseType >= 0) {
+                held.push(defs[d].baseType);
+            }
+            while (held.length > 0) {
+                i64 t = held.pop();
+                passed(T, t, mut out);
+                for (i64 x : T.args(t)) {
+                    held.push(x);
+                }
+            }
+            i64 self = selfType(mut T, d);
+            for (i64 sup : supertypes(mut T, self)) {
+                (i64, i64, i64)[] head = [];
+                passed(T, sup, mut head);
+                bool mixes = false;
+                Set<i64> met = new Set<i64>();
+                for ((i64 p, i64 q, i64 depth) : head) {
+                    out.push((q, p, -depth));
+                    mixes = mixes || depth > 0 || met.contains(p);
+                    met.add(p);
+                }
+                i64 n = open && mixes && head.length > 1 ? head.length : 0;
+                for (i64 i = 0; i < n * n; i++) {
+                    out.push((head[i / n].1, head[i % n].0, 4294967296));
+                }
+            }
+        }
+        return out;
+    }
+
+    // Die Typ-Parameter in den Typargumenten von t: jeder mit dem Typ-Parameter, für den sein
+    // Typargument steht, und seiner Tiefe darin. ? zählt nicht, weil es nie zweimal steht (R-6.20).
+    void passed(Types T, i64 t, mut (i64, i64, i64)[] out) {
+        if (T.kind(t) != TK::Named) {
+            return;
+        }
+        for (i64 i = 0; i < T.nargs(t); i++) {
+            i64 q = defs[T.idOf(t)].tparams[i];
+            i64[] parts = [T.arg(t, i)];
+            i64[] depths = [0];
+            while (parts.length > 0) {
+                i64 x = parts.pop();
+                i64 depth = depths.pop();
+                if (T.kind(x) == TK::Param) {
+                    out.push((T.idOf(x), q, depth));
+                }
+                for (i64 y : T.args(x)) {
+                    parts.push(y);
+                    depths.push(T.kind(x) == TK::Nullable ? depth : depth + 1);
+                }
+            }
+        }
+    }
+
     // Felder der Klasse selbst (mit eingesetzten Typargumenten). Map und Set sind eingebaut und
     // haben kein Feld für ihre Einträge; ihre Typargumente zählen wie Feldtypen.
-    bool ownFieldsTransferable(mut Types T, i64 t, mut i64[] seen) {
+    bool ownFieldsTransferable(mut Types T, i64 t, mut Reach reach) {
         if (T.kind(t) != TK::Named) {
             return true;
         }
         i64 d = T.idOf(t);
         if (defs[d].pkg == "cres.collections" && (defs[d].name == "Map" || defs[d].name == "Set") && projStd[defs[d].project]) {
             for (i64 a : T.args(t)) {
-                if (!transferableIn(mut T, a, mut seen)) {
+                if (!transferableIn(mut T, a, mut reach)) {
                     return false;
                 }
             }
@@ -2913,7 +3375,7 @@ public:
             }
             var tId = T.idOf(t);
             i64 ft = T.subst(defs[tId].fields[i].ty, map);
-            if (!transferableIn(mut T, ft, mut seen)) {
+            if (!transferableIn(mut T, ft, mut reach)) {
                 return false;
             }
         }
@@ -2921,10 +3383,10 @@ public:
     }
 
     // Felder der Klasse und ihrer Basisklassen
-    bool fieldsTransferable(mut Types T, i64 t, mut i64[] seen) {
+    bool fieldsTransferable(mut Types T, i64 t, mut Reach reach) {
         i64 cur = t;
         while (true) {
-            if (!ownFieldsTransferable(mut T, cur, mut seen)) {
+            if (!ownFieldsTransferable(mut T, cur, mut reach)) {
                 return false;
             }
             if (T.kind(cur) != TK::Named) {
@@ -3046,48 +3508,59 @@ public:
     // Prüft die Constraints aller seit dem letzten Aufruf aufgelösten generischen Typen
     void checkPending(mut Types T) mut {
         Diag[] found = [];
-        for (Pending p : pending) {
-            if (p.def < 0) {
-                // M63 (R-4.41, F-23): weak braucht einen Typ mit Identität
-                if (copyable(T, p.args[0])) {
-                    found.push(mk(p.file, p.line, p.col, "R-4.41", "weak requires a type with identity; " + show(T, p.args[0]) + " is copyable"));
-                }
+        for (Pending p : replace(mut pending, [])) {
+            if (p.whereP.length == 0) {
+                checkArgs(mut T, p, mut found);
                 continue;
             }
-            Subst map = substMap(p.def, p.args);
-            // R-16.14: Der Elementtyp eines Kanals ist nicht nullbar (null heißt: Kanal geschlossen).
-            string pn = defs[p.def].name;
-            if (defs[p.def].pkg == "cres.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver") && p.args.length > 0 && T.kind(p.args[0]) == TK::Nullable) {
-                found.push(mk(p.file, p.line, p.col, "R-16.14", "The element type of " + pn + " cannot be nullable"));
-            }
-            bool chan = defs[p.def].pkg == "cres.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver");
-            for (i64 i = 0; i < defs[p.def].tparams.length; i++) {
-                i64 tp = defs[p.def].tparams[i];
-                i64 arg = p.args[i];
-                // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
-                if (!chan && tparams[tp].nonNull && T.kind(arg) == TK::Nullable) {
-                    found.push(mk(p.file, p.line, p.col, "R-16.14", "The type argument for " + tparams[tp].name + " becomes the element type of a channel and cannot be nullable"));
-                }
-                if (T.isError(arg) || (T.kind(arg) == TK::Param && tparams[tp].constraints.length == 0)) {
-                    continue;
-                }
-                if (tparams[tp].needsNew && !satisfiesNew(T, arg)) {
-                    found.push(mk(p.file, p.line, p.col, "R-7.25",
-                        show(T, arg) + " has no accessible parameterless constructor (new())"));
-                }
-                for (i64 c0 : tparams[tp].constraints) {
-                    i64 c = T.subst(c0, map);
-                    if (!satisfies(mut T, arg, c)) {
-                        found.push(mk(p.file, p.line, p.col, "R-7.26", show(T, arg) + " does not satisfy " + show(T, c) + transferBlocker(mut T, arg, c)));
-                    }
-                }
-            }
+            i64[] outerP = replace(mut whereP, copy(p.whereP));
+            i64[] outerC = replace(mut whereC, copy(p.whereC));
+            checkArgs(mut T, p, mut found);
+            whereP = outerP;
+            whereC = outerC;
         }
-        pending = [];
         flush(found);
     }
 
 private:
+    void checkArgs(mut Types T, Pending p, mut Diag[] found) {
+        if (p.def < 0) {
+            // M63 (R-4.41, F-23): weak braucht einen Typ mit Identität
+            if (copyable(T, p.args[0])) {
+                found.push(mk(p.file, p.line, p.col, "R-4.41", "weak requires a type with identity; " + show(T, p.args[0]) + " is copyable"));
+            }
+            return;
+        }
+        Subst map = substMap(p.def, p.args);
+        // R-16.14: Der Elementtyp eines Kanals ist nicht nullbar (null heißt: Kanal geschlossen).
+        string pn = defs[p.def].name;
+        if (defs[p.def].pkg == "cres.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver") && p.args.length > 0 && T.kind(p.args[0]) == TK::Nullable) {
+            found.push(mk(p.file, p.line, p.col, "R-16.14", "The element type of " + pn + " cannot be nullable"));
+        }
+        bool chan = defs[p.def].pkg == "cres.sync" && (pn == "Channel" || pn == "Sender" || pn == "Receiver");
+        for (i64 i = 0; i < defs[p.def].tparams.length; i++) {
+            i64 tp = defs[p.def].tparams[i];
+            i64 arg = p.args[i];
+            // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
+            if (!chan && tparams[tp].nonNull && T.kind(arg) == TK::Nullable) {
+                found.push(mk(p.file, p.line, p.col, "R-16.14", "The type argument for " + tparams[tp].name + " becomes the element type of a channel and cannot be nullable"));
+            }
+            if (T.isError(arg)) {
+                continue;
+            }
+            if (tparams[tp].needsNew && !satisfiesNew(T, arg)) {
+                found.push(mk(p.file, p.line, p.col, "R-7.25",
+                    show(T, arg) + " has no accessible parameterless constructor (new())"));
+            }
+            for (i64 c0 : tparams[tp].constraints) {
+                i64 c = T.subst(c0, map);
+                if (!satisfies(mut T, arg, c)) {
+                    found.push(mk(p.file, p.line, p.col, "R-7.26", show(T, arg) + " does not satisfy " + show(T, c) + transferBlocker(mut T, arg, c)));
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------ Dateien
 
     void checkFiles(Workspace ws) mut {

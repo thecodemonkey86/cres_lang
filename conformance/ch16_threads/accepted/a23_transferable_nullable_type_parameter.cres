@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-6.20
+// Aussage: R-16.7/l
+// Erwartet: fehlerfrei (für jeden übertragbaren Typ T sind alle Unterklassen übertragbar).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Child<U> : Base<U?> {
+public:
+    U? other;
+}
+
+class Pair<A, B> { }
+
+class Both<U> : Pair<U?, U> {
+public:
+    U? value;
+}
+
+class Twice<U> : Pair<U?, U?> {
+public:
+    U? value;
+}
+
+class Generic {
+public:
+    // Child<T>, und für T = M? auch Child<M> und Child<M?>
+    static void one<T : Transferable>(Base<T?> x) {
+        Check::test(x);
+    }
+
+    static void pair<T : Transferable>(Pair<T?, T> x) {
+        Check::test(x);
+    }
+
+    static void two<T : Transferable, V : Transferable>(Pair<T?, V?> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    Generic::one(new Child<i32>());
+    Generic::pair(new Both<i32>());
+    Generic::two(new Twice<i32>());
+    return 0;
+}

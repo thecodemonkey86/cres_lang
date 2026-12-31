@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-16.8
+// Aussage: R-16.7/f
+// Erwartet: fehlerfrei (T und T[] sind nie derselbe Typ, Child ist also kein Base<T, T>).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<A, B> {
+public:
+    A? a;
+    B? b;
+}
+
+class Child<U> : Base<U, U[]> {
+public:
+    shared Box? box;
+}
+
+class Generic {
+public:
+    static void open<T : Transferable>(Base<T, T> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    Generic::open(new Base<i32, i32>());
+    return 0;
+}

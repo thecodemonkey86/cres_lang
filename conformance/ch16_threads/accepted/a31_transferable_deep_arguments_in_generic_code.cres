@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (auch neben einem offenen T zählt jede Ebene: Ganz innen steht i32, bei den Hidden-Klassen string).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class List<T> { }
+
+class Pair<A, B> { }
+
+class Same<U, V> : Pair<U, V> { }
+
+class HiddenPair : Pair<List<List<List<List<List<List<List<List<List<List<(i32, string)>>>>>>>>>>, i32> {
+public:
+    shared Box? box;
+}
+
+class Base<A> { }
+
+class Nested<U> : Base<List<U>> { }
+
+class HiddenBase : Base<List<List<List<List<List<List<List<List<List<List<(i32, string)>>>>>>>>>>> {
+public:
+    shared Box? box;
+}
+
+class Generic {
+public:
+    static void two<T : Transferable>(Pair<List<List<List<List<List<List<List<List<List<List<(T, i32)>>>>>>>>>>, i32> x) {
+        Check::test(x);
+    }
+
+    static void one<T : Transferable>(Base<List<List<List<List<List<List<List<List<List<List<(T, i32)>>>>>>>>>>> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    Generic::two(new Same<List<List<List<List<List<List<List<List<List<List<(i32, i32)>>>>>>>>>>, i32>());
+    Generic::one(new Nested<List<List<List<List<List<List<List<List<List<(i32, i32)>>>>>>>>>>());
+    return 0;
+}

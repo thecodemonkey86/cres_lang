@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.26
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Item erfüllt Equatable<Item> nicht).
+package conformance.ch07;
+
+mixin Finder<T : Equatable<T>> {
+    bool has(T x);
+}
+
+class Items {
+    import Finder<Item>; // FEHLER
+public:
+    bool has(Item x) { return false; }
+}
+
+class Item {
+public:
+    i32 n = 0;
+}

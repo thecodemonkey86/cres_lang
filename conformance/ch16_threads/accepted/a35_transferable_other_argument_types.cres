@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-4.30
+// Aussage: R-16.7/f
+// Erwartet: fehlerfrei (First ist nicht Second, und ein Array hat nur eine Länge, auch wenn sie 0 ist).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Tag<T> { }
+
+class First<T> { }
+
+class Second<T> { }
+
+class Seconds<U> : Tag<Second<U>> {
+public:
+    shared Box? box;
+}
+
+class Twos<U> : Tag<U[2]> {
+public:
+    shared Box? box;
+}
+
+class Empties<U> : Tag<(U, i32)[0]> {
+public:
+    shared Box? box;
+}
+
+class Changers<U> : Tag<Func<mut U, bool>> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Check::test(new Tag<First<i32>>());
+    Check::test(new Tag<i32[0]>());
+    Check::test(new Tag<(i32, i32)[3]>());
+    Check::test(new Tag<Func<Box, bool>>());
+    return 0;
+}

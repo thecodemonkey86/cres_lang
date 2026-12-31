@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (die Prüfung vergleicht von Node nur den oberen Teil, und U steht darunter: Es ist dort i32).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Node<T> {
+public:
+    Node<T[]>? next;
+}
+
+class Child<U> : Node<U[][][][][][][][][][][][]> {
+public:
+    U? item;
+}
+
+i32 main(string[] args) {
+    Check::test(new Node<i32>());
+    return 0;
+}

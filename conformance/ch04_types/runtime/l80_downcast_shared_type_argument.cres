@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.43, R-4.23, R-4.52
+// Aussage: R-4.23/g
+// Erwartet: Ausgabe "shared i32: shared\ngeneric i32: shared\npair: shared\nplain: plain\nnullable: nullable\ninside: false true\nwhole: false true"; Exit-Code 0
+// Of<shared i32> und Of<i32> sind verschiedene Typen, auch wenn shared vor i32 an einem Wert nichts ändert.
+// Ebenso sind es shared (i32?), das nur über einen Typ-Parameter entsteht, und shared i32?, also (shared i32)?.
+// Darauf verlässt sich die Prüfung, ob ein Typ in einen anderen Thread darf (R-16.7).
+class Any {
+public:
+    virtual void run() { }
+}
+
+class Of<T> : Any { }
+
+class Child : Of<shared i32> { }
+
+class Generic<U> : Of<shared U> { }
+
+class Pair : Of<(shared i32, string)> { }
+
+class Plain : Of<i32> { }
+
+class Maybe<U> : Of<U?> { }
+
+class Inside<T> {
+public:
+    static bool plain(Any a) { return a as Of<T> != null; }
+    static bool shares(Any a) { return a as Of<shared T> != null; }
+}
+
+class Show {
+public:
+    static void kind(string name, Any a) {
+        string r = "";
+        if (a as Of<i32> != null) { r = r + " plain"; }
+        if (a as Of<shared i32> != null) { r = r + " shared"; }
+        if (a as Of<i32?> != null) { r = r + " nullable"; }
+        if (a as Of<(i32, string)> != null) { r = r + " plain"; }
+        if (a as Of<(shared i32, string)> != null) { r = r + " shared"; }
+        print(name + ":" + r);
+    }
+}
+
+i32 main(string[] args) {
+    Show::kind("shared i32", new Child());
+    Show::kind("generic i32", new Generic<i32>());
+    Show::kind("pair", new Pair());
+    Show::kind("plain", new Plain());
+    Show::kind("nullable", new Maybe<i32?>());
+    Any a = new Child();
+    print($"inside: {Inside<i32>::plain(a)} {Inside<i32>::shares(a)}");
+    Any b = new Generic<i32?>();
+    print($"whole: {b as Of<shared i32?> != null} {Inside<i32?>::shares(b)}");
+    return 0;
+}

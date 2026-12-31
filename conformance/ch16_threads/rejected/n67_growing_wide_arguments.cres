@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Sub<i32> gehört zum Typ des Feldes next von Wide<i32>).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Wide<T> {
+public:
+    T? value;
+    Wide<(T, T, T, T, T, T, T, T)>? next;
+}
+
+class Sub<U> : Wide<(U, U, U, U, U, U, U, U)> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Wide<i32> x = new Wide<i32>();
+    Check::test(x); // FEHLER
+    return 0;
+}

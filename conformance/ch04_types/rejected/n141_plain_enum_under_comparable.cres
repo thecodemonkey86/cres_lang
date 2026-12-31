@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-7.26, R-4.42
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Enum ohne Daten erfüllt Equatable und Hashable, aber nicht Comparable).
+class Largest<T : Comparable<T>> {
+public:
+    T? value;
+}
+
+class Counted<T : Hashable & Equatable<T>> {
+public:
+    T? value;
+}
+
+enum Color { Red, Green }
+
+i32 main(string[] args) {
+    var a = new Counted<Color>();
+    var b = new Largest<Color>(); // FEHLER
+    return 0;
+}

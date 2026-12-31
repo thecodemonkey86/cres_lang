@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-7.29
+// Aussage: R-16.7/j
+// Erwartet: fehlerfrei (eine Klasse ist nie kopierbar, also gibt es Child<T> hier nicht).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+mixin Need { }
+
+class Yes {
+    import Need;
+}
+
+class Child<U : Copyable> : Base<U> {
+public:
+    shared Box? box;
+}
+
+class Generic {
+public:
+    static void need<T : Need & Transferable>(Base<T> x) {
+        Check::test(x);
+    }
+
+    static void fresh<T : new() & Transferable>(Base<T> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    Generic::need(new Base<Yes>());
+    Generic::fresh(new Base<Box>());
+    return 0;
+}

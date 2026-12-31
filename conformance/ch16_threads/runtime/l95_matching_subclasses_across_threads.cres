@@ -1,0 +1,71 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.7, R-16.9, R-6.20
+// Aussage: R-16.7/i, R-16.7/j
+// Erwartet: Ausgabe "child 7\nchild null\nneeds yes\ndeep 3"; Exit-Code 0
+using cres.sync.Thread;
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin Need {
+    string name();
+}
+
+class Yes {
+    import Need;
+public:
+    string name() { return "yes"; }
+}
+
+abstract class Base<T> {
+public:
+    abstract string show();
+}
+
+class Child<U> : Base<U?> {
+public:
+    U? value;
+    constructor(own U? value) { this.value = value; }
+    override string show() { return value == null ? "child null" : "child 7"; }
+}
+
+class Needs<U : Need> : Base<U> {
+public:
+    U value;
+    constructor(own U value) { this.value = value; }
+    override string show() { return "needs " + value.name(); }
+}
+
+class NeedsShared<U : Need> : Base<U[]> {
+public:
+    shared Box? box;
+    override string show() { return "shared"; }
+}
+
+class Deep<U> : Base<U[][][][][][][][][]> {
+public:
+    U[] values = [];
+    override string show() { return "deep " + values.length.toString(); }
+}
+
+class DeepTexts : Base<string[][][][][][][][][]> {
+public:
+    shared Box? box;
+    override string show() { return "texts"; }
+}
+
+i32 main(string[] args) {
+    Base<i32?> a = new Child<i32>(7);
+    Thread::spawn(own () => { print(a.show()); }).join();
+    Base<i32?> b = new Child<i32?>(null);
+    Thread::spawn(own () => { print(b.show()); }).join();
+    Base<Yes> c = new Needs<Yes>(new Yes());
+    Thread::spawn(own () => { print(c.show()); }).join();
+    Deep<i32> deep = new Deep<i32>();
+    deep.values = [1, 2, 3];
+    Base<i32[][][][][][][][][]> d = deep;
+    Thread::spawn(own () => { print(d.show()); }).join();
+    return 0;
+}

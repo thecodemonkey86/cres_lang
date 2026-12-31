@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (next führt zu Child<Hot>, und item ist darin ein Hot; Slot<Hot> selbst ist übertragbar).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Hot {
+public:
+    shared Box? box;
+}
+
+class Slot<T> { }
+
+class Node<T> {
+public:
+    Node<T[]>? next;
+}
+
+class Child<U> : Node<Slot<U>[][][][][][][][][][][][]> {
+public:
+    U? item;
+}
+
+i32 main(string[] args) {
+    Check::test(new Node<Slot<Hot>>()); // FEHLER
+    return 0;
+}

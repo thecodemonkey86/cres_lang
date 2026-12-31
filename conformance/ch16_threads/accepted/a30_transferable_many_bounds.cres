@@ -1,0 +1,203 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-7.26
+// Aussage: R-16.7/l
+// Erwartet: fehlerfrei (jede Klasse gibt T eine weitere Schranke, und die Prüfung endet trotz der vielen Verbindungen).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+mixin Stage<T> {
+    T? next() mut;
+}
+
+mixin M1 { }
+
+class Step1<U : M1> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M2 { }
+
+class Step2<U : M2> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M3 { }
+
+class Step3<U : M3> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M4 { }
+
+class Step4<U : M4> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M5 { }
+
+class Step5<U : M5> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M6 { }
+
+class Step6<U : M6> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M7 { }
+
+class Step7<U : M7> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M8 { }
+
+class Step8<U : M8> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M9 { }
+
+class Step9<U : M9> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M10 { }
+
+class Step10<U : M10> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M11 { }
+
+class Step11<U : M11> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M12 { }
+
+class Step12<U : M12> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M13 { }
+
+class Step13<U : M13> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M14 { }
+
+class Step14<U : M14> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M15 { }
+
+class Step15<U : M15> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M16 { }
+
+class Step16<U : M16> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M17 { }
+
+class Step17<U : M17> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M18 { }
+
+class Step18<U : M18> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M19 { }
+
+class Step19<U : M19> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+mixin M20 { }
+
+class Step20<U : M20> {
+    import Stage<U>;
+public:
+    own Stage<U>? inner;
+    U? next() mut { return null; }
+}
+
+class Generic {
+public:
+    static void open<T : Transferable>(own Stage<T> x) { Check::test(x); }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Child<Box> ist ein Tag<shared Box> und hält einen shared-Verweis; Tag selbst hält keinen).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Tag<T> { }
+
+class Child<U> : Tag<shared U> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Tag<shared Box> x = new Tag<shared Box>();
+    Check::test(x); // FEHLER
+    return 0;
+}

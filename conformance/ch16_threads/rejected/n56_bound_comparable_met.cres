@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-4.50
+// Aussage: R-16.7/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Tupel aus vergleichbaren Teilen erfüllen Comparable, also gibt es Child<(i32, string)>).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Child<U : Comparable<U>> : Base<U?> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Base<(i32, string)?> x = new Base<(i32, string)?>();
+    Check::test(x); // FEHLER
+    return 0;
+}

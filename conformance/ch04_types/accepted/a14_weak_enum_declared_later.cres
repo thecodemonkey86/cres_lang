@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 4 – muss übersetzt werden.
+// Regel: R-4.41
+// Aussage: R-4.41/b
+// Erwartet: fehlerfrei (ob das Enum Daten hat, zählt, nicht wo es steht).
+class Holder<T> {
+public:
+    weak Shape? shape;
+    void keep() where T : Copyable { }
+    weak Shape? find() where T : Copyable { return shape; }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+enum Shape { Round(Box size), Flat }
+
+i32 main(string[] args) {
+    Holder<i32> h = new Holder<i32>();
+    h.keep();
+    return 0;
+}

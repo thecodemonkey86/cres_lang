@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.26, R-4.43
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Key<W> importiert Equatable<Key<W>>, nicht Equatable<Key<V>>).
+package conformance.ch07;
+
+class Key<T> {
+    import Equatable<Key<T>>;
+public:
+    i64 id = 0;
+    bool equals(Key<T> other) { return id == other.id; }
+}
+
+class Twins<A, B : Equatable<A>> { }
+
+class Holder<V, W> {
+public:
+    Twins<Key<V>, Key<V>>? same;
+    Twins<Key<V>, Key<W>>? other; // FEHLER
+}

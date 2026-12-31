@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (unter den vielen Typen, zu denen die Felder führen, ist auch der Basistyp von Hidden).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class List<T> { }
+
+// swap und turn erreichen jede Reihenfolge der ersten sieben Typargumente, das letzte wächst
+class Wheel<A, B, C, D, E, F, G, N> {
+public:
+    Wheel<A, B, C, D, E, F, G, List<N>>? grow;
+    Wheel<B, A, C, D, E, F, G, N>? swap;
+    Wheel<B, C, D, E, F, G, A, N>? turn;
+}
+
+class Hidden : Wheel<i32, f32, i8, bool, i16, f64, i64, List<i32>> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Check::test(new Wheel<i8, i16, i32, i64, f32, f64, bool, i32>()); // FEHLER
+    return 0;
+}

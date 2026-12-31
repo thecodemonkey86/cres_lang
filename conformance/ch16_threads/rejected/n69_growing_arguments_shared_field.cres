@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Node<i32> führt zu Slot<i32[]…[]> und damit zu Deep<i32[]> mit einem geteilten Vektor).
+// Für Deep<i32> ändert shared nichts (R-4.52), für Deep<i32[]> macht es das Feld zu einem geteilten Verweis.
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Slot<T> { }
+
+class Node<T> {
+public:
+    Node<T[]>? next;
+    Slot<T>? slot;
+}
+
+class Deep<U> : Slot<U[][][][][][][][]> {
+public:
+    shared U? value;
+}
+
+i32 main(string[] args) {
+    Node<i32> x = new Node<i32>();
+    Check::test(x); // FEHLER
+    return 0;
+}

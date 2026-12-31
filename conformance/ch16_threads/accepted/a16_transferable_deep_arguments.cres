@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-4.43
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (Typargumente zählen in jeder Tiefe).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Texts8 : Base<string[][][][][][][][]> {
+public:
+    shared Box? box;
+}
+
+class Texts9 : Base<string[][][][][][][][][]> {
+public:
+    shared Box? box;
+}
+
+class Pairs : Base<Base<Base<Base<Base<Base<Base<Base<Base<(i32, string)>>>>>>>>> {
+public:
+    shared Box? box;
+}
+
+mixin Source<T> {
+    T? get();
+}
+
+class Numbers {
+    import Source<i32[][][][][][][][][]>;
+public:
+    i32[][][][][][][][][]? get() { return null; }
+}
+
+class Texts {
+    import Source<string[][][][][][][][][]>;
+public:
+    shared Box? box;
+    string[][][][][][][][][]? get() { return null; }
+}
+
+i32 main(string[] args) {
+    Check::test(new Base<i32[][][][][][][][]>());
+    Check::test(new Base<i32[][][][][][][][][]>());
+    Check::test(new Base<Base<Base<Base<Base<Base<Base<Base<Base<(i32, i64)>>>>>>>>>());
+    own Source<i32[][][][][][][][][]> a = new Numbers();
+    Check::test(a);
+    return 0;
+}

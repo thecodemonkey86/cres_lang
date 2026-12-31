@@ -536,11 +536,15 @@ Decision: §24j (F-21, 21.12.2026).
 | R-16.7/c | An importing class with a field with `shared` or `weak` or of a non-transferable type makes the mixin type non-transferable in the whole program; the message (R-7.26) names the class. | rejected |
 | R-16.7/d | A type parameter with the bound `M & Transferable` is transferable even if the mixin type `M` is not in the program. | accepted |
 | R-16.7/e | `Map<K, V>` and `Set<T>` are transferable exactly if their type arguments are, also as a field of a class. | accepted, rejected |
-| R-16.7/f | A subclass counts with the type arguments under which its base type is the checked type, an importing class likewise with those of its mixin; if that cannot be, it does not count. | accepted, rejected |
-| R-16.7/g | A type parameter of the class that the checked type does not determine counts as in the body: without `Transferable` as non-transferable. | rejected |
+| R-16.7/f | A subclass counts with the type arguments under which its base type is the checked type, an importing class likewise with those of its mixin; if that cannot be, it does not count. `Base<shared i32>` and `Base<i32>` are different types here (R-4.43). | accepted, rejected |
+| R-16.7/g | A type parameter of the class that the checked type does not determine counts as in the body: without `Transferable` as non-transferable, even if a method constrains it with `where`. | rejected |
 | R-16.7/h | `shared` before a copyable type changes nothing, also after substituting type arguments (`shared T` with `T = i32`); before any other type it makes the type non-transferable (F-49). | accepted, rejected, runtime |
+| R-16.7/i | `U?` is the type `X?` with `U = X` and with `U = X?` (R-6.20): the class counts with both type arguments. | accepted, rejected, runtime |
+| R-16.7/j | A class does not count with type arguments that do not satisfy a constraint; only `Transferable` excludes none (F-55). | accepted, rejected, runtime |
+| R-16.7/k | Type arguments count at every depth. Only if they grow without end in the own fields or subclasses of a class, the upper part of the type is enough; if that leaves the answer open, it counts as non-transferable. | accepted, rejected |
+| R-16.7/l | In generic code, a class counts with every type argument allowed there. What is known about `T` also holds for the parts of the type `T` stands for (`U` in `U?`), not for type arguments of a class (`U` in `List<U>`). | accepted, rejected |
 
-Decision: §24i (F-19, 20.12.2026); R-16.7/e: §24m; R-16.7/f to /h: §24y.
+Decision: §24i (F-19, 20.12.2026); R-16.7/e: §24m; R-16.7/f to /h: §24y; R-16.7/i to /l: §24z.
 
 ## 2. Decision tables
 
@@ -648,7 +652,7 @@ The full table of all admissible cases with the verdict of the model is written 
 
 ## 4. Questions on the specification
 
-F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 (§24t), F-43 and F-44 (§24u) on the same day, F-45 (§24v), F-46 (§24w) and F-47 (§24x) on 29.12.2026. F-48 to F-54 were decided on 30.12.2026 (§24y).
+F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 (§24t), F-43 and F-44 (§24u) on the same day, F-45 (§24v), F-46 (§24w) and F-47 (§24x) on 29.12.2026. F-48 to F-54 (§24y) and F-55 (§24z) were decided on 30.12.2026.
 
 | Question | Case/statement | Class | Question | Proposal | Decision |
 |---|---|---|---|---|---|
@@ -703,3 +707,4 @@ F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 o
 | F-52 | R-13.59; the same review (CRES-059) | not laid down | Which position does `Hex::decode` report for an odd length and an invalid character? | (a) The first invalid character, the end only if there is none; (b) always the end. | Decided on 30.12.2026: (a) (§24y). |
 | F-53 | R-13.60, V-13.51; the same review (CRES-060) | not laid down | In which unit does the position of an `EncodingException` count for `Utf16::fromUnits`? | (a) In `ui16` units, in bytes for `decode`; (b) in bytes everywhere. | Decided on 30.12.2026: (a) (§24y). |
 | F-54 | R-13.138; the same review (CRES-062) | not laid down | Does an input that exactly fills the empty buffer of a `BufferedWriter` go past the buffer? | (a) No, it stays in it until the buffer is written out the next time; (b) yes. | Decided on 30.12.2026: (a) (§24y). |
+| F-55 | R-16.7 against R-7.26 and R-16.8; noticed in the counter-check of the same review | not laid down | A subclass does not count if its type arguments do not satisfy a constraint. Does that also hold for the constraint `Transferable`? With `class Child<U : Transferable> : Base<U>`, which has a field with `shared`, and `class Item { Base<Item>? other; }`, `Item` would then be transferable exactly if `Item` is not. | (a) No, `Transferable` excludes no class; (b) yes, and a contradiction makes the type non-transferable. | Decided on 30.12.2026: (a) (§24z). |

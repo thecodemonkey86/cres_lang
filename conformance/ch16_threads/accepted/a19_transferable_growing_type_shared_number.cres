@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-4.52
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (auch neben einem Typ, der ohne Ende wächst, ändert shared vor i32 und vor (i32, string) nichts).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Node<T> {
+public:
+    Node<T[]>? next;
+    T? value;
+    shared i32? count;
+    shared (i32, string)? pair;
+}
+
+i32 main(string[] args) {
+    Check::test(new Node<i32>());
+    return 0;
+}

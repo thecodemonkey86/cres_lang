@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/i, R-16.7/l
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (für K = Yes? ist das Feld von Loose<K> ein Pair<Yes?, Yes?>, und Same<Yes?> ist einer).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Pair<A, B> { }
+
+class Same<V> : Pair<V, V> {
+public:
+    shared Box? box;
+}
+
+class Start { }
+
+// Start legt K nicht fest
+class Loose<K> : Start {
+public:
+    Pair<K, K?>? both;
+}
+
+i32 main(string[] args) {
+    Check::test(new Start()); // FEHLER
+    return 0;
+}

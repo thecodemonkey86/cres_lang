@@ -1,0 +1,12 @@
+# Konformitätstest Kapitel 15 – muss übersetzt werden.
+# Regel: R-16.7, R-15.5
+# Erwartet: fehlerfrei (ein Handle-Typ ist übertragbar).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

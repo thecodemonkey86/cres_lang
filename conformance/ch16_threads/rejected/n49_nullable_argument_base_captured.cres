@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.9, R-16.7, R-6.20
+// Aussage: R-16.7/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Child<i32?> ist ein Base<i32?>, und ihr Feld kann ein Hidden halten).
+using cres.sync.Thread;
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Plain<T> {
+public:
+    T? value;
+}
+
+class Hidden : Plain<i32?> {
+public:
+    shared Box? box;
+}
+
+class Base<T> {
+public:
+    virtual void work() { }
+}
+
+class Child<U> : Base<U?> {
+public:
+    Plain<U>? plain;
+    override void work() { print("child"); }
+}
+
+i32 main(string[] args) {
+    Base<i32?> x = new Child<i32?>();
+    Thread t = Thread::spawn(own () => { x.work(); }); // FEHLER
+    t.join();
+    return 0;
+}

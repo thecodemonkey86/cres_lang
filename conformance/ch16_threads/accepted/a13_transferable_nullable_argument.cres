@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-6.20
+// Aussage: R-16.7/i
+// Erwartet: fehlerfrei (Belegungen, mit denen der Basistyp ein anderer ist, zählen nicht).
+// Child<U> gehört zu Base<(i32?, i32)> nur mit U = i32, Hidden nur zu Plain<i32?>.
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Plain<T> {
+public:
+    T? value;
+}
+
+class Hidden : Plain<i32?> {
+public:
+    shared Box? box;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Both<U> : Base<U?> {
+public:
+    U? other;
+    Plain<U[]>? plain;
+}
+
+class Child<U> : Base<(U?, U)> {
+public:
+    Plain<U>? plain;
+}
+
+class Whole<U> : Base<U?[]> {
+public:
+    Plain<U?[]>? plain;
+}
+
+i32 main(string[] args) {
+    Check::test(new Base<i32?>());
+    Check::test(new Base<(i32?, i32)>());
+    Check::test(new Base<i32?[]>());
+    Check::test(new Base<i32[]>());
+    return 0;
+}

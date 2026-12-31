@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.25
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (dass Arg erst nach einer Methode mit where steht, ändert nichts).
+package conformance.ch07;
+
+class Maker<T : new()> {
+public:
+    T made = new T();
+}
+
+class Holder<U> {
+public:
+    void with(Maker<Arg> m) { } // FEHLER
+    void keep() where U : Copyable { }
+}
+
+class Arg {
+public:
+    i32 n;
+    constructor(i32 n) { this.n = n; }
+}

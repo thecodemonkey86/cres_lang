@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Outer<T, i32> führt zu Child<T, shared Box> mit einem shared-Verweis).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Outer<A, B> { }
+
+// V legt Outer<A, B> nicht fest: One<T, i32, shared Box> hat ein Outer<T, shared Box>, und das kann ein
+// One<T, shared Box, T> sein, mit einem anderen V
+class One<A, B, V> : Outer<A, B> {
+public:
+    Outer<A, V>? next;
+    Triple<A, B, V>? triple;
+}
+
+class Triple<X, Y, Z> { }
+
+class Child<U, Z> : Triple<U, Z, U> {
+public:
+    Z? held;
+}
+
+class Generic {
+public:
+    static void open<T : Transferable>(Outer<T, i32> x) {
+        Check::test(x); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Generic::open(new Outer<i32, i32>());
+    return 0;
+}

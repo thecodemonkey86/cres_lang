@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (T wird der Elementtyp eines Kanals; dass die Klasse Sender heißt, ändert nichts).
+package conformance.ch16;
+
+using cres.sync.Receiver;
+using cres.sync.Transferable;
+
+class Sender<T : Transferable> {
+public:
+    own Receiver<T>? answers;
+}
+
+class Use {
+public:
+    static void run() {
+        Sender<i64?>? tx = null; // FEHLER
+    }
+}

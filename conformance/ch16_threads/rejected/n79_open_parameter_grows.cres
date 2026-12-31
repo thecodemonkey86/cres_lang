@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der dritte Schritt hat ein U vom Typ List<List<List<i32>>>, und Hidden ist einer).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class List<T> { }
+
+class Hidden : List<List<List<i32>>> {
+public:
+    shared Box? box;
+}
+
+class Triple<A, B, C> { }
+
+class Twin<W, U, X> : Triple<W, W, U> {
+public:
+    U? value;
+    Triple<X, List<U>, X>? next;
+}
+
+i32 main(string[] args) {
+    Check::test(new Triple<i32, i32, i32>()); // FEHLER
+    return 0;
+}

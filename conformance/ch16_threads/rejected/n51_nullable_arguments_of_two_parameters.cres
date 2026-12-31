@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-6.20
+// Aussage: R-16.7/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Child<i32?, i64> ist ein Base<(i32?, i64?)>: Jeder Typ-Parameter hat zwei Belegungen).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Plain<T> {
+public:
+    T? value;
+}
+
+class Hidden : Plain<(i32?, i64)> {
+public:
+    shared Box? box;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Child<U, V> : Base<(U?, V?)> {
+public:
+    Plain<(U, V)>? plain;
+}
+
+i32 main(string[] args) {
+    Base<(i32?, i64?)> x = new Base<(i32?, i64?)>();
+    Check::test(x); // FEHLER
+    return 0;
+}

@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (für B in Blues gilt die Schranke Blue, nicht die Schranke Red von R: BadRow zählt).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin Red { }
+
+mixin Blue { }
+
+class Slot<T> { }
+
+class Row<T> { }
+
+class Base { }
+
+// Base legt weder R noch B fest
+class Reds<R : Red> : Base {
+public:
+    Slot<R>? slot;
+}
+
+class Blues<B : Blue> : Base {
+public:
+    Row<B>? row;
+}
+
+class OnlyBlue {
+    import Blue;
+}
+
+class BadRow : Row<OnlyBlue> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Check::test(new Base()); // FEHLER
+    return 0;
+}

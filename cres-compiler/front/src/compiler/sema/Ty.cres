@@ -30,6 +30,42 @@ export enum Mode {
     Own,
 }
 
+// Typ-Parameter, der bei der Prüfung auf Übertragbarkeit offen ist (Program.typesUnder)
+export class Unknown {
+public:
+    // Typ-Parameter, deren Schranken für ihn gelten; mehrere, wenn sie derselbe Typ sind. Einer, der nur
+    // Transferable oder Copyable verlangt, steht nicht hier, dafür genügt known
+    i64[] like;
+    // was über ihn bekannt ist (Program.known)
+    i64 known;
+    // unterscheidet die offenen eines Typs
+    i64 nr;
+
+    constructor(i64[] like, i64 known) {
+        this.like = copy(like);
+        this.known = known;
+        nr = 0;
+    }
+
+    copy(Unknown o) {
+        like = copy(o.like);
+        known = o.known;
+        nr = o.nr;
+    }
+
+    bool same(Unknown o) {
+        if (known != o.known || nr != o.nr || like.length != o.like.length) {
+            return false;
+        }
+        for (i64 i = 0; i < like.length; i++) {
+            if (like[i] != o.like[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
 // Tabelle der Typen. Je Eintrag: Art; bei Prim der Name des Grundtyps; bei Named die
 // Typ-Nummer, bei Param die Nummer des Typ-Parameters; bei Array die Länge oder -1; die
 // Nummern der Argumente (Named: Typargumente; Tuple: Elemente; Func: Parametertypen und zuletzt
@@ -37,6 +73,13 @@ export enum Mode {
 // die Markierungen der Parameter. Die Nummern 0, 1 und 2 sind Fehler, void und null.
 export class Types {
 public:
+    // Außer in geprüftem Code hat ein Typ-Parameter eine höhere Nummer: Ein offener steht im Typ als
+    // UNKNOWN und sein Platz in unknowns, einer, dessen Typ typesUnder sucht, als WANTED und seine eigene
+    // Nummer.
+    static const i64 UNKNOWN = 4294967296;
+    static const i64 WANTED = 8589934592;
+    // alle offenen Typ-Parameter, die eine Prüfung auf Übertragbarkeit angelegt hat
+    Unknown[] unknowns = [];
     TK[] kinds = [];
     string[] prims = [];
     i64[] ids = [];
@@ -75,6 +118,7 @@ public:
         modePool = copy(o.modePool);
         slots = copy(o.slots);
         hashes = copy(o.hashes);
+        unknowns = copy(o.unknowns);
     }
 
     i64 count() {
@@ -293,6 +337,18 @@ public:
         return make(TK::Param, "", id, -1, none, noModes);
     }
 
+    // ein offener Typ-Parameter; legt ihn an, wenn es ihn noch nicht gibt
+    i64 unknown(Unknown u) mut {
+        i64 at = 0;
+        while (at < unknowns.length && !unknowns[at].same(u)) {
+            at++;
+        }
+        if (at == unknowns.length) {
+            unknowns.push(copy(u));
+        }
+        return param(UNKNOWN + at);
+    }
+
     i64 named(i64 id, i64[] args) mut {
         Mode[] noModes = [];
         return make(TK::Named, "", id, -1, args, noModes);
@@ -358,6 +414,35 @@ public:
         }
         for (i64 i = 0; i < argLen[t]; i++) {
             if (mentionsParam(arg(t, i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Typ-Parameter in t, jeder einmal, in der Reihenfolge ihrer ersten Stelle
+    i64[] params(i64 t) {
+        i64[] out = [];
+        addParams(t, mut out);
+        return out;
+    }
+
+    void addParams(i64 t, mut i64[] out) {
+        if (kinds[t] == TK::Param && !out.contains(ids[t])) {
+            out.push(ids[t]);
+        }
+        for (i64 i = 0; i < argLen[t]; i++) {
+            addParams(arg(t, i), mut out);
+        }
+    }
+
+    // Kommt der Typ x in t vor?
+    bool mentions(i64 t, i64 x) {
+        if (t == x) {
+            return true;
+        }
+        for (i64 i = 0; i < argLen[t]; i++) {
+            if (mentions(arg(t, i), x)) {
                 return true;
             }
         }
@@ -529,6 +614,18 @@ export class Subst {
 public:
     i64[] keys = [];
     i64[] vals = [];
+
+    constructor() { }
+
+    copy(Subst o) {
+        keys = copy(o.keys);
+        vals = copy(o.vals);
+    }
+
+    void put(i64 p, i64 t) mut {
+        keys.push(p);
+        vals.push(t);
+    }
 }
 
 // Zahlregeln aus Kapitel 4 (R-4.6, R-4.7, R-4.12), gleichwertig zu ty.rs

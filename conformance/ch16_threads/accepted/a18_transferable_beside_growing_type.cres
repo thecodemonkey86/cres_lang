@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (Front, Back und List wachsen selbst nicht ohne Ende, ihre Typargumente zählen deshalb in jeder Tiefe).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Node<T> {
+public:
+    Node<T[]>? next;
+    T? value;
+}
+
+// hält einen Typ, der ohne Ende wächst
+class Front<T> {
+public:
+    Node<T>? node;
+}
+
+class FrontTexts : Front<string[][][][][][][][][]> {
+public:
+    shared Box? box;
+}
+
+// wird von einem Typ gehalten, der ohne Ende wächst
+class Back<T> {
+public:
+    T? value;
+}
+
+class BackTexts : Back<string[][][][][][][][][]> {
+public:
+    shared Box? box;
+}
+
+class Tree<T> {
+public:
+    Tree<T[]>? next;
+    Back<T>? back;
+}
+
+// enthält sich selbst, immer mit demselben Typargument
+class List<T> {
+public:
+    List<T>? next;
+    T? value;
+}
+
+class ListTexts : List<string[][][][][][][][][]> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Check::test(new Front<i32[][][][][][][][][]>());
+    Check::test(new Back<i32[][][][][][][][][]>());
+    Check::test(new List<i32[][][][][][][][][]>());
+    return 0;
+}

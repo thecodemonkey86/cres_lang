@@ -1,0 +1,132 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-7.25, R-7.26, R-7.29
+// Aussage: R-16.7/j
+// Erwartet: fehlerfrei (eine Klasse zählt nicht, wenn ihr Typargument eine Schranke nicht erfüllt).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin Need { }
+
+class Yes {
+    import Need;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Arg {
+public:
+    i32 k;
+    constructor(i32 k) { this.k = k; }
+}
+
+class WithNeed<U : Need> : Base<U> {
+public:
+    shared Box? box;
+}
+
+class WithCopy<U : Copyable> : Base<U[]> {
+public:
+    shared Box? box;
+}
+
+class WithNew<U : new()> : Base<(U, U)> {
+public:
+    shared Box? box;
+}
+
+class WithOrder<U : Comparable<U>> : Base<U?> {
+public:
+    shared Box? box;
+}
+
+class Middle<V : Need> : Base<V[][]> {
+public:
+    V? middle;
+}
+
+class Low<W : Need> : Middle<W> {
+public:
+    shared Box? box;
+}
+
+mixin Of<T> { }
+
+class OfNumber {
+    import Of<i32>;
+}
+
+class Linked<U, V : Of<U>> : Base<(V, U)> {
+public:
+    shared Box? box;
+}
+
+class Slot<T> { }
+
+class Numbered : Slot<shared i32> {
+public:
+    shared Box? box;
+}
+
+// Ein U mit der Schranke Of<V> ist eine Klasse, also nie shared i32
+class Held<U : Of<V>, V> : Base<V[][][]> {
+public:
+    Slot<U>? slot;
+}
+
+mixin Source<T> {
+    T? get();
+}
+
+class Numbers {
+    import Source<i32>;
+public:
+    i32? get() { return 1; }
+}
+
+class Needs<U : Need> {
+    import Source<U>;
+public:
+    shared Box? box;
+    U? get() { return null; }
+}
+
+class Generic {
+public:
+    static void open<T : Need & Transferable>(Plain<T> x) { Check::test(x); }
+}
+
+class Plain<T> {
+public:
+    T? value;
+}
+
+class Texts : Plain<string> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Check::test(new Base<i32>());
+    Check::test(new Base<Box[]>());
+    Check::test(new Base<(Arg, Arg)>());
+    Check::test(new Base<Box?>());
+    Check::test(new Base<i32[][]>());
+    Check::test(new Base<(OfNumber, string)>());
+    Check::test(new Base<i32[][][]>());
+    own Source<i32> a = new Numbers();
+    Check::test(a);
+    Generic::open(new Plain<Yes>());
+    return 0;
+}

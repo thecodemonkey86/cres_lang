@@ -1,0 +1,85 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-7.25
+// Aussage: R-16.7/j
+// Erwartet: fehlerfrei (Hidden ist ein Slot<i32> und HiddenPebble ein Slot<Pebble>; beide Typargumente erfüllen Need nicht).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin Need { }
+
+class Yes {
+    import Need;
+}
+
+class Slot<T> { }
+
+class Hidden : Slot<i32> {
+public:
+    shared Box? box;
+}
+
+mixin Smooth { }
+
+class Pebble {
+    import Smooth;
+}
+
+class HiddenPebble : Slot<Pebble> {
+public:
+    shared Box? box;
+}
+
+class Both {
+    import Need;
+    import Smooth;
+}
+
+class Outer<T> { }
+
+class Child<U : Need> : Outer<U> {
+public:
+    Slot<U>? slot;
+}
+
+class Pair<A, B> { }
+
+class Same<U> : Pair<U, U> {
+public:
+    U? value;
+    Slot<U>? slot;
+}
+
+class Generic<T, V : Transferable> {
+public:
+    // in Child<T> gilt für T auch die Schranke von U
+    void child(Outer<T> x) {
+        Check::test(x);
+    }
+
+    // in Child<T> gelten für T beide Schranken: Smooth von hier und Need von U
+    void smooth(Outer<T> x) where T : Smooth {
+        Check::test(x);
+    }
+
+    // in Same<T> sind T und V derselbe Typ: übertragbar wie V, und Need wie T
+    void same(Pair<T, V> x) where T : Need {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    Generic<Yes, Yes> g = new Generic<Yes, Yes>();
+    g.child(new Child<Yes>());
+    g.same(new Same<Yes>());
+    new Generic<Both, Yes>().smooth(new Child<Both>());
+    return 0;
+}

@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-6.20, R-7.26
+// Aussage: R-16.7/i, R-16.7/j
+// Erwartet: fehlerfrei (Yes? erfüllt Need nicht, also zählt Child nur mit U = Yes).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin Need { }
+
+class Yes {
+    import Need;
+}
+
+class Plain<T> {
+public:
+    T? value;
+}
+
+class Hidden : Plain<Yes?> {
+public:
+    shared Box? box;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Child<U : Need> : Base<U?> {
+public:
+    Plain<U>? plain;
+}
+
+mixin Source<T> {
+    T? get();
+}
+
+class Reader<U : Need> {
+    import Source<U?>;
+public:
+    Plain<U>? plain;
+    U? get() { return null; }
+}
+
+i32 main(string[] args) {
+    Base<Yes?> x = new Child<Yes>();
+    Check::test(x);
+    own Source<Yes?> y = new Reader<Yes>();
+    Check::test(y);
+    return 0;
+}

@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-16.8
+// Aussage: R-16.7/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Schranke Transferable an T schließt Child nicht aus, F-55).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Child : Base<shared Box> {
+public:
+    shared Box? box;
+}
+
+class Generic {
+public:
+    static void open<T : Transferable>(Base<T> x) {
+        Check::test(x); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Generic::open(new Base<i32>());
+    return 0;
+}
