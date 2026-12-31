@@ -13,7 +13,9 @@ breakpoints and requests. Three kinds of sessions alternate:
           (T-5.3: every time its first statement runs), one with hitCondition at the hits that
           fulfil it, condition false never, a log message prints its text on the console as often
           instead of stopping; at every stop the argument of the print, evaluated (T-5.4), is the next
-          line the program prints
+          line the program prints. After MAX_STOPS stops (FEW_STOPS in every fifth of these
+          sessions) the breakpoints go and the program runs to its end without another stop; what
+          they did until then is compared with what it had printed until then
   step    a few breakpoints (one the adapter does not verify never stops), then random next, stepIn, stepOut and continue with threads,
           stackTrace, scopes, variables (one level expanded) and evaluate of the locals: every
           answer arrives within the time limit, a local shows the value evaluate gives
@@ -52,6 +54,7 @@ import check  # noqa: E402  (DapClient, dap_start)
 TIMEOUT = 20 * check.TIME_SCALE
 RUN_TIMEOUT = 30
 MAX_STOPS = 150
+FEW_STOPS = 5
 SAFE_CALLS = {"toString", "length", "isEmpty", "cast"}
 # the forms of hitCondition (T-5.3)
 HITS = {"": lambda i, k: i == k, "== ": lambda i, k: i == k, "> ": lambda i, k: i > k, ">=": lambda i, k: i >= k,
@@ -235,18 +238,21 @@ def session(crescc, n, seed, work):
     # breakpoints
     bps = {}
     want = {}
+    ran = {}   # how often each line with a breakpoint ran while the breakpoint was set
     if kind == "count":
         candidates = list(prints)
         rng.shuffle(candidates)
         for line in candidates[:rng.randint(1, 8)]:
             tag, arg = prints[line]
             printed = count_of(stdout, tag)
+            stopping = int   # of the first i times the line runs, how many stop
             choice = rng.choice(("plain", "plain", "true", "false", "frame", "unknown", "number", "hit", "hit", "log"))
             item = {"line": line}
             if choice == "true":
                 item["condition"] = "true"
             elif choice == "false":
                 item["condition"] = "false"
+                stopping = lambda times: 0  # noqa: E731
             elif choice == "frame":
                 item["condition"] = "1 + 1 == 2"
             elif choice == "unknown":
@@ -257,15 +263,17 @@ def session(crescc, n, seed, work):
                 k, form = rng.randint(1, 3), rng.choice(list(HITS))
                 item["hitCondition"] = f"{form}{k}"
                 choice = f"hit {form}{k}"
-                printed = sum(HITS[form](i, k) for i in range(1, printed + 1))
+                stopping = lambda times, form=form, k=k: sum(HITS[form](i, k) for i in range(1, times + 1))  # noqa: E731
             elif choice == "log":
                 item["logMessage"] = f"LOG{line} {{1 + 1}}"
             bps[line] = item
-            want[line] = (choice, printed, tag, arg)
+            want[line] = (choice, stopping, tag, arg)
+            ran[line] = printed
     else:
         pool = list(every_print) + rng.sample(code_lines, min(6, len(code_lines)))
         for line in rng.sample(pool, min(len(pool), rng.randint(1, 6))):
             bps[line] = {"line": line}
+    most = FEW_STOPS if kind == "count" and n % 5 == 0 else MAX_STOPS
     client = FuzzClient(crescc, work)
     client.limit = limit
     try:
@@ -315,6 +323,8 @@ def session(crescc, n, seed, work):
                 if line in never and top.get("source", {}).get("name") == program.name:
                     raise Finding(f"stopped at the breakpoint in line {line}, which is not verified")
                 if kind == "count":
+                    if total > most:
+                        raise Finding(f"stopped at the breakpoint in line {line}, which was deleted")
                     if line not in stops:
                         raise Finding(f"stopped at line {line} without a breakpoint there")
                     stops[line] += 1
@@ -352,7 +362,12 @@ def session(crescc, n, seed, work):
                                               f"evaluate gives {value!r}")
                 if kind == "abort" and rng.random() < 0.15:
                     break
-            if total >= MAX_STOPS:
+            if total >= most:
+                if total == most and kind == "count":
+                    # from here on nothing stops: a line ran as often as it printed until now, and once more
+                    # for every frame that is still in it (this stop, or a call in the argument of the print)
+                    here = [f["line"] for f in frames if f.get("source", {}).get("name") == program.name]
+                    ran = {line: count_of(out_now, want[line][2]) + here.count(line) for line in want}
                 client.request("setBreakpoints", {"source": {"path": str(program)}, "breakpoints": []})
                 client.request("continue", {"threadId": thread})
                 continue
@@ -369,16 +384,16 @@ def session(crescc, n, seed, work):
                               f"{code} {stdout[-600:]!r} against {exit_code} {out[-600:]!r}")
             if kind == "count":
                 console = client.output("console")
-                for line, (choice, printed, tag, _) in want.items():
-                    got = stops[line]
+                for line, (choice, stopping, tag, _) in want.items():
+                    got, times = stops[line], ran[line]
                     if choice == "log":
                         n_log = console.count(f"LOG{line} 2\n")
-                        if n_log != printed and not (tolerant and n_log >= printed):
-                            raise Finding(f"line {line} ({tag}): log message {n_log} times, the line printed {printed} times")
+                        if n_log != times and not (tolerant and n_log >= times):
+                            raise Finding(f"line {line} ({tag}): log message {n_log} times, the line ran {times} times")
                         continue
-                    expect = 0 if choice == "false" else printed
+                    expect = stopping(times)
                     if got < expect or (got > expect and not tolerant):
-                        raise Finding(f"line {line} ({tag}, {choice}): {got} stops, the line printed {printed} times")
+                        raise Finding(f"line {line} ({tag}, {choice}): {got} stops instead of {expect}, the line ran {times} times")
         try:
             client.request("disconnect")
             if n % 2:
