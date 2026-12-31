@@ -67,7 +67,9 @@ Usage (from the repository root or from cres-compiler/):
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
            --same EXE (native code only of the programs whose C code differs from what the crescc at EXE
            generates; the others count as expected, see unchanged.py)
-           --stop (a table with its own option, except --shared: end at the first deviation, the cases mixed)
+           --stop (a table with its own option, except --shared: end at the first deviation, the cases mixed;
+           with --locks the cases that bring a new value or a new pair of values come first, those of lk/,
+           lw/ and lm/ spread evenly)
 
 The case ids are stable: they are the dimension values, not a counter.
 """
@@ -816,6 +818,20 @@ class Tools:
 
     def order(self, cases):
         return random.Random(0).sample(cases, len(cases)) if self.stop else cases
+
+    def spread(self, cases):
+        """With --stop: (the cases until every value of every part of the id has come once and then every
+        pair of values, the rest). A fault that only one value or one pair shows is found early, however
+        few cases have it."""
+        out, rest = [], self.order(cases)
+        for n in (1, 2):
+            seen, later = set(), []
+            for c in rest:
+                new = set(itertools.combinations(enumerate(c["id"].split("/")[1:]), n)) - seen
+                seen |= new
+                (out if new else later).append(c)
+            rest = later
+        return out, rest
 
     def note(self, deviation):
         if deviation and self.stop:
@@ -3258,9 +3274,21 @@ def locks_check(tools, impls, cases, work, jobs):
 
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         # an interpreter reads the program again for every case: small files; a C compiler runs per file
-        kinds = [[c for c in tools.order(cases) if c["id"].startswith(k)] for k in LK_TABLES]
-        parts = [(i, k, p) for i in impls
-                 for k, p in enumerate(p for part in kinds for p in chunks(part, 30 if i in ("cresc", "cresi") else tools.part(i, 120)))]
+        kinds = [[c for c in cases if c["id"].startswith(k)] for k in LK_TABLES]
+        # --stop: the first cases of all tables come before the rest of any, and within both the tables end
+        # together: `lm` with its 182 cases does not wait for the 9,000 before it
+        rounds = list(zip(*(tools.spread(part) for part in kinds))) if tools.stop else [kinds]
+
+        def programs(impl):
+            size = 30 if impl in ("cresc", "cresi") else tools.part(impl, 120)
+            for tables in rounds:
+                files = [list(chunks(part, size)) for part in tables]
+                if tools.stop:
+                    yield from (p for _, _, p in sorted(((k + 0.5) / len(ps), t, p) for t, ps in enumerate(files)
+                                                        for k, p in enumerate(ps)))
+                else:
+                    yield from (p for ps in files for p in ps)
+        parts = [(i, k, p) for i in impls for k, p in enumerate(programs(i))]
         if tools.stop:
             # one program after the other, each with its cases, the interpreter first: the first
             # deviation comes before all programs are built
