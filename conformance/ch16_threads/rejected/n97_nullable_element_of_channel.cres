@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Elementtyp eines Kanals ist nicht nullbar, auch nicht am Typ Channel).
+package conformance.ch16;
+
+using cres.sync.Channel;
+
+class Use {
+public:
+    static void run(Channel<i64?> ch) { // FEHLER
+    }
+}

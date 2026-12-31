@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (Twin legt X nicht fest; steht es an zwei Stellen von next, wächst U mit jedem Schritt, und die Prüfung endet).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class List<T> { }
+
+class Triple<A, B, C> { }
+
+// Triple<X, List<U>, X> ist ein Triple<W, W, U>, wenn W, X und das neue U der Typ List<U> sind
+class Twin<W, U, X> : Triple<W, W, U> {
+public:
+    Triple<X, List<U>, X>? next;
+}
+
+class Pair<A, B> { }
+
+class Inner<U, V> : Pair<List<U>, V> {
+public:
+    Pair<U, V>? next;
+}
+
+class Goal<A, B> { }
+
+// Das Feld ist ein Pair<List<U>, V> mit U = K und V = List<K>
+class Start<K> : Goal<string, K> {
+public:
+    Pair<List<K>, List<K>>? first;
+}
+
+i32 main(string[] args) {
+    Check::test(new Triple<i32, i32, i32>());
+    Check::test(new Goal<string, i32>());
+    return 0;
+}

@@ -536,11 +536,15 @@ Entscheidung: §24j (F-21, 21.12.2026).
 | R-16.7/c | Eine importierende Klasse mit einem Feld mit `shared` oder `weak` oder mit einem nicht übertragbaren Typ macht den Mixin-Typ im ganzen Programm nicht übertragbar; die Meldung (R-7.26) nennt die Klasse. | abgelehnt |
 | R-16.7/d | Ein Typparameter mit der Schranke `M & Transferable` ist übertragbar, auch wenn der Mixin-Typ `M` es im Programm nicht ist. | angenommen |
 | R-16.7/e | `Map<K, V>` und `Set<T>` sind genau dann übertragbar, wenn ihre Typargumente es sind, auch als Feld einer Klasse. | angenommen, abgelehnt |
-| R-16.7/f | Eine Unterklasse zählt mit den Typargumenten, unter denen ihr Basistyp der geprüfte Typ ist, eine importierende Klasse ebenso mit denen ihres Mixins; kann er es nicht sein, zählt sie nicht. | angenommen, abgelehnt |
-| R-16.7/g | Ein Typ-Parameter der Klasse, den der geprüfte Typ nicht festlegt, gilt wie im Rumpf: ohne `Transferable` als nicht übertragbar. | abgelehnt |
+| R-16.7/f | Eine Unterklasse zählt mit den Typargumenten, unter denen ihr Basistyp der geprüfte Typ ist, eine importierende Klasse ebenso mit denen ihres Mixins; kann er es nicht sein, zählt sie nicht. `Base<shared i32>` und `Base<i32>` sind dabei verschiedene Typen (R-4.43). | angenommen, abgelehnt |
+| R-16.7/g | Ein Typ-Parameter der Klasse, den der geprüfte Typ nicht festlegt, gilt wie im Rumpf: ohne `Transferable` als nicht übertragbar, auch wenn eine Methode ihn mit `where` einschränkt. | abgelehnt |
 | R-16.7/h | `shared` vor einem kopierbaren Typ ändert nichts, auch nach dem Einsetzen von Typargumenten (`shared T` mit `T = i32`); vor jedem anderen Typ macht es ihn nicht übertragbar (F-49). | angenommen, abgelehnt, Laufzeit |
+| R-16.7/i | `U?` ist mit `U = X` und mit `U = X?` der Typ `X?` (R-6.20): Die Klasse zählt mit beiden Belegungen. | angenommen, abgelehnt, Laufzeit |
+| R-16.7/j | Eine Belegung, die eine Schranke nicht erfüllt, zählt nicht; nur `Transferable` schließt keine aus (F-55). | angenommen, abgelehnt, Laufzeit |
+| R-16.7/k | Typargumente zählen in jeder Tiefe. Nur wenn sie in den eigenen Feldern oder Unterklassen einer Klasse ohne Ende wachsen, genügt der obere Teil des Typs; bleibt die Antwort damit offen, gilt er als nicht übertragbar. | angenommen, abgelehnt |
+| R-16.7/l | In generischem Code zählt eine Klasse mit jedem dort erlaubten Typargument. Was über `T` bekannt ist, gilt auch für die Teile des Typs, für den `T` steht (`U` in `U?`), nicht für Typargumente einer Klasse (`U` in `List<U>`). | angenommen, abgelehnt |
 
-Entscheidung: §24i (F-19, 20.12.2026); R-16.7/e: §24m; R-16.7/f bis /h: §24y.
+Entscheidung: §24i (F-19, 20.12.2026); R-16.7/e: §24m; R-16.7/f bis /h: §24y; R-16.7/i bis /l: §24z.
 
 ## 2. Entscheidungstabellen
 
@@ -648,7 +652,7 @@ Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells sc
 
 ## 4. Fragen an die Spezifikation
 
-F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 (§24t), F-43 und F-44 (§24u) am selben Tag, F-45 (§24v), F-46 (§24w) und F-47 (§24x) am 29.12.2026. F-48 bis F-54 sind am 30.12.2026 entschieden (§24y).
+F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 (§24t), F-43 und F-44 (§24u) am selben Tag, F-45 (§24v), F-46 (§24w) und F-47 (§24x) am 29.12.2026. F-48 bis F-54 (§24y) und F-55 (§24z) sind am 30.12.2026 entschieden.
 
 | Frage | Fall/Aussage | Klasse | Frage | Vorschlag | Entscheidung |
 |---|---|---|---|---|---|
@@ -703,3 +707,4 @@ F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14
 | F-52 | R-13.59; dasselbe Review (CRES-059) | nicht festgelegt | Welche Position meldet `Hex::decode` bei ungerader Länge und einem ungültigen Zeichen? | (a) Das erste ungültige Zeichen, das Ende nur ohne ein solches; (b) immer das Ende. | Entschieden am 30.12.2026: (a) (§24y). |
 | F-53 | R-13.60, V-13.51; dasselbe Review (CRES-060) | nicht festgelegt | In welcher Einheit zählt die Position einer `EncodingException` bei `Utf16::fromUnits`? | (a) In `ui16`-Einheiten, bei `decode` in Bytes; (b) überall in Bytes. | Entschieden am 30.12.2026: (a) (§24y). |
 | F-54 | R-13.138; dasselbe Review (CRES-062) | nicht festgelegt | Geht eine Eingabe, die den leeren Puffer eines `BufferedWriter` genau füllt, am Puffer vorbei? | (a) Nein, sie bleibt bis zum nächsten Ausschreiben darin; (b) ja. | Entschieden am 30.12.2026: (a) (§24y). |
+| F-55 | R-16.7 gegen R-7.26 und R-16.8; aufgefallen bei der Gegenprobe zu demselben Review | nicht festgelegt | Eine Unterklasse zählt nicht, wenn ihre Typargumente eine Schranke nicht erfüllen. Gilt das auch für die Schranke `Transferable`? Mit `class Child<U : Transferable> : Base<U>`, die ein Feld mit `shared` hat, und `class Item { Base<Item>? other; }` wäre `Item` dann genau dann übertragbar, wenn es `Item` nicht ist. | (a) Nein, `Transferable` schließt keine Klasse aus; (b) ja, und ein Widerspruch macht den Typ unübertragbar. | Entschieden am 30.12.2026: (a) (§24z). |

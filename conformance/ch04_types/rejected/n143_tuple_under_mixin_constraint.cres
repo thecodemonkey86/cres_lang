@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-7.26, R-4.50
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Tupel importiert kein Mixin, auch wenn es beide Elemente tun).
+mixin Need { }
+
+class Yes {
+    import Need;
+}
+
+class Finder<T : Need> {
+public:
+    i64 count(T[] items) { return items.length; }
+}
+
+i32 main(string[] args) {
+    var a = new Finder<Yes>();
+    var b = new Finder<(Yes, Yes)>(); // FEHLER
+    return 0;
+}

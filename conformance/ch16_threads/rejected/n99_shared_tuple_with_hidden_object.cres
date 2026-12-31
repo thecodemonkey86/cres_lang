@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/k, R-16.7/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Klasse Deep passt mit einem U, das tief innen einen Box enthält, und hat darauf einen geteilten Verweis).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Node<T> {
+public:
+    Node<(T, i32)>? next;
+}
+
+class Deep<U> : Node<((((((U, i32), i32), i32), i32), i32), i32)> {
+public:
+    shared U? value;
+}
+
+i32 main(string[] args) {
+    Check::test(new Node<((((((((((((Box, i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32)>()); // FEHLER
+    return 0;
+}

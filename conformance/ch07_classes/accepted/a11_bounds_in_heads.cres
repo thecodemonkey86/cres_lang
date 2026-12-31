@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 7 – muss übersetzt werden.
+// Regel: R-7.25, R-7.26, R-7.30
+// Erwartet: fehlerfrei (Schranken aus der Deklaration und aus where gelten schon im Kopf).
+class Maker<T : new()> {
+public:
+    T made = new T();
+}
+
+class Copies<T : Copyable> {
+public:
+    T? value;
+}
+
+mixin Reader<T : new()> {
+    T? read();
+}
+
+class Item {
+public:
+    i32 n = 0;
+}
+
+class Items : Maker<Item> {
+    import Reader<Item>;
+public:
+    Item? read() { return null; }
+}
+
+class Same<U : new()> : Maker<U> {
+    import Reader<U>;
+public:
+    Maker<U>? other;
+    U? read() { return null; }
+}
+
+class Late<U> {
+public:
+    Copies<U>? copies() where U : Copyable { return null; }
+    void make(Maker<U> m) where U : new() { }
+}
+
+i32 main(string[] args) {
+    Items items = new Items();
+    Same<Item> same = new Same<Item>();
+    Late<i32> late = new Late<i32>();
+    print((late.copies() == null).toString());
+    return 0;
+}

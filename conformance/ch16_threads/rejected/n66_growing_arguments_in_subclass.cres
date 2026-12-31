@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Down<(i32, i32)> hat ein Feld vom Typ Up<((i32, i32), i32)>, und Hidden ist einer).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Up<T> {
+public:
+    T? value;
+}
+
+class Down<U> : Up<U> {
+public:
+    Up<(U, i32)>? up;
+}
+
+class Hidden : Up<((i32, i32), i32)> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Up<i32> x = new Up<i32>();
+    Check::test(x); // FEHLER
+    return 0;
+}

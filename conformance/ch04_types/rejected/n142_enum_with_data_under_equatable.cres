@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-7.26, R-4.42
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Enum mit Daten erfüllt Equatable nicht).
+class Finder<T : Equatable<T>> {
+public:
+    i64 count(T[] items) { return items.length; }
+}
+
+enum Shape { Round(i32 size), Flat }
+
+i32 main(string[] args) {
+    var a = new Finder<Shape>(); // FEHLER
+    return 0;
+}

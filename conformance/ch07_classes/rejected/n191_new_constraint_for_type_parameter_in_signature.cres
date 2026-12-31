@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.25
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (U trägt new() nur in der Methode mit where).
+package conformance.ch07;
+
+class Maker<T : new()> {
+public:
+    T made = new T();
+}
+
+class Holder<U> {
+public:
+    void with(Maker<U> m) where U : new() { }
+    void without(Maker<U> m) { } // FEHLER
+}

@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Low<Yes> ist über Middle<Yes> ein Base<Yes[]>).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin Need { }
+
+class Yes {
+    import Need;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Middle<V : Need> : Base<V[]> {
+public:
+    V? middle;
+}
+
+class Low<W : Need> : Middle<W> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Base<Yes[]> x = new Base<Yes[]>();
+    Check::test(x); // FEHLER
+    return 0;
+}

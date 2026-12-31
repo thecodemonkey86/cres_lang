@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-7.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Item hält einen shared-Verweis; dass Item erst nach einer Methode mit where steht, ändert nichts).
+using cres.sync.Transferable;
+
+class Sent<T : Transferable> {
+public:
+    T? value;
+}
+
+class Holder<U> : Sent<Item> { // FEHLER
+public:
+    void keep() where U : Transferable { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Item {
+public:
+    shared Box? box;
+}

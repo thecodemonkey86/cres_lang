@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.14
+// Erwartet: fehlerfrei (nur der Elementtyp eines Kanals aus cres.sync darf nicht nullbar sein).
+using cres.sync.Mutex;
+
+class Channel<T> {
+public:
+    T? value;
+}
+
+i32 main(string[] args) {
+    Channel<i32?> c = new Channel<i32?>();
+    Mutex<i32?>? m = null;
+    return c.value == null && m == null ? 0 : 1;
+}

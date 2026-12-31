@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-11.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Missing gibt es nicht; dass i32 es nicht erfüllt, wird nicht auch noch gemeldet).
+package conformance.ch07;
+
+class Holder<T : Missing> { // FEHLER
+public:
+    T? value;
+}
+
+i32 main(string[] args) {
+    Holder<i32> h = new Holder<i32>();
+    return h.value == null ? 0 : 1;
+}

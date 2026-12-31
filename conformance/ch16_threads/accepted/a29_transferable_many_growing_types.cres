@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (jedes der fünf Typargumente wächst für sich, und die Prüfung endet trotz der vielen Verbindungen).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class List<T> { }
+
+class Grid<A, B, C, D, E> {
+public:
+    Grid<List<A>, B, C, D, E>? a;
+    Grid<A, List<B>, C, D, E>? b;
+    Grid<A, B, List<C>, D, E>? c;
+    Grid<A, B, C, List<D>, E>? d;
+    Grid<A, B, C, D, List<E>>? e;
+    (A?, B?, C?, D?, E?) values = (null, null, null, null, null);
+}
+
+i32 main(string[] args) {
+    Check::test(new Grid<i32, string, i32[], bool, f64>());
+    return 0;
+}

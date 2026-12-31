@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/b, R-16.7/k
+// Erwartet: fehlerfrei (die Prüfung endet auch, wenn die Typargumente in Feldern oder Unterklassen ohne Ende wachsen).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Wide<T> {
+public:
+    T? value;
+    Wide<(T, T, T, T, T, T, T, T)>? next;
+}
+
+class Left<T> {
+public:
+    Right<T[]>? right;
+}
+
+class Right<T> {
+public:
+    T? value;
+    Left<T?>? left;
+}
+
+class Up<T> {
+public:
+    T? value;
+}
+
+class Down<U> : Up<U> {
+public:
+    Up<(U, i32)>? up;
+}
+
+class Texts : Up<(string, i32)> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Check::test(new Wide<i32>());
+    Check::test(new Left<i32>());
+    Check::test(new Up<i32>());
+    return 0;
+}

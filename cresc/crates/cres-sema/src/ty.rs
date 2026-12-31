@@ -120,28 +120,28 @@ impl Ty {
         self.prim() == Some(P::String)
     }
 
+    /// Setzt an die Stelle jedes Typ-Parameters den Typ, den `f` für ihn liefert
+    pub fn map_params(&self, f: &dyn Fn(ParamId) -> Ty) -> Ty {
+        let go = |t: &Ty| t.map_params(f);
+        match self {
+            Ty::Param(p) => f(*p),
+            Ty::Named(d, args) => Ty::Named(*d, args.iter().map(go).collect()),
+            Ty::Vector(t) => Ty::Vector(Box::new(go(t))),
+            Ty::Array(t, n) => Ty::Array(Box::new(go(t)), *n),
+            Ty::Slice(t) => Ty::Slice(Box::new(go(t))),
+            Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(go).collect()),
+            Ty::Func(ps, r) => Ty::Func(ps.iter().map(|p| FParam { ty: go(&p.ty), mode: p.mode }).collect(), Box::new(go(r))),
+            Ty::Nullable(t) => go(t).nullable(),
+            Ty::Formed(f, t) => Ty::Formed(*f, Box::new(go(t))),
+            other => other.clone(),
+        }
+    }
+
     pub fn subst(&self, map: &HashMap<ParamId, Ty>) -> Ty {
         if map.is_empty() {
             return self.clone();
         }
-        match self {
-            Ty::Param(p) => match map.get(p) {
-                Some(t) => t.clone(),
-                None => self.clone(),
-            },
-            Ty::Named(d, args) => Ty::Named(*d, args.iter().map(|a| a.subst(map)).collect()),
-            Ty::Vector(t) => Ty::Vector(Box::new(t.subst(map))),
-            Ty::Array(t, n) => Ty::Array(Box::new(t.subst(map)), *n),
-            Ty::Slice(t) => Ty::Slice(Box::new(t.subst(map))),
-            Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.subst(map)).collect()),
-            Ty::Func(ps, r) => Ty::Func(
-                ps.iter().map(|p| FParam { ty: p.ty.subst(map), mode: p.mode }).collect(),
-                Box::new(r.subst(map)),
-            ),
-            Ty::Nullable(t) => t.subst(map).nullable(),
-            Ty::Formed(f, t) => Ty::Formed(*f, Box::new(t.subst(map))),
-            other => other.clone(),
-        }
+        self.map_params(&|p| map.get(&p).cloned().unwrap_or(Ty::Param(p)))
     }
 
     /// Typen, aus denen dieser unmittelbar besteht, bei `Func` das Ergebnis zuletzt
@@ -152,6 +152,24 @@ impl Ty {
             Ty::Func(ps, r) => ps.iter().map(|p| &p.ty).chain([&**r]).collect(),
             _ => Vec::new(),
         }
+    }
+
+    /// Typ-Parameter in diesem Typ, jeder einmal, in der Reihenfolge ihrer ersten Stelle
+    pub fn params(&self) -> Vec<ParamId> {
+        let mut out = match self {
+            Ty::Param(p) => vec![*p],
+            _ => Vec::new(),
+        };
+        for p in self.parts().iter().flat_map(|t| t.params()) {
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    pub fn mentions(&self, p: ParamId) -> bool {
+        *self == Ty::Param(p) || self.parts().iter().any(|t| t.mentions(p))
     }
 
     pub fn mentions_param(&self) -> bool {

@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/l
+// Erwartet: fehlerfrei (Same zählt nur, wenn beide Typargumente derselbe Typ sind).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Pair<A, B> { }
+
+class Same<U> : Pair<U, U> {
+public:
+    U? value;
+}
+
+class Tag<A, B> { }
+
+class Counted<U> : Tag<U, U> {
+public:
+    shared U? value;
+}
+
+class Outer<A> { }
+
+// V legt Outer<W> nicht fest
+class Inner<W, V> : Outer<W> {
+public:
+    Pair<W, V>? left;
+    Pair<V, W>? right;
+}
+
+class Generic {
+public:
+    // T und V sind dann derselbe Typ, und für ihn gilt, was für einen von beiden bekannt ist
+    static void first<T : Transferable, V>(Pair<T, V> x) {
+        Check::test(x);
+    }
+
+    static void second<V, T : Transferable>(Pair<T, V> x) {
+        Check::test(x);
+    }
+
+    static void third<T : Transferable, V>(Pair<V, T> x) {
+        Check::test(x);
+    }
+
+    static void copied<T : Copyable, V : Transferable>(Tag<T, V> x) {
+        Check::test(x);
+    }
+
+    static void open<T : Transferable>(Outer<T> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    Check::test(new Outer<i32>());
+    Generic::first(new Same<i32>());
+    Generic::second(new Same<i32>());
+    Generic::third(new Same<i32>());
+    Generic::copied(new Counted<i32>());
+    Generic::open(new Inner<i32, Box>());
+    return 0;
+}

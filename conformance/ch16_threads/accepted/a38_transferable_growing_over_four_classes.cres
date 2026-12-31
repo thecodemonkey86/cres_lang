@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (das Typargument wächst erst nach vier Klassen, und die Prüfung endet trotzdem).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class First<T> {
+public:
+    Second<T>? next;
+}
+
+class Second<T> {
+public:
+    Third<T>? next;
+}
+
+class Third<T> {
+public:
+    Fourth<T>? next;
+}
+
+class Fourth<T> {
+public:
+    First<T[]>? next;
+}
+
+i32 main(string[] args) {
+    Check::test(new First<i32>());
+    Check::test(new Second<i32>());
+    Check::test(new Third<i32>());
+    Check::test(new Fourth<i32>());
+    return 0;
+}

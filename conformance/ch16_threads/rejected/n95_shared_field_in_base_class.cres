@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Child hat das shared-Feld von Base).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base {
+public:
+    shared Box? box;
+}
+
+class Middle : Base { }
+
+class Child : Middle { }
+
+i32 main(string[] args) {
+    Check::test(new Child()); // FEHLER
+    return 0;
+}

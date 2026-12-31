@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Shape hat Daten; dass eine andere Methode where trägt und Shape erst danach steht, ändert nichts).
+package conformance.ch07;
+
+class Copies<T : Copyable> {
+public:
+    T? value;
+}
+
+class Holder<U> {
+public:
+    Copies<Shape>? copies; // FEHLER
+    void keep() where U : Copyable { }
+}
+
+enum Shape { Round(Item size), Flat }
+
+class Item {
+public:
+    i32 n = 0;
+}

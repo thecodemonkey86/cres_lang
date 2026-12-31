@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-11.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Missing gibt es nicht; dass shared Item die Schranke nicht erfüllt, wird nicht auch noch gemeldet).
+package conformance.ch07;
+
+class Holder<T : Equatable<Missing>> { // FEHLER
+public:
+    T? value;
+}
+
+class Item {
+public:
+    i32 n = 0;
+}
+
+i32 main(string[] args) {
+    Holder<shared Item> h = new Holder<shared Item>();
+    return h.value == null ? 0 : 1;
+}

@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-7.26
+// Aussage: R-16.7/l, R-16.7/j
+// Erwartet: fehlerfrei (in Child stehen A, B und C für denselben Typ; er erfüllt alle drei Schranken, OnlyTwo nicht).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin One { }
+
+mixin Two { }
+
+mixin Three { }
+
+class OnlyTwo {
+    import One;
+    import Two;
+}
+
+class Slot<T> { }
+
+class Hidden : Slot<OnlyTwo> {
+public:
+    shared Box? box;
+}
+
+class Triple<A, B, C> { }
+
+class Child<A : One, B : Two, C : Three> : Triple<A, B, C> {
+public:
+    Slot<A>? slot;
+}
+
+class Generic {
+public:
+    static void open<T : Transferable>(Triple<T, T, T> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

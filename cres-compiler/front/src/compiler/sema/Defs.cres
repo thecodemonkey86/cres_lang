@@ -348,6 +348,10 @@ public:
     i32 col;
     i64 def;
     i64[] args = [];
+    // where-Schranken der Methode, in deren Kopf der Typ steht (R-7.30), wie Program.whereP und whereC;
+    // ohne sie gelten diese
+    i64[] whereP = [];
+    i64[] whereC = [];
     constructor(i64 file, i32 line, i32 col, i64 def) {
         this.file = file;
         this.line = line;

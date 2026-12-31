@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Child<i32> ist ein Base<i32[2]> und hält einen shared-Verweis).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Child<U> : Base<U[2]> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Base<i32[2]> x = new Base<i32[2]>();
+    Check::test(x); // FEHLER
+    return 0;
+}

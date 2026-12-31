@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/l, R-16.7/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Schranke Need gilt nur für A: Für B = i32 ist Hidden ein Slot<B>).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin Need { }
+
+class Yes {
+    import Need;
+}
+
+class Slot<T> { }
+
+class Hidden : Slot<i32> {
+public:
+    shared Box? box;
+}
+
+class Pair<A, B> { }
+
+class Child<U : Need, V> : Pair<U, V> {
+public:
+    Slot<V>? slot;
+}
+
+class Generic {
+public:
+    static void open<A : Transferable, B : Transferable>(Pair<A, B> x) {
+        Check::test(x); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

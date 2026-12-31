@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-6.20
+// Aussage: R-16.7/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Child<i32?> importiert Source<i32?>, und ihr Feld kann ein Hidden halten).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Plain<T> {
+public:
+    T? value;
+}
+
+class Hidden : Plain<i32?> {
+public:
+    shared Box? box;
+}
+
+mixin Source<T> {
+    T? get();
+}
+
+class Numbers {
+    import Source<i32?>;
+public:
+    i32? get() { return 1; }
+}
+
+class Child<U> {
+    import Source<U?>;
+public:
+    Plain<U>? plain;
+    U? get() { return null; }
+}
+
+i32 main(string[] args) {
+    own Source<i32?> x = new Numbers();
+    Check::test(x); // FEHLER
+    return 0;
+}

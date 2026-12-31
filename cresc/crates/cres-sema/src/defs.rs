@@ -8,6 +8,7 @@ use crate::Diag;
 use cres_syntax::ast::{self, Access, ClassMember, MethodModifier, TopDecl, TypeArg, TypeSuffix};
 use cres_syntax::Span;
 use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DefKind {
@@ -220,6 +221,68 @@ struct PendingArgs {
     span: Span,
     def: DefId,
     args: Vec<Ty>,
+    /// where-Schranken der Methode, in deren Kopf der Typ steht (R-7.30); `None`: es gelten die von
+    /// `Program::where_p`
+    wh: Option<Where>,
+}
+
+/// Typ-Parameter und Schranken einer where-Klausel, wie `Program::where_p` und `Program::where_c`
+type Where = (Vec<ParamId>, Vec<Option<Ty>>);
+
+/// Typargumente, unter denen zwei Typen derselbe sind (`Program::unify`)
+#[derive(Clone)]
+struct Fit {
+    /// je Typ-Parameter sein Typ, in dem alle anderen schon eingesetzt sind
+    map: HashMap<ParamId, Ty>,
+    /// letzte vergebene Nummer eines offenen Typ-Parameters (`Unknown::nr`)
+    nr: usize,
+    /// Typ-Parameter, die nur als `T?` vorkommen: `T = X?` ergibt dort nichts anderes als `T = X`
+    only_nullable: Vec<ParamId>,
+}
+
+/// Typ-Parameter, der bei der Prüfung auf Übertragbarkeit offen ist (`Program::types_under`)
+#[derive(Clone, PartialEq)]
+struct Unknown {
+    /// Typ-Parameter, deren Schranken für ihn gelten; mehrere, wenn sie derselbe Typ sind. Einer, der nur
+    /// `Transferable` oder `Copyable` verlangt, steht nicht hier, dafür genügt `known`
+    like: Vec<ParamId>,
+    /// was über ihn bekannt ist (`Program::known`)
+    known: u8,
+    /// unterscheidet die offenen eines Typs
+    nr: usize,
+}
+
+/// Außer in geprüftem Code hat ein Typ-Parameter eine höhere Nummer: Ein offener steht im Typ als `UNKNOWN`
+/// und sein Platz in `Program::unknowns`, einer, dessen Typ `types_under` sucht, als `WANTED` und seine
+/// eigene Nummer.
+const UNKNOWN: ParamId = 1 << 32;
+const WANTED: ParamId = 1 << 33;
+
+/// So viele Typ-Parameter merkt sich `Unknown::like`. Ohne Grenze gäbe es mit jeder Klasse, deren
+/// Typ-Parameter eine andere Schranke hat, doppelt so viele Typen zu prüfen. Fehlt eine Schranke, lehnt die
+/// Prüfung höchstens zu viel ab.
+const LIKE: usize = 3;
+
+/// Stand einer Prüfung auf Übertragbarkeit (R-16.7)
+#[derive(Default)]
+struct Reach {
+    /// Typen, die schon geprüft sind oder gerade geprüft werden: Es gilt der größte Fixpunkt
+    seen: HashSet<Ty>,
+    /// Wachsen die Typargumente dieser Klasse dabei ohne Ende (`Program::grows`)?
+    grows: HashMap<(DefId, bool), bool>,
+    /// Steht der Fehlertyp für den Rest eines gekürzten Typs (`Program::cut`)?
+    cut: bool,
+    /// So viele Ebenen bleiben höchstens von einem Typ, der dabei ohne Ende wächst
+    levels: usize,
+    /// Zahl der Typen aus solchen Klassen, gezählt erst nach den ersten `Program::TYPES` Typen
+    grown: usize,
+}
+
+impl Reach {
+    /// Sind es zu viele? Mit weniger Ebenen dürfen es mehr sein.
+    fn full(&self) -> bool {
+        self.grown > Program::TYPES * Program::CUT / self.levels
+    }
 }
 
 pub struct Program {
@@ -232,6 +295,8 @@ pub struct Program {
     pub ws: Workspace,
     pub defs: Vec<TypeDef>,
     pub tparams: Vec<TParam>,
+    /// alle offenen Typ-Parameter, die eine Prüfung auf Übertragbarkeit angelegt hat
+    unknowns: Mutex<Vec<Unknown>>,
     pub diags: Vec<Diag>,
     /// Angaben für die Ausführung (Meilenstein M4)
     pub rt: crate::rt::RuntimeInfo,
@@ -463,7 +528,7 @@ impl Program {
     // ------------------------------------------------------------ Aufbau
 
     pub fn build(ws: Workspace) -> Program {
-        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), untyped: None, by_full: HashMap::new(), pending: Vec::new(), pending_weak: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), const_access: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
+        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), unknowns: Default::default(), diags: Vec::new(), rt: Default::default(), untyped: None, by_full: HashMap::new(), pending: Vec::new(), pending_weak: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), const_access: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
         p.diags.append(&mut p.ws.diags);
         let loaded = p.diags.len();
         p.collect();
@@ -987,7 +1052,7 @@ impl Program {
             return Ty::Error;
         }
         if !args.is_empty() {
-            self.pending.push(PendingArgs { file, span: tn.name.span(), def, args: args.clone() });
+            self.pending.push(PendingArgs { file, span: tn.name.span(), def, args: args.clone(), wh: None });
         }
         Ty::Named(def, args)
     }
@@ -1318,19 +1383,17 @@ impl Program {
                                 }
                                 // where-Schranken (R-7.30) gelten schon für die Typen im Kopf
                                 let (mut wps, mut wcs) = (Vec::new(), Vec::new());
+                                let head = self.pending.len();
                                 if let Some((items, wspan)) = &md.where_clause {
-                                    self.check_pending();
                                     self.where_of(file, def, &scope, items, *wspan, md.modifier, &mut wps, &mut wcs);
                                 }
-                                self.where_p = wps.clone();
-                                self.where_c = wcs.clone();
                                 let params = self.params(file, &scope, &md.params, "R-7.1");
                                 let ret = self.resolve_ret(file, &scope, &md.ret);
-                                if !self.where_p.is_empty() {
-                                    self.check_pending();
+                                if !wps.is_empty() {
+                                    for p in &mut self.pending[head..] {
+                                        p.wh = Some((wps.clone(), wcs.clone()));
+                                    }
                                 }
-                                self.where_p.clear();
-                                self.where_c.clear();
                                 self.defs[def].methods.push(MethodInfo {
                                     name: md.name.name.clone(),
                                     owner: def,
@@ -1391,33 +1454,41 @@ impl Program {
 
     /// Erfüllt `t` das Mixin `m` (R-4.42, R-7.26)?
     pub fn satisfies(&self, t: &Ty, m: &Ty) -> bool {
+        self.can_satisfy(t, m, false)
+    }
+
+    /// `satisfies`; mit `open` die Frage, ob `t` das Mixin `m` erfüllen kann, solange Typ-Parameter in
+    /// beiden offen sind. `Transferable` schließt dabei nichts aus (F-55): Sonst könnte ein Typ genau
+    /// dann übertragbar sein, wenn er es nicht ist.
+    fn can_satisfy(&self, t: &Ty, m: &Ty, open: bool) -> bool {
         let Ty::Named(md, margs) = m else { return true };
         let mname = self.defs[*md].full_name();
-        if t.is_error() {
+        if t.is_error() || open && matches!(t, Ty::Param(_)) {
             return true;
         }
         if mname == "cres.sync.Transferable" {
-            return self.transferable(t);
+            return open || self.transferable(t);
         }
         if mname == "cres.core.Copyable" {
-            return self.copyable(t);
+            return if open { self.uncopyable(t) != 2 } else { self.copyable(t) };
         }
-        let known = matches!(mname.as_str(), "cres.core.Equatable" | "cres.core.Hashable" | "cres.core.Comparable");
+        let known = self.is_value_mixin(*md);
+        let same = |a: &Ty, b: &Ty| a == b || open && !self.unify(a, b, self.no_fit(&[a, b])).is_empty();
         match t {
             // R-4.42: shared X erfüllt Equatable, Comparable und Hashable, wenn X sie erfüllt: Ihre
             // Methoden leihen nur, verglichen und gehasht wird das Objekt hinter dem Verweis. weak X
             // erfüllt keine Schranke, das Objekt kann schon freigegeben sein
             Ty::Formed(form, x) => {
-                if margs.first().is_some_and(Ty::is_error) {
+                if !open && margs.first().is_some_and(Ty::is_error) {
                     return true;
                 }
                 *form == Form::Shared
                     && known
-                    && margs.first().is_none_or(|a| a == t)
-                    && self.satisfies(x, &Ty::Named(*md, margs.iter().map(|_| (**x).clone()).collect()))
+                    && margs.first().is_none_or(|a| same(a, t))
+                    && self.can_satisfy(x, &Ty::Named(*md, margs.iter().map(|_| (**x).clone()).collect()), open)
             }
             Ty::Prim(p) => {
-                let self_arg = margs.first().is_none_or(|a| a.is_error() || a == &Ty::Prim(*p));
+                let self_arg = margs.first().is_none_or(|a| a.is_error() || same(a, t));
                 match mname.as_str() {
                     "cres.core.Equatable" | "cres.core.Hashable" => self_arg,
                     "cres.core.Comparable" => self_arg && *p != cres_syntax::ast::Primitive::Bool,
@@ -1426,24 +1497,29 @@ impl Program {
             }
             Ty::Named(d, _) if self.defs[*d].kind == DefKind::Enum => {
                 let plain = self.defs[*d].variants.iter().all(|v| v.fields.is_empty());
-                let self_arg = margs.first().is_none_or(|a| a.is_error() || a == t);
+                let self_arg = margs.first().is_none_or(|a| a.is_error() || same(a, t));
                 plain && self_arg && matches!(mname.as_str(), "cres.core.Equatable" | "cres.core.Hashable")
             }
             Ty::Param(p) => self.constraints_of(*p).iter().any(|c| self.mixin_includes(c, m)),
-            Ty::Named(..) => self.upcasts(t, m),
+            Ty::Named(..) => same(t, m) || self.supertypes(t).iter().any(|s| same(s, m)),
             Ty::Tuple(ts) => {
                 // M50 (R-4.50): ein Tupel erfüllt Equatable, Hashable und Comparable, wenn jedes
                 // Element sie erfüllt
-                let self_arg = margs.first().is_none_or(|a| a.is_error() || a == t);
+                let self_arg = margs.first().is_none_or(|a| a.is_error() || same(a, t));
                 self_arg
                     && known
                     && ts.iter().all(|e| {
                         let em = Ty::Named(*md, if margs.is_empty() { vec![] } else { vec![e.clone()] });
-                        self.satisfies(e, &em)
+                        self.can_satisfy(e, &em, open)
                     })
             }
             _ => false,
         }
+    }
+
+    /// Eingebaute Schranken, die auch Werte ohne Klasse erfüllen (R-4.42)
+    fn is_value_mixin(&self, d: DefId) -> bool {
+        matches!(self.defs[d].full_name().as_str(), "cres.core.Equatable" | "cres.core.Hashable" | "cres.core.Comparable")
     }
 
     /// Die eingebaute Schranke `cres.core.Copyable` (R-7.29)
@@ -1471,9 +1547,34 @@ impl Program {
         self.tparams[tp].needs_new || self.where_p.iter().enumerate().any(|(i, wp)| *wp == tp && self.where_c[i].is_none())
     }
 
+    /// `constraints_of` und `param_needs_new`, auch für einen gesuchten Typ-Parameter: Für ihn gilt nur seine
+    /// Deklaration.
+    fn declared(&self, tp: ParamId) -> (Vec<Ty>, bool) {
+        match tp.checked_sub(WANTED) {
+            Some(p) => (self.tparams[p].constraints.clone(), self.tparams[p].needs_new),
+            None => (self.constraints_of(tp), self.param_needs_new(tp)),
+        }
+    }
+
+    /// Was über einen Typ-Parameter bekannt ist: 1 übertragbar, 2 kopierbar, 4 eine Klasse. Außer den
+    /// eingebauten Schranken erfüllt sie nur eine Klasse.
+    fn known(&self, tp: ParamId) -> u8 {
+        if (UNKNOWN..WANTED).contains(&tp) {
+            return self.unknown(tp).known;
+        }
+        let of = |c: &Ty| match c {
+            Ty::Named(d, _) if self.is_transferable_mixin(*d) => 1,
+            Ty::Named(d, _) if self.is_copyable_mixin(*d) => 2,
+            Ty::Named(d, _) if !self.is_value_mixin(*d) => 4,
+            _ => 0,
+        };
+        let (bounds, needs_new) = self.declared(tp);
+        bounds.iter().map(of).fold(4 * u8::from(needs_new), |all, x| all | x)
+    }
+
     /// Trägt der Typ-Parameter die Schranke `Copyable` (R-7.29)?
     pub fn param_copyable(&self, tp: ParamId) -> bool {
-        self.constraints_of(tp).iter().any(|c| matches!(c, Ty::Named(d, _) if self.is_copyable_mixin(*d)))
+        self.known(tp) & 2 != 0
     }
 
     /// Ist `t` ein kopierbarer Typ (R-5.26)? Ein Typ-Parameter ist es mit der Schranke `Copyable`.
@@ -1683,7 +1784,7 @@ impl Program {
         }
         let Ty::Named(d, _) = t else { return String::new() };
         let mixin = self.defs[*d].kind == DefKind::Mixin;
-        if !mixin && (self.defs[*d].kind != DefKind::Class || !self.fields_transferable(t, &mut vec![t.clone()])) {
+        if !mixin && (self.defs[*d].kind != DefKind::Class || !Self::settled(Some(t), |reach| self.fields_transferable(t, reach))) {
             return String::new();
         }
         let mut first: Option<&str> = None;
@@ -1692,8 +1793,7 @@ impl Program {
                 continue;
             }
             let blocks = self.types_under(k, t).iter().any(|st| {
-                let seen = &mut vec![t.clone()];
-                !if mixin { self.fields_transferable(st, seen) } else { self.own_fields_transferable(st, seen) }
+                !Self::settled(Some(t), |reach| if mixin { self.fields_transferable(st, reach) } else { self.own_fields_transferable(st, reach) })
             });
             let name = self.defs[k].name.as_str();
             if blocks && first.is_none_or(|f| name < f) {
@@ -1708,90 +1808,238 @@ impl Program {
 
     /// R-16.7: Darf ein Wert dieses Typs in einen anderen Thread gelangen?
     pub fn transferable(&self, t: &Ty) -> bool {
-        self.transferable_in(t, &mut Vec::new())
+        Self::settled(None, |reach| self.transferable_in(t, reach))
+    }
+
+    /// Ergebnis der Prüfung `check`; `seen` gilt dabei als übertragbar. Entstehen aus Klassen, deren
+    /// Typargumente ohne Ende wachsen, zu viele Typen, beginnt sie von vorn und kürzt diese auf halb so viele
+    /// Ebenen. So hängt das Ergebnis nicht von der Reihenfolge der Klassen ab.
+    fn settled(seen: Option<&Ty>, check: impl Fn(&mut Reach) -> bool) -> bool {
+        let mut levels = Self::CUT;
+        while levels > 0 {
+            let mut reach = Reach { seen: seen.into_iter().cloned().collect(), levels, ..Default::default() };
+            let ok = check(&mut reach);
+            if !reach.full() {
+                return ok;
+            }
+            levels /= 2;
+        }
+        false
     }
 
     /// Typen der Klasse `s`, deren Werte in einem Ort vom Typ `b` liegen können, einer Basisklasse
     /// oder eines Mixins von `s` (R-16.7): aus `Child<U> : Base<U[]>` wird für `Base<i32[]>`
-    /// `Child<i32>`, für `Base<i32>` keiner. Was `b` nicht festlegt, bleibt offen. Mehrere gibt es,
-    /// wenn `s` ein Mixin mit verschiedenen Typargumenten importiert.
+    /// `Child<i32>`, für `Base<i32>` keiner. Mehrere gibt es, wenn `s` ein Mixin mit verschiedenen
+    /// Typargumenten importiert oder mehr als eine Belegung passt (`unify`). Eine Belegung, die eine
+    /// Schranke von `s` nicht erfüllt, zählt nicht. Was `b` nicht festlegt, bleibt offen (`Unknown`).
     fn types_under(&self, s: DefId, b: &Ty) -> Vec<Ty> {
-        let own = &self.defs[s].tparams;
-        let st = Ty::Named(s, own.iter().map(|&p| Ty::Param(p)).collect());
+        let st = Ty::Named(s, self.defs[s].tparams.iter().map(|&p| Ty::Param(p + WANTED)).collect());
         let mut out = Vec::new();
+        let mut seen = HashSet::new();
         for sup in self.supertypes(&st) {
-            if matches!((&sup, b), (Ty::Named(x, _), Ty::Named(y, _)) if x == y) {
-                let mut fit = HashMap::new();
-                if self.fits(&sup, b, own, &mut fit) {
-                    out.push(st.subst(&fit.into_iter().map(|(p, (t, _))| (p, t)).collect()));
+            if !matches!((&sup, b), (Ty::Named(x, _), Ty::Named(y, _)) if x == y) {
+                continue;
+            }
+            for fit in self.unify(&sup, b, self.no_fit(&[b])) {
+                if !self.allowed(&fit) {
+                    continue;
+                }
+                let found = st.subst(&fit.map);
+                // Die offenen zählen in der Reihenfolge ihrer ersten Stelle, damit derselbe Typ derselbe bleibt.
+                // Einer aus geprüftem Code, über den nicht mehr bekannt ist als vorher, bleibt, was er war
+                let mut names = HashMap::new();
+                let mut clash = false;
+                for q in found.params() {
+                    let u = self.opened(q, &fit);
+                    // Eine Klasse ist nie kopierbar
+                    clash |= u.known & 6 == 6;
+                    if q >= UNKNOWN || u != self.unknown(q) {
+                        let nr = names.len() + 1;
+                        names.insert(q, self.unknown_type(Unknown { nr, ..u }));
+                    }
+                }
+                let found = found.subst(&names);
+                if !clash && seen.insert(found.clone()) {
+                    out.push(found);
                 }
             }
         }
         out
     }
 
-    /// Kann `a` derselbe Typ sein wie `b`, und mit welchen Typargumenten? `own` sind die Typ-Parameter
-    /// der Klasse, in deren Kopf `a` steht; jeder andere Typ-Parameter kann jeder Typ sein. Der zweite
-    /// Wert in `fit`: Der Parameter stand bisher nur als `U?`, ein `?` am Wert kann also zu `U` gehören.
-    fn fits(&self, a: &Ty, b: &Ty, own: &[ParamId], fit: &mut HashMap<ParamId, (Ty, bool)>) -> bool {
-        let non_null = |t: &Ty| if let Ty::Nullable(x) = t { (**x).clone() } else { t.clone() };
+    /// Anfang für `unify`: noch kein Typargument, und neue offene Typ-Parameter zählen hinter denen in `ts`
+    fn no_fit(&self, ts: &[&Ty]) -> Fit {
+        fn bare(t: &Ty, p: ParamId) -> bool {
+            match t {
+                Ty::Param(q) => *q == p,
+                Ty::Nullable(x) if **x == Ty::Param(p) => false,
+                _ => t.parts().iter().any(|x| bare(x, p)),
+            }
+        }
+        let ps: Vec<ParamId> = ts.iter().flat_map(|t| t.params()).collect();
+        let nr = ps.iter().map(|&p| self.unknown(p).nr).fold(0, usize::max);
+        Fit { map: HashMap::new(), nr, only_nullable: ps.into_iter().filter(|&p| !ts.iter().any(|t| bare(t, p))).collect() }
+    }
+
+    /// Unter welchen Typargumenten sind `a` und `b` derselbe Typ? Jedes Ergebnis erweitert `fit`; mehrere
+    /// gibt es, weil `U?` sowohl mit `U = X` als auch mit `U = X?` der Typ `X?` ist (R-6.20). Der Fehlertyp
+    /// kann an jeder Stelle ein anderer übertragbarer Typ sein (`cut`).
+    fn unify(&self, a: &Ty, b: &Ty, fit: Fit) -> Vec<Fit> {
+        let (a, b) = (&a.subst(&fit.map), &b.subst(&fit.map));
+        if a == b {
+            return vec![fit];
+        }
         match (a, b) {
-            (Ty::Param(p), _) if own.contains(p) => match fit.get(p).cloned() {
-                None => {
-                    fit.insert(*p, (b.clone(), false));
-                    true
-                }
-                Some((v, false)) => self.fits(&v, b, &[], fit),
-                Some((v, true)) => {
-                    let ok = self.fits(&v, &non_null(b), &[], fit);
-                    if ok {
-                        fit.insert(*p, (b.clone(), false));
+            // Von zweien bleibt der mit der kleineren Nummer stehen: zuerst einer aus geprüftem Code, zuletzt
+            // ein gesuchter
+            (Ty::Param(p), Ty::Param(q)) => self.bind(*p.max(q), if p < q { a } else { b }, fit),
+            (Ty::Param(p), x) | (x, Ty::Param(p)) => self.bind(*p, x, fit),
+            (Ty::Error, x) | (x, Ty::Error) => self.unify_all(x.parts().into_iter().map(|y| (&Ty::Error, y)), fit),
+            (Ty::Nullable(x), Ty::Nullable(y)) => {
+                let mut out = self.unify(x, y, fit.clone());
+                for (v, whole) in [(x, b), (y, a)] {
+                    if matches!(**v, Ty::Param(p) if !fit.only_nullable.contains(&p)) {
+                        out.extend(self.unify(v, whole, fit.clone()));
                     }
-                    ok
                 }
-            },
-            (Ty::Error, _) | (_, Ty::Error) => {
-                for x in a.parts() {
-                    self.fits(x, b, own, fit);
-                }
-                true
+                out
             }
-            (Ty::Param(_), _) | (_, Ty::Param(_)) => true,
-            (Ty::Formed(Form::Shared, x), Ty::Formed(Form::Shared, y)) => self.fits(x, y, own, fit),
-            // R-4.52: Vor einem kopierbaren Typ ändert `shared` nichts
-            (Ty::Formed(Form::Shared, x), y) => self.uncopyable(x) != 2 && self.uncopyable(y) != 2 && self.fits(x, y, own, fit),
-            (x, Ty::Formed(Form::Shared, y)) => self.uncopyable(x) != 2 && self.uncopyable(y) != 2 && self.fits(x, y, own, fit),
-            (Ty::Nullable(x), Ty::Nullable(y)) => match &**x {
-                // `U?` passt zu `X?` mit `U = X` und mit `U = X?`
-                Ty::Param(p) if own.contains(p) => match fit.get(p).cloned() {
-                    Some((v, _)) => self.fits(&non_null(&v), y, &[], fit),
-                    None => {
-                        fit.insert(*p, ((**y).clone(), true));
-                        true
-                    }
-                },
-                _ => self.fits(x, y, own, fit),
-            },
-            (Ty::Array(_, Some(n)), Ty::Array(_, Some(m))) if n != m => false,
-            (Ty::Func(ps, _), Ty::Func(qs, _)) if ps.iter().map(|p| p.mode).ne(qs.iter().map(|q| q.mode)) => false,
-            (Ty::Formed(f, _), Ty::Formed(g, _)) if f != g => false,
-            (Ty::Named(x, _), Ty::Named(y, _)) if x != y => false,
-            (Ty::Named(..), Ty::Named(..))
-            | (Ty::Tuple(_), Ty::Tuple(_))
-            | (Ty::Func(..), Ty::Func(..))
-            | (Ty::Formed(..), Ty::Formed(..))
-            | (Ty::Vector(_), Ty::Vector(_))
-            | (Ty::Array(..), Ty::Array(..))
-            | (Ty::Slice(_), Ty::Slice(_)) => {
-                let (xs, ys) = (a.parts(), b.parts());
-                xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| self.fits(x, y, own, fit))
+            _ => {
+                let same = match (a, b) {
+                    (Ty::Named(x, _), Ty::Named(y, _)) => x == y,
+                    (Ty::Array(_, n), Ty::Array(_, m)) => n == m || n.is_none() || m.is_none(),
+                    (Ty::Func(ps, _), Ty::Func(qs, _)) => ps.iter().map(|p| p.mode).eq(qs.iter().map(|q| q.mode)),
+                    (Ty::Formed(f, _), Ty::Formed(g, _)) => f == g,
+                    (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len(),
+                    (Ty::Vector(_), Ty::Vector(_)) | (Ty::Slice(_), Ty::Slice(_)) => true,
+                    _ => false,
+                };
+                if same { self.unify_all(a.parts().into_iter().zip(b.parts()), fit) } else { Vec::new() }
             }
-            _ => a == b,
         }
     }
 
-    /// Schachtelung, ab der die Prüfung auf Übertragbarkeit einen Typ kürzt (`cut`)
+    /// `unify` für mehrere Paare von Typen zugleich
+    fn unify_all<'a>(&self, pairs: impl Iterator<Item = (&'a Ty, &'a Ty)>, fit: Fit) -> Vec<Fit> {
+        pairs.fold(vec![fit], |fits, (x, y)| fits.into_iter().flat_map(|f| self.unify(x, y, f)).collect())
+    }
+
+    /// Setzt `x` für den Typ-Parameter `p` ein. `T` und `T[]` sind nie derselbe Typ, `T` und `T?` sind es
+    /// mit jedem nullbaren: `T` ist dann `M?`, und für `M` gilt, was für `T` gilt.
+    fn bind(&self, p: ParamId, x: &Ty, mut fit: Fit) -> Vec<Fit> {
+        let mut x = x.clone();
+        if x == Ty::Param(p).nullable() {
+            fit.nr += 1;
+            x = self.unknown_type(Unknown { nr: fit.nr, ..self.given(p) }).nullable();
+        }
+        if x.mentions(p) {
+            return Vec::new();
+        }
+        let one = HashMap::from([(p, x.clone())]);
+        for v in fit.map.values_mut() {
+            *v = v.subst(&one);
+        }
+        fit.map.insert(p, x);
+        vec![fit]
+    }
+
+    /// Erfüllen die Typargumente in `fit` die Schranken ihrer Typ-Parameter (R-7.25, R-7.26)? Es genügt,
+    /// dass sie es mit dem können, was noch offen ist.
+    fn allowed(&self, fit: &Fit) -> bool {
+        fit.map.iter().all(|(&p, v)| {
+            let u = self.unknown(p);
+            matches!(v, Ty::Error | Ty::Param(_))
+                || (u.known & 2 == 0 || self.uncopyable(v) != 2)
+                    && u.like.iter().all(|&of| {
+                        // Die Schranke kann andere Typ-Parameter ihrer Deklaration nennen. Bei einem offenen ist
+                        // nicht mehr bekannt, wofür sie stehen: Dort passt jeder Typ
+                        let from = if of < WANTED { 0 } else { WANTED };
+                        let named = |q: ParamId| match q + from {
+                            q if q == of => v.clone(),
+                            q if p == of => Ty::Param(q).subst(&fit.map),
+                            _ => Ty::Error,
+                        };
+                        let (bounds, needs_new) = self.declared(of);
+                        (!needs_new || self.satisfies_new(v)) && bounds.iter().all(|c| self.can_satisfy(v, &c.map_params(&named), true))
+                    })
+        })
+    }
+
+    /// Was für den Typ-Parameter `q` gilt, der mit `fit` offen bleibt: Mit `T : Transferable` und `T = U?` ist
+    /// auch `U` übertragbar.
+    fn opened(&self, q: ParamId, fit: &Fit) -> Unknown {
+        /// Was davon für `q` gilt, wenn `known` für `t` gilt
+        fn within(t: &Ty, q: ParamId, known: u8) -> u8 {
+            let part = match t {
+                Ty::Param(p) => return if *p == q { known } else { 0 },
+                Ty::Nullable(_) | Ty::Tuple(_) => known,
+                Ty::Vector(_) | Ty::Array(..) | Ty::Slice(_) => known & 1,
+                Ty::Formed(Form::Shared, _) if known & 1 != 0 => 3,
+                _ => 0,
+            };
+            t.parts().iter().fold(0, |all, x| all | within(x, q, part))
+        }
+        let mut u = self.unknown(q);
+        for (&p, v) in &fit.map {
+            let from = self.given(p);
+            u.known |= within(v, q, from.known);
+            if *v == Ty::Param(q) {
+                u.like.extend(from.like);
+            }
+        }
+        u.like.sort();
+        u.like.dedup();
+        u.like.truncate(LIKE);
+        u
+    }
+
+    /// Was `p` an den Typ weitergibt, für den er steht. Bei einem gesuchten Typ-Parameter zählt die Schranke
+    /// `Transferable` nicht, weil sie keine Klasse ausschließt (F-55).
+    fn given(&self, p: ParamId) -> Unknown {
+        let mut u = self.unknown(p);
+        if p >= WANTED {
+            u.known &= !1;
+        }
+        u
+    }
+
+    /// Ein Typ-Parameter so, wie er in den geprüften Typen steht: was über ihn bekannt ist und welche
+    /// Schranken er hat
+    fn unknown(&self, p: ParamId) -> Unknown {
+        if (UNKNOWN..WANTED).contains(&p) {
+            return self.unknowns.lock().unwrap()[p - UNKNOWN].clone();
+        }
+        let built_in = |c: &Ty| matches!(c, Ty::Named(d, _) if self.is_transferable_mixin(*d) || self.is_copyable_mixin(*d));
+        let (bounds, needs_new) = self.declared(p);
+        let like = if needs_new || !bounds.iter().all(built_in) { vec![p] } else { Vec::new() };
+        Unknown { like, known: self.known(p), nr: 0 }
+    }
+
+    /// Ein offener Typ-Parameter; legt ihn an, wenn es ihn noch nicht gibt
+    fn unknown_type(&self, u: Unknown) -> Ty {
+        let mut all = self.unknowns.lock().unwrap();
+        let at = all.iter().position(|x| *x == u).unwrap_or(all.len());
+        if at == all.len() {
+            all.push(u);
+        }
+        Ty::Param(UNKNOWN + at)
+    }
+
+    /// So viele Ebenen und Teile vergleicht die Prüfung von einem Typ, der dabei ohne Ende wächst (`cut`)
     const CUT: usize = 8;
+    const PARTS: usize = 500;
+    /// So viele solche Typen prüft sie, bevor sie es mit weniger Ebenen versucht (`settled`)
+    const TYPES: usize = 500;
+
+    /// Wie viele Ebenen von `t` passen in diese Grenzen?
+    fn room(t: &Ty, levels: usize) -> usize {
+        // Zahl der Teile bis zur Tiefe `n`; über `PARTS` genügt „mehr“
+        fn parts(t: &Ty, n: usize) -> usize {
+            let deeper = if n == 0 { Vec::new() } else { t.parts() };
+            deeper.iter().fold(0, |sum, x| if sum > Program::PARTS { sum } else { sum + 1 + parts(x, n - 1) })
+        }
+        (2..=levels).rev().find(|&n| parts(t, n) <= Self::PARTS).unwrap_or(1)
+    }
 
     /// Ist `t` mehr als `n`-fach geschachtelt?
     fn deeper(t: &Ty, n: usize) -> bool {
@@ -1799,23 +2047,24 @@ impl Program {
     }
 
     /// `t` ohne die Teile unterhalb der Tiefe `n`: An ihrer Stelle steht der Fehlertyp, der zu allem
-    /// passt. So endet die Prüfung auch bei Typen, die dabei wachsen (`Node<T>` mit einem Feld
-    /// `Node<T[]>?`). `None`, wenn ein solcher Teil nicht übertragbar ist.
-    fn cut(&self, t: &Ty, n: usize, seen: &mut Vec<Ty>) -> Option<Ty> {
+    /// passt. So endet die Prüfung auch bei Typen, die dabei ohne Ende wachsen (`grows`). `None`, wenn
+    /// ein solcher Teil nicht übertragbar ist.
+    fn cut(&self, t: &Ty, n: usize, reach: &mut Reach) -> Option<Ty> {
         if t.parts().is_empty() {
             return Some(t.clone());
         }
         if n == 0 {
-            return self.solid(t, seen).then_some(Ty::Error);
+            reach.cut = true;
+            return self.solid(t, reach).then_some(Ty::Error);
         }
-        let mut go = |x: &Ty| self.cut(x, n - 1, seen);
+        let mut go = |x: &Ty| self.cut(x, n - 1, reach);
         Some(match t {
             Ty::Named(d, a) => Ty::Named(*d, a.iter().map(&mut go).collect::<Option<_>>()?),
             Ty::Tuple(a) => Ty::Tuple(a.iter().map(&mut go).collect::<Option<_>>()?),
             Ty::Vector(x) => Ty::Vector(Box::new(go(x)?)),
             Ty::Array(x, len) => Ty::Array(Box::new(go(x)?), *len),
             Ty::Slice(x) => Ty::Slice(Box::new(go(x)?)),
-            Ty::Nullable(x) => Ty::Nullable(Box::new(go(x)?)),
+            Ty::Nullable(x) => go(x)?.nullable(),
             Ty::Formed(f, x) => Ty::Formed(*f, Box::new(go(x)?)),
             Ty::Func(ps, r) => {
                 let ps = ps.iter().map(|p| Some(FParam { ty: go(&p.ty)?, mode: p.mode })).collect::<Option<_>>()?;
@@ -1826,53 +2075,158 @@ impl Program {
     }
 
     /// Ist `t` mit allen seinen Teilen übertragbar?
-    fn solid(&self, t: &Ty, seen: &mut Vec<Ty>) -> bool {
-        self.transferable_in(t, seen) && t.parts().iter().all(|x| self.solid(x, seen))
+    fn solid(&self, t: &Ty, reach: &mut Reach) -> bool {
+        self.transferable_in(t, reach) && t.parts().iter().all(|x| self.solid(x, reach))
     }
 
-    fn transferable_in(&self, t: &Ty, seen: &mut Vec<Ty>) -> bool {
+    /// Wie die Prüfung Typargumente weitergibt: von welchem Typ-Parameter an welchen und wie viele
+    /// Ebenen tiefer. Ein Feld `Node<T[]>?` in `Node<T>` gibt `T` eine Ebene tiefer an `T` weiter,
+    /// `Child<U> : Base<U[]>` umgekehrt das Typargument von `Base` eine Ebene flacher an `U`. `?` zählt
+    /// nicht, weil es nie zweimal steht (R-6.20).
+    ///
+    /// Mit `open` ist im Typ noch ein Typ-Parameter offen. `Child<U, V> : Base<U, U, V>` macht dann aus
+    /// `Base<X, Y[], X>` auch für `V` ein `Y[]`, und `Child<U, V> : Base<U[], V>` aus `Base<X, X>` ein `U[]`: Steht
+    /// im Kopf ein Typ-Parameter zweimal oder neben einem anderen tiefer, kann jedes Typargument jedem
+    /// beliebig viele Ebenen geben.
+    fn flows(&self, open: bool) -> Vec<(ParamId, ParamId, i64)> {
+        fn params(t: &Ty, depth: i64, out: &mut Vec<(ParamId, i64)>) {
+            if let Ty::Param(p) = t {
+                out.push((*p, depth));
+            }
+            for x in t.parts() {
+                params(x, depth + i64::from(!matches!(t, Ty::Nullable(_))), out);
+            }
+        }
+        // je Typargument von `t`: ein Typ-Parameter darin, der Typ-Parameter, für den es steht, die Tiefe
+        let passed = |t: &Ty| {
+            let mut out = Vec::new();
+            if let Ty::Named(d, args) = t {
+                for (a, &q) in args.iter().zip(&self.defs[*d].tparams) {
+                    let mut inner = Vec::new();
+                    params(a, 0, &mut inner);
+                    out.extend(inner.into_iter().map(|(p, depth)| (p, q, depth)));
+                }
+            }
+            out
+        };
+        let mut out = Vec::new();
+        for (d, def) in self.defs.iter().enumerate() {
+            if def.kind != DefKind::Class || self.transfer_fixed(d).is_some() {
+                continue;
+            }
+            let mut held: Vec<&Ty> = def.fields.iter().filter(|f| !f.is_static).map(|f| &f.ty).chain(&def.base).collect();
+            while let Some(t) = held.pop() {
+                out.extend(passed(t));
+                held.extend(t.parts());
+            }
+            let own = Ty::Named(d, def.tparams.iter().map(|&p| Ty::Param(p)).collect());
+            for sup in self.supertypes(&own) {
+                let head = passed(&sup);
+                out.extend(head.iter().map(|&(p, q, depth)| (q, p, -depth)));
+                if open && head.len() > 1 && head.iter().enumerate().any(|(i, x)| x.2 > 0 || head[..i].iter().any(|y| y.0 == x.0)) {
+                    out.extend(head.iter().flat_map(|x| head.iter().map(|y| (y.1, x.0, 1 << 32))));
+                }
+            }
+        }
+        out
+    }
+
+    /// Wächst ein Typargument der Klasse `d` ohne Ende, wenn die Prüfung auf Übertragbarkeit ihren
+    /// Feldern, Basisklassen und Unterklassen folgt? Dann führt ein Weg von ihrem Typ-Parameter zu ihm
+    /// zurück, auf dem mehr Ebenen dazukommen als wegfallen (`flows`).
+    fn grows(&self, d: DefId, open: bool) -> bool {
+        if self.defs[d].tparams.is_empty() {
+            return false;
+        }
+        let flows = self.flows(open);
+        let reached = |from: ParamId, back: bool| {
+            let mut found = HashSet::from([from]);
+            loop {
+                let step = |&(p, q, _): &(ParamId, ParamId, i64)| if back { (q, p) } else { (p, q) };
+                let next: Vec<_> = flows.iter().map(step).filter(|(p, q)| found.contains(p) && !found.contains(q)).map(|(_, q)| q).collect();
+                if next.is_empty() {
+                    return found;
+                }
+                found.extend(next);
+            }
+        };
+        self.defs[d].tparams.iter().any(|&p| {
+            let back = reached(p, true);
+            let mut depth: HashMap<ParamId, i64> = reached(p, false).into_iter().filter(|q| back.contains(q)).map(|q| (q, 0)).collect();
+            // Ohne einen solchen Kreis steht die größte Tiefe nach so vielen Runden fest, wie es
+            // Typ-Parameter gibt
+            (0..=depth.len()).all(|_| {
+                let mut deeper = false;
+                for &(p, q, by) in &flows {
+                    if let (Some(&x), Some(&y)) = (depth.get(&p), depth.get(&q)) {
+                        if x + by > y {
+                            depth.insert(q, x + by);
+                            deeper = true;
+                        }
+                    }
+                }
+                deeper
+            })
+        })
+    }
+
+    /// `grows` für die Klasse `d` des Typs `t`, je Prüfung nur einmal bestimmt
+    fn growing(&self, t: &Ty, d: DefId, reach: &mut Reach) -> bool {
+        let open = t.mentions_param();
+        *reach.grows.entry((d, open)).or_insert_with(|| self.grows(d, open))
+    }
+
+    /// R-16.7: Klassen, bei denen die Übertragbarkeit nicht von ihren Feldern abhängt
+    fn transfer_fixed(&self, d: DefId) -> Option<bool> {
+        let def = &self.defs[d];
+        if def.package == "cres.sync" && self.ws.projects[def.project].is_std {
+            return Some(matches!(def.name.as_str(), "Thread" | "Task" | "Sender" | "Receiver" | "ThreadPool" | "Select" | "Mutex" | "RwLock" | "AtomicI64" | "AtomicBool"));
+        }
+        def.ext.is_some().then_some(true)
+    }
+
+    fn transferable_in(&self, t: &Ty, reach: &mut Reach) -> bool {
         match t {
             Ty::Error | Ty::Null | Ty::Prim(_) => true,
             Ty::Void | Ty::Func(..) => false,
-            // R-4.52: Vor einem kopierbaren Typ ändert `shared` nichts
-            Ty::Formed(Form::Shared, x) => self.uncopyable(x) == 0 && self.transferable_in(x, seen),
+            // R-4.52: Vor einem kopierbaren Typ ändert `shared` nichts. Von einem gekürzten Rest weiß
+            // niemand, ob er kopierbar ist
+            Ty::Formed(Form::Shared, x) => self.uncopyable(x) == 0 && !(reach.cut && has_error(x)) && self.transferable_in(x, reach),
             Ty::Formed(Form::Weak, _) => false,
-            Ty::Formed(_, x) | Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x) => self.transferable_in(x, seen),
-            Ty::Tuple(xs) => xs.iter().all(|x| self.transferable_in(x, seen)),
-            Ty::Param(p) => self.constraints_of(*p).iter().any(|c| matches!(c, Ty::Named(d, _) if self.is_transferable_mixin(*d))),
-            Ty::Named(d, args) => {
-                if Self::deeper(t, Self::CUT) {
-                    return self.cut(t, Self::CUT, seen).is_some_and(|flat| self.transferable_in(&flat, seen));
+            Ty::Formed(_, x) | Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x) => self.transferable_in(x, reach),
+            Ty::Tuple(xs) => xs.iter().all(|x| self.transferable_in(x, reach)),
+            Ty::Param(p) => self.known(*p) & 1 != 0,
+            Ty::Named(d, _) => {
+                let room = Self::room(t, reach.levels);
+                if Self::deeper(t, room) && self.growing(t, *d, reach) {
+                    return self.cut(t, room, reach).is_some_and(|flat| self.transferable_in(&flat, reach));
                 }
-                if seen.contains(t) {
+                if !reach.seen.insert(t.clone()) {
                     return true;
                 }
-                seen.push(t.clone());
-                let def = &self.defs[*d];
-                if def.package == "cres.sync" && self.ws.projects[def.project].is_std {
-                    return matches!(def.name.as_str(), "Thread" | "Task" | "Sender" | "Receiver" | "ThreadPool" | "Select" | "Mutex" | "RwLock" | "AtomicI64" | "AtomicBool");
-                }
-                if def.ext.is_some() {
-                    return true;
-                }
-                match def.kind {
-                    DefKind::Enum => {
-                        let map = self.subst_map(*d, args);
-                        def.variants.iter().all(|v| v.fields.iter().all(|f| self.transferable_in(&f.ty.subst(&map), seen)))
+                if reach.seen.len() > Self::TYPES && self.growing(t, *d, reach) {
+                    reach.grown += 1;
+                    if reach.full() {
+                        return false;
                     }
+                }
+                if let Some(fixed) = self.transfer_fixed(*d) {
+                    return fixed;
+                }
+                match self.defs[*d].kind {
+                    DefKind::Enum => self.defs[*d].variants.iter().all(|v| v.fields.iter().all(|f| self.transferable_in(&f.ty, reach))),
                     DefKind::Class => {
-                        if !self.fields_transferable(t, seen) {
-                            return false;
-                        }
                         // jede Unterklasse im Programm: Der Wert kann zur Laufzeit eine sein
-                        (0..self.defs.len()).all(|s| {
-                            s == *d || self.defs[s].kind != DefKind::Class || !self.is_subclass(s, *d) || {
-                                self.types_under(s, t).iter().all(|st| self.own_fields_transferable(st, seen))
-                            }
-                        })
+                        self.fields_transferable(t, reach)
+                            && (0..self.defs.len()).all(|s| {
+                                s == *d
+                                    || self.defs[s].kind != DefKind::Class
+                                    || !self.is_subclass(s, *d)
+                                    || self.types_under(s, t).iter().all(|st| self.own_fields_transferable(st, reach))
+                            })
                     }
                     DefKind::Mixin => (0..self.defs.len())
-                        .all(|c| self.defs[c].kind != DefKind::Class || self.types_under(c, t).iter().all(|ct| self.fields_transferable(ct, seen))),
+                        .all(|c| self.defs[c].kind != DefKind::Class || self.types_under(c, t).iter().all(|ct| self.fields_transferable(ct, reach))),
                 }
             }
         }
@@ -1880,25 +2234,25 @@ impl Program {
 
     /// Felder der Klasse selbst (mit eingesetzten Typargumenten). `Map` und `Set` sind eingebaut
     /// und haben kein Feld für ihre Einträge; ihre Typargumente zählen wie Feldtypen.
-    fn own_fields_transferable(&self, t: &Ty, seen: &mut Vec<Ty>) -> bool {
+    fn own_fields_transferable(&self, t: &Ty, reach: &mut Reach) -> bool {
         let Ty::Named(d, args) = t else { return true };
         let def = &self.defs[*d];
         if def.package == "cres.collections"
             && matches!(def.name.as_str(), "Map" | "Set")
             && self.ws.projects[def.project].is_std
-            && !args.iter().all(|a| self.transferable_in(a, seen))
+            && !args.iter().all(|a| self.transferable_in(a, reach))
         {
             return false;
         }
         let map = self.subst_map(*d, args);
-        def.fields.iter().filter(|f| !f.is_static).all(|f| self.transferable_in(&f.ty.subst(&map), seen))
+        def.fields.iter().filter(|f| !f.is_static).all(|f| self.transferable_in(&f.ty.subst(&map), reach))
     }
 
     /// Felder der Klasse und ihrer Basisklassen
-    fn fields_transferable(&self, t: &Ty, seen: &mut Vec<Ty>) -> bool {
+    fn fields_transferable(&self, t: &Ty, reach: &mut Reach) -> bool {
         let mut cur = Some(t.clone());
         while let Some(c) = cur {
-            if !self.own_fields_transferable(&c, seen) {
+            if !self.own_fields_transferable(&c, reach) {
                 return false;
             }
             cur = match &c {
@@ -2035,6 +2389,7 @@ impl Program {
         }
         let pending = std::mem::take(&mut self.pending);
         for p in pending {
+            let here = p.wh.map(|(ps, cs)| (std::mem::replace(&mut self.where_p, ps), std::mem::replace(&mut self.where_c, cs)));
             let tps = self.defs[p.def].tparams.clone();
             let map = self.subst_map(p.def, &p.args);
             // R-16.14: Der Elementtyp eines Kanals ist nicht nullbar (null heißt: Kanal geschlossen).
@@ -2052,7 +2407,7 @@ impl Program {
                     Ty::Nullable(_) if !chan => self.nn_uses.push((p.file, p.span, *tp, None)),
                     _ => {}
                 }
-                if arg.is_error() || matches!(arg, Ty::Param(_)) && self.tparams[*tp].constraints.is_empty() {
+                if arg.is_error() {
                     continue;
                 }
                 if self.tparams[*tp].needs_new && !self.satisfies_new(arg) {
@@ -2065,6 +2420,10 @@ impl Program {
                         self.error(p.file, p.span, "R-7.26", format!("{} does not satisfy {}{}", self.show(arg), self.show(&c), self.transfer_blocker(arg, &c)));
                     }
                 }
+            }
+            if let Some((ps, cs)) = here {
+                self.where_p = ps;
+                self.where_c = cs;
             }
         }
     }

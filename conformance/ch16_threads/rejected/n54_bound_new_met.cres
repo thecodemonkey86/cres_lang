@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-7.25
+// Aussage: R-16.7/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Box hat einen parameterlosen Konstruktor, also gibt es Child<Box>).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Child<U : new()> : Base<(U, U)> {
+public:
+    shared Box? box;
+}
+
+i32 main(string[] args) {
+    Base<(Box, Box)> x = new Base<(Box, Box)>();
+    Check::test(x); // FEHLER
+    return 0;
+}

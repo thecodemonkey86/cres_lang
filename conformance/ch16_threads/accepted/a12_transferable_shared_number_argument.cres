@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-4.43
+// Aussage: R-16.7/f
+// Erwartet: fehlerfrei (Base<shared i32> ist nicht Base<i32>, auch wenn shared vor i32 nichts ändert, R-4.52).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Child : Base<shared i32> {
+public:
+    shared Box? box;
+}
+
+mixin Source<T> {
+    T? get();
+}
+
+class Numbers {
+    import Source<i32>;
+public:
+    i32? get() { return 1; }
+}
+
+class Pairs {
+    import Source<(shared i32, string)>;
+public:
+    shared Box? box;
+    (shared i32, string)? get() { return null; }
+}
+
+class Texts {
+    import Source<(i32, string)>;
+public:
+    (i32, string)? get() { return null; }
+}
+
+i32 main(string[] args) {
+    Check::test(new Base<i32>());
+    own Source<i32> a = new Numbers();
+    Check::test(a);
+    own Source<(i32, string)> b = new Texts();
+    Check::test(b);
+    return 0;
+}

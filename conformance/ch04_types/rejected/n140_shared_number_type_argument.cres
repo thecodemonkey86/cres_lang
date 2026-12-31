@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.43, R-4.52
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Box<shared i32> ist kein Box<i32>, auch wenn shared vor i32 an einem Wert nichts ändert).
+package conformance.ch04;
+
+class Box<T> {
+public:
+    T? value;
+}
+
+class Use {
+public:
+    void take(Box<i32> b) { }
+    void m(Box<shared i32> b, shared i32 n) {
+        i32 k = n;
+        shared i32 l = k;
+        take(b); // FEHLER
+    }
+}
