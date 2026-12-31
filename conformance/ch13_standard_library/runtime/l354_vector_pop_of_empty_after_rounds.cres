@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.14
+// Erwartet: Ausgabe "2\n1"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Cannot pop from an empty vector"
+// Erst mit Elementen, dann ohne: pop prüft bei jedem Aufruf.
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (i64 i = 0; i < 4; i++) { print(v.pop().toString()); }
+    return 0;
+}

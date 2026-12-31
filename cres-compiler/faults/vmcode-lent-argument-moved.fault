@@ -1,0 +1,16 @@
+id: vmcode-lent-argument-moved
+runtime: cresi
+fix: 2026-12-30
+found: while M67 part 3 was built
+tests: ch07_classes/runtime/l62_constructors_that_only_store
+shows: output
+tool: forms
+cause: A constructor that keeps a shared reference it was only lent (mut parameter) counted as one that only stores its arguments; the field took over the reference of the caller without counting it.
+note: The fault was found before it was committed.
+
+--- cres-compiler/interp/src/compiler/interp/VmCode.cres
+<<<<
+                    if (regs[i].what == Traced::GONE && !freed.contains(i)) {
+====
+                    if (false) {
+>>>>

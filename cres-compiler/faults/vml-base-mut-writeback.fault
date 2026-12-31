@@ -9,10 +9,12 @@ cause: base(mut y) never wrote the final values of mut arguments back.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        discard emit(Vo::CTORBASE, h14, h15, 0, 0);
+            callFrame(s, h14, h15, Vk::BASE, -1);
+        }
         wbFinish(from, wbRegions, bk, bt);
 
 ====
-        discard emit(Vo::CTORBASE, h14, h15, 0, 0);
+            callFrame(s, h14, h15, Vk::BASE, -1);
+        }
 
 >>>>

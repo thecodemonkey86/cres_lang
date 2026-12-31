@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, V-7
+// Erwartet: Ausgabe "put 0\nis a0 1\nput 1\nis a1 2\nput 2\n~a0\nis a2 2\nput 3\n~a1\nis a3 2\nremove\n~a2\nleft 1\nremove\n~a3\nleft 0\nremove\nleft 0\nis b0\nis b0\n~b0\nis b2\n~b1\nis b2\n~b2\n~b3\ncleared 0\n~c0\ncleared 0\n~c1\nheld -\n~s0\nheld s1\nheld s1\n~s2\nheld s1\n~s1\nend of shares\n~s3\n2\n~v0\n~w0\n~t0\n2\n~v1\n~w1\n~t1\n2\nend of vectors\n~t2\n~v2\n~w2"; Exit-Code 0
+// put über einen vorhandenen Schlüssel, remove und clear geben den alten Wert sofort frei, auch wenn dieselbe Stelle
+// mehrmals läuft; ein geteilter Wert endet erst mit dem letzten Verweis.
+using cres.collections.Map;
+class Nt { public: string n; constructor(string n) { this.n = n; } destructor() { print($"~{n}"); } }
+class Run { public:
+    static void byNumber() {
+        Map<i64, Nt> m = new Map<i64, Nt>();
+        for (i64 r = 0; r < 4; r++) { print($"put {r}"); m.put(r % 2, new Nt($"a{r}")); print($"is {m.get(r % 2)?.n ?? "-"} {m.length()}"); }
+        for (i64 r = 0; r < 3; r++) { print("remove"); discard m.remove(r % 2); print($"left {m.length()}"); }
+    }
+    static void byText() {
+        Map<string, Nt> m = new Map<string, Nt>();
+        for (i64 r = 0; r < 4; r++) { m.put($"k{r % 2}", new Nt($"b{r}")); print($"is {m.get("k0")?.n ?? "-"}"); }
+        for (i64 r = 0; r < 2; r++) { m.clear(); print($"cleared {m.length()}"); m.put("x", new Nt($"c{r}")); }
+    }
+    static void shares() {
+        Map<i32, shared Nt> m = new Map<i32, shared Nt>(); shared Nt? held = null;
+        for (i32 r = 0; r < 4; r++) { shared Nt x = new Nt($"s{r}"); m.put(1, x); if (r == 1) { held = x; } print($"held {held?.n ?? "-"}"); }
+        held = null; print("end of shares");
+    }
+    static void vectors() {
+        Map<i64, Nt[]> m = new Map<i64, Nt[]>(); Map<i64, (Nt, i64)> t = new Map<i64, (Nt, i64)>();
+        for (i64 r = 0; r < 3; r++) { m.put(7, [new Nt($"v{r}"), new Nt($"w{r}")]); t.put(-7, (new Nt($"t{r}"), r)); print($"{m.get(7)?.length ?? -1}"); }
+        print("end of vectors");
+    }
+}
+i32 main(string[] args) { Run::byNumber(); Run::byText(); Run::shares(); Run::vectors(); return 0; }

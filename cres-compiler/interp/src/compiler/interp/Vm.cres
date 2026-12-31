@@ -18,6 +18,12 @@ public:
     static const i64 V = 2;
     // Zelle (Variable, die ein normales Lambda erfasst)
     static const i64 C = 3;
+    // M67, Art des Ziels eines Rahmens: Was bekommt der Aufrufer, wenn er endet? BUILT: das neue Objekt
+    // (new); BASE: Der Basisanteil ist fertig (VmFunc.baseDone wird 1); INIT: Anfangswert eines Felds von
+    // this, das Ziel ist die Nummer seines Platzes
+    static const i64 BUILT = 4;
+    static const i64 BASE = 5;
+    static const i64 INIT = 6;
 }
 
 // Befehle
@@ -154,7 +160,11 @@ public:
     static const i64 UNINIT = 149;
     static const i64 MAINARGS = 150;
     static const i64 STRCHARS = 151;
+    // copy der Basisklasse in einer Kopierdeklaration (R-7.10): Aufrufstelle a; I[b] wird 1. Ein
+    // Basiskonstruktor ist ein CALLF (Aufrufstelle der Art 9)
     static const i64 CTORBASE = 152;
+    // Anfangswerte der Felder der Klasse a (InitPlan) ab dem mit der Nummer I[b]; die Rahmen der
+    // Initialisierer kehren zu diesem Befehl zurück
     static const i64 INITFIELDS = 153;
     static const i64 DROPC = 154;
     static const i64 CASTI = 155;
@@ -236,17 +246,362 @@ public:
     // Ein Abschnitt des innersten offenen try (Rumpf, catch, finally) endet: a = 0 regulär,
     // 1 return, 2 break, 3 continue
     static const i64 TRYEND = 195;
+    // Eingebaute Methode c (Bm) an R[b], Ergebnis nach R[a], ohne den Umweg über den Wirt (M67);
+    // danach ARGS: Register der beiden Argumente (-1: keins), Art und Grundtyp des Ergebnisses. Geht
+    // es nicht auf dem kurzen Weg, gilt die Aufrufstelle x wie bei CALL
+    static const i64 BUILTIN = 197;
     // Vergleichstyp der folgenden Vergleiche: der Typ a (ByteRuntime.cmpTy)
     static const i64 CMPTY = 200;
+    // Wie SETFIELD, SETINDEX (Index im Zahlenregister) und PUSH mit einer Zahl vom Grundtyp x bzw. c
+    // aus ihrem Register, für ein Feld oder Elemente dieses Typs ohne ? (M67, rohe Plätze)
+    static const i64 SETFIELDN = 201;
+    static const i64 SETINDEXN = 202;
+    static const i64 PUSHN = 203;
 }
 
-// Felder einer Klasse, die beim Anlegen eines Objekts zu setzen sind (einmal je Klasse des
-// Objekts und Stufe ermittelt): Platz, Member mit Initialisierer (-1: keiner), nullbar
+// Nummern der eingebauten Methoden an Grundtypen, Strings, Vektoren und Bereichen (M67): Der
+// Übersetzer löst den Namen einmal auf (VmSite.num)
+export class Bm {
+public:
+    // Vektoren und Bereiche; contains, indexOf, lastIndexOf und isEmpty haben auch Strings
+    static const i64 PUSH = 1;
+    static const i64 POP = 2;
+    static const i64 INSERT = 3;
+    static const i64 REMOVE = 4;
+    static const i64 CLEAR = 5;
+    static const i64 FIRST = 6;
+    static const i64 LAST = 7;
+    static const i64 CONTAINS = 8;
+    static const i64 INDEX_OF = 9;
+    static const i64 LAST_INDEX_OF = 10;
+    static const i64 SORT = 11;
+    static const i64 SORT_BY = 12;
+    static const i64 IS_EMPTY = 13;
+    static const i64 RESERVE = 14;
+    static const i64 SWAP = 15;
+    static const i64 APPEND = 16;
+    static const i64 ADD_ALL = 17;
+    static const i64 PARTITION_POINT = 18;
+    // Strings
+    static const i64 TRIM = 20;
+    static const i64 TRIM_START = 21;
+    static const i64 TRIM_END = 22;
+    static const i64 CHARS = 23;
+    static const i64 EQUALS_IGNORE_CASE = 24;
+    static const i64 COMPARE_IGNORE_CASE = 25;
+    static const i64 TO_UPPER = 26;
+    static const i64 TO_LOWER = 27;
+    static const i64 STARTS_WITH = 28;
+    static const i64 ENDS_WITH = 29;
+    static const i64 REPLACE = 30;
+    static const i64 SUBSTRING = 31;
+    static const i64 SPLIT = 32;
+    static const i64 BYTES = 33;
+    static const i64 BYTE_AT = 34;
+    // Zahlen und Zeichen
+    static const i64 TO_STRING = 40;
+    static const i64 IS_LETTER = 41;
+    static const i64 IS_DIGIT = 42;
+    static const i64 IS_WHITESPACE = 43;
+    static const i64 IS_UPPER = 44;
+    static const i64 IS_LOWER = 45;
+    static const i64 DIGIT_VALUE = 46;
+    static const i64 IS_NAN = 47;
+    static const i64 IS_INFINITE = 48;
+    static const i64 IS_FINITE = 49;
+    static const i64 POP_COUNT = 50;
+    static const i64 LEADING_ZEROS = 51;
+    static const i64 TRAILING_ZEROS = 52;
+    static const i64 SIGN = 53;
+    static const i64 TRY_ADD = 54;
+    static const i64 TRY_SUB = 55;
+    static const i64 TRY_MUL = 56;
+    static const i64 ABS = 57;
+    static const i64 MIN = 58;
+    static const i64 MAX = 59;
+
+    // 0: unbekannt
+    static i64 of(string name) {
+        switch (name) {
+            case "push": return PUSH;
+            case "pop": return POP;
+            case "insert": return INSERT;
+            case "remove": return REMOVE;
+            case "clear": return CLEAR;
+            case "first": return FIRST;
+            case "last": return LAST;
+            case "contains": return CONTAINS;
+            case "indexOf": return INDEX_OF;
+            case "lastIndexOf": return LAST_INDEX_OF;
+            case "sort": return SORT;
+            case "sortBy": return SORT_BY;
+            case "isEmpty": return IS_EMPTY;
+            case "reserve": return RESERVE;
+            case "swap": return SWAP;
+            case "append": return APPEND;
+            case "addAll": return ADD_ALL;
+            case "partitionPoint": return PARTITION_POINT;
+            case "trim": return TRIM;
+            case "trimStart": return TRIM_START;
+            case "trimEnd": return TRIM_END;
+            case "chars": return CHARS;
+            case "equalsIgnoreCase": return EQUALS_IGNORE_CASE;
+            case "compareIgnoreCase": return COMPARE_IGNORE_CASE;
+            case "toUpper": return TO_UPPER;
+            case "toLower": return TO_LOWER;
+            case "startsWith": return STARTS_WITH;
+            case "endsWith": return ENDS_WITH;
+            case "replace": return REPLACE;
+            case "substring": return SUBSTRING;
+            case "split": return SPLIT;
+            case "bytes": return BYTES;
+            case "byteAt": return BYTE_AT;
+            case "toString": return TO_STRING;
+            case "isLetter": return IS_LETTER;
+            case "isDigit": return IS_DIGIT;
+            case "isWhitespace": return IS_WHITESPACE;
+            case "isUpper": return IS_UPPER;
+            case "isLower": return IS_LOWER;
+            case "digitValue": return DIGIT_VALUE;
+            case "isNaN": return IS_NAN;
+            case "isInfinite": return IS_INFINITE;
+            case "isFinite": return IS_FINITE;
+            case "popCount": return POP_COUNT;
+            case "leadingZeros": return LEADING_ZEROS;
+            case "trailingZeros": return TRAILING_ZEROS;
+            case "sign": return SIGN;
+            case "tryAdd": return TRY_ADD;
+            case "trySub": return TRY_SUB;
+            case "tryMul": return TRY_MUL;
+            case "abs": return ABS;
+            case "min": return MIN;
+            case "max": return MAX;
+            default: return 0;
+        }
+    }
+}
+
+// Nummern der eingebauten Methoden von Klassen der Standardbibliothek (VmFunc.nat), die ein CALLF
+// nach dem ersten Aufruf ohne Umweg ausführt (ByteRuntime.native), und die Gruppen (VmFunc.family),
+// nach denen Natives::call verteilt
+export class Nat {
+public:
+    // Map
+    static const i64 MAP_LENGTH = 1;
+    static const i64 MAP_CONTAINS = 2;
+    static const i64 MAP_GET = 3;
+    static const i64 MAP_AT = 4;
+    static const i64 MAP_GET_OR_PUT = 5;
+    static const i64 MAP_PUT = 6;
+    static const i64 MAP_REMOVE = 7;
+    static const i64 MAP_CLEAR = 8;
+    static const i64 MAP_KEYS = 9;
+    static const i64 MAP_VALUES = 10;
+    static const i64 MAP_BEGIN = 11;
+    static const i64 MAP_DONE = 12;
+    static const i64 MAP_NEXT = 13;
+    // at mit einem Cursor
+    static const i64 MAP_ENTRY = 14;
+    // Set
+    static const i64 SET_LENGTH = 21;
+    static const i64 SET_CONTAINS = 22;
+    static const i64 SET_ADD = 23;
+    static const i64 SET_REMOVE = 24;
+    static const i64 SET_CLEAR = 25;
+    static const i64 SET_TO_VECTOR = 26;
+    static const i64 SET_ADD_ALL = 27;
+    static const i64 SET_APPEND = 28;
+    static const i64 SET_BEGIN = 31;
+    static const i64 SET_DONE = 32;
+    static const i64 SET_NEXT = 33;
+    static const i64 SET_ENTRY = 34;
+    // StringBuilder
+    static const i64 TEXT_APPEND = 41;
+    static const i64 TEXT_CHAR = 42;
+    static const i64 TEXT_INT = 43;
+    static const i64 TEXT_FLOAT = 44;
+    static const i64 TEXT_LINE = 45;
+    static const i64 TEXT_STRING = 46;
+    static const i64 TEXT_LENGTH = 47;
+    static const i64 TEXT_CLEAR = 48;
+    // Ab hier ohne Objekt: Math
+    static const i64 STATICS = 60;
+    static const i64 SQRT = 61;
+    static const i64 POW = 62;
+    static const i64 EXP = 63;
+    static const i64 LOG = 64;
+    static const i64 SIN = 65;
+    static const i64 COS = 66;
+    static const i64 TAN = 67;
+    static const i64 LOG10 = 68;
+    static const i64 HYPOT = 69;
+    static const i64 ATAN2 = 70;
+    static const i64 SINH = 71;
+    static const i64 COSH = 72;
+    static const i64 TANH = 73;
+    // Methoden der Mixins Comparable, Equatable und Hashable an einem Grundwert
+    static const i64 VALUES = 80;
+    static const i64 COMPARE = 81;
+    static const i64 EQUAL = 82;
+    static const i64 HASH = 83;
+
+    // Gruppen; die übrigen verteilt Natives::call nach dem Namen
+    static const i64 VECTORS = 1;
+    static const i64 MAP = 2;
+    static const i64 SET = 3;
+    static const i64 TEXT = 4;
+    static const i64 VIEW = 5;
+    static const i64 SYNC = 6;
+    static const i64 MATH = 7;
+    static const i64 IO = 8;
+    static const i64 BRIDGE = 9;
+    static const i64 NATIVE = 10;
+
+    static i64 familyOf(string full) {
+        if (full.startsWith("cres.collections.")) {
+            return full.startsWith("cres.collections.Map.") ? MAP : (full.startsWith("cres.collections.Set.") ? SET : VECTORS);
+        }
+        if (full.startsWith("cres.text.")) {
+            return full.startsWith("cres.text.StringBuilder.") ? TEXT : (full.startsWith("cres.text.StringView.") ? VIEW : 0);
+        }
+        if (full.startsWith("cres.sync.")) {
+            return SYNC;
+        }
+        if (full.startsWith("cres.math.Math.")) {
+            return MATH;
+        }
+        if (full.startsWith("cres.io.")) {
+            return IO;
+        }
+        if (full.startsWith("cres.net.Sockets.") || full.startsWith("cres.tls.TlsSockets.") || full.startsWith("cres.process.")) {
+            return BRIDGE;
+        }
+        return full.startsWith("cres.native.") ? NATIVE : 0;
+    }
+
+    // Nummer der Methode name der Gruppe family; change: sie ändert ihr Objekt (Map.at mit einem
+    // Schlüssel, nicht mit einem Cursor). 0: ohne Nummer
+    static i64 of(i64 family, string name, bool change) {
+        if (family == MAP) {
+            switch (name) {
+                case "length": return MAP_LENGTH;
+                case "contains": return MAP_CONTAINS;
+                case "get": return MAP_GET;
+                case "at": return change ? MAP_AT : MAP_ENTRY;
+                case "getOrPut": return MAP_GET_OR_PUT;
+                case "put": return MAP_PUT;
+                case "remove": return MAP_REMOVE;
+                case "clear": return MAP_CLEAR;
+                case "keys": return MAP_KEYS;
+                case "values": return MAP_VALUES;
+                case "begin": return MAP_BEGIN;
+                case "done": return MAP_DONE;
+                case "next": return MAP_NEXT;
+                default: return 0;
+            }
+        }
+        if (family == SET) {
+            switch (name) {
+                case "length": return SET_LENGTH;
+                case "contains": return SET_CONTAINS;
+                case "add": return SET_ADD;
+                case "remove": return SET_REMOVE;
+                case "clear": return SET_CLEAR;
+                case "toVector": return SET_TO_VECTOR;
+                case "addAll": return SET_ADD_ALL;
+                case "appendEntry": return SET_APPEND;
+                case "begin": return SET_BEGIN;
+                case "done": return SET_DONE;
+                case "next": return SET_NEXT;
+                case "at": return SET_ENTRY;
+                default: return 0;
+            }
+        }
+        if (family == TEXT) {
+            switch (name) {
+                case "append": return TEXT_APPEND;
+                case "appendChar": return TEXT_CHAR;
+                case "appendInt": return TEXT_INT;
+                case "appendFloat": return TEXT_FLOAT;
+                case "appendLine": return TEXT_LINE;
+                case "toString": return TEXT_STRING;
+                case "length": return TEXT_LENGTH;
+                case "clear": return TEXT_CLEAR;
+                default: return 0;
+            }
+        }
+        if (family == MATH) {
+            switch (name) {
+                case "sqrt": return SQRT;
+                case "pow": return POW;
+                case "exp": return EXP;
+                case "log": return LOG;
+                case "sin": return SIN;
+                case "cos": return COS;
+                case "tan": return TAN;
+                case "log10": return LOG10;
+                case "hypot": return HYPOT;
+                case "atan2": return ATAN2;
+                case "sinh": return SINH;
+                case "cosh": return COSH;
+                case "tanh": return TANH;
+                default: return 0;
+            }
+        }
+        return 0;
+    }
+
+    // Nummer der Methode name eines Mixins von cres.core an einem Grundwert
+    static i64 ofValue(string owner, string name) {
+        if (owner == "cres.core.Comparable" && name == "compareTo") {
+            return COMPARE;
+        }
+        if (owner == "cres.core.Equatable" && name == "equals") {
+            return EQUAL;
+        }
+        return owner == "cres.core.Hashable" && name == "hash" ? HASH : 0;
+    }
+}
+
+// Felder einer Klasse, die ein Initialisierer beim Anlegen eines Objekts setzt, in der Reihenfolge der
+// Deklaration: Platz und Member. Felder mit festem Anfangswert (Zahl, Text, null) fehlen hier; ihn
+// trägt schon das neue Objekt (ByteRuntime.firsts)
 export class InitPlan {
 public:
     i64[] idx = [];
     i64[] member = [];
-    bool[] nullable = [];
+    // der Initialisierer ist []: ohne Rahmen
+    bool[] empty = [];
+    // dazu der Grundtyp der Elemente, wenn sie Zahlen sind, sonst 0
+    i64[] elems = [];
+}
+
+// Ein Konstruktor, der nur Parameter und feste Werte in Felder legt (VmCode.plainCtor): Er läuft ohne
+// Rahmen. Je Feld, in der Reihenfolge der Zuweisungen: der Platz und woher der Wert kommt
+export class CtorPlan {
+public:
+    i64[] slot = [];
+    // Vk::I, F oder V: aus dem Argument arg (I, F: als Zahl vom Grundtyp tag); FIXED: fixed[arg];
+    // EMPTY: ein neuer leerer Vektor, tag: Grundtyp seiner Elemente, wenn sie Zahlen sind. In
+    // ByteRuntime.plans auch WHOLE und BROKEN: wie I und F, das Feld hält die Zahl roh
+    i64[] kind = [];
+    i64[] arg = [];
+    i64[] tag = [];
+    shared Val[] fixed = [];
+    // Plätze eines neuen Objekts mit allen festen Werten
+    shared Val[] first = [];
+
+    static const i64 FIXED = 8;
+    static const i64 EMPTY = 9;
+    static const i64 WHOLE = 10;
+    static const i64 BROKEN = 11;
+
+    void set(i64 slot, i64 kind, i64 arg, i64 tag) mut {
+        this.slot.push(slot);
+        this.kind.push(kind);
+        this.arg.push(arg);
+        this.tag.push(tag);
+    }
 }
 
 // Aufrufstelle: Ziel, Register der Argumente und was zur Laufzeit gelernt wurde
@@ -255,10 +610,14 @@ public:
     // Knoten des Aufrufs (Schlüssel für die Wahl virtueller Methoden)
     i64 id;
     // 0 Methode (statisch oder virtuell), 1 genau diese Methode, 2 eingebaute Methode,
-    // 3 eingebaute statische Methode, 4 Funktionswert, 5 Variante, 6 lock, 7 Konstruktor,
-    // 8 new T()
+    // 3 eingebaute statische Methode, 4 Funktionswert, 5 Variante, 6 lock, 7 new, 8 new T(),
+    // 9 Konstruktor der Basisklasse (index -2: der ohne Argumente, -3: copy)
     i64 kind = 0;
     string name = "";
+    // Nummer der eingebauten Methode (Bm; Art 2 und 3)
+    i64 num = 0;
+    // nur beim Absenken: Nummer für Vo::BUILTIN (0: CALL)
+    i64 short = 0;
     i64 prim = -1;
     i64 def = -1;
     i64 index = -1;
@@ -275,6 +634,9 @@ public:
     bool safe = false;
     // Empfänger (-1: keiner bzw. this des Rahmens)
     i64 recv = -1;
+    // Art und Grundtyp des Empfängers (Art 2: eine Zahl bleibt unverpackt)
+    i64 recvKind = Vk::V;
+    i64 recvTag = -1;
     i64[] args = [];
     i64[] kinds = [];
     i64[] tags = [];
@@ -324,6 +686,7 @@ public:
     // Parameter liegen in den Registern 0 .. n-1
     i64[] paramKind = [];
     i64[] paramTag = [];
+    i64[] paramTy = [];
     i64 retKind = Vk::V;
     i64 retTag = -1;
     shared Val[] consts = [];
@@ -363,12 +726,10 @@ public:
     i64 retReg = -1;
     // Rumpf ist eingebaut (Natives) bzw. fehlt
     bool native = false;
-    // voller Name einer eingebauten Methode (Klasse.Methode), beim ersten Aufruf gesetzt
+    // eingebaute Methode: voller Name (Klasse.Methode), Gruppe und Nummer (Nat)
     string full = "";
-    // dazu der Name der Methode und die Gruppe (1: cres.text.StringBuilder,
-    // 2: cres.collections, sonst 0)
-    string mname = "";
     i64 family = 0;
+    i64 nat = 0;
     // Konstruktor: Register, das nach dem Basisanteil 1 wird
     i64 baseDone = -1;
     // Nummer für den Code im Vektor prog jedes Threads (-1: noch keine)

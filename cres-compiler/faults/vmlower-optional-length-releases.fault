@@ -1,0 +1,16 @@
+id: vmlower-optional-length-releases
+runtime: cresi
+fix: 2026-12-30
+found: while M67 part 4 was built
+tests: ch06_null_safety/runtime/l19_safe_access_only_borrows_the_variable
+shows: output
+tool: forms
+cause: v?.length on a local variable took the value of the variable for a temporary: the vector was released with the statement, although the variable lives on.
+note: Older than M67: the register of the variable has been the operand since M24. The new form builtin of fuzz_forms.py found it.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        discard emit(Vo::MEMBER, d, r, h7, (safe ? 1 : 0) + (isVarReg(r) ? 2 : 0));
+====
+        discard emit(Vo::MEMBER, d, r, h7, safe ? 1 : 0);
+>>>>

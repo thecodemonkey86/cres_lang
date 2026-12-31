@@ -788,8 +788,8 @@ public:
             shared Checker c = it.c;
             string name = c.p.defs[o.cls].name;
             string msg = "";
-            if (o.slots.length > 0 && o.slots[0].k == Tag::STR) {
-                msg = o.slots[0].s;
+            if (o.size() > 0 && o.kindAt(0) == Tag::STR) {
+                msg = o.at(0).s;
             }
             stop(mut it, d, "exception", name + ": " + msg);
         }
@@ -951,13 +951,13 @@ public:
                 return v.y == Tag::WEAK ? "weak " + inner : inner;
             }
             if (o.cls < 0) {
-                return "[" + o.slots.length.toString() + (o.slots.length == 1 ? " element]" : " elements]");
+                return "[" + o.size().toString() + (o.size() == 1 ? " element]" : " elements]");
             }
             string name = c.p.defs[o.cls].name;
             if (c.p.defs[o.cls].fullName() == "cres.text.StringBuilder") {
                 shared Host? h = o.host;
                 if (h != null) {
-                    return name + " " + quote(h.sb.toString());
+                    return name + " " + quote(h.content());
                 }
             }
             if (v.y == Tag::WEAK) {
@@ -1028,7 +1028,7 @@ public:
                 // M63: die Teile des Werts in der Zelle, nicht ihr Platz
                 return o.alive && hasParts(Val::open(v));
             }
-            return o != null && o.alive && o.slots.length > 0;
+            return o != null && o.alive && o.size() > 0;
         }
         if (v.k == Tag::SLICE) {
             return v.z > v.y;
@@ -1103,19 +1103,19 @@ public:
                 }
             }
             i64 gone = names.length;
-            for (i64 i = 0; i < o.slots.length; i++) {
-                if (o.cls >= 0 && i >= names.length && o.slots[i].k == Tag::MOVED) {
+            for (i64 i = 0; i < o.size(); i++) {
+                if (o.cls >= 0 && i >= names.length && o.kindAt(i) == Tag::MOVED) {
                     // leerer Platz einer Map oder eines Set
                     gone++;
                     continue;
                 }
                 string name = i < names.length ? names[i] : "[" + (i - gone).toString() + "]";
-                Json one = variable(mut it, d, name, o.slots[i]);
+                Json one = variable(mut it, d, name, o.at(i));
                 list.append(one);
             }
         } else if (v.k == Tag::SLICE && o != null) {
-            for (i64 i = v.y; i < v.z && i < o.slots.length; i++) {
-                Json one = variable(mut it, d, "[" + (i - v.y).toString() + "]", o.slots[i]);
+            for (i64 i = v.y; i < v.z && i < o.size(); i++) {
+                Json one = variable(mut it, d, "[" + (i - v.y).toString() + "]", o.at(i));
                 list.append(one);
             }
         } else {
@@ -1155,19 +1155,16 @@ public:
             }
             if (o.cls < 0) {
                 i64 elem = it.c.live.error();
-                if (o.slots.length > 0) {
-                    i64 et = tyOf(mut it, o.slots[0]);
+                if (o.size() > 0) {
+                    i64 et = tyOf(mut it, o.at(0));
                     if (et >= 0) {
                         elem = et;
                     }
                 }
                 return it.c.table().wrap(TK::Vector, elem);
             }
-            i64[] targs = [];
-            for (i64 t : o.targs) {
-                targs.push(t);
-            }
-            i64 named = it.c.table().named(o.cls, targs);
+            shared TypeArgs targs = it.argsOf(o);
+            i64 named = it.c.table().named(o.cls, targs.list);
             if (v.y == Tag::SHARED || (v.y == Tag::BORROW && o.rc > 0)) {
                 return it.c.table().wrap(TK::Shared, named);
             }
@@ -1178,8 +1175,8 @@ public:
         }
         if (v.k == Tag::SLICE && o != null) {
             i64 elem = it.c.live.error();
-            if (v.y < v.z && v.y < o.slots.length) {
-                i64 et = tyOf(mut it, o.slots[v.y]);
+            if (v.y < v.z && v.y < o.size()) {
+                i64 et = tyOf(mut it, o.at(v.y));
                 if (et >= 0) {
                     elem = et;
                 }
@@ -1376,7 +1373,7 @@ public:
         string shown = "";
         shared Val result = none;
         try {
-            shared VmFunc wf = VmLower::watch(ec, n, fv.file, fv.cls, fv.self != null, names);
+            shared VmFunc wf = VmLower::watch(ec, it.ws, n, fv.file, fv.cls, fv.self != null, names);
             Closure cl = new Closure(false, fv.file, fv.cls);
             for (i64 i = 0; i < names.length; i++) {
                 cl.envNames.push(names[i]);

@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-4.33
+// Erwartet: Ausgabe "1.5 2.5 0.5\n1.5 0.5 0.5\n0.5 0.5 0.5"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// Ein Vektor aus Gleitkommazahlen: Schreiben vor den Anfang nach mehreren Runden.
+class U { public: static void set(mut f64[] v, i64 i) { v[i] = 0.5; } }
+i32 main(string[] args) {
+    f64[] v = [1.5, 2.5, 3.5];
+    for (i64 r = 2; r > -2; r--) { U::set(mut v, r); print($"{v[0]} {v[1]} {v[2]}"); }
+    return 0;
+}

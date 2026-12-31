@@ -13,7 +13,6 @@ using cres.io.TextReader;
 using cres.io.SaveFile;
 using cres.io.FileReader;
 using cres.io.FileWriter;
-using cres.collections.Map;
 using compiler.sema.Types;
 using compiler.sema.Mode;
 
@@ -285,6 +284,12 @@ public:
         return k == Tag::BOOL && x != 0;
     }
 
+    // Ein Tupel oder Enum aus Zahlen, Texten und null?
+    bool isPlain() {
+        ref Items? it = items;
+        return it != null && it.plain;
+    }
+
     // Anzahl der Elemente (TUPLE, ENUM)
     i64 count() {
         shared Items? it = items;
@@ -309,7 +314,7 @@ public:
         }
         if (k == Tag::TUPLE || k == Tag::ENUM) {
             shared Items? it = items;
-            if (it != null) {
+            if (it != null && !it.plain) {
                 for (shared Val v : it.list) {
                     if (v.owning()) {
                         return true;
@@ -342,7 +347,7 @@ public:
     // M40: Ort des Platzes i von o, wenn sich der Wert dort ersetzen lässt oder er ein Tupel ist,
     // dessen Elemente Orte sind (R-4.49); sonst eine Sicht
     static shared Val placeOf(shared Obj o, i64 i) {
-        shared Val v = o.slots[i];
+        shared Val v = o.at(i);
         if (!replaceable(v)) {
             return view(v);
         }
@@ -412,10 +417,10 @@ public:
         if (o == null || o.cls != Obj::CELL) {
             return v;
         }
-        if (o.slots.length == 0) {
+        if (o.size() == 0) {
             return simple(Tag::MOVED);
         }
-        return o.slots[0];
+        return o.at(0);
     }
 
     // M63: Ort (Tag PLACE) des Platzes der Zelle o
@@ -433,40 +438,339 @@ public:
 export class Items {
 public:
     shared Val[] list = [];
+    // alle Elemente sind Zahlen, Texte oder null: nichts zu zählen, zu leihen oder freizugeben (M67)
+    bool plain = true;
 
     static shared Items of(shared Val[] items) {
         Items it = new Items();
+        it.list.reserve(items.length);
         for (shared Val x : items) {
-            it.list.push(x);
+            it.add(x);
         }
         shared Items r = it;
         return r;
     }
+
+    void add(shared Val x) mut {
+        if (x.k >= Tag::OBJ) {
+            plain = false;
+        }
+        list.push(x);
+    }
 }
 
-// Positionen der Einträge mit demselben Hashwert (Map, Set)
-export class Bucket {
-public:
-    i64[] pos = [];
-}
-
-// Zustand eines eingebauten Objekts im Wirt
+// Zustand eines eingebauten Objekts im Wirt. Jede Klasse benutzt nur ihre Felder; die anderen bleiben
+// leer (M67)
 export class Host {
 public:
-    // Index einer Map oder eines Set: erste Position je Hashwert (weitere in index)
-    Map<i64, i64> first = new Map<i64, i64>();
+    // Index einer Map oder eines Set: eine offen adressierte Tabelle aus Zahlen, 1 + Platz des Eintrags
+    // in slots oder 0 (frei). Ein Eintrag steht im ersten freien Fach ab home. Einträge mit demselben
+    // Hashwert findet die Suche in der Reihenfolge des Einfügens: cut rückt nach, build trägt die Plätze
+    // aufsteigend ein. Mindestens die Hälfte der Fächer ist frei, deshalb endet jede Suche
+    i64[] table = [];
+    // Hashwert je Platz in slots
+    i64[] hashes = [];
+    // 32 - log2(table.length)
+    i64 shift = 32;
     // leere Plätze in slots, aufsteigend; der letzte Platz ist nie einer (Collections)
     i64[] gaps = [];
-    StringBuilder sb = new StringBuilder();
+    StringBuilder? text = null;
     TextReader? reader = null;
     SaveFile? save = null;
     // M61: offene Dateien als Ströme
     FileReader? fileReader = null;
     FileWriter? fileWriter = null;
-    Map<i64, Bucket> index = new Map<i64, Bucket>();
+
+    // Fach, in dem die Suche nach dem Hashwert hv beginnt
+    i64 home(i64 hv) {
+        i64 low = (hv ^ (hv >> 32)) & 4294967295;
+        return ((low * 1640531527) & 4294967295) >> shift;
+    }
+
+    // Platz des ersten Eintrags mit dem Hashwert hv; -1: keiner
+    i64 first(i64 hv) {
+        i64 n = table.length;
+        if (n == 0) {
+            return -1;
+        }
+        i64 at = home(hv);
+        while (true) {
+            i64 e = table[at];
+            if (e == 0) {
+                return -1;
+            }
+            if (hashes[e - 1] == hv) {
+                return e - 1;
+            }
+            at = (at + 1) & (n - 1);
+        }
+    }
+
+    // Plätze aller Einträge mit dem Hashwert hv, in der Reihenfolge des Einfügens
+    i64[] all(i64 hv) {
+        i64[] out = [];
+        i64 n = table.length;
+        if (n == 0) {
+            return out;
+        }
+        i64 at = home(hv);
+        while (table[at] != 0) {
+            i64 p = table[at] - 1;
+            if (hashes[p] == hv) {
+                out.push(p);
+            }
+            at = (at + 1) & (n - 1);
+        }
+        return out;
+    }
+
+    // Der nächste Platz in slots bekommt einen Eintrag mit dem Hashwert hv
+    void enter(i64 hv) mut {
+        hashes.push(hv);
+        if ((hashes.length - gaps.length) * 2 > table.length) {
+            i64 n = table.length == 0 ? 8 : table.length * 2;
+            build(n);
+        } else {
+            i64 e = hashes.length;
+            place(e);
+        }
+    }
+
+    // Nimmt den Eintrag am Platz p aus dem Index
+    void cut(i64 p) mut {
+        i64 mask = table.length - 1;
+        i64 hole = home(hashes[p]);
+        while (table[hole] != p + 1) {
+            if (table[hole] == 0) {
+                return;
+            }
+            hole = (hole + 1) & mask;
+        }
+        i64 at = hole;
+        while (true) {
+            at = (at + 1) & mask;
+            i64 e = table[at];
+            if (e == 0) {
+                break;
+            }
+            // e darf in das freie Fach, wenn seine Suche nicht erst dahinter beginnt
+            if (((at - home(hashes[e - 1])) & mask) >= ((at - hole) & mask)) {
+                table[hole] = e;
+                hole = at;
+            }
+        }
+        table[hole] = 0;
+    }
+
+    // Der leere Platz p kommt zu den Lücken
+    void open(i64 p) mut {
+        i64 at = before(p);
+        gaps.insert(at, p);
+    }
+
+    // Zahl der Lücken vor dem Platz p
+    i64 before(i64 p) {
+        i64 lo = 0;
+        i64 hi = gaps.length;
+        while (lo < hi) {
+            i64 mid = (lo + hi) / 2;
+            if (gaps[mid] < p) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
+    // Platz des Eintrags i: Vor ihm liegen die Lücken k mit gaps[k] - k <= i
+    i64 placeOf(i64 i) {
+        i64 lo = 0;
+        i64 hi = gaps.length;
+        while (lo < hi) {
+            i64 mid = (lo + hi) / 2;
+            if (gaps[mid] - mid <= i) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return i + lo;
+    }
+
+    // Der letzte Platz fällt weg, mit den Lücken davor; liefert die Zahl der übrigen Plätze
+    i64 shorten() mut {
+        discard hashes.pop();
+        while (gaps.length > 0 && gaps[gaps.length - 1] == hashes.length - 1) {
+            discard gaps.pop();
+            discard hashes.pop();
+        }
+        return hashes.length;
+    }
+
+    // Die Einträge sind zusammengerückt (Obj.pack): Hashwerte und Index folgen
+    void pack() mut {
+        i64 w = 0;
+        i64 g = 0;
+        for (i64 r = 0; r < hashes.length; r++) {
+            if (g < gaps.length && gaps[g] == r) {
+                g++;
+            } else {
+                hashes[w] = hashes[r];
+                w++;
+            }
+        }
+        while (hashes.length > w) {
+            discard hashes.pop();
+        }
+        gaps.clear();
+        i64 n = table.length;
+        build(n);
+    }
+
+    // leert den Index
+    void empty() mut {
+        table.clear();
+        hashes.clear();
+        gaps.clear();
+        shift = 32;
+    }
+
+    // ein Text mehr für den StringBuilder
+    void append(string s) mut {
+        if (text == null) {
+            text = new StringBuilder();
+        }
+        text?.append(s);
+    }
+
+    void appendChar(char c) mut {
+        if (text == null) {
+            text = new StringBuilder();
+        }
+        text?.appendChar(c);
+    }
+
+    // leert den StringBuilder; sein Speicher bleibt
+    void reset() mut {
+        text?.clear();
+    }
+
+    // der Text des StringBuilders und seine Länge
+    string content() {
+        return text?.toString() ?? "";
+    }
+
+    i64 count() {
+        return text?.length() ?? 0;
+    }
+
+private:
+    // Tabelle mit n Fächern (Zweierpotenz) aus den Hashwerten aller Einträge
+    void build(i64 n) mut {
+        if (n == table.length) {
+            for (i64 i = 0; i < n; i++) {
+                table[i] = 0;
+            }
+        } else {
+            table.clear();
+            table.reserve(n);
+            for (i64 i = 0; i < n; i++) {
+                table.push(0);
+            }
+            shift = 32;
+            for (i64 k = n; k > 1; k = k / 2) {
+                shift--;
+            }
+        }
+        i64 g = 0;
+        for (i64 p = 0; p < hashes.length; p++) {
+            if (g < gaps.length && gaps[g] == p) {
+                g++;
+            } else {
+                place(p + 1);
+            }
+        }
+    }
+
+    // e ins erste freie Fach ab dem Anfang seiner Suche
+    void place(i64 e) mut {
+        i64 mask = table.length - 1;
+        i64 at = home(hashes[e - 1]);
+        while (table[at] != 0) {
+            at = (at + 1) & mask;
+        }
+        table[at] = e;
+    }
 }
 
 // Objekt oder Vektor
+// Typargumente eines Objekts einer generischen Klasse; dieselbe Liste gilt für alle Objekte, die eine
+// Stelle anlegt
+export class TypeArgs {
+public:
+    i64[] list = [];
+}
+
+// M67: Anfangszustand der Objekte einer Klasse. Ein Feld mit einem Grundtyp ohne ? liegt als bloße Zahl
+// in ints oder floats; an seinem Platz in slots steht dann nichts, was jemand liest
+export class Shape {
+public:
+    // so viele Felder können roh liegen: ein Bit je Feld in Obj.raws
+    static const i64 LIMIT = 62;
+
+    // Bit i: Das Feld i liegt roh
+    i64 mask = 0;
+    // Grundtyp (Tag) je Feld; -1: Es steht in slots
+    i64[] tags = [];
+    shared Val[] slots = [];
+    i64[]? ints = null;
+    f64[]? floats = null;
+
+    // Vorlage mit den Grundtypen tags und den Anfangswerten first
+    static shared Shape of(i64[] tags, shared Val[] first) {
+        Shape s = new Shape();
+        s.tags = copy(tags);
+        bool whole = false;
+        bool broken = false;
+        bool boxed = false;
+        i64[] xs = [];
+        f64[] fs = [];
+        for (i64 i = 0; i < tags.length; i++) {
+            i64 one = 1;
+            i64 x = 0;
+            f64 f = 0.0;
+            if (tags[i] < 0) {
+                boxed = true;
+            } else {
+                s.mask = s.mask | (one << i);
+                if (Tag::isFloat(tags[i])) {
+                    broken = true;
+                } else {
+                    whole = true;
+                }
+                if (first[i].k == tags[i]) {
+                    x = first[i].x;
+                    f = first[i].f;
+                }
+            }
+            xs.push(x);
+            fs.push(f);
+        }
+        if (boxed) {
+            s.slots = copy(first);
+        }
+        if (whole) {
+            s.ints = xs;
+        }
+        if (broken) {
+            s.floats = fs;
+        }
+        shared Shape r = s;
+        return r;
+    }
+}
+
 export class Obj {
 public:
     // M63 (R-4.53): Kennung einer Zelle in cls. Eine Zelle ist ein gezähltes Objekt mit einem
@@ -478,8 +782,21 @@ public:
 
     // Klasse; -1 bei einem Vektor, CELL bei einer Zelle
     i64 cls;
-    // Felder (geerbte zuerst) bzw. Elemente
-    shared Val[] slots = [];
+    // Felder (geerbte zuerst) bzw. Elemente. Zugriff über size, at, put … (unten). Direkt lesen und
+    // schreiben nur die Stellen, denen ein Aufruf zu teuer ist (M67): die Zahlenwege in VmExec.loop,
+    // ihre Methoden in ByteRuntime (sightInto bis pushInto, nextInto, newPlain, leaveCtor),
+    // VmExec.forBack und Collections (Map und Set)
+    shared Val[] slots;
+    // M67: Zahlen ohne Val (rohe Plätze). 0: Alles steht in slots. Bei einem Vektor der Grundtyp (Tag)
+    // seiner Elemente, die dann alle in ints oder floats (f32, f64) stehen; slots ist leer. Bei einem
+    // Objekt einer Klasse die Felder, die dort stehen (Shape.mask), jedes am Platz seiner Nummer.
+    // Die rohe Form ist nur ein Weg, Platz und Zeit zu sparen: Einen Wert, der nicht passt, nimmt das
+    // Objekt an, indem es zur verpackten zurückkehrt (box). Jede Stelle fragt raws, keine nimmt es an
+    i64 raws = 0;
+    i64[]? ints = null;
+    f64[]? floats = null;
+    // Grundtypen der rohen Felder; null bei einem Vektor und ohne rohe Felder
+    shared Shape? shape = null;
     i64 rc = 0;
     bool alive = true;
     bool dying = false;
@@ -487,8 +804,8 @@ public:
     i64 gen = 0;
     // Sperre eines shared-Objekts (V-1): 0 frei, n > 0 lesend, -1 schreibend
     i64 lock = 0;
-    // Typargumente der Klasse (R-7.26: im Interpreter zur Laufzeit erhalten)
-    i64[] targs = [];
+    // Typargumente der Klasse (R-7.26: im Interpreter zur Laufzeit erhalten); null ohne
+    shared TypeArgs? targs = null;
     // laufende Nummer im Prüfmodus (Schlüssel der Zählung)
     i64 id = 0;
     // Zustand eingebauter Klassen (Map, Set, StringBuilder, TextReader, SaveFile)
@@ -496,8 +813,621 @@ public:
     // geliehene Sicht auf das Objekt, einmal angelegt (M24); beim Freigeben gelöscht
     shared Val? bv = null;
 
+    // Objekt ohne Plätze
     constructor(i64 cls) {
         this.cls = cls;
+        this.slots = [];
+    }
+
+    // Objekt der Klasse cls (oder Vektor) mit den Werten first
+    constructor(i64 cls, shared Val[] first) {
+        this.cls = cls;
+        this.slots = copy(first);
+    }
+
+    // Setzt die Zahlen eines neuen Objekts, dessen Werte schon aus der Vorlage s stammen
+    void startShape(shared Shape s) mut {
+        raws = s.mask;
+        shape = s;
+        ref i64[]? xs = s.ints;
+        if (xs != null) {
+            ints = copy(xs);
+        }
+        ref f64[]? fs = s.floats;
+        if (fs != null) {
+            floats = copy(fs);
+        }
+    }
+
+    // leerer Vektor, dessen Elemente vom Grundtyp tag roh liegen; tag <= 0: verpackt
+    static Obj vector(i64 tag) {
+        Obj ob = new Obj(-1);
+        if (tag > 0) {
+            ob.startRaw(tag);
+        }
+        return ob;
+    }
+
+    void startRaw(i64 tag) mut {
+        raws = tag;
+        if (tag >= Tag::F32) {
+            floats = [];
+        } else {
+            ints = [];
+        }
+    }
+
+    // Beendet das Objekt einer Klasse ohne Destruktor, wenn auch kein Platz freizugeben ist und der Wirt
+    // nichts dafür hält; sonst (auch wenn es schon endet) falsch und unverändert
+    bool endPlain() mut {
+        if (!alive || dying || host != null) {
+            return false;
+        }
+        for (i64 i = 0; i < slots.length; i++) {
+            ref Val e = slots[i];
+            if (e.k >= Tag::OBJ) {
+                return false;
+            }
+        }
+        dying = true;
+        alive = false;
+        bv = null;
+        return true;
+    }
+
+    // ------------------------------------------------------------ Plätze (M67)
+
+    i64 size() {
+        if (raws == 0) {
+            return slots.length;
+        }
+        if (cls >= 0) {
+            ref Shape? s = shape;
+            return s == null ? 0 : s.tags.length;
+        }
+        if (raws >= Tag::F32) {
+            ref f64[]? fs = floats;
+            return fs == null ? 0 : fs.length;
+        }
+        ref i64[]? xs = ints;
+        return xs == null ? 0 : xs.length;
+    }
+
+    // Grundtyp der Zahl, die roh am Platz i liegt; 0: Der Platz steht in slots
+    i64 rawTag(i64 i) {
+        if (raws == 0) {
+            return 0;
+        }
+        if (cls < 0) {
+            return raws;
+        }
+        if (i >= Shape::LIMIT || ((raws >> i) & 1) == 0) {
+            return 0;
+        }
+        ref Shape? s = shape;
+        return s == null ? 0 : s.tags[i];
+    }
+
+    // die rohe Zahl am Platz i: eine ganze oder eine gebrochene
+    i64 wholeAt(i64 i) {
+        ref i64[]? xs = ints;
+        return xs == null ? 0 : xs[i];
+    }
+
+    f64 brokenAt(i64 i) {
+        ref f64[]? fs = floats;
+        return fs == null ? 0.0 : fs[i];
+    }
+
+    void setWhole(i64 i, i64 x) mut {
+        ref mut i64[]? xs = mut ints;
+        if (xs != null) {
+            xs[i] = x;
+        }
+    }
+
+    void setBroken(i64 i, f64 f) mut {
+        ref mut f64[]? fs = mut floats;
+        if (fs != null) {
+            fs[i] = f;
+        }
+    }
+
+    void addWhole(i64 x) mut {
+        ref mut i64[]? xs = mut ints;
+        if (xs != null) {
+            xs.push(x);
+        }
+    }
+
+    void addBroken(f64 f) mut {
+        ref mut f64[]? fs = mut floats;
+        if (fs != null) {
+            fs.push(f);
+        }
+    }
+
+    // die rohe Zahl vom Grundtyp tag am Platz i als Wert
+    shared Val boxedAt(i64 i, i64 tag) {
+        return tag >= Tag::F32 ? Val::ofFloat(tag, brokenAt(i)) : Val::ofInt(tag, wholeAt(i));
+    }
+
+    // schreibt v an den rohen Platz i vom Grundtyp tag; false: v passt nicht dorthin
+    bool putRaw(i64 i, i64 tag, shared Val v) mut {
+        if (v.k != tag) {
+            return false;
+        }
+        if (tag >= Tag::F32) {
+            setBroken(i, v.f);
+        } else {
+            setWhole(i, v.x);
+        }
+        return true;
+    }
+
+    // Zurück in die verpackte Form: für einen Wert, der nicht in die rohe passt
+    void box() mut {
+        if (raws == 0) {
+            return;
+        }
+        i64 n = size();
+        bool empty = slots.length == 0;
+        for (i64 i = 0; i < n; i++) {
+            i64 tag = rawTag(i);
+            if (tag > 0) {
+                shared Val v = boxedAt(i, tag);
+                if (empty) {
+                    slots.push(v);
+                } else {
+                    slots[i] = v;
+                }
+            }
+        }
+        raws = 0;
+        ints = null;
+        floats = null;
+        shape = null;
+    }
+
+    // Macht einen Vektor roh, wenn seine Elemente Zahlen desselben Grundtyps sind
+    void unbox() mut {
+        if (raws != 0 || cls != -1 || slots.length == 0) {
+            return;
+        }
+        i64 tag = kindAt(0);
+        if (tag < Tag::BOOL || tag > Tag::F64) {
+            return;
+        }
+        for (i64 i = 1; i < slots.length; i++) {
+            if (kindAt(i) != tag) {
+                return;
+            }
+        }
+        shared Val[] old = replace(mut slots, []);
+        startRaw(tag);
+        addAll(old);
+    }
+
+    // Tag des Werts am Platz i
+    i64 kindAt(i64 i) {
+        i64 tag = rawTag(i);
+        if (tag > 0) {
+            return tag;
+        }
+        ref Val e = slots[i];
+        return e.k;
+    }
+
+    // Zahl des Werts am Platz i (Val.x)
+    i64 numAt(i64 i) {
+        i64 tag = rawTag(i);
+        if (tag > 0) {
+            return tag >= Tag::F32 ? 0 : wholeAt(i);
+        }
+        ref Val e = slots[i];
+        return e.x;
+    }
+
+    shared Val at(i64 i) {
+        if (raws != 0) {
+            i64 tag = rawTag(i);
+            if (tag > 0) {
+                return boxedAt(i, tag);
+            }
+        }
+        return slots[i];
+    }
+
+    // letzter Platz von upto - 1 bis from, dessen Wert freizugeben ist (Zahlen und Strings geben
+    // nichts frei); -1: keiner
+    i64 lastOwned(i64 upto, i64 from) {
+        // Rohe Plätze geben nichts frei: Ein Vektor hat dann keine anderen, bei einem Objekt steht in
+        // slots an ihrer Stelle nichts, was jemandem gehört
+        i64 k = (upto < slots.length ? upto : slots.length) - 1;
+        while (k >= from) {
+            ref Val e = slots[k];
+            if (e.k >= Tag::OBJ) {
+                return k;
+            }
+            k--;
+        }
+        return -1;
+    }
+
+    // Für Schleifen über viele Plätze: ein Aufruf statt einem je Element (jeder nimmt die Sperre
+    // des Objekts). part liefert die Werte der Plätze from bis to (ohne to), views ihre Sichten
+    shared Val[] part(i64 from, i64 to) {
+        shared Val[] out = [];
+        if (raws != 0) {
+            for (i64 i = from; i < to; i++) {
+                out.push(at(i));
+            }
+            return out;
+        }
+        for (i64 i = from; i < to; i++) {
+            out.push(slots[i]);
+        }
+        return out;
+    }
+
+    shared Val[] views(i64 from, i64 to) {
+        if (raws != 0) {
+            return part(from, to);
+        }
+        shared Val[] out = [];
+        for (i64 i = from; i < to; i++) {
+            out.push(Val::view(slots[i]));
+        }
+        return out;
+    }
+
+    // die Werte der Plätze from bis to (ohne to) als Texte
+    string[] texts(i64 from, i64 to) {
+        string[] out = [];
+        if (raws != 0) {
+            for (i64 i = from; i < to; i++) {
+                out.push(Ops::toText(at(i)));
+            }
+            return out;
+        }
+        for (i64 i = from; i < to; i++) {
+            out.push(Ops::toText(slots[i]));
+        }
+        return out;
+    }
+
+    // die Zahlen der Plätze from bis to (ohne to) als Bytes
+    byte[] bytes(i64 from, i64 to) {
+        byte[] out = [];
+        out.reserve(to > from ? to - from : 0);
+        if (raws != 0) {
+            for (i64 i = from; i < to; i++) {
+                out.push(cast<byte>(cast<ui8>(wholeAt(i) & 255)));
+            }
+            return out;
+        }
+        for (i64 i = from; i < to; i++) {
+            ref Val e = slots[i];
+            out.push(cast<byte>(cast<ui8>(e.x & 255)));
+        }
+        return out;
+    }
+
+    void put(i64 i, shared Val v) mut {
+        if (raws != 0) {
+            i64 tag = rawTag(i);
+            if (tag > 0) {
+                if (putRaw(i, tag, v)) {
+                    return;
+                }
+                box();
+            }
+        }
+        slots[i] = v;
+    }
+
+    // schreibt v an den Platz i und liefert den Wert, der dort stand
+    shared Val exchange(i64 i, shared Val v) mut {
+        if (raws != 0) {
+            i64 tag = rawTag(i);
+            if (tag > 0) {
+                shared Val old = boxedAt(i, tag);
+                put(i, v);
+                return old;
+            }
+        }
+        return replace(mut slots[i], v);
+    }
+
+    // Wie exchange mit dem leeren Wert moved; eine rohe Zahl bleibt dabei stehen, denn sie gehört
+    // niemandem
+    shared Val take(i64 i, shared Val moved) mut {
+        i64 tag = rawTag(i);
+        return tag > 0 ? boxedAt(i, tag) : replace(mut slots[i], moved);
+    }
+
+    void swap(i64 i, i64 j) mut {
+        if (raws != 0) {
+            if (raws >= Tag::F32) {
+                f64 f = brokenAt(i);
+                setBroken(i, brokenAt(j));
+                setBroken(j, f);
+            } else {
+                i64 x = wholeAt(i);
+                setWhole(i, wholeAt(j));
+                setWhole(j, x);
+            }
+            return;
+        }
+        shared Val a = slots[i];
+        slots[i] = slots[j];
+        slots[j] = a;
+    }
+
+    // legt den Wert des Platzes from auch an den Platz to
+    void copyTo(i64 from, i64 to) mut {
+        if (raws != 0) {
+            put(to, at(from));
+            return;
+        }
+        slots[to] = slots[from];
+    }
+
+    void add(shared Val v) mut {
+        if (raws != 0) {
+            if (cls < 0 && v.k == raws) {
+                if (raws >= Tag::F32) {
+                    addBroken(v.f);
+                } else {
+                    addWhole(v.x);
+                }
+                return;
+            }
+            box();
+        }
+        slots.push(v);
+    }
+
+    void addAll(shared Val[] items) mut {
+        if (raws != 0) {
+            for (shared Val x : items) {
+                add(x);
+            }
+            return;
+        }
+        for (shared Val x : items) {
+            slots.push(x);
+        }
+    }
+
+    // Hängt die Plätze from bis to (ohne to) von src, einem anderen Vektor, an und liefert true, wenn
+    // beide Zahlen desselben Grundtyps roh halten (dieser auch, wenn er leer ist); sonst geschieht
+    // nichts
+    bool addRaw(shared Obj src, i64 from, i64 to) mut {
+        if (cls != -1 || src.cls != -1 || src.raws == 0 || (raws != src.raws && (raws != 0 || slots.length > 0))) {
+            return false;
+        }
+        if (raws == 0) {
+            startRaw(src.raws);
+        }
+        {
+            ref i64[]? xs = src.ints;
+            ref mut i64[]? to1 = mut ints;
+            if (xs != null && to1 != null) {
+                to1.addAll(xs[from..to]);
+            }
+        }
+        ref f64[]? fs = src.floats;
+        ref mut f64[]? to2 = mut floats;
+        if (fs != null && to2 != null) {
+            to2.addAll(fs[from..to]);
+        }
+        return true;
+    }
+
+    // die Zeichen von text anfügen
+    void addChars(string text) mut {
+        ref mut i64[]? xs = mut ints;
+        if (xs != null) {
+            for (char ch : text) {
+                xs.push(cast<i64>(ch));
+            }
+        }
+    }
+
+    // data als byte-Werte anfügen
+    void addBytes(Slice<byte> data) mut {
+        ref mut i64[]? xs = mut ints;
+        if (xs != null) {
+            i64 n = xs.length + data.length;
+            xs.reserve(n);
+            for (byte b : data) {
+                xs.push(cast<i64>(cast<ui8>(b)));
+            }
+        }
+    }
+
+    void insertAt(i64 i, shared Val v) mut {
+        if (raws != 0) {
+            if (v.k == raws) {
+                if (raws >= Tag::F32) {
+                    ref mut f64[]? fs = mut floats;
+                    if (fs != null) {
+                        fs.insert(i, v.f);
+                    }
+                } else {
+                    ref mut i64[]? xs = mut ints;
+                    if (xs != null) {
+                        xs.insert(i, v.x);
+                    }
+                }
+                return;
+            }
+            box();
+        }
+        slots.insert(i, v);
+    }
+
+    // rückt die Plätze zusammen; gaps: die leeren, aufsteigend (Map, Set)
+    void pack(i64[] gaps) mut {
+        i64 w = 0;
+        i64 g = 0;
+        for (i64 r = 0; r < slots.length; r++) {
+            if (g < gaps.length && gaps[g] == r) {
+                g++;
+            } else {
+                if (w != r) {
+                    slots.swap(w, r);
+                }
+                w++;
+            }
+        }
+        while (slots.length > w) {
+            discard slots.pop();
+        }
+    }
+
+    // erster Platz ab from, dessen Wert gleich v ist, einer Zahl oder einem Text; -1: keiner, -2: Dort
+    // steht ein Wert von anderer Art, den nur Ops::equal vergleichen kann
+    i64 search(shared Val v, i64 from) {
+        i64 k = v.k;
+        i64 x = v.x;
+        if (raws != 0) {
+            i64 n = size();
+            if (from >= n) {
+                return -1;
+            }
+            if (k != raws) {
+                return -2;
+            }
+            if (k >= Tag::F32) {
+                for (i64 i = from; i < n; i++) {
+                    if (brokenAt(i) == v.f) {
+                        return i;
+                    }
+                }
+                return -1;
+            }
+            ref i64[]? xs = ints;
+            if (xs != null) {
+                for (i64 i = from; i < n; i++) {
+                    if (xs[i] == x) {
+                        return i;
+                    }
+                }
+            }
+            return -1;
+        }
+        for (i64 i = from; i < slots.length; i++) {
+            ref Val e = slots[i];
+            if (e.k != k) {
+                return -2;
+            }
+            if (k == Tag::STR ? e.s == v.s : e.x == x) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    shared Val removeAt(i64 i) mut {
+        if (raws != 0) {
+            shared Val v = boxedAt(i, raws);
+            dropAt(i);
+            return v;
+        }
+        return slots.remove(i);
+    }
+
+    // entfernt den rohen Platz i eines Vektors
+    void dropAt(i64 i) mut {
+        if (raws >= Tag::F32) {
+            ref mut f64[]? fs = mut floats;
+            if (fs != null) {
+                discard fs.remove(i);
+            }
+        } else {
+            ref mut i64[]? xs = mut ints;
+            if (xs != null) {
+                discard xs.remove(i);
+            }
+        }
+    }
+
+    shared Val removeLast() mut {
+        if (raws != 0) {
+            return removeAt(size() - 1);
+        }
+        return slots.pop();
+    }
+
+    // stellt die ersten Plätze um: An den Platz i kommt der Wert von order[i]
+    void arrange(i64[] order) mut {
+        if (raws == 0) {
+            shared Val[] sorted = [];
+            sorted.reserve(order.length);
+            for (i64 at : order) {
+                sorted.push(slots[at]);
+            }
+            for (i64 i = 0; i < order.length; i++) {
+                slots[i] = sorted[i];
+            }
+        } else if (raws >= Tag::F32) {
+            f64[] sorted = [];
+            for (i64 at : order) {
+                sorted.push(brokenAt(at));
+            }
+            for (i64 i = 0; i < order.length; i++) {
+                setBroken(i, sorted[i]);
+            }
+        } else {
+            i64[] sorted = [];
+            for (i64 at : order) {
+                sorted.push(wholeAt(at));
+            }
+            for (i64 i = 0; i < order.length; i++) {
+                setWhole(i, sorted[i]);
+            }
+        }
+    }
+
+    // Sortiert rohe Zahlen nach ihrem Wert (R-13.16); false: keine, oder ihr Bitmuster ordnet sie nicht
+    bool sortRaw() mut {
+        if (raws == 0 || cls != -1 || raws == Tag::U64) {
+            return false;
+        }
+        ref mut f64[]? fs = mut floats;
+        if (fs != null) {
+            fs.sort();
+        }
+        ref mut i64[]? xs = mut ints;
+        if (xs != null) {
+            xs.sort();
+        }
+        return true;
+    }
+
+    // schreibt data als byte-Werte an die Plätze ab from
+    void putBytes(i64 from, Slice<byte> data) mut {
+        i64 i = from;
+        for (byte b : data) {
+            i64 x = cast<i64>(cast<ui8>(b));
+            if (raws == Tag::BYTE && cls < 0) {
+                setWhole(i, x);
+            } else {
+                put(i, Val::ofInt(Tag::BYTE, x));
+            }
+            i++;
+        }
+    }
+
+    // alle Plätze entfernen; liefert die Werte, die in slots standen (rohe gibt niemand frei)
+    shared Val[] takeAll() mut {
+        raws = 0;
+        ints = null;
+        floats = null;
+        shape = null;
+        return replace(mut slots, []);
     }
 }
 
@@ -579,17 +1509,12 @@ public:
             next++;
             return vals[next - 1];
         }
-        while (next >= 0) {
-            i64 k = next;
-            next--;
-            // Zahlen und Strings geben nichts frei
-            if (k < o.slots.length && o.slots[k].k >= Tag::OBJ) {
-                shared Val x = o.slots[k];
-                o.slots[k] = moved;
-                return x;
-            }
+        i64 k = o.lastOwned(next + 1, 0);
+        next = k - 1;
+        if (k < 0) {
+            return null;
         }
-        return null;
+        return o.exchange(k, moved);
     }
 }
 

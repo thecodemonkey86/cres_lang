@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.14
+// Erwartet: Ausgabe "123\n213\n312"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 3 is outside 0..3"
+// swap prüft beide Stellen, auch die zweite.
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    for (i64 i = 0; i < 4; i++) { v.swap(0, i); print($"{v[0]}{v[1]}{v[2]}"); }
+    return 0;
+}

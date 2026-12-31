@@ -1,0 +1,22 @@
+id: bytert-builtin-bool-behind-optional
+runtime: cresi
+fix: 2026-12-30
+found: while M67 part 4 was built
+tests: ch13_standard_library/runtime/l345_builtin_methods_optional_and_shared
+shows: output
+tool: forms
+cause: The direct way of a built-in method wrote a result bool into the register of numbers; behind ?. the caller reads a value, and v?.contains(x) ?? false was always false.
+note: The fault was found before it was committed; all conformance tests of that day passed with it.
+
+--- cres-compiler/interp/src/compiler/interp/ByteRuntime.cres
+<<<<
+                    giveBool(d, k, at >= 0);
+====
+                    ri[d] = at >= 0 ? 1 : 0;
+>>>>
+<<<<
+                bool yes = s.startsWith(rv[r0].s);
+                giveBool(d, k, yes);
+====
+                ri[d] = s.startsWith(rv[r0].s) ? 1 : 0;
+>>>>

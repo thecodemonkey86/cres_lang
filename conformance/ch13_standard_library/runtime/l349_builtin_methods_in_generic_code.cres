@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.7, R-13.8, R-13.18
+// Erwartet: Ausgabe "0 14 9 9 14 0\nfalse false true true true true true true false false false false false false\n-1 1 0 -1 1 -1\n1 14 98 98 14 1\nfalse false true true true true true true false false false false false false\n-1 1 0 -1 1 -1\n12 14 987 987 14 12\ntrue true true true true true true true false false false false false false\n0 1 0 -1 1 -1\n123 14 9876 9876 14 123\nfalse false true true true true true true false false false false false false\n1 1 0 -1 1 -1"; Exit-Code 0
+// Dieselbe Aufrufstelle in generischem Code sieht abwechselnd ein Set, eine davon abgeleitete und eine eigene
+// Klasse; ebenso Zahlen, Texte und eigene Klassen bei compareTo, equals und hash.
+using cres.collections.Set;
+class Three { import Iterable<i64, i64>; public: i64[] v = [0, 1, 4]; constructor() { }
+    nodiscard i64 begin() { return 0; } nodiscard bool done(i64 c) { return c >= 3; } nodiscard i64 next(i64 c) { return c + 1; } ref i64 at(i64 c) { return v[c]; } }
+class Odd : Set<i64> { public: constructor() { } }
+class Word { import Hashable; import Equatable<Word>; import Comparable<Word>; public: string s; constructor(string s) { this.s = s; }
+    nodiscard i64 hash() { return s.length; } nodiscard bool equals(Word o) { return s.length == o.s.length; }
+    nodiscard i32 compareTo(Word o) { return s.length == o.s.length ? 0 : (s.length < o.s.length ? -1 : 1); } }
+class Run { public:
+    static i64 sum<C : Iterable<i64, i64>>(C c) { i64 t = 0; i64 at = c.begin(); while (!c.done(at)) { t = t * 10 + c.at(at); at = c.next(at); } return t; }
+    static i64 loop<C : Iterable<i64, i64>>(C c) { i64 t = 0; for (i64 x : c) { t = t * 10 + x; } return t; }
+    static string all<T : Hashable & Equatable<T>>(T a, T b) { return $"{a.equals(b)} {a.hash() == b.hash()}"; }
+    static i64 order<T : Comparable<T>>(T a, T b) { return cast<i64>(a.compareTo(b)); }
+}
+i32 main(string[] args) {
+    Set<i64> s = new Set<i64>(); Odd o = new Odd(); Three t = new Three();
+    for (i64 i = 0; i < 4; i++) {
+        s.add(i); o.add(9 - i);
+        print($"{Run::sum(s)} {Run::sum(t)} {Run::sum(o)} {Run::loop(o)} {Run::loop(t)} {Run::loop(s)}");
+        print($"{Run::all(i, 2)} {Run::all("b", "b")} {Run::all(-0.0, 0.0)} {Run::all(new Word("ab"), new Word("cd"))} {Run::all('x', 'y')} {Run::all((1, "a"), (1, "b"))} {Run::all(true, false)}");
+        print($"{Run::order(i, 2)} {Run::order("b", "a")} {Run::order(-0.0, 0.0)} {Run::order(new Word("ab"), new Word("abc"))} {Run::order('y', 'x')} {Run::order((1, "a"), (1, "b"))}");
+    }
+    return 0;
+}

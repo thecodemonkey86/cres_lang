@@ -22,7 +22,7 @@ note: The fault put back here ends the locks of the call after its finished argu
 >>>>
 <<<<
             if (fi > home) {
-                pop(mut it);
+                pending = leaveFailed(mut it, fi, fn, fb, pending);
             }
         }
         return pending;
@@ -35,7 +35,7 @@ note: The fault put back here ends the locks of the call after its finished argu
                 }
             }
             if (fi > home) {
-                pop(mut it);
+                pending = leaveFailed(mut it, fi, fn, fb, pending);
             }
         }
         return pending;

@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Erwartet: Ausgabe "1 3 9 2 false true 1 3\n-1 -1 true false\ntrue true 2.5 1.5\n0.1 0.2 0.1 0.2 0.1 true false;true;false;\ntrue true b a\n1 200\nx2 false 2\ny3\n1\n4 -5\np40 1\n2b true\ntrue 6 n\n~40\n~3\n~1\n~2\n1 3 9 2 false true 1 3\n-1 -1 true false\ntrue true 2.5 1.5\n0.1 0.2 0.1 0.2 0.1 true false;true;false;\ntrue true b a\n1 200\nx2 false 2\ny3\n1\n4 -5\np41 1\n2b true\ntrue 6 n\n~41\n~3\n~1\n~2\n1 3 9 2 false true 1 3\n-1 -1 true false\ntrue true 2.5 1.5\n0.1 0.2 0.1 0.2 0.1 true false;true;false;\ntrue true b a\n1 200\nx2 false 2\ny3\n1\n4 -5\np42 1\n2b true\ntrue 6 n\n~42\n~3\n~1\n~2"; Exit-Code 0
+// insert, remove, swap, pop, first, last, contains und indexOf für jede Art von Element, mehrmals an derselben Stelle.
+class Show { public: static string all<T : Hashable>(T[] v, T x) { string t = ""; for (T y : v) { t += $"{y.hash() == x.hash()};"; } return t; } }
+class Item { public: i64 n; constructor(i64 n) { this.n = n; } destructor() { print($"~{n}"); } }
+class G { public:
+    static i64 best<T : Comparable<T>>(T a, T b) { return cast<i64>(a.compareTo(b)); }
+    static bool same<T : Equatable<T>>(T a, T b) { return a.equals(b); }
+    static i64 code<T : Hashable>(T a) { return a.hash(); }
+    static T last<T : Copyable>(own T[] v) { T[] w = v; return w.pop(); }
+}
+class Run { public:
+    static void vectors() {
+        for (i64 r = 0; r < 3; r++) {
+            i64[] v = [3, 1, 2];
+            v.insert(1, r); v.insert(4, 9); v.swap(0, 4);
+            print($"{v.remove(2)} {v.pop()} {v.first() ?? -1} {v.last() ?? -1} {v.isEmpty()} {v.contains(9)} {v.indexOf(r) ?? -1} {v.length}");
+            v.clear();
+            print($"{v.first() ?? -1} {v.last() ?? -1} {v.isEmpty()} {v.contains(9)}");
+            f64[] f = [1.5, 2.5];
+            print($"{f.contains(2.5)} {f.indexOf(9.0) == null} {f.pop()} {f.remove(0)}");
+            string[] s = ["a", "b"];
+            f32[] g = [cast<f32>(0.1)]; g.push(cast<f32>(0.2)); f32 g0 = g[0]; g.push(g0); (f32, f32) pair = (g[1], g[0]); print($"{g[0]} {g[1]} {g[2]} {pair.0} {pair.1} {g.contains(cast<f32>(0.2))} {Show::all(g, cast<f32>(0.2))}");
+            print($"{s.contains("b")} {s.indexOf("c") == null} {s.pop()} {s.remove(0)}");
+            byte[] b = [cast<byte>(cast<ui8>(1)), cast<byte>(cast<ui8>(200))];
+            print($"{b.indexOf(cast<byte>(cast<ui8>(200))) ?? -1} {b.pop().toString()}");
+            Item[] o = [new Item(1), new Item(2), new Item(3)];
+            Item x = o.remove(1);
+            print($"x{x.n} {o.first() == null} {o.length}");
+            o.insert(0, x); Item y = o.pop(); print($"y{y.n}");
+            o.swap(0, 1); print($"{o[0].n}");
+            i64?[] n = [null, 4]; print($"{n.pop() ?? -5} {n.pop() ?? -5}");
+            shared Item si = new Item(40 + r); shared Item[] sv = [si, si]; shared Item p = sv.pop(); print($"p{p.n} {sv.length}");
+            (i64, string)[] t = [(1, "a"), (2, "b")]; (i64 q, string w) = t.pop(); print($"{q}{w} {t.contains((1, "a"))}");
+            print($"{v[0..0].isEmpty()} {G::last([5, 6])} {G::last(["m", "n"])}");
+        }
+    }
+}
+i32 main(string[] args) {
+    Run::vectors();
+    return 0;
+}

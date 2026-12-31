@@ -143,11 +143,7 @@ public:
 
     // Objekt ohne Konstruktor anlegen (für eingebaute Rückgabewerte)
     static shared Obj rawObject(mut ByteRuntime it, i64 d, shared Val[] slots) {
-        Obj ob = new Obj(d);
-        for (shared Val v : slots) {
-            ob.slots.push(v);
-        }
-        shared Obj o = ob;
+        shared Obj o = new Obj(d, slots);
         it.register(o);
         return o;
     }
@@ -171,77 +167,76 @@ public:
 
     // Pfad eines File-, TextReader- oder SaveFile-Objekts (erstes Fach)
     static string pathOf(shared Obj o) {
-        if (o.slots.length > 0 && o.slots[0].k == Tag::STR) {
-            return o.slots[0].s;
+        if (o.size() > 0 && o.kindAt(0) == Tag::STR) {
+            return o.at(0).s;
         }
         return "";
     }
 
     static shared Val bytesVal(mut ByteRuntime it, byte[] bytes) {
-        shared Val[] vs = [];
-        for (byte b : bytes) {
-            vs.push(Val::ofInt(Tag::BYTE, cast<i64>(cast<ui8>(b))));
-        }
-        return Val::ofObj(it.newVec(vs), Tag::OWN);
+        return it.byteVec(bytes[0..]);
     }
 
     // ------------------------------------------------------------ Verteiler
 
-    static shared Val call(mut ByteRuntime it, string full, MethodInfo m, shared Val? self, shared Val[] args) {
+    // Führt die eingebaute Methode fn (m) aus. Der Name entscheidet nur, wo Gruppe und Nummer (Nat)
+    // nicht genügen
+    static shared Val call(mut ByteRuntime it, shared VmFunc fn, MethodInfo m, shared Val? self, shared Val[] args) {
         shared Obj? o = null;
         if (self != null) {
             o = self.o;
         }
-        if (full.startsWith("cres.collections.Vectors.")) {
-            return Collections::vectors(mut it, m.name, args);
-        }
-        if (full.startsWith("cres.collections.")) {
+        string full = fn.full;
+        i64 family = fn.family;
+        if (family == Nat::MAP || family == Nat::SET || family == Nat::TEXT || family == Nat::VIEW) {
             if (o == null) {
                 throw it.internal(full + " without an object");
             }
-            return Collections::call(mut it, full, m, o, args);
-        }
-        if (full.startsWith("cres.text.StringBuilder.")) {
-            if (o == null) {
-                throw it.internal("StringBuilder without an object");
+            i64 nat = fn.nat;
+            if (family == Nat::TEXT) {
+                return stringBuilder(mut it, nat, o, args);
             }
-            return stringBuilder(mut it, m.name, o, args);
-        }
-        if (full.startsWith("cres.text.StringView.")) {
-            if (o == null) {
-                throw it.internal("StringView without an object");
+            if (family == Nat::VIEW) {
+                return StringViews::call(mut it, m.name, m.owner, o, args);
             }
-            return StringViews::call(mut it, full.substring(21, full.length), m.owner, o, args);
+            return Collections::call(mut it, nat, o, args);
         }
-        if (full.startsWith("cres.sync.")) {
+        if (family == Nat::VECTORS) {
+            return Collections::vectors(mut it, m.name, args);
+        }
+        if (family == Nat::SYNC) {
             return Sync::call(mut it, full.substring(10, full.length), m, o, args);
         }
-        if (it.mt && !full.startsWith("cres.native.")) {
+        if (it.mt && family != Nat::NATIVE) {
             // R-16.6: vor jeder anderen eingebauten Methode liegt eine Abbruchstelle
             Sync::checkCancel(mut it);
         }
-        if (full.startsWith("cres.net.Sockets.") || full.startsWith("cres.tls.TlsSockets.") || full.startsWith("cres.process.")) {
+        if (family == Nat::MATH) {
+            f64 x = floatArg(args, 0);
+            f64 y = floatArg(args, 1);
+            return Val::ofFloat(Tag::F64, math(fn.nat, x, y));
+        }
+        if (family == Nat::BRIDGE) {
             return Bridge::call(mut it, full, o, args);
         }
         if (full == "cres.native.Parcel.put") {
             // Im Interpreter teilen sich alle Threads dieselben Werte: Das Paket ist ein Fach.
-            if (o == null || o.slots.length < 2) {
+            if (o == null || o.size() < 2) {
                 throw it.internal("Parcel without an object");
             }
-            o.slots[0] = args[0];
-            o.slots[1] = it.vTrue;
+            o.put(0, args[0]);
+            o.put(1, it.vTrue);
             return it.vVoid;
         }
         if (full == "cres.native.Parcel.open") {
-            if (o == null || o.slots.length < 2) {
+            if (o == null || o.size() < 2) {
                 throw it.internal("Parcel without an object");
             }
-            if (o.slots[1].x == 0) {
+            if (o.numAt(1) == 0) {
                 throw it.fatal("NativeError", "The parcel is empty");
             }
-            shared Val content = o.slots[0];
-            o.slots[0] = Val::ofInt(Tag::I64, 0);
-            o.slots[1] = it.vFalse;
+            shared Val content = o.exchange(0, Val::ofInt(Tag::I64, 0));
+            o.put(1, it.vFalse);
             return content;
         }
         if (full.startsWith("cres.native.NativeLibrary.")) {
@@ -260,10 +255,7 @@ public:
             Native::callDepth(depth * 40);
             return it.vVoid;
         }
-        if (full.startsWith("cres.math.Math.")) {
-            return math(mut it, full.substring(15, full.length), args);
-        }
-        if (full.startsWith("cres.io.")) {
+        if (family == Nat::IO) {
             try {
                 return io(mut it, full.substring(8, full.length), m, o, args);
             } catch (Unwind u) {
@@ -343,63 +335,45 @@ public:
         throw it.internal(full + " is not built in");
     }
 
-    static shared Val math(mut ByteRuntime it, string name, shared Val[] args) {
-        f64 x = floatArg(args, 0);
-        f64 r = 0.0;
-        if (name == "sqrt") {
-            r = Math::sqrt(x);
-        } else if (name == "pow") {
-            r = Math::pow(x, floatArg(args, 1));
-        } else if (name == "exp") {
-            r = Math::exp(x);
-        } else if (name == "log") {
-            r = Math::log(x);
-        } else if (name == "sin") {
-            r = Math::sin(x);
-        } else if (name == "cos") {
-            r = Math::cos(x);
-        } else if (name == "tan") {
-            r = Math::tan(x);
-        } else if (name == "log10") {
-            r = Math::log10(x);
-        } else if (name == "hypot") {
-            r = Math::hypot(x, floatArg(args, 1));
-        } else if (name == "atan2") {
-            r = Math::atan2(x, floatArg(args, 1));
-        } else if (name == "sinh") {
-            r = Math::sinh(x);
-        } else if (name == "cosh") {
-            r = Math::cosh(x);
-        } else if (name == "tanh") {
-            r = Math::tanh(x);
-        } else {
-            throw it.internal("cres.math.Math." + name + " is not built in");
+    static f64 math(i64 nat, f64 x, f64 y) {
+        switch (nat) {
+            case Nat::SQRT: return Math::sqrt(x);
+            case Nat::POW: return Math::pow(x, y);
+            case Nat::EXP: return Math::exp(x);
+            case Nat::LOG: return Math::log(x);
+            case Nat::SIN: return Math::sin(x);
+            case Nat::COS: return Math::cos(x);
+            case Nat::TAN: return Math::tan(x);
+            case Nat::LOG10: return Math::log10(x);
+            case Nat::HYPOT: return Math::hypot(x, y);
+            case Nat::ATAN2: return Math::atan2(x, y);
+            case Nat::SINH: return Math::sinh(x);
+            case Nat::COSH: return Math::cosh(x);
+            default: return Math::tanh(x);
         }
-        return Val::ofFloat(Tag::F64, r);
     }
 
-    static shared Val stringBuilder(mut ByteRuntime it, string name, shared Obj o, shared Val[] args) {
+    static shared Val stringBuilder(mut ByteRuntime it, i64 nat, shared Obj o, shared Val[] args) {
         shared Host h = hostOf(o);
-        // appendInt, appendFloat: M37 (R-13.108)
-        if (name == "append" || name == "appendChar" || name == "appendInt" || name == "appendFloat") {
-            h.sb.append(text(args, 0));
-            return it.vVoid;
+        switch (nat) {
+            // appendInt, appendFloat: M37 (R-13.108)
+            case Nat::TEXT_APPEND, Nat::TEXT_CHAR, Nat::TEXT_INT, Nat::TEXT_FLOAT: {
+                h.append(text(args, 0));
+                return it.vVoid;
+            }
+            case Nat::TEXT_STRING: return Val::ofStr(h.content());
+            case Nat::TEXT_LENGTH: return Val::ofInt(Tag::I64, h.count());
+            case Nat::TEXT_LINE: {
+                h.append(text(args, 0));
+                h.append("\n");
+                return it.vVoid;
+            }
+            case Nat::TEXT_CLEAR: {
+                h.reset();
+                return it.vVoid;
+            }
+            default: throw it.internal("cres.text.StringBuilder: method " + nat.toString());
         }
-        if (name == "toString") {
-            return Val::ofStr(h.sb.toString());
-        }
-        if (name == "length") {
-            return Val::ofInt(Tag::I64, h.sb.length());
-        }
-        if (name == "appendLine") {
-            h.sb.appendLine(text(args, 0));
-            return it.vVoid;
-        }
-        if (name == "clear") {
-            h.sb.clear();
-            return it.vVoid;
-        }
-        throw it.internal("cres.text.StringBuilder." + name + " is not built in");
     }
 
     // cres.io: Exceptions des Wirts fängt der Aufrufer und wandelt sie um
@@ -706,7 +680,7 @@ public:
         if (v.k == Tag::SLICE) {
             return v.z - v.y;
         }
-        return o.slots.length;
+        return o.size();
     }
 
     // Legt Bytes an den Anfang eines Vektors oder Bereichs
@@ -715,10 +689,7 @@ public:
         if (o == null) {
             return;
         }
-        i64 a = target.k == Tag::SLICE ? target.y : 0;
-        for (i64 i = 0; i < data.length; i++) {
-            o.slots[a + i] = Val::ofInt(Tag::BYTE, cast<i64>(cast<ui8>(data[i])));
-        }
+        o.putBytes(target.k == Tag::SLICE ? target.y : 0, data);
     }
 
     static shared Val fileReader(mut ByteRuntime it, string name, shared Obj o, shared Val[] args) {
@@ -799,9 +770,8 @@ public:
             if (room(s) < n) {
                 n = room(s);
             }
-            for (i64 i = 0; i < n; i++) {
-                to.slots[ta + i] = Val::ofInt(Tag::BYTE, so.slots[sa + i].x & 255);
-            }
+            byte[] data = so.bytes(sa, sa + n);
+            to.putBytes(ta, data);
             return Val::ofInt(Tag::I64, n);
         }
         if (name == "zeros") {
@@ -810,12 +780,11 @@ public:
                 shared Val[] a = [Val::ofStr("the number of bytes must be at least 0: " + n.toString())];
                 throw stdThrow(mut it, "cres.core.ArgumentException", a);
             }
-            shared Val[] vs = [];
-            vs.reserve(n);
+            shared Obj o = it.rawVec(Tag::BYTE);
             for (i64 i = 0; i < n; i++) {
-                vs.push(Val::ofInt(Tag::BYTE, 0));
+                o.addWhole(0);
             }
-            return Val::ofObj(it.newVec(vs), Tag::OWN);
+            return Val::ofObj(o, Tag::OWN);
         }
         if (name == "lossy") {
             return Bridge::call(mut it, "cres.io.Streams.lossy", null, args);
@@ -1235,8 +1204,8 @@ public:
                 }
             } else if (v.k == Tag::OBJ && o != null) {
                 i64 ptr = 0;
-                if (o.slots.length > 0 && o.slots[0].k == Tag::U64) {
-                    ptr = o.slots[0].x;
+                if (o.size() > 0 && o.kindAt(0) == Tag::U64) {
+                    ptr = o.numAt(0);
                 }
                 if (m.params[i].mode == Mode::Own) {
                     moved.push(o);
@@ -1301,14 +1270,14 @@ public:
         for (i64 b = 0; b < buffers.length && b + 1 < r.items.length; b++) {
             shared Obj? target = buffers[b];
             if (target != null) {
-                for (i64 k = 0; k < target.slots.length && k < r.items[b + 1].items.length; k++) {
-                    target.slots[k] = Val::ofInt(Tag::BYTE, r.items[b + 1].items[k].i);
+                for (i64 k = 0; k < target.size() && k < r.items[b + 1].items.length; k++) {
+                    target.put(k, Val::ofInt(Tag::BYTE, r.items[b + 1].items[k].i));
                 }
             }
         }
         for (shared Obj o : moved) {
             // own H: der Besitz ging an C; Cres gibt das Handle nicht mehr frei
-            o.slots.clear();
+            discard o.takeAll();
             o.alive = false;
             o.bv = null;
         }
@@ -1359,14 +1328,14 @@ public:
 
     // R-15.10: Freigabefunktion eines Handles genau einmal
     static void freeHandle(mut ByteRuntime it, shared Obj o) {
-        if (o.slots.length == 0 || o.slots[0].k != Tag::U64 || o.slots[0].x == 0) {
+        if (o.size() == 0 || o.kindAt(0) != Tag::U64 || o.numAt(0) == 0) {
             return;
         }
         i64 addr = it.w.cFrees.get(o.cls) ?? 0;
         if (addr == 0) {
             return;
         }
-        Dyn[] list = [ptrDyn(o.slots[0].x)];
+        Dyn[] list = [ptrDyn(o.numAt(0))];
         // die Freigabefunktion darf gespeicherte Rückrufe freigeben (R-15.26)
         bool outside = it.outside;
         it.outside = false;
@@ -1572,9 +1541,7 @@ public:
         if (h != null) {
             h.reader = null;
             h.save = null;
-            h.index.clear();
-            h.first.clear();
-            h.gaps.clear();
+            h.empty();
         }
     }
 
@@ -1582,7 +1549,9 @@ public:
         shared Host? h = from.host;
         if (h != null) {
             shared Host n = hostOf(to);
-            n.sb.append(h.sb.toString());
+            if (h.text != null) {
+                n.append(h.content());
+            }
         }
     }
 }
@@ -1628,13 +1597,13 @@ public:
             if (o != null && (o.cls < 0 || v.k == Tag::SLICE)) {
                 d.kind = Dyn::VEC;
                 i64 a = 0;
-                i64 b = o.slots.length;
+                i64 b = o.size();
                 if (v.k == Tag::SLICE) {
                     a = v.y;
                     b = v.z;
                 }
-                for (i64 i = a; i < b; i++) {
-                    d.items.push(toDyn(o.slots[i]));
+                for (shared Val x : o.part(a, b)) {
+                    d.items.push(toDyn(x));
                 }
             }
         }
@@ -1671,7 +1640,9 @@ public:
             items.push(toVal(mut it, x));
         }
         if (d.kind == Dyn::VEC) {
-            return Val::ofObj(it.newVec(items), Tag::OWN);
+            shared Obj o = it.newVec(items);
+            o.unbox();
+            return Val::ofObj(o, Tag::OWN);
         }
         if (d.kind == Dyn::TUPLE) {
             return Val::tuple(items);
@@ -1749,8 +1720,7 @@ public:
         }
         if (method == "dropSlot") {
             i64 i = Natives::intArg(args, 1);
-            shared Val x = v.slots[i];
-            v.slots[i] = it.vMoved;
+            shared Val x = v.exchange(i, it.vMoved);
             it.dropValue(x);
             return it.vVoid;
         }
@@ -1762,21 +1732,23 @@ public:
             }
             i64 w = from;
             for (i64 r = from; r < to; r++) {
-                if (v.slots[r].k != Tag::MOVED) {
+                if (v.kindAt(r) != Tag::MOVED) {
                     if (w != r) {
-                        v.slots[w] = v.slots[r];
+                        v.copyTo(r, w);
                     }
                     w++;
                 }
             }
-            i64 n = v.slots.length;
+            i64 n = v.size();
             for (i64 r = to; r < n; r++) {
-                v.slots[w] = v.slots[r];
+                v.copyTo(r, w);
                 w++;
             }
-            while (v.slots.length > w) {
-                shared Val gone = v.slots.pop();
+            while (v.size() > w) {
+                discard v.removeLast();
             }
+            // dropSlot hat Zahlen verpackt, damit ein Platz leer sein kann
+            v.unbox();
             if (it.access) {
                 v.gen++;
             }
@@ -1840,127 +1812,44 @@ public:
     // lohnt. So bleiben die Plätze der anderen gültig, und kein Schlüssel wird dafür noch einmal
     // gehasht. Ein Cursor zählt nur die vorhandenen Einträge.
     static i64 countOf(shared Obj o) {
-        shared Host? h = o.host;
+        ref Host? h = o.host;
         return h == null ? o.slots.length : o.slots.length - h.gaps.length;
     }
 
-    // Platz des Eintrags i: Vor ihm liegen die Lücken k mit gaps[k] - k <= i
+    // Platz des Eintrags i
     static i64 placeAt(shared Obj o, i64 i) {
         shared Host? h = o.host;
         if (h == null || h.gaps.length == 0) {
             return i;
         }
-        i64 lo = 0;
-        i64 hi = h.gaps.length;
-        while (lo < hi) {
-            i64 mid = (lo + hi) / 2;
-            if (h.gaps[mid] - mid <= i) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        return i + lo;
+        return h.placeOf(i);
     }
 
-    static i64 gapsBefore(i64[] gaps, i64 p) {
-        i64 lo = 0;
-        i64 hi = gaps.length;
-        while (lo < hi) {
-            i64 mid = (lo + hi) / 2;
-            if (gaps[mid] < p) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        return lo;
-    }
-
-    // Nimmt den Eintrag am Platz p heraus; hv ist der Hashwert seines Schlüssels
-    static shared Val takeOut(mut ByteRuntime it, shared Obj o, i64 hv, i64 p) {
+    // Nimmt den Eintrag am Platz p heraus
+    static shared Val takeOut(shared Val moved, shared Obj o, i64 p) {
         shared Host h = Natives::hostOf(o);
-        i64 next = -1;
-        bool more = true;
-        if (h.index.contains(hv)) {
-            ref mut Bucket b = mut h.index.at(hv);
-            if (b.pos.length > 0) {
-                // nach dem ersten Platz kommt der nächste mit demselben Hashwert
-                i64 k = 0;
-                while (k < b.pos.length && b.pos[k] != p) {
-                    k++;
-                }
-                next = b.pos[0];
-                if (k == b.pos.length) {
-                    k = 0;
-                }
-                discard b.pos.remove(k);
-            }
-            more = b.pos.length > 0;
-        }
-        i64? first = h.first.get(hv);
-        if (first != null && first == p) {
-            if (next >= 0) {
-                h.first.put(hv, next);
-            } else {
-                discard h.first.remove(hv);
-            }
-        }
-        if (!more) {
-            discard h.index.remove(hv);
-        }
+        h.cut(p);
         shared Val item = o.slots[p];
         i64 n = o.slots.length;
         if (p + 1 < n) {
-            o.slots[p] = it.vMoved;
-            i64 k = gapsBefore(h.gaps, p);
-            h.gaps.insert(k, p);
+            o.slots[p] = moved;
+            h.open(p);
             i64 g = h.gaps.length;
-            if (g > 32 && g * g > 32 * (n - g)) {
-                pack(o, h);
+            if (g > 32 && g * g > 128 * (n - g)) {
+                o.pack(h.gaps);
+                h.pack();
             }
             return item;
         }
-        discard o.slots.pop();
-        while (h.gaps.length > 0 && h.gaps[h.gaps.length - 1] == o.slots.length - 1) {
-            discard h.gaps.pop();
+        i64 left = h.shorten();
+        while (o.slots.length > left) {
             discard o.slots.pop();
         }
         return item;
     }
 
-    // Rückt die Einträge zusammen
-    static void pack(shared Obj o, shared Host h) {
-        i64[] to = [];
-        i64 w = 0;
-        i64 n = o.slots.length;
-        for (i64 r = 0; r < n; r++) {
-            to.push(w);
-            if (o.slots[r].k != Tag::MOVED) {
-                if (w != r) {
-                    o.slots[w] = o.slots[r];
-                }
-                w++;
-            }
-        }
-        while (o.slots.length > w) {
-            discard o.slots.pop();
-        }
-        h.gaps.clear();
-        for (i64 hv : h.first.keys()) {
-            ref mut i64 p = mut h.first.at(hv);
-            p = to[p];
-        }
-        for (i64 hv : h.index.keys()) {
-            ref mut Bucket b = mut h.index.at(hv);
-            for (mut i64 p : mut b.pos) {
-                p = to[p];
-            }
-        }
-    }
-
     // Schlüssel des Eintrags am Platz i (Map) bzw. das Element (Set)
-    static shared Val keyAt(mut ByteRuntime it, shared Obj o, i64 i, bool map) {
+    static shared Val keyAt(shared Val none, shared Obj o, i64 i, bool map) {
         shared Val e = Val::view(o.slots[i]);
         // Map-Einträge und die geteilten Set-Einträge für nicht kopierbare Werte besitzen
         // den Schlüssel im ersten Feld. Einfache Set-Werte liegen direkt im Fach.
@@ -1969,30 +1858,13 @@ public:
             if (eo != null && eo.slots.length > 0) {
                 return Val::view(eo.slots[0]);
             }
-            return it.vNull;
+            return none;
         }
         return e;
     }
 
-    static void addToIndex(mut ByteRuntime it, shared Obj o, shared Val key, i64 pos) {
-        i64 hv = hashValue(mut it, key);
-        shared Host h = Natives::hostOf(o);
-        addH(h, hv, pos);
-    }
-
-    // Position pos unter dem Hashwert hv in den Index eintragen
-    static void addH(shared Host h, i64 hv, i64 pos) {
-        // die erste Position je Hashwert steht in first, weitere (Kollisionen) im Bucket
-        i64? fp = h.first.get(hv);
-        if (fp == null) {
-            h.first.put(hv, pos);
-        } else {
-            h.index.getOrPut(hv, () => new Bucket()).pos.push(pos);
-        }
-    }
-
-    // Steht an Position p der Schlüssel mit dem Ganzzahltyp kk und dem Wert kx?
-    static bool intKeyAt(shared Obj o, i64 p, bool map, i64 kk, i64 kx) {
+    // Steht am Platz p der Schlüssel key, eine Ganzzahl oder ein Text (derselbe Typ und Wert)?
+    static bool holds(shared Obj o, i64 p, bool map, shared Val key) {
         if (p < 0 || p >= o.slots.length) {
             return false;
         }
@@ -2001,115 +1873,36 @@ public:
             ref Obj? eo = e.o;
             if (eo != null && eo.slots.length > 0) {
                 ref Val kv = eo.slots[0];
-                return kv.k == kk && kv.x == kx;
+                return kv.k == key.k && (key.k == Tag::STR ? kv.s == key.s : kv.x == key.x);
             }
             return false;
         }
-        return !map && e.k == kk && e.x == kx;
+        return !map && e.k == key.k && (key.k == Tag::STR ? e.s == key.s : e.x == key.x);
     }
 
-    // Steht an Position p der String ks als Schlüssel?
-    static bool strKeyAt(shared Obj o, i64 p, bool map, string ks) {
-        if (p < 0 || p >= o.slots.length) {
-            return false;
+    // Platz des Eintrags mit dem Schlüssel (Map) bzw. des Elements (Set), dessen Hashwert hv ist; -1 ohne
+    static i64 find(mut ByteRuntime it, shared Obj o, i64 hv, shared Val key, bool map) {
+        shared Host? h = o.host;
+        if (h == null) {
+            return -1;
         }
-        ref Val e = o.slots[p];
-        if (e.k == Tag::OBJ) {
-            ref Obj? eo = e.o;
-            if (eo != null && eo.slots.length > 0) {
-                ref Val kv = eo.slots[0];
-                return kv.k == Tag::STR && kv.s == ks;
-            }
-            return false;
+        i64 first = h.first(hv);
+        if (first < 0) {
+            return -1;
         }
-        return !map && e.k == Tag::STR && e.s == ks;
-    }
-
-    // Position des Eintrags mit dem Schlüssel (Map) bzw. des Elements (Set); -1 ohne
-    static i64 find(mut ByteRuntime it, shared Obj o, shared Val key, bool map) {
-        i64 hv = hashValue(mut it, key);
-        shared Host h = Natives::hostOf(o);
-        return findH(mut it, o, h, hv, key, map);
-    }
-
-    // wie find, mit dem Index h und dem Hashwert hv des Schlüssels
-    static i64 findH(mut ByteRuntime it, shared Obj o, shared Host h, i64 hv, shared Val key, bool map) {
-        i64 kk = key.k;
-        if (kk >= Tag::BOOL && kk <= Tag::U64) {
-            // Schlüssel mit Ganzzahltyp: gleicher Typ und Wert, über geliehene Verweise
-            i64 kx = key.x;
-            i64? first = h.first.get(hv);
-            if (first == null) {
-                return -1;
-            }
-            if (intKeyAt(o, first, map, kk, kx)) {
-                return first;
-            }
-            i64 hit = -1;
-            {
-                ref Bucket? fb0 = h.index.get(hv);
-                if (fb0 != null) {
-                    for (i64 p : fb0.pos) {
-                        if (intKeyAt(o, p, map, kk, kx)) {
-                            hit = p;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (hit >= 0) {
-                return hit;
-            }
-        }
-        if (kk == Tag::STR) {
-            // Schlüssel ist ein String: derselbe Text, über geliehene Verweise
-            string ks = key.s;
-            i64? first = h.first.get(hv);
-            if (first == null) {
-                return -1;
-            }
-            if (strKeyAt(o, first, map, ks)) {
-                return first;
-            }
-            i64 hit = -1;
-            {
-                ref Bucket? sb0 = h.index.get(hv);
-                if (sb0 != null) {
-                    for (i64 p : sb0.pos) {
-                        if (strKeyAt(o, p, map, ks)) {
-                            hit = p;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (hit >= 0) {
-                return hit;
-            }
+        // Ganzzahlen und Texte vergleicht kein Rumpf des Programms
+        if (((key.k >= Tag::BOOL && key.k <= Tag::U64) || key.k == Tag::STR) && holds(o, first, map, key)) {
+            return first;
         }
         if (it.c.severalCmp) {
             it.cmpTy = it.firstArgOf(o, map ? "cres.collections.Map" : "cres.collections.Set");
         }
-        i64[] cands = [];
-        {
-            i64? first = h.first.get(hv);
-            if (first != null) {
-                cands.push(first);
-            }
-        }
-        {
-            ref Bucket? b = h.index.get(hv);
-            if (b != null) {
-                for (i64 p : b.pos) {
-                    cands.push(p);
-                }
-            }
-        }
-        for (i64 i : cands) {
+        for (i64 i : h.all(hv)) {
             if (i >= o.slots.length) {
                 continue;
             }
-            shared Val k = keyAt(mut it, o, i, map);
+            shared Val none = it.vNull;
+            shared Val k = keyAt(none, o, i, map);
             if (Ops::sameKey(mut it, k, key)) {
                 return i;
             }
@@ -2118,23 +1911,22 @@ public:
     }
 
     // M40 (ref mut V): Ort des Werts, wenn er sich ersetzen lässt (Val::placeOf)
-    static shared Val entryPlace(mut ByteRuntime it, shared Obj o, i64 i) {
+    static shared Val entryPlace(shared Val none, shared Obj o, i64 i) {
         shared Obj? e = o.slots[i].o;
         if (e != null && e.slots.length > 1) {
             return Val::placeOf(e, 1);
         }
-        return it.vNull;
+        return none;
     }
 
-    static shared Val entryValue(mut ByteRuntime it, shared Obj o, i64 i) {
+    static shared Val entryValue(shared Val none, shared Obj o, i64 i) {
         shared Obj? e = o.slots[i].o;
         if (e != null && e.slots.length > 1) {
             return Val::view(e.slots[1]);
         }
-        return it.vNull;
+        return none;
     }
 
-    // Set.add: nimmt x auf, wenn es fehlt; sonst wird x freigegeben
     // R-12.11: put und add scheitern beim Hashen oder Vergleichen; die übernommenen Werte gehören
     // niemandem mehr und werden freigegeben: erst a, dann b (ein Wert vor seinem Schlüssel)
     static Unwind dropTaken(mut ByteRuntime it, own Unwind u, shared Val a, shared Val b) {
@@ -2150,301 +1942,224 @@ public:
         return r;
     }
 
-    static void addOne(mut ByteRuntime it, shared Obj o, shared Val x) {
+    // Map.put (R-13.17); own key, own value
+    static void put(mut ByteRuntime it, shared Obj o, shared Val key, shared Val value) {
         i64 hv = 0;
+        i64 f = -1;
         try {
+            hv = hashValue(mut it, key);
+            f = find(mut it, o, hv, key, true);
+        } catch (Unwind u) {
+            throw dropTaken(mut it, u, value, key);
+        }
+        if (f < 0) {
+            it.addEntry(o, Natives::hostOf(o), hv, key, value);
+            return;
+        }
+        // ersetzt den Wert, behält die Position; der alte Wert wird freigegeben, dann der Schlüssel
+        shared Obj? e = o.slots[f].o;
+        shared Val old = it.vVoid;
+        if (e != null) {
+            old = e.exchange(1, value);
+        }
+        if (old.k >= Tag::OBJ || key.k >= Tag::OBJ) {
+            shared Val[] both = [old, key];
+            it.dropAll(both);
+        }
+    }
+
+    // Set.add: nimmt x auf, wenn es fehlt; sonst wird x freigegeben
+    static void add(mut ByteRuntime it, shared Obj o, shared Val x) {
+        i64 hv = 0;
+        i64 f = -1;
+        try {
+            // hash läuft je Operation einmal (R-13.17)
             hv = hashValue(mut it, x);
+            f = find(mut it, o, hv, x, false);
         } catch (Unwind u) {
             shared Val none = it.vVoid;
             throw dropTaken(mut it, u, x, none);
         }
-        shared Host h = Natives::hostOf(o);
-        bool fresh = false;
-        {
-            i64? fp = h.first.get(hv);
-            fresh = fp == null;
-        }
-        i64 f = -1;
-        if (!fresh) {
-            try {
-                f = findH(mut it, o, h, hv, x, false);
-            } catch (Unwind u) {
-                shared Val none = it.vVoid;
-                throw dropTaken(mut it, u, x, none);
-            }
-        }
         if (f >= 0) {
             it.dropValue(x);
+            return;
+        }
+        if (it.plainValue(x)) {
+            o.slots.push(x);
         } else {
-            // hash läuft je Operation einmal (R-13.17)
-            i64 pos = o.slots.length;
-            if (fresh) {
-                h.first.put(hv, pos);
-            } else {
-                addH(h, hv, pos);
+            shared Val[] one = [x];
+            shared Obj holder = it.newVec(one);
+            holder.rc = 1;
+            o.slots.push(Val::ofObj(holder, Tag::SHARED));
+        }
+        shared Host h = Natives::hostOf(o);
+        h.enter(hv);
+    }
+
+    // Map.remove: der Wert zum Eintrag am Platz f; der Eintrag endet mit seinem Schlüssel
+    static shared Val removeEntry(mut ByteRuntime it, shared Obj o, i64 f) {
+        shared Val moved = it.vMoved;
+        shared Val item = takeOut(moved, o, f);
+        shared Val value = it.vNull;
+        shared Obj? e = item.o;
+        if (e != null && e.slots.length > 1) {
+            value = e.exchange(1, moved);
+        }
+        try {
+            it.dropValue(item);
+        } catch (Unwind u) {
+            shared Val none = it.vVoid;
+            throw dropTaken(mut it, u, value, none);
+        }
+        return value;
+    }
+
+    // Der Cursor i muss einen Eintrag nennen; liefert dessen Platz
+    static i64 cursorAt(mut ByteRuntime it, shared Obj o, i64 i) {
+        i64 len = countOf(o);
+        if (i < 0 || i >= len) {
+            throw it.fatal("IndexError", "Cursor " + i.toString() + " is outside 0.." + len.toString());
+        }
+        return placeAt(o, i);
+    }
+
+    // Methode nat (Nat) einer Map oder eines Set
+    static shared Val call(mut ByteRuntime it, i64 nat, shared Obj o, shared Val[] args) {
+        bool map = nat < Nat::SET_LENGTH;
+        shared Val none = it.vNull;
+        switch (nat) {
+            case Nat::MAP_LENGTH, Nat::SET_LENGTH: return Val::ofInt(Tag::I64, countOf(o));
+            case Nat::MAP_BEGIN, Nat::SET_BEGIN: return Val::ofInt(Tag::I64, 0);
+            case Nat::MAP_DONE, Nat::SET_DONE: return it.ofBool(Natives::intArg(args, 0) >= countOf(o));
+            case Nat::MAP_NEXT, Nat::SET_NEXT: return Val::ofInt(Tag::I64, Natives::intArg(args, 0) + 1);
+            case Nat::MAP_ENTRY: return Val::view(o.slots[cursorAt(mut it, o, Natives::intArg(args, 0))]);
+            case Nat::SET_ENTRY: return keyAt(none, o, cursorAt(mut it, o, Natives::intArg(args, 0)), false);
+            case Nat::MAP_CONTAINS, Nat::SET_CONTAINS: {
+                i64 hv = hashValue(mut it, args[0]);
+                i64 f = find(mut it, o, hv, args[0], map);
+                return it.ofBool(f >= 0);
             }
-            if (it.plainValue(x)) {
-                o.slots.push(x);
-            } else {
-                shared Val[] one = [x];
-                shared Obj holder = it.newVec(one);
-                holder.rc = 1;
-                o.slots.push(Val::ofObj(holder, Tag::SHARED));
+            case Nat::MAP_GET: {
+                i64 hv = hashValue(mut it, args[0]);
+                i64 f = find(mut it, o, hv, args[0], true);
+                return f < 0 ? none : entryValue(none, o, f);
             }
+            case Nat::MAP_AT: {
+                i64 hv = hashValue(mut it, args[0]);
+                i64 f = find(mut it, o, hv, args[0], true);
+                if (f < 0) {
+                    throw it.fatal("IndexError", "The key is missing from the map");
+                }
+                return entryPlace(none, o, f);
+            }
+            case Nat::MAP_PUT: {
+                put(mut it, o, args[0], args[1]);
+                return it.vVoid;
+            }
+            case Nat::MAP_GET_OR_PUT: return getOrPut(mut it, o, args[0], args[1]);
+            case Nat::SET_ADD: {
+                add(mut it, o, args[args.length - 1]);
+                return it.vVoid;
+            }
+            // M37 (R-13.105): Kopien in der Reihenfolge des Einfügens (nur kopierbare Typen)
+            case Nat::MAP_KEYS, Nat::MAP_VALUES, Nat::SET_TO_VECTOR: {
+                shared Val[] items = [];
+                for (i64 i = 0; i < o.slots.length; i++) {
+                    if (o.slots[i].k == Tag::MOVED) {
+                        continue;
+                    }
+                    shared Val v = nat == Nat::MAP_VALUES ? entryValue(none, o, i) : keyAt(none, o, i, map);
+                    items.push(it.ownCopy(v));
+                }
+                shared Obj made = it.newVec(items);
+                made.unbox();
+                return Val::ofObj(made, Tag::OWN);
+            }
+            case Nat::SET_ADD_ALL: {
+                shared Obj? src = args[0].o;
+                if (src != null && (args[0].k == Tag::OBJ || args[0].k == Tag::SLICE)) {
+                    i64 from = 0;
+                    i64 to = src.size();
+                    if (args[0].k == Tag::SLICE) {
+                        from = args[0].y;
+                        to = args[0].z;
+                    }
+                    for (i64 i = from; i < to; i++) {
+                        shared Val one = it.ownCopy(src.at(i));
+                        add(mut it, o, one);
+                    }
+                }
+                return it.vVoid;
+            }
+            case Nat::SET_APPEND: {
+                shared Obj? source = args[0].o;
+                if (source == null) {
+                    throw it.internal("appendEntry without a source");
+                }
+                i64 i = placeAt(source, Natives::intArg(args, 1));
+                shared Val key = keyAt(none, source, i, false);
+                i64 hv = hashValue(mut it, key);
+                shared Val entry = it.ownCopy(source.slots[i]);
+                o.slots.push(entry);
+                shared Host h = Natives::hostOf(o);
+                h.enter(hv);
+                return it.vVoid;
+            }
+            case Nat::MAP_REMOVE, Nat::SET_REMOVE: {
+                i64 hv = hashValue(mut it, args[0]);
+                i64 f = find(mut it, o, hv, args[0], map);
+                if (map) {
+                    return f < 0 ? none : removeEntry(mut it, o, f);
+                }
+                if (f >= 0) {
+                    shared Val moved = it.vMoved;
+                    shared Val item = takeOut(moved, o, f);
+                    it.dropValue(item);
+                }
+                return it.vVoid;
+            }
+            case Nat::MAP_CLEAR, Nat::SET_CLEAR: {
+                shared Host h = Natives::hostOf(o);
+                h.empty();
+                shared Val[] items = o.takeAll();
+                it.dropAll(items);
+                return it.vVoid;
+            }
+            default: throw it.internal("method " + nat.toString() + " of a collection");
         }
     }
 
-    static shared Val call(mut ByteRuntime it, string full, MethodInfo m, shared Obj o, shared Val[] args) {
-        bool map = full.startsWith("cres.collections.Map.");
-        string method = m.name;
-        // get, put und add (drei Buchstaben) sind die häufigsten: an den Namen davor vorbei
-        bool three = method.length == 3;
-        if (!three && method == "length") {
-            return Val::ofInt(Tag::I64, countOf(o));
+    // R-13.33: Wert zum Schlüssel, sonst factory() einsetzen; own key
+    static shared Val getOrPut(mut ByteRuntime it, shared Obj o, shared Val key, shared Val factory) {
+        shared Val nothing = it.vVoid;
+        // M52: wirft hash, equals oder die Fabrik, wird der eigene Schlüssel freigegeben (wie put)
+        i64 f = -1;
+        i64 hv = 0;
+        try {
+            hv = hashValue(mut it, key);
+            f = find(mut it, o, hv, key, true);
+        } catch (Unwind u) {
+            throw dropTaken(mut it, u, key, nothing);
         }
-        if (!three && method == "begin") {
-            return Val::ofInt(Tag::I64, 0);
-        }
-        if (!three && method == "done") {
-            return it.ofBool(Natives::intArg(args, 0) >= countOf(o));
-        }
-        if (!three && method == "next") {
-            return Val::ofInt(Tag::I64, Natives::intArg(args, 0) + 1);
-        }
-        if (!three && method == "at" && !m.mutThis && m.params.length > 0 && ByteRuntime::primOf(it.c.live, m.params[0].ty) == "i64") {
-            i64 i = Natives::intArg(args, 0);
-            i64 len = countOf(o);
-            if (i < 0 || i >= len) {
-                throw it.fatal("IndexError", "Cursor " + i.toString() + " is outside 0.." + len.toString());
+        if (f >= 0) {
+            it.dropValue(key);
+        } else {
+            shared Closure? fc = factory.fn;
+            if (factory.k != Tag::FUNC || fc == null) {
+                throw it.internal("getOrPut without a factory");
             }
-            i = placeAt(o, i);
-            if (map) {
-                return Val::view(o.slots[i]);
-            }
-            return keyAt(mut it, o, i, false);
-        }
-        if (!three && method == "contains") {
-            i64 f = find(mut it, o, args[0], map);
-            return it.ofBool(f >= 0);
-        }
-        if (three && method == "get") {
-            // Schlüssel mit Ganzzahltyp: Hashwert ist der Wert, meist trifft die erste Position
-            shared Val gk = args[0];
-            i64 gkk = gk.k;
-            if (gkk >= Tag::BOOL && gkk <= Tag::U64) {
-                shared Host gh = Natives::hostOf(o);
-                i64 gx = gk.x;
-                i64? g1 = gh.first.get(gx);
-                if (g1 == null) {
-                    return it.vNull;
-                }
-                if (intKeyAt(o, g1, true, gkk, gx)) {
-                    return entryValue(mut it, o, g1);
-                }
-            }
-        }
-        if (method == "get" || method == "at") {
-            i64 f = find(mut it, o, args[0], true);
-            if (f >= 0) {
-                if (method == "at") {
-                    return entryPlace(mut it, o, f);
-                }
-                return entryValue(mut it, o, f);
-            }
-            if (method == "get") {
-                return it.vNull;
-            }
-            throw it.fatal("IndexError", "The key is missing from the map");
-        }
-        if (method == "put") {
-            shared Val key = args[0];
-            shared Val value = args[1];
-            i64 hv = 0;
+            shared Val[] none = [];
+            shared Val value = it.vVoid;
             try {
-                hv = hashValue(mut it, key);
-            } catch (Unwind u) {
-                throw dropTaken(mut it, u, value, key);
-            }
-            shared Host h = Natives::hostOf(o);
-            // ein neuer Hashwert: der Schlüssel fehlt sicher (ein Zugriff auf den Index)
-            bool fresh = false;
-            {
-                i64? fp = h.first.get(hv);
-                fresh = fp == null;
-            }
-            i64 f = -1;
-            if (!fresh) {
-                try {
-                    f = findH(mut it, o, h, hv, key, true);
-                } catch (Unwind u) {
-                    throw dropTaken(mut it, u, value, key);
-                }
-            }
-            if (f >= 0) {
-                // R-13.17: ersetzt den Wert, behält die Position; der alte Wert wird freigegeben
-                shared Obj? e = o.slots[f].o;
-                shared Val old = it.vVoid;
-                if (e != null) {
-                    old = e.slots[1];
-                    e.slots[1] = value;
-                }
-                shared Val[] both = [old, key];
-                it.dropAll(both);
-            } else {
-                i64 pos = o.slots.length;
-                if (fresh) {
-                    h.first.put(hv, pos);
-                } else {
-                    addH(h, hv, pos);
-                }
-                if (it.entryCls < 0) {
-                    it.entryCls = Natives::stdDef(mut it, "cres.collections.Entry");
-                }
-                Obj ob = new Obj(it.entryCls);
-                ob.slots.push(key);
-                ob.slots.push(value);
-                shared Obj e = ob;
-                if (it.check) {
-                    it.register(e);
-                }
-                o.slots.push(Val::ofObj(e, Tag::OWN));
-            }
-            return it.vVoid;
-        }
-        if (method == "getOrPut") {
-            // R-13.33: Wert zum Schlüssel, sonst factory() einsetzen
-            shared Val key = args[0];
-            shared Val factory = args[1];
-            shared Val nothing = it.vVoid;
-            // M52: wirft hash, equals oder die Fabrik, wird der eigene Schlüssel freigegeben (wie put)
-            i64 f = -1;
-            i64 hv = 0;
-            shared Host h = Natives::hostOf(o);
-            try {
-                hv = hashValue(mut it, key);
-                f = findH(mut it, o, h, hv, key, true);
+                value = it.callClosure(fc, none);
             } catch (Unwind u) {
                 throw dropTaken(mut it, u, key, nothing);
             }
-            if (f >= 0) {
-                it.dropValue(key);
-            } else {
-                shared Closure? fc = factory.fn;
-                if (factory.k != Tag::FUNC || fc == null) {
-                    throw it.internal("getOrPut without a factory");
-                }
-                shared Val[] none = [];
-                shared Val value = it.vVoid;
-                try {
-                    value = it.callClosure(fc, none);
-                } catch (Unwind u) {
-                    throw dropTaken(mut it, u, key, nothing);
-                }
-                f = o.slots.length;
-                addH(h, hv, f);
-                shared Val[] fields = [key, value];
-                if (it.entryCls < 0) {
-                    it.entryCls = Natives::stdDef(mut it, "cres.collections.Entry");
-                }
-                i64 entryClass = it.entryCls;
-                shared Obj e = Natives::rawObject(mut it, entryClass, fields);
-                o.slots.push(Val::ofObj(e, Tag::OWN));
-            }
-            return entryPlace(mut it, o, f);
+            f = o.slots.length;
+            it.addEntry(o, Natives::hostOf(o), hv, key, value);
         }
-        if (method == "add") {
-            addOne(mut it, o, args[args.length - 1]);
-            return it.vVoid;
-        }
-        // M37 (R-13.105): Kopien in der Reihenfolge des Einfügens (nur kopierbare Typen)
-        if (method == "keys" || method == "values" || method == "toVector") {
-            shared Val[] items = [];
-            for (i64 i = 0; i < o.slots.length; i++) {
-                if (o.slots[i].k == Tag::MOVED) {
-                    continue;
-                }
-                if (method == "values") {
-                    shared Val ev = entryValue(mut it, o, i);
-                    items.push(it.ownCopy(ev));
-                } else {
-                    shared Val ek = keyAt(mut it, o, i, map);
-                    items.push(it.ownCopy(ek));
-                }
-            }
-            return Val::ofObj(it.newVec(items), Tag::OWN);
-        }
-        if (method == "addAll") {
-            shared Obj? src = args[0].o;
-            if (src != null && (args[0].k == Tag::OBJ || args[0].k == Tag::SLICE)) {
-                i64 from = 0;
-                i64 to = src.slots.length;
-                if (args[0].k == Tag::SLICE) {
-                    from = args[0].y;
-                    to = args[0].z;
-                }
-                for (i64 i = from; i < to; i++) {
-                    shared Val copy1 = it.ownCopy(src.slots[i]);
-                    addOne(mut it, o, copy1);
-                }
-            }
-            return it.vVoid;
-        }
-        if (method == "appendEntry") {
-            shared Obj? source = args[0].o;
-            if (source == null) {
-                throw it.internal("appendEntry without a source");
-            }
-            i64 i = placeAt(source, Natives::intArg(args, 1));
-            shared Val key = keyAt(mut it, source, i, false);
-            addToIndex(mut it, o, key, o.slots.length);
-            shared Val entry = it.ownCopy(source.slots[i]);
-            o.slots.push(entry);
-            return it.vVoid;
-        }
-        if (method == "remove") {
-            shared Host rh = Natives::hostOf(o);
-            i64 hv = hashValue(mut it, args[0]);
-            i64 f = findH(mut it, o, rh, hv, args[0], map);
-            if (f < 0) {
-                if (map) {
-                    return it.vNull;
-                }
-                return it.vVoid;
-            }
-            shared Val item = takeOut(mut it, o, hv, f);
-            if (!map) {
-                it.dropValue(item);
-                return it.vVoid;
-            }
-            // den Wert herausnehmen, den Eintrag (mit dem Schlüssel) freigeben
-            shared Val value = it.vNull;
-            shared Obj? e = item.o;
-            if (e != null && e.slots.length > 1) {
-                value = e.slots[1];
-                e.slots[1] = it.vMoved;
-            }
-            try {
-                it.dropValue(item);
-            } catch (Unwind u) {
-                shared Val none = it.vVoid;
-                throw dropTaken(mut it, u, value, none);
-            }
-            return value;
-        }
-        if (method == "clear") {
-            shared Host h = Natives::hostOf(o);
-            h.index.clear();
-            h.first.clear();
-            h.gaps.clear();
-            shared Val[] items = [];
-            for (shared Val x : o.slots) {
-                items.push(x);
-            }
-            o.slots.clear();
-            it.dropAll(items);
-            return it.vVoid;
-        }
-        throw it.internal(full + " is not built in");
+        shared Val null0 = it.vNull;
+        return entryPlace(null0, o, f);
     }
 }
 
@@ -2461,12 +2176,12 @@ public:
     }
 
     static shared Val call(mut ByteRuntime it, string method, i64 cls, shared Obj o, shared Val[] args) {
-        if (o.slots.length < 3 || o.slots[0].k != Tag::STR) {
+        if (o.size() < 3 || o.kindAt(0) != Tag::STR) {
             throw it.internal("invalid StringView");
         }
-        shared Val source = o.slots[0];
-        i64 start = o.slots[1].x;
-        i64 end = o.slots[2].x;
+        shared Val source = o.at(0);
+        i64 start = o.numAt(1);
+        i64 end = o.numAt(2);
         string text = source.s;
         if (start != 0 || end != text.byteLength) {
             byte[] all = source.s.bytes();
@@ -2662,8 +2377,8 @@ public:
             }
         }
         for (shared Obj o : live) {
-            for (i64 k = 0; k < o.slots.length; k++) {
-                stack.push(o.slots[k]);
+            for (i64 k = 0; k < o.size(); k++) {
+                stack.push(o.at(k));
                 where.push("object field " + k.toString());
             }
         }

@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.14
+// Erwartet: Ausgabe "1.5 2\n3.5 1"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 2 is outside 0..1"
+// remove(v.length) liegt schon außerhalb.
+i32 main(string[] args) {
+    f64[] v = [1.5, 2.5, 3.5];
+    for (i64 i = 0; i < 3; i++) { print($"{v.remove(i)} {v.length}"); }
+    return 0;
+}

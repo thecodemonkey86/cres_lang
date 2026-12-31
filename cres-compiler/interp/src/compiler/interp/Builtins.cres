@@ -36,25 +36,23 @@ public:
         return cast<i64>(w.lo);
     }
 
-    static shared Val method(mut ByteRuntime it, shared Val recv, string name, shared Val[] args) {
+    static shared Val method(mut ByteRuntime it, shared Val recv, i64 num, string name, shared Val[] args) {
         if (recv.k == Tag::OBJ && Val::isCell(recv)) {
             // M63: eingebaute Methoden eines geteilten Werts laufen an seinem Inhalt
-            return method(mut it, Val::view(Val::open(recv)), name, args);
+            return method(mut it, Val::view(Val::open(recv)), num, name, args);
         }
-        if (name == "partitionPoint") {
+        if (num == Bm::PARTITION_POINT) {
             return partitionPoint(mut it, recv, args);
         }
         if (recv.k == Tag::SLICE) {
             // M37 (R-13.106): isEmpty und lastIndexOf an einem Bereich
             shared Obj? so = recv.o;
-            if (so != null && name == "isEmpty") {
+            if (so != null && num == Bm::IS_EMPTY) {
                 return it.ofBool(recv.z <= recv.y);
             }
-            if (so != null && name == "lastIndexOf") {
-                shared Val[] elems = [];
-                for (i64 i = recv.y; i < recv.z && i < so.slots.length; i++) {
-                    elems.push(Val::view(so.slots[i]));
-                }
+            if (so != null && num == Bm::LAST_INDEX_OF) {
+                i64 end = so.size();
+                shared Val[] elems = so.views(recv.y, recv.z < end ? recv.z : end);
                 for (i64 i = elems.length - 1; i >= 0; i--) {
                     if (Ops::equal(mut it, elems[i], args[0])) {
                         return Val::ofInt(Tag::I64, i);
@@ -64,19 +62,19 @@ public:
             }
         }
         if (recv.k == Tag::STR) {
-            return stringMethod(mut it, recv, name, args);
+            return stringMethod(mut it, recv, num, name, args);
         }
         if (recv.k == Tag::CHAR) {
             char c = cast<char>(recv.x);
-            if (name == "toString") { return Val::ofStr(c.toString()); }
-            if (name == "isLetter") { return it.ofBool(c.isLetter()); }
-            if (name == "isDigit") { return it.ofBool(c.isDigit()); }
-            if (name == "isWhitespace") { return it.ofBool(c.isWhitespace()); }
-            if (name == "isUpper") { return it.ofBool(c.isUpper()); }
-            if (name == "isLower") { return it.ofBool(c.isLower()); }
-            if (name == "toUpper") { return Val::ofInt(Tag::CHAR, cast<i64>(c.toUpper())); }
-            if (name == "toLower") { return Val::ofInt(Tag::CHAR, cast<i64>(c.toLower())); }
-            if (name == "digitValue") {
+            if (num == Bm::TO_STRING) { return Val::ofStr(c.toString()); }
+            if (num == Bm::IS_LETTER) { return it.ofBool(c.isLetter()); }
+            if (num == Bm::IS_DIGIT) { return it.ofBool(c.isDigit()); }
+            if (num == Bm::IS_WHITESPACE) { return it.ofBool(c.isWhitespace()); }
+            if (num == Bm::IS_UPPER) { return it.ofBool(c.isUpper()); }
+            if (num == Bm::IS_LOWER) { return it.ofBool(c.isLower()); }
+            if (num == Bm::TO_UPPER) { return Val::ofInt(Tag::CHAR, cast<i64>(c.toUpper())); }
+            if (num == Bm::TO_LOWER) { return Val::ofInt(Tag::CHAR, cast<i64>(c.toLower())); }
+            if (num == Bm::DIGIT_VALUE) {
                 i64 radix = radixArg(mut it, args[0]);
                 i64 d = digitOf(cast<i64>(c));
                 if (d >= 0 && d < radix) {
@@ -89,10 +87,10 @@ public:
         if (recv.k == Tag::OBJ) {
             shared Obj? o = recv.o;
             if (o != null && o.cls < 0) {
-                return vecMethod(mut it, o, name, args);
+                return vecMethod(mut it, o, num, name, args);
             }
         }
-        if (name == "toString" && args.length > 0 && Tag::isInt(recv.k)) {
+        if (num == Bm::TO_STRING && args.length > 0 && Tag::isInt(recv.k)) {
             // M36 (R-13.101): Ziffern zur Basis 2 bis 36
             i64 radix = radixArg(mut it, args[0]);
             Wide w = Ops::wideOf(recv);
@@ -113,13 +111,13 @@ public:
             }
             return Val::ofStr(text);
         }
-        if (name == "toString") {
+        if (num == Bm::TO_STRING) {
             return Val::ofStr(Ops::toText(recv));
         }
-        if (name == "isNaN") { return it.ofBool(recv.f.isNaN()); }
-        if (name == "isInfinite") { return it.ofBool(recv.f.isInfinite()); }
-        if (name == "isFinite") { return it.ofBool(recv.f.isFinite()); }
-        if (name == "popCount" || name == "leadingZeros" || name == "trailingZeros") {
+        if (num == Bm::IS_NAN) { return it.ofBool(recv.f.isNaN()); }
+        if (num == Bm::IS_INFINITE) { return it.ofBool(recv.f.isInfinite()); }
+        if (num == Bm::IS_FINITE) { return it.ofBool(recv.f.isFinite()); }
+        if (num == Bm::POP_COUNT || num == Bm::LEADING_ZEROS || num == Bm::TRAILING_ZEROS) {
             // auf der Zweierkomplement-Darstellung in der Breite des Typs
             i64 width = bitsOf(recv.k);
             Wide w = Ops::wideOf(recv);
@@ -128,13 +126,13 @@ public:
                 u = (Wide::MAXU - w.lo) + 1;
             }
             i64 count = 0;
-            if (name == "popCount") {
+            if (num == Bm::POP_COUNT) {
                 for (i64 i = 0; i < width; i++) {
                     if (((u >> i) & 1) == 1) {
                         count++;
                     }
                 }
-            } else if (name == "leadingZeros") {
+            } else if (num == Bm::LEADING_ZEROS) {
                 for (i64 i = width - 1; i >= 0 && ((u >> i) & 1) == 0; i--) {
                     count++;
                 }
@@ -145,7 +143,7 @@ public:
             }
             return Val::ofInt(Tag::I32, count);
         }
-        if (name == "sign") {
+        if (num == Bm::SIGN) {
             Wide w = Ops::wideOf(recv);
             if (w.neg) {
                 return Ops::make(new Wide(true, 0, 1), recv.k);
@@ -155,13 +153,13 @@ public:
             }
             return Ops::make(new Wide(false, 0, 1), recv.k);
         }
-        if (name == "tryAdd" || name == "trySub" || name == "tryMul") {
+        if (num == Bm::TRY_ADD || num == Bm::TRY_SUB || num == Bm::TRY_MUL) {
             Wide a = Ops::wideOf(recv);
             Wide b = Ops::wideOf(args[0]);
             Wide r = new Wide(false, 0, 0);
-            if (name == "tryAdd") {
+            if (num == Bm::TRY_ADD) {
                 r = Wide::add(a, b);
-            } else if (name == "trySub") {
+            } else if (num == Bm::TRY_SUB) {
                 r = Wide::sub(a, b);
             } else {
                 r = Wide::mul(a, b);
@@ -171,7 +169,7 @@ public:
             }
             return it.vNull;
         }
-        if (name == "abs") {
+        if (num == Bm::ABS) {
             if (Tag::isFloat(recv.k)) {
                 return Val::ofFloat(recv.k, recv.f < 0.0 ? -recv.f : (recv.f == 0.0 ? 0.0 : recv.f));
             }
@@ -179,10 +177,10 @@ public:
             Wide w = Ops::wideOf(recv);
             return Ops::intResult(mut it, new Wide(false, w.hi, w.lo), p);
         }
-        if (name == "min" || name == "max") {
+        if (num == Bm::MIN || num == Bm::MAX) {
             // R-13.11: NaN, sobald ein Wert NaN ist; bei gleichen Werten (auch ±0) der Empfänger
             i64 o = Ops::compare(mut it, recv, args[0]);
-            bool takeRecv = name == "min" ? o <= 0 : o >= 0;
+            bool takeRecv = num == Bm::MIN ? o <= 0 : o >= 0;
             if (Tag::isFloat(args[0].k)) {
                 f64 y = Ops::asF64(args[0]);
                 if (y != y) {
@@ -233,23 +231,21 @@ public:
         return 64;
     }
 
-    static shared Val stringMethod(mut ByteRuntime it, shared Val recv, string name, shared Val[] args) {
+    static shared Val stringMethod(mut ByteRuntime it, shared Val recv, i64 num, string name, shared Val[] args) {
         string st = recv.s;
-        if (name == "toString") { return recv; }
+        if (num == Bm::TO_STRING) { return recv; }
         // M36 (R-13.98)
-        if (name == "trimStart") { return Val::ofStr(st.trimStart()); }
-        if (name == "trimEnd") { return Val::ofStr(st.trimEnd()); }
-        if (name == "isEmpty") { return it.ofBool(st.isEmpty()); }
-        if (name == "chars") {
-            shared Val[] cs = [];
-            for (char c : st) {
-                cs.push(Val::ofInt(Tag::CHAR, cast<i64>(c)));
-            }
-            return Val::ofObj(it.newVec(cs), Tag::OWN);
+        if (num == Bm::TRIM_START) { return Val::ofStr(st.trimStart()); }
+        if (num == Bm::TRIM_END) { return Val::ofStr(st.trimEnd()); }
+        if (num == Bm::IS_EMPTY) { return it.ofBool(st.isEmpty()); }
+        if (num == Bm::CHARS) {
+            shared Obj cs = it.rawVec(Tag::CHAR);
+            cs.addChars(st);
+            return Val::ofObj(cs, Tag::OWN);
         }
-        if (name == "equalsIgnoreCase") { return it.ofBool(st.equalsIgnoreCase(argStr(args, 0))); }
-        if (name == "compareIgnoreCase") { return Val::ofInt(Tag::I32, st.compareIgnoreCase(argStr(args, 0))); }
-        if (name == "lastIndexOf") {
+        if (num == Bm::EQUALS_IGNORE_CASE) { return it.ofBool(st.equalsIgnoreCase(argStr(args, 0))); }
+        if (num == Bm::COMPARE_IGNORE_CASE) { return Val::ofInt(Tag::I32, st.compareIgnoreCase(argStr(args, 0))); }
+        if (num == Bm::LAST_INDEX_OF) {
             i64? at = null;
             if (args.length > 1) {
                 Wide a = Ops::wideOf(args[1]);
@@ -266,13 +262,13 @@ public:
             }
             return Val::ofInt(Tag::I64, at);
         }
-        if (name == "trim") { return Val::ofStr(st.trim()); }
-        if (name == "toUpper") { return Val::ofStr(st.toUpper()); }
-        if (name == "toLower") { return Val::ofStr(st.toLower()); }
-        if (name == "startsWith") { return it.ofBool(st.startsWith(argStr(args, 0))); }
-        if (name == "endsWith") { return it.ofBool(st.endsWith(argStr(args, 0))); }
-        if (name == "contains") { return it.ofBool(st.contains(argStr(args, 0))); }
-        if (name == "indexOf") {
+        if (num == Bm::TRIM) { return Val::ofStr(st.trim()); }
+        if (num == Bm::TO_UPPER) { return Val::ofStr(st.toUpper()); }
+        if (num == Bm::TO_LOWER) { return Val::ofStr(st.toLower()); }
+        if (num == Bm::STARTS_WITH) { return it.ofBool(st.startsWith(argStr(args, 0))); }
+        if (num == Bm::ENDS_WITH) { return it.ofBool(st.endsWith(argStr(args, 0))); }
+        if (num == Bm::CONTAINS) { return it.ofBool(st.contains(argStr(args, 0))); }
+        if (num == Bm::INDEX_OF) {
             i64 from = 0;
             string rest = st;
             if (args.length > 1) {
@@ -290,8 +286,8 @@ public:
             }
             return Val::ofInt(Tag::I64, i + from);
         }
-        if (name == "replace") { return Val::ofStr(st.replace(argStr(args, 0), argStr(args, 1))); }
-        if (name == "substring") {
+        if (num == Bm::REPLACE) { return Val::ofStr(st.replace(argStr(args, 0), argStr(args, 1))); }
+        if (num == Bm::SUBSTRING) {
             Wide a = Ops::wideOf(args[0]);
             Wide b = Ops::wideOf(args[1]);
             i64 n = st.length;
@@ -301,21 +297,18 @@ public:
             }
             return Val::ofStr(st.substring(cast<i64>(a.lo), cast<i64>(b.lo)));
         }
-        if (name == "split") {
+        if (num == Bm::SPLIT) {
             shared Val[] parts = [];
             for (string x : st.split(argStr(args, 0))) {
                 parts.push(Val::ofStr(x));
             }
             return Val::ofObj(it.newVec(parts), Tag::OWN);
         }
-        if (name == "bytes") {
-            shared Val[] bs = [];
-            for (byte b : st.bytes()) {
-                bs.push(Val::ofInt(Tag::BYTE, cast<i64>(cast<ui8>(b))));
-            }
-            return Val::ofObj(it.newVec(bs), Tag::OWN);
+        if (num == Bm::BYTES) {
+            byte[] data = st.bytes();
+            return it.byteVec(data[0..]);
         }
-        if (name == "byteAt") {
+        if (num == Bm::BYTE_AT) {
             i64 n = st.byteLength;
             i64 i = indexArg(args[0]);
             if (i < 0 || i >= n) {
@@ -333,7 +326,7 @@ public:
             throw it.internal("partitionPoint requires a vector or slice");
         }
         i64 start = 0;
-        i64 end = o.slots.length;
+        i64 end = o.size();
         if (recv.k == Tag::SLICE) {
             start = recv.y;
             end = recv.z;
@@ -349,10 +342,10 @@ public:
         i64 hi = end;
         while (lo < hi) {
             i64 mid = lo + (hi - lo) / 2;
-            if (mid >= o.slots.length) {
+            if (mid >= o.size()) {
                 throw it.fatal("IndexError", "Invalid range for partitionPoint");
             }
-            shared Val[] a = [Val::view(o.slots[mid])];
+            shared Val[] a = [Val::view(o.at(mid))];
             if (it.callClosure(pred, a).truthy()) {
                 lo = mid + 1;
             } else {
@@ -362,30 +355,30 @@ public:
         return Val::ofInt(Tag::I64, lo - start);
     }
 
-    static shared Val vecMethod(mut ByteRuntime it, shared Obj o, string name, shared Val[] args) {
-        i64 len = o.slots.length;
+    static shared Val vecMethod(mut ByteRuntime it, shared Obj o, i64 num, string name, shared Val[] args) {
+        i64 len = o.size();
         if (it.access) {
             if (!o.alive) {
                 throw it.fatal("AccessViolation", "call of " + name + " on a freed vector");
             }
             // M58: Orte von Elementen werden ungültig, wenn sich die Länge ändern kann; reserve legt
             // nativ den Speicher neu an. append und addAll nur, wenn sie etwas anfügen (unten)
-            if (name == "push" || name == "pop" || name == "insert" || name == "remove" || name == "clear"
-                || name == "reserve") {
+            if (num == Bm::PUSH || num == Bm::POP || num == Bm::INSERT || num == Bm::REMOVE || num == Bm::CLEAR
+                || num == Bm::RESERVE) {
                 o.gen++;
             }
         }
-        if (name == "push") {
-            o.slots.push(args[0]);
+        if (num == Bm::PUSH) {
+            o.add(args[0]);
             return it.vVoid;
         }
-        if (name == "pop") {
+        if (num == Bm::POP) {
             if (len == 0) {
                 throw it.fatal("IndexError", "Cannot pop from an empty vector");
             }
-            return o.slots.pop();
+            return o.removeLast();
         }
-        if (name == "insert") {
+        if (num == Bm::INSERT) {
             i64 i = indexArg(args[0]);
             if (i < 0 || i > len) {
                 string shown = Tag::isInt(args[0].k) ? Ops::wideOf(args[0]).text() : "-1";
@@ -394,43 +387,39 @@ public:
                 // der Wert gehört niemandem mehr
                 throw Collections::dropTaken(mut it, u, args[1], none);
             }
-            o.slots.insert(i, args[1]);
+            o.insertAt(i, args[1]);
             return it.vVoid;
         }
-        if (name == "remove") {
+        if (num == Bm::REMOVE) {
             i64 i = indexArg(args[0]);
             if (i < 0 || i >= len) {
                 string shown = Tag::isInt(args[0].k) ? Ops::wideOf(args[0]).text() : "-1";
                 throw it.fatal("IndexError", "Index " + shown + " is outside 0.." + len.toString());
             }
-            return o.slots.remove(i);
+            return o.removeAt(i);
         }
-        if (name == "clear") {
-            shared Val[] elems = [];
-            for (shared Val x : o.slots) {
-                elems.push(x);
-            }
-            o.slots.clear();
+        if (num == Bm::CLEAR) {
+            shared Val[] elems = o.takeAll();
             it.dropAll(elems);
             return it.vVoid;
         }
-        if (name == "first") {
+        if (num == Bm::FIRST) {
             if (len == 0) {
                 return it.vNull;
             }
-            return Val::view(o.slots[0]);
+            return Val::view(o.at(0));
         }
-        if (name == "last") {
+        if (num == Bm::LAST) {
             if (len == 0) {
                 return it.vNull;
             }
-            return Val::view(o.slots[len - 1]);
+            return Val::view(o.at(len - 1));
         }
-        if ((name == "contains" || name == "indexOf") && args[0].k >= Tag::BOOL && args[0].k <= Tag::STR) {
+        if ((num == Bm::CONTAINS || num == Bm::INDEX_OF) && args[0].k >= Tag::BOOL && args[0].k <= Tag::STR) {
             // M61: Grundwerte vergleicht kein Rumpf, der den Vektor ändern könnte; die Suche läuft
             // ohne Kopie der Elemente und beginnt an der Startstelle (Zeilenenden in Strömen)
             i64 from = 0;
-            if (name == "indexOf" && args.length > 1) {
+            if (num == Bm::INDEX_OF && args.length > 1) {
                 Wide a = Ops::wideOf(args[1]);
                 if (a.neg || Wide::cmp(a, new Wide(false, 0, Wide::bits(len))) > 0) {
                     throw it.fatal("IndexError", "Index " + a.text() + " is outside 0.." + len.toString());
@@ -438,29 +427,33 @@ public:
                 from = cast<i64>(a.lo);
             }
             shared Val needle = args[0];
+            if (o.raws != 0 && needle.k == o.raws) {
+                i64 at = o.search(needle, from);
+                if (num == Bm::CONTAINS) {
+                    return it.ofBool(at >= 0);
+                }
+                return at < 0 ? it.vNull : Val::ofInt(Tag::I64, at);
+            }
             bool exact = needle.k <= Tag::U64;
             for (i64 i = from; i < len; i++) {
-                shared Val e = o.slots[i];
+                shared Val e = o.at(i);
                 bool same = exact && e.k == needle.k ? e.x == needle.x : Ops::equal(mut it, e, needle);
                 if (same) {
-                    if (name == "contains") {
+                    if (num == Bm::CONTAINS) {
                         return it.vTrue;
                     }
                     return Val::ofInt(Tag::I64, i);
                 }
             }
-            if (name == "contains") {
+            if (num == Bm::CONTAINS) {
                 return it.vFalse;
             }
             return it.vNull;
         }
-        if (name == "contains" || name == "indexOf") {
-            shared Val[] elems = [];
-            for (shared Val x : o.slots) {
-                elems.push(Val::view(x));
-            }
+        if (num == Bm::CONTAINS || num == Bm::INDEX_OF) {
+            shared Val[] elems = o.views(0, len);
             i64 from = 0;
-            if (name == "indexOf" && args.length > 1) {
+            if (num == Bm::INDEX_OF && args.length > 1) {
                 Wide a = Ops::wideOf(args[1]);
                 if (a.neg || Wide::cmp(a, new Wide(false, 0, Wide::bits(elems.length))) > 0) {
                     throw it.fatal("IndexError", "Index " + a.text() + " is outside 0.." + elems.length.toString());
@@ -469,30 +462,27 @@ public:
             }
             for (i64 i = from; i < elems.length; i++) {
                 if (Ops::equal(mut it, elems[i], args[0])) {
-                    if (name == "contains") {
+                    if (num == Bm::CONTAINS) {
                         return it.vTrue;
                     }
                     return Val::ofInt(Tag::I64, i);
                 }
             }
-            if (name == "contains") {
+            if (num == Bm::CONTAINS) {
                 return it.vFalse;
             }
             return it.vNull;
         }
-        if (name == "sort" || name == "sortBy") {
+        if (num == Bm::SORT || num == Bm::SORT_BY) {
             sort(mut it, o, args);
             return it.vVoid;
         }
         // M36 (R-13.99, R-13.100)
-        if (name == "isEmpty") {
+        if (num == Bm::IS_EMPTY) {
             return it.ofBool(len == 0);
         }
-        if (name == "lastIndexOf") {
-            shared Val[] elems = [];
-            for (shared Val x : o.slots) {
-                elems.push(Val::view(x));
-            }
+        if (num == Bm::LAST_INDEX_OF) {
+            shared Val[] elems = o.views(0, len);
             for (i64 i = elems.length - 1; i >= 0; i--) {
                 if (Ops::equal(mut it, elems[i], args[0])) {
                     return Val::ofInt(Tag::I64, i);
@@ -500,14 +490,14 @@ public:
             }
             return it.vNull;
         }
-        if (name == "reserve") {
+        if (num == Bm::RESERVE) {
             Wide w = Ops::wideOf(args[0]);
             if (w.neg) {
                 throw it.stdException("cres.core.ArgumentException", "capacity must be at least 0: " + w.text());
             }
             return it.vVoid;
         }
-        if (name == "swap") {
+        if (num == Bm::SWAP) {
             i64 i = indexArg(args[0]);
             if (i < 0 || i >= len) {
                 string shown = Tag::isInt(args[0].k) ? Ops::wideOf(args[0]).text() : "-1";
@@ -518,31 +508,31 @@ public:
                 string shown = Tag::isInt(args[1].k) ? Ops::wideOf(args[1]).text() : "-1";
                 throw it.fatal("IndexError", "Index " + shown + " is outside 0.." + len.toString());
             }
-            shared Val a = o.slots[i];
-            o.slots[i] = o.slots[j];
-            o.slots[j] = a;
+            o.swap(i, j);
             return it.vVoid;
         }
-        if (name == "append") {
+        if (num == Bm::APPEND) {
             shared Obj? src = args[0].o;
             if (src != null) {
-                if (it.access && src.slots.length > 0) {
+                if (it.access && src.size() > 0) {
                     o.gen++;
                     src.gen++;
                 }
-                for (shared Val x : src.slots) {
-                    o.slots.push(x);
+                if (o.addRaw(src, 0, src.size())) {
+                    discard src.takeAll();
+                } else {
+                    src.box();
+                    o.addAll(src.takeAll());
                 }
-                src.slots.clear();
                 it.dropValue(args[0]);
             }
             return it.vVoid;
         }
-        if (name == "addAll") {
+        if (num == Bm::ADD_ALL) {
             shared Obj? src = args[0].o;
             if (src != null && (args[0].k == Tag::OBJ || args[0].k == Tag::SLICE)) {
                 i64 from = 0;
-                i64 to = src.slots.length;
+                i64 to = src.size();
                 if (args[0].k == Tag::SLICE) {
                     from = args[0].y;
                     to = args[0].z;
@@ -550,10 +540,14 @@ public:
                 if (it.access && to > from) {
                     o.gen++;
                 }
-                for (i64 i = from; i < to; i++) {
-                    shared Val copy1 = it.ownCopy(src.slots[i]);
-                    o.slots.push(copy1);
+                if (!same(o, src) && o.addRaw(src, from, to)) {
+                    return it.vVoid;
                 }
+                shared Val[] copies = [];
+                for (shared Val x : src.part(from, to)) {
+                    copies.push(it.ownCopy(x));
+                }
+                o.addAll(copies);
             }
             return it.vVoid;
         }
@@ -581,11 +575,11 @@ public:
         if (args.length > 0 && args[0].k == Tag::FUNC) {
             f = args[0].fn;
         }
-        shared Val[] views = [];
-        for (shared Val x : o.slots) {
-            views.push(Val::view(x));
+        if (f == null && o.sortRaw()) {
+            return;
         }
-        i64 n = views.length;
+        i64 n = o.size();
+        shared Val[] views = o.views(0, n);
         i64[] idx = [];
         i64[] buf = [];
         for (i64 i = 0; i < n; i++) {
@@ -640,13 +634,7 @@ public:
             }
             width = width * 2;
         }
-        shared Val[] old = [];
-        for (shared Val x : o.slots) {
-            old.push(x);
-        }
-        for (i64 i = 0; i < n; i++) {
-            o.slots[i] = old[idx[i]];
-        }
+        o.arrange(idx);
     }
 
     // Bytes eines Vektors oder Slices von byte
@@ -657,17 +645,14 @@ public:
             return out;
         }
         i64 a = 0;
-        i64 b = o.slots.length;
+        i64 b = o.size();
         if (v.k == Tag::SLICE) {
             a = v.y;
             b = v.z;
         } else if (v.k != Tag::OBJ) {
             return out;
         }
-        for (i64 i = a; i < b; i++) {
-            out.push(cast<byte>(cast<ui8>(o.slots[i].x & 255)));
-        }
-        return out;
+        return o.bytes(a, b);
     }
 
     static shared Val staticMethod(mut ByteRuntime it, i64 p, string name, shared Val[] args) {
@@ -707,14 +692,12 @@ public:
                 shared Obj? o = args[1].o;
                 if (o != null) {
                     i64 a = 0;
-                    i64 b = o.slots.length;
+                    i64 b = o.size();
                     if (args[1].k == Tag::SLICE) {
                         a = args[1].y;
                         b = args[1].z;
                     }
-                    for (i64 i = a; i < b; i++) {
-                        parts.push(Ops::toText(o.slots[i]));
-                    }
+                    parts = o.texts(a, b);
                 }
             }
             return Val::ofStr(string::join(sep, parts));
@@ -739,6 +722,23 @@ public:
 
     // Ganzzahl in der Schreibweise der Literale (R-13.11): ein optionales -, dann Dezimalziffern
     // oder 0x und Hexziffern; kein +, kein _, keine Leerzeichen
+    // Zahl aus höchstens 18 Dezimalziffern und sonst nichts; -1: anders geschrieben
+    static i64 plainInt(string t) {
+        i64 n = t.byteLength;
+        if (n == 0 || n > 18) {
+            return -1;
+        }
+        i64 x = 0;
+        for (i64 i = 0; i < n; i++) {
+            i64 d = cast<i64>(cast<ui8>(t.byteAt(i))) - 48;
+            if (d < 0 || d > 9) {
+                return -1;
+            }
+            x = x * 10 + d;
+        }
+        return x;
+    }
+
     static shared Val? parseInt(string t, i64 p) {
         bool neg = t.startsWith("-");
         string body = neg ? t.substring(1, t.length) : t;

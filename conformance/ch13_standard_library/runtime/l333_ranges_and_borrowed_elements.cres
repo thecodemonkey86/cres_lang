@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-13.16, R-13.106
+// Erwartet: Ausgabe "b-c|d|\n2 0\n~4\n1 1 2 3 \n~1\n~1\n~2\n~3"; Exit-Code 0
+// Ein Bereich beginnt nicht am Anfang des Vektors: join und lastIndexOf zählen ab seinem ersten Element.
+// lastIndexOf und sort sehen die Elemente nur an; jedes wird genau einmal freigegeben.
+class Item {
+    import Comparable<Item>;
+    import Equatable<Item>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    i32 compareTo(Item other) { return n < other.n ? -1 : n > other.n ? 1 : 0; }
+    bool equals(Item other) { return n == other.n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+i32 main(string[] args) {
+    string[] words = ["a", "b", "c", "d"];
+    print(string::join("-", words[1..3]) + "|" + string::join("-", words[3..4]) + "|" + string::join("-", words[2..2]));
+    Item[] items = [new Item(3), new Item(1), new Item(4), new Item(1), new Item(2)];
+    items.sort();
+    {
+        Item last = items.pop();
+        i64? at = items[1..4].lastIndexOf(items[3]);
+        i64? first = items[1..4].lastIndexOf(items[1]);
+        print((at ?? -1).toString() + " " + (first ?? -1).toString());
+    }
+    string line = "";
+    for (Item x : items) {
+        line += x.n.toString() + " ";
+    }
+    print(line);
+    return 0;
+}

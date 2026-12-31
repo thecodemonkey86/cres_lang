@@ -5,6 +5,7 @@ package compiler.interp;
 
 using compiler.project.Workspace;
 using compiler.sema.Checker;
+using compiler.sema.TK;
 using compiler.sema.Program;
 using compiler.sema.Types;
 using compiler.sema.MethodInfo;
@@ -13,6 +14,48 @@ using compiler.syntax.Node;
 using cres.env.Env;
 using cres.io.Console;
 using cres.text.StringBuilder;
+
+// Was ein Register enthält, während VmCode.follow einen Konstruktor verfolgt
+export class Traced {
+public:
+    static const i64 UNKNOWN = 0;
+    // Argument arg (Register der Art kind); tag >= 0: als Zahl dieses Grundtyps verpackt; moved: schon
+    // aus dem Parameter geholt
+    static const i64 ARG = 1;
+    // Konstante: Ganzzahl num, Gleitkommazahl frac, Wert val
+    static const i64 WHOLE = 2;
+    static const i64 BROKEN = 3;
+    static const i64 VALUE = 4;
+    // Der Wert ist weg
+    static const i64 GONE = 5;
+
+    i64 what;
+    i64 kind = -1;
+    i64 arg = -1;
+    i64 ty = -1;
+    i64 tag = -1;
+    bool moved = false;
+    i64 num = 0;
+    f64 frac = 0.0;
+    shared Val val = Val::simple(Tag::VOID);
+
+    constructor(i64 what) {
+        this.what = what;
+    }
+
+    Traced same() {
+        Traced t = new Traced(what);
+        t.kind = kind;
+        t.arg = arg;
+        t.ty = ty;
+        t.tag = tag;
+        t.moved = moved;
+        t.num = num;
+        t.frac = frac;
+        t.val = val;
+        return t;
+    }
+}
 
 export class VmCode {
 public:
@@ -33,13 +76,13 @@ public:
         i64 file = c.p.defs[d].file;
         ref Node decl = ws.files[file].unit.kids[c.p.defs[d].decl];
         i64 mi = Program::kidIndex(decl, "members");
-        shared VmFunc fn = none(it, "method");
+        shared VmFunc fn = builtin(it, d, member);
         if (mi >= 0 && member >= 0 && member < decl.kids[mi].kids.length) {
             ref Node item = decl.kids[mi].kids[member];
             if (item.kind == "method" && item.kids.length > 4 && !RuntimeImage::isNative(item.kids[4])) {
                 for (MethodInfo m : c.p.defs[d].methods) {
                     if (m.member == member) {
-                        fn = VmLower::method(c, item, m, file, it.debug, it.check);
+                        fn = VmLower::method(c, ws, item, m, file, it.debug, it.check);
                         break;
                     }
                 }
@@ -64,14 +107,14 @@ public:
         i64 b = it.baseOf(d);
         shared VmFunc fn = none(it, "constructor");
         if (member < 0) {
-            fn = VmLower::ctor(c, null, d, member, file, b, it.debug, it.check);
+            fn = VmLower::ctor(c, ws, null, d, member, file, b, it.debug, it.check);
         } else {
             ref Node decl = ws.files[file].unit.kids[c.p.defs[d].decl];
             i64 mi = Program::kidIndex(decl, "members");
             if (mi >= 0 && member < decl.kids[mi].kids.length) {
                 ref Node item = decl.kids[mi].kids[member];
                 if (item.kind == "ctor") {
-                    fn = VmLower::ctor(c, item, d, member, file, b, it.debug, it.check);
+                    fn = VmLower::ctor(c, ws, item, d, member, file, b, it.debug, it.check);
                 }
             }
         }
@@ -97,11 +140,11 @@ public:
         if (mi >= 0) {
             for (Node item : decl.kids[mi].kids) {
                 if (kind == DTOR && item.kind == "dtor") {
-                    fn = VmLower::dtor(c, item.kids[0], d, file, it.debug, it.check);
+                    fn = VmLower::dtor(c, ws, item.kids[0], d, file, it.debug, it.check);
                     break;
                 }
                 if (kind == COPY && item.kind == "copy") {
-                    fn = VmLower::copying(c, item, d, file, it.baseOf(d), it.debug, it.check);
+                    fn = VmLower::copying(c, ws, item, d, file, it.baseOf(d), it.debug, it.check);
                     break;
                 }
             }
@@ -125,7 +168,7 @@ public:
         ref Node decl = ws.files[file].unit.kids[c.p.defs[d].decl];
         i64 mi = Program::kidIndex(decl, "members");
         ref Node item = decl.kids[mi].kids[member];
-        shared VmFunc fn = VmLower::initializer(c, item.kids[1].text, item.kids[2], d, file, Program::flag(item, "static"), it.debug, it.check);
+        shared VmFunc fn = VmLower::initializer(c, ws, item.kids[1].text, item.kids[2], d, file, Program::flag(item, "static"), it.debug, it.check);
         dump(fn);
         w.vmFuncs.put(key, fn);
         return fn;
@@ -153,6 +196,23 @@ public:
         Console::error(b.toString());
     }
 
+    // Methode ohne Rumpf im Programm: Name, Gruppe und Nummer für Natives
+    static shared VmFunc builtin(ByteRuntime it, i64 d, i64 member) {
+        VmFunc f = new VmFunc("method", -1, -1, 0);
+        f.native = true;
+        shared Checker c = it.c;
+        for (i64 i = 0; i < c.p.defs[d].methods.length; i++) {
+            ref MethodInfo m = c.p.defs[d].methods[i];
+            if (m.member == member) {
+                f.full = c.p.defs[d].fullName() + "." + m.name;
+                f.family = Nat::familyOf(f.full);
+                f.nat = Nat::of(f.family, m.name, m.mutThis);
+            }
+        }
+        shared VmFunc r = f;
+        return r;
+    }
+
     static shared VmFunc none(ByteRuntime it, string label) {
         VmFunc f = new VmFunc(label, -1, -1, 0);
         f.native = true;
@@ -162,35 +222,10 @@ public:
 
     // ------------------------------------------------------------ Teile der Laufzeit
 
-    // Feldinitialisierer der Klasse cd für das Objekt o (R-7.6)
-    static void initFields(mut ByteRuntime it, shared Obj o, i64 cd) {
-        i64 key = o.cls * 100000 + cd;
-        shared InitPlan? have = it.initPlans.get(key);
-        if (have == null) {
-            shared InitPlan made = initPlan(mut it, o.cls, cd);
-            it.initPlans.put(key, made);
-            have = made;
-        }
-        shared InitPlan plan = have;
-        i64 n = plan.idx.length;
-        for (i64 j = 0; j < n; j++) {
-            i64 idx = plan.idx[j];
-            i64 member = plan.member[j];
-            if (member >= 0) {
-                shared VmFunc fn = field(mut it, cd, member);
-                shared Val[] none = [];
-                i64[] keys = [];
-                i64[] vals = [];
-                shared Val v = VmExec::invoke(mut it, fn, Val::borrowOf(o), none, null, keys, vals);
-                o.slots[idx] = v;
-            } else if (plan.nullable[j]) {
-                o.slots[idx] = it.vNull;
-            }
-        }
-    }
-
-    // Felder der Stufe cd eines Objekts der Klasse cls, in der Reihenfolge der Deklaration
-    static shared InitPlan initPlan(mut ByteRuntime it, i64 cls, i64 cd) {
+    // Feldinitialisierer der Klasse cd (R-7.6), deren eigene Felder ab dem Platz start liegen. Feste
+    // Anfangswerte gehen in first, den Anfangszustand der Plätze; mit dem Debugger nur null, denn an
+    // einem Initialisierer kann er anhalten
+    static shared InitPlan initPlan(mut ByteRuntime it, i64 cd, i64 start, mut shared Val[] first) {
         InitPlan plan = new InitPlan();
         shared Checker c = it.c;
         shared Workspace ws = it.ws;
@@ -215,25 +250,284 @@ public:
                 fname = item.kids[1].text;
                 init = item.kids.length > 2;
             }
-            i64 idx = it.fieldIndex(cls, fname);
-            if (idx < 0) {
+            i64 idx = start;
+            bool nullable = false;
+            for (FieldInfo x : c.p.defs[cd].fields) {
+                if (x.isStatic) {
+                    continue;
+                }
+                if (x.name == fname) {
+                    nullable = ByteRuntime::isNullableTy(it.c.live, x.ty);
+                    break;
+                }
+                idx++;
+            }
+            if (!init) {
+                if (nullable) {
+                    first[idx] = it.vNull;
+                }
                 continue;
             }
-            bool nullable = false;
-            if (!init) {
-                for (FieldInfo x : c.p.defs[cd].fields) {
-                    if (x.name == fname) {
-                        nullable = ByteRuntime::isNullableTy(it.c.live, x.ty);
-                        break;
-                    }
-                }
+            shared VmFunc fn = field(mut it, cd, i);
+            shared Val? fixed = it.debug ? null : fixedValue(it, fn);
+            if (fixed != null) {
+                first[idx] = fixed;
+                continue;
             }
             plan.idx.push(idx);
-            plan.member.push(init ? i : -1);
-            plan.nullable.push(nullable);
+            plan.member.push(i);
+            plan.empty.push(!it.debug && fn.code.length == 15 && fn.code[0] == Vo::ARRAY && fn.code[3] == 0
+                && fn.code[5] == Vo::MOVV && fn.code[10] == Vo::LEAVE);
+            plan.elems.push(plan.empty[plan.empty.length - 1] ? fn.code[4] / 64 : 0);
         }
         shared InitPlan r = plan;
         return r;
+    }
+
+    // Plan des Konstruktors fn, wenn er nur Parameter und feste Werte in Felder legt, auch über den der
+    // Basisklasse; sonst null
+    static CtorPlan? plainCtor(mut ByteRuntime it, shared VmFunc fn) {
+        if (it.debug) {
+            // Der Debugger hält auch in einem solchen Konstruktor an
+            return null;
+        }
+        CtorPlan plan = new CtorPlan();
+        Traced[] args = [];
+        for (i64 i = 0; i < fn.paramKind.length; i++) {
+            Traced t = new Traced(fn.paramKind[i] == Vk::C ? Traced::UNKNOWN : Traced::ARG);
+            t.kind = fn.paramKind[i];
+            t.arg = i;
+            t.ty = fn.paramTy[i];
+            args.push(t);
+        }
+        discard it.layout(fn.cls);
+        if (!follow(mut it, fn, args, mut plan)) {
+            return null;
+        }
+        plan.first = copy(it.firsts[fn.cls]);
+        for (i64 i = 0; i < plan.slot.length; i++) {
+            if (plan.kind[i] == CtorPlan::FIXED) {
+                plan.first[plan.slot[i]] = plan.fixed[plan.arg[i]];
+            }
+        }
+        return plan;
+    }
+
+    // Verfolgt, was der Konstruktor fn mit den Argumenten args tut; falsch, sobald er mehr tut, als Werte
+    // in Felder zu legen
+    static bool follow(mut ByteRuntime it, shared VmFunc fn, Traced[] args, mut CtorPlan plan) {
+        Traced[] regs = [];
+        for (i64 i = 0; i < fn.nregs; i++) {
+            regs.push(i < args.length ? args[i].same() : new Traced(Traced::UNKNOWN));
+        }
+        // Parameter, die der Konstruktor selbst freigibt
+        i64[] freed = [];
+        i64 n = fn.code.length / 5;
+        i64 pc = 0;
+        while (pc < n) {
+            i64 p = pc * 5;
+            i64 op = fn.code[p];
+            i64 a = fn.code[p + 1];
+            i64 b = fn.code[p + 2];
+            i64 x = fn.code[p + 3];
+            pc++;
+            if (op == Vo::LEAVE) {
+                for (i64 i = 0; i < args.length; i++) {
+                    if (regs[i].what == Traced::GONE && !freed.contains(i)) {
+                        // nur geliehen (mut): Der Verweis im Feld kommt zu dem des Aufrufers dazu
+                        return false;
+                    }
+                }
+                return pc == n;
+            }
+            if (op == Vo::MARK || op == Vo::REL) {
+                // kein erlaubter Befehl legt einen Zwischenwert an
+                continue;
+            }
+            if (op == Vo::KI) {
+                regs[a] = new Traced(Traced::WHOLE);
+                regs[a].num = b;
+                continue;
+            }
+            if (op == Vo::KF) {
+                regs[a] = new Traced(Traced::BROKEN);
+                regs[a].frac = fn.floats[b];
+                continue;
+            }
+            if (op == Vo::KV) {
+                if (fn.consts[b].k >= Tag::OBJ) {
+                    return false;
+                }
+                regs[a] = new Traced(Traced::VALUE);
+                regs[a].val = fn.consts[b];
+                continue;
+            }
+            if (op == Vo::BOXI || op == Vo::BOXF) {
+                i64 want = op == Vo::BOXI ? Vk::I : Vk::F;
+                Traced t = regs[b].same();
+                if (t.what == Traced::ARG && t.kind == want && t.tag < 0) {
+                    t.tag = x;
+                } else if (t.what == Traced::WHOLE && want == Vk::I) {
+                    t.what = Traced::VALUE;
+                    t.val = VmExec::boxInt(it, x, t.num);
+                } else if (t.what == Traced::BROKEN && want == Vk::F) {
+                    t.what = Traced::VALUE;
+                    t.val = Val::ofFloat(x == Tag::F32 ? Tag::F32 : Tag::F64, t.frac);
+                } else {
+                    return false;
+                }
+                regs[a] = t;
+                continue;
+            }
+            if (op == Vo::MOVI || op == Vo::MOVF || op == Vo::MOVV || op == Vo::PROMOTE || op == Vo::MOVEV || op == Vo::CONVERT) {
+                Traced t = regs[b].same();
+                if (t.what == Traced::UNKNOWN || (op == Vo::CONVERT && !(t.what == Traced::ARG && t.kind == Vk::V && sameForm(it, fn.types[x], t.ty)))) {
+                    return false;
+                }
+                if (t.what == Traced::ARG && t.kind == Vk::V && !plainTy(it, t.ty)) {
+                    // Der Wert geht weiter: ein Verweis, der gezählt und gleich danach freigegeben wird,
+                    // oder ein verschobener Besitz. Die Quelle ist leer; ein zweites Mal gibt es ihn nicht
+                    if (op != Vo::MOVEV && !t.moved) {
+                        return false;
+                    }
+                    t.moved = true;
+                    regs[b] = new Traced(Traced::GONE);
+                } else if (op == Vo::MOVEV) {
+                    t.moved = true;
+                    regs[b] = new Traced(Traced::GONE);
+                }
+                regs[a] = t;
+                continue;
+            }
+            if (op == Vo::DROP) {
+                if (regs[a].what != Traced::GONE) {
+                    return false;
+                }
+                freed.push(a);
+                continue;
+            }
+            if (op == Vo::SETFIELD) {
+                Traced t = regs[x].same();
+                if (a != -1 || plan.slot.contains(b)) {
+                    return false;
+                }
+                if (t.what == Traced::VALUE) {
+                    i64 at = plan.fixed.length;
+                    plan.set(b, CtorPlan::FIXED, at, -1);
+                    plan.fixed.push(t.val);
+                } else if (t.what == Traced::ARG && (t.kind != Vk::V ? t.tag >= 0 : t.moved || plainTy(it, t.ty))) {
+                    plan.set(b, t.kind, t.arg, t.tag);
+                } else {
+                    return false;
+                }
+                if (t.what == Traced::ARG && t.moved) {
+                    regs[x] = new Traced(Traced::GONE);
+                }
+                continue;
+            }
+            if (op == Vo::SETFIELDN) {
+                // die Zahl vom Grundtyp tag, noch in ihrem Register
+                i64 tag = fn.code[p + 4];
+                i64 want = tag >= Tag::F32 ? Vk::F : Vk::I;
+                if (a != -1 || plan.slot.contains(b)) {
+                    return false;
+                }
+                Traced t = regs[x].same();
+                if (t.what == Traced::ARG && t.kind == want && t.tag < 0) {
+                    plan.set(b, t.kind, t.arg, tag);
+                } else if (t.what == (want == Vk::I ? Traced::WHOLE : Traced::BROKEN)) {
+                    i64 at = plan.fixed.length;
+                    plan.set(b, CtorPlan::FIXED, at, -1);
+                    plan.fixed.push(want == Vk::I ? VmExec::boxInt(it, tag, t.num) : Val::ofFloat(tag, t.frac));
+                } else {
+                    return false;
+                }
+                continue;
+            }
+            if (op == Vo::INITFIELDS) {
+                shared InitPlan? ip = it.initPlans[a];
+                if (ip == null || ip.empty.contains(false)) {
+                    return false;
+                }
+                for (i64 i = 0; i < ip.idx.length; i++) {
+                    plan.set(ip.idx[i], CtorPlan::EMPTY, -1, ip.elems[i]);
+                }
+                continue;
+            }
+            if (op != Vo::CALLF || fn.sites[b].kind != 9) {
+                return false;
+            }
+            // der Konstruktor der Basisklasse, mit Argumenten in der Form seiner Parameter
+            shared VmSite site = fn.sites[b];
+            shared VmFunc up = VmExec::ctorOf(mut it, site);
+            if (!VmExec::plainArgs(site, up)) {
+                return false;
+            }
+            Traced[] given = [];
+            for (i64 r : site.args) {
+                given.push(regs[r].same());
+            }
+            if (!follow(mut it, up, given, mut plan)) {
+                return false;
+            }
+            pc = pc + 1 + (x + 1) / 2;
+        }
+        return false;
+    }
+
+    // Kann ein Wert vom Typ t nichts besitzen (Zahl, Text, null)?
+    static bool plainTy(ByteRuntime it, i64 t) {
+        shared Checker c = it.c;
+        i64 u = t >= 0 && c.live.kind(t) == TK::Nullable ? c.live.arg(t, 0) : t;
+        return u >= 0 && c.live.kind(u) == TK::Prim;
+    }
+
+    // Hat ein Wert vom Typ from schon die Form eines Werts vom Typ to?
+    static bool sameForm(ByteRuntime it, i64 to, i64 from) {
+        shared Checker c = it.c;
+        return to >= 0 && (to == from || (c.live.kind(to) == TK::Nullable && c.live.arg(to, 0) == from));
+    }
+
+    // Der Wert des Initialisierers fn, wenn er immer derselbe ist und nichts besitzt: eine Zahl, ein
+    // Text, null. Sein Code legt dann nur eine Konstante in ein Register und reicht sie weiter
+    static shared Val? fixedValue(ByteRuntime it, shared VmFunc fn) {
+        i64 n = fn.code.length / 5;
+        i64 at = -1;
+        i64 whole = 0;
+        f64 broken = 0.0;
+        shared Val? v = null;
+        for (i64 pc = 0; pc < n; pc++) {
+            i64 op = fn.code[pc * 5];
+            i64 a = fn.code[pc * 5 + 1];
+            i64 b = fn.code[pc * 5 + 2];
+            if (op == Vo::LEAVE) {
+                return pc == n - 1 && at == fn.retReg ? v : null;
+            }
+            if (pc == 0) {
+                if (op == Vo::KI) {
+                    whole = b;
+                } else if (op == Vo::KF) {
+                    broken = fn.floats[b];
+                } else if (op == Vo::KV) {
+                    v = fn.consts[b];
+                } else {
+                    return null;
+                }
+            } else if (b != at) {
+                return null;
+            } else if (op == Vo::BOXI && fn.code[0] == Vo::KI && v == null) {
+                v = VmExec::boxInt(it, fn.code[pc * 5 + 3], whole);
+            } else if (op == Vo::BOXF && fn.code[0] == Vo::KF && v == null) {
+                v = Val::ofFloat(fn.code[pc * 5 + 3], broken);
+            } else if ((op != Vo::PROMOTE && op != Vo::MOVV) || v == null) {
+                return null;
+            }
+            at = a;
+            if (v != null && v.k >= Tag::OBJ) {
+                return null;
+            }
+        }
+        return null;
     }
 
     // Wert eines statischen Felds beim ersten Zugriff; null, wenn es keinen Initialisierer hat
@@ -294,28 +588,35 @@ public:
             baseDone = fn.baseDone >= 0 && it.ri[b + fn.baseDone] != 0;
         }
         VmExec::pop(mut it);
-        if (err == null) {
-            return;
+        if (err != null) {
+            throw undo(mut it, o, fn, b, baseDone, err);
         }
+    }
+
+    // R-9.13: Der Konstruktor (oder copy) fn für o ist mit err gescheitert, sein Rahmen mit der Basis b
+    // gerade entfernt. Es laufen die Destruktoren des fertigen Basisanteils (baseDone); die gesetzten
+    // Felder (V-14) gibt der Konstruktor der Klasse des Objekts frei, denn die der Unterklassen gehen
+    // zuerst. Die Endwerte der mut-Parameter holt der Aufrufer erst danach. Liefert den Fehler, der
+    // weitergeht
+    static Unwind undo(mut ByteRuntime it, shared Obj o, shared VmFunc fn, i64 b, bool baseDone, own Unwind err) {
         shared Lay lay = it.layout(o.cls);
         i64 level = 0;
         for (i64 i = 0; i < lay.levelDef.length; i++) {
-            if (lay.levelDef[i] == cd) {
+            if (lay.levelDef[i] == fn.cls) {
                 level = i;
                 break;
             }
         }
-        // R-9.13: Destruktoren des fertigen Basisanteils; die gesetzten Felder (V-14) gibt der
-        // Konstruktor der Klasse des Objekts frei, denn die der Unterklassen gehen zuerst. Die
-        // Endwerte der mut-Parameter holt der Aufrufer erst danach
         shared Val[] finals = VmExec::finals(it, b, fn.paramKind.length);
-        bool whole = cd == o.cls;
+        bool whole = fn.cls == o.cls;
         Unwind u = it.undoCtor(o, baseDone ? level - 1 : -1, whole ? lay.levelEnd[level] : 0, err);
         VmExec::setFinals(mut it, b, finals);
         if (whole) {
             o.dying = true;
+            o.alive = false;
+            o.bv = null;
         }
-        throw u;
+        return u;
     }
 
     // Destruktorrumpf der Klasse d für o; false: keiner
@@ -354,7 +655,7 @@ public:
             }
             for (Node node : ws.files[file].unit.kids) {
                 if (node.kind == "main") {
-                    fn = VmLower::entry(c, node, file, it.debug, it.check);
+                    fn = VmLower::entry(c, ws, node, file, it.debug, it.check);
                     dump(fn);
                     found = true;
                     break;

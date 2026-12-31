@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-4.31, R-13.21
+// Erwartet: Ausgabe "5: 7 3 9 1 3 7 5: 3 3 9 1 8\n2: 6 6\n5: 1 3 3 8 9 true 1\n5: 1 3 3 8 9 | 9: 100 3 3 8 9 3 3 6 6\n5: 6 6 9 8 100\n4: 6 9 8 100\n1: 2 2 true\n9256 true true\n6 3\ntrue 200\n0 9223372036854775808 18446744073709551615 true\n3: 0 -0 NaN true false 0\n3: 0 -0 NaN\n0.1 0.5 0.3 false\n126 -128 5 1\n255\nfalse 2\nzä€ true\n4 195 7\n1 5 9 5 3\n5 2 0\n3: 7 2 3 0:\n3: 3 1 9 2: 2 1.5\n5: 7 3 9 1 3 7 5: 3 3 9 1 8\n2: 6 6\n5: 1 3 3 8 9 true 1\n5: 1 3 3 8 9 | 9: 100 3 3 8 9 3 3 6 6\n5: 6 6 9 8 100\n4: 6 9 8 100\n1: 2 2 true\n9256 true true\n6 3\ntrue 200\n0 9223372036854775808 18446744073709551615 true\n3: 0 -0 NaN true false 0\n3: 0 -0 NaN\n0.1 0.5 0.3 false\n126 -128 5 1\n255\nfalse 2\nzä€ true\n4 195 7\n1 5 9 5 3\n5 2 0\n3: 7 2 3 0:\n3: 3 1 9 2: 2 1.5\n5: 7 3 9 1 3 7 5: 3 3 9 1 8\n2: 6 6\n5: 1 3 3 8 9 true 1\n5: 1 3 3 8 9 | 9: 100 3 3 8 9 3 3 6 6\n5: 6 6 9 8 100\n4: 6 9 8 100\n1: 2 2 true\n9256 true true\n6 3\ntrue 200\n0 9223372036854775808 18446744073709551615 true\n3: 0 -0 NaN true false 0\n3: 0 -0 NaN\n0.1 0.5 0.3 false\n126 -128 5 1\n255\nfalse 2\nzä€ true\n4 195 7\n1 5 9 5 3\n5 2 0\n3: 7 2 3 0:\n3: 3 1 9 2: 2 1.5"; Exit-Code 0
+// Vektoren aus Zahlen auf allen Wegen, auf denen sie entstehen und sich ändern: aus einem generischen Rumpf,
+// als T?, aus einer Kopie, einem Slice und einer Map; mehrmals an derselben Stelle.
+using cres.collections.Map;
+using cres.collections.Vectors;
+class G { public:
+    static T[] made<T : Copyable>(T a, T b) { T[] v = [a]; v.push(b); v.insert(1, a); return v; }
+    static T[] empty<T : Copyable>(T x) { T[] v = []; v.push(x); return v; }
+    static void put<T : Copyable>(mut T[] v, i64 i, T x) { v[i] = x; v.push(x); }
+    static T swapped<T : Copyable>(mut T[] v, T x) { T old = replace(mut v[0], x); i64 n = v.length; v.swap(0, n - 1); return old; }
+}
+class S { public:
+    static string i(i64[] v) { string t = $"{v.length}:"; for (i64 x : v) { t += $" {x}"; } return t; }
+    static string f(f64[] v) { string t = $"{v.length}:"; for (f64 x : v) { t += $" {x}"; } return t; }
+}
+class Run { public:
+    static void numbers() {
+        i64 four = 4; i64 five = 5; i64[] v = G::made(four, 9);
+        v.push(1); v[0] = 7; G::put(mut v, 1, 3); print($"{S::i(v)} {G::swapped(mut v, 8)} {S::i(v)}");
+        i64[] e = G::empty(five); e.clear(); e.push(5); G::put(mut e, 0, 6); print(S::i(e));
+        v.sort(); print($"{S::i(v)} {v.contains(8)} {v.indexOf(3) ?? -1}");
+        i64[] w = copy(v); w[0] = 100; w.addAll(v[1..3]); w.addAll(e); print($"{S::i(v)} | {S::i(w)}");
+        Vectors::retain(mut w, (i64 x) => x != 3); Vectors::reverse(mut w); print(S::i(w)); w.push(100); Vectors::dedup(mut w); print(S::i(w));
+        w.clear(); w.push(2); print($"{S::i(w)} {w.pop()} {w.isEmpty()}");
+    }
+    static void optional() {
+        i64?[] v = [1, 2]; v.push(null); v[0] = null; v[2] = 5; v.push(6);
+        i64 s = 0; for (i64? x : v) { s = s * 10 + (x ?? 9); } print($"{s} {v[0] == null} {(v[1] ?? 0) == 2}");
+        i64? taken = v.pop(); i64? first = v.first() ?? 3; print($"{taken ?? 0} {first ?? 0}");
+        ui8?[] b = [200, null]; b.swap(0, 1); print($"{b[0] == null} {b[1] ?? 0}");
+    }
+    static void kinds() {
+        ui64[] u = [18446744073709551615, 0]; u.push(9223372036854775808); u.sort(); print($"{u[0]} {u[1]} {u[2]} {u.contains(18446744073709551615)}");
+        f64[] f = [2.5, -0.0]; f.push(f64::NAN); f[0] = 0.0; print($"{S::f(f)} {f.contains(0.0)} {f.contains(f64::NAN)} {f.indexOf(0.0) ?? -1}"); f.sort(); print(S::f(f));
+        f32[] g = [0.1, 0.2]; f32 half = 0.5; g[1] = half; g.push(cast<f32>(0.3)); print($"{g[0]} {g[1]} {g[2]} {g[0] < 0.1}");
+        i8[] a = [127, -128]; a[0] -= 1; a.push(5); print($"{a[0]} {a[1]} {a[2]} {a.indexOf(-128) ?? -1}");
+        ui8[] h = [255, 0]; ui8 h0 = h[0]; h[1] = h0; print($"{h[1]}"); bool[] o = [true]; o.push(false); bool o1 = o[1]; o[0] = o1; print($"{o[0]} {o.length}");
+        char[] c = ['ä', 'z']; c.push('€'); c.sort(); print($"{c[0]}{c[1]}{c[2]} {c.contains('€')}"); byte[] y = "aé".bytes(); y.push(cast<byte>(cast<ui8>(7))); print($"{y.length} {y[1].toString()} {y[3].toString()}");
+        i32[3] n = [1, 2, 3]; n[1] = 5; i32[3] m = copy(n); m[0] = 9; print($"{n[0]} {n[1]} {m[0]} {m[1]} {n.length}");
+        i64[][] d = [[1], []]; d[1].push(2); d[0][0] += 4; i64[] d0 = copy(d[0]); d.push(d0); d[2][0] = 0; print($"{d[0][0]} {d[1][0]} {d[2][0]}");
+    }
+    static void maps() {
+        Map<string, i64[]> m = new Map<string, i64[]>(); m.put("a", [3, 1]); m.put("b", []);
+        { ref mut i64[] a = mut m.getOrPut("a", () => []); a.push(2); a.sort(); a[0] = 7; }
+        i64[] none = []; print($"{S::i(m.get("a") ?? none)} {S::i(m.get("b") ?? none)}");
+        Map<i64, f64> z = new Map<i64, f64>(); z.put(3, 0.5); z.put(1, 1.5); i64[] ks = z.keys(); f64[] vs = z.values(); ks.push(9); vs[0] = 2.0; print($"{S::i(ks)} {S::f(vs)}");
+    }
+}
+i32 main(string[] args) {
+    for (i64 r = 0; r < 3; r++) { Run::numbers(); Run::optional(); Run::kinds(); Run::maps(); }
+    return 0;
+}

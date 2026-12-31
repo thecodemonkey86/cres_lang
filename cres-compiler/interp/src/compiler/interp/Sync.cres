@@ -1379,8 +1379,8 @@ public:
     }
 
     static i64 objId(shared Obj? o) {
-        if (o != null && o.slots.length > 0 && o.slots[0].k == Tag::I64) {
-            return o.slots[0].x;
+        if (o != null && o.size() > 0 && o.kindAt(0) == Tag::I64) {
+            return o.numAt(0);
         }
         return 0;
     }

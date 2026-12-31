@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-4.33
+// Erwartet: Ausgabe "0\n2\n4"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// Ein Vektor aus Zahlen: Schreiben hinter das Ende, nachdem dieselbe Stelle schon mehrmals gelaufen ist.
+class U { public: static void set(mut i64[] v, i64 i) { v[i] = i * 2; } }
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    for (i64 r = 0; r < 4; r++) { U::set(mut v, r); print($"{v[r]}"); }
+    return 0;
+}

@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-4.51
+// Erwartet: Ausgabe "5: 1 2 3 40 5 | 8: 9 -3 4 1 2 3 4 5 | 1: 6\n18: 9 -3 4 1 2 3 4 5 -3 4 9 -3 4 1 2 3 4 5\n2 4 -1 0 -1\n4: 0.5 9 2.5 3.5 | 7: 7 0.75 1.5 2.5 3.5 1.5 3.5\n2 4 -1 0 -1\n2 0.3 0.2\nxö€ 1 255 252 false true -1\n5: 1 2 3 40 5 | 7: 9 -3 4 2 3 4 5 | 1: 6\n16: 9 -3 4 2 3 4 5 -3 4 9 -3 4 2 3 4 5\n2 4 -1 2 -1\n4: 0.5 9 2.5 3.5 | 6: 7 1.75 2.5 3.5 1.5 3.5\n2 4 -1 2 -1\n2 0.3 0.2\nxö€ 1 255 252 false true -1\n5: 1 2 3 40 5 | 6: 9 -3 4 3 4 5 | 1: 6\n14: 9 -3 4 3 4 5 -3 4 9 -3 4 3 4 5\n2 4 -1 2 -1\n4: 0.5 9 2.5 3.5 | 5: 7 2.75 3.5 1.5 3.5\n2 4 -1 2 -1\n2 0.3 0.2\nxö€ 1 255 252 false true -1"; Exit-Code 0
+// addAll mit einem Bereich ab der Mitte und append, danach Schreiben in beide Vektoren; Suchen ab einer
+// Stelle, vor der dieselbe Zahl schon steht: ganze Zahlen, Gleitkommazahlen, Zeichen; mehrmals.
+class U { public:
+    static string i(Slice<i64> v) { string s = $"{v.length}:"; for (i64 i = 0; i < v.length; i++) { s = s + $" {v[i]}"; } return s; }
+    static string f(Slice<f64> v) { string s = $"{v.length}:"; for (i64 i = 0; i < v.length; i++) { s = s + $" {v[i]}"; } return s; }
+    static void whole(i64 r) {
+        i64[] a = [1, 2, 3, 4, 5]; i64[] b = [9]; b.addAll(a[2..4]); b.addAll(a[r..5]); i64[] c = []; c.addAll(a[4..5]); c.addAll(a[1..1]); a[3] = 40; b[1] = -3; c[0]++;
+        print($"{i(a)} | {i(b)} | {i(c)}"); i64[] same = copy(b); b.addAll(same[1..3]); b.append(same); print(i(b));
+        i64[] d = [7, 8, 7, 9, 7]; print($"{d.indexOf(7, 1) ?? -1} {d.indexOf(7, 3) ?? -1} {d.indexOf(8, 2) ?? -1} {d.indexOf(7, r) ?? -1} {d.indexOf(7, 5) ?? -1}");
+    }
+    static void broken(i64 r) {
+        f64[] a = [0.5, 1.5, 2.5, 3.5]; f64[] b = []; b.addAll(a[r..4]); b.addAll(a[1..2]); a[1] = 9.0; b[0] = b[0] + 0.25; f64[] c = [7.0]; c.append(b); c.addAll(a[3..4]); print($"{f(a)} | {f(c)}");
+        f64[] d = [0.5, 1.5, 0.5, 2.5, 0.5]; print($"{d.indexOf(0.5, 1) ?? -1} {d.indexOf(0.5, 3) ?? -1} {d.indexOf(1.5, 2) ?? -1} {d.indexOf(0.5, r) ?? -1} {d.indexOf(0.5, 5) ?? -1}");
+        f32[] g = [0.1, 0.2]; f32[] h = [0.3]; h.addAll(g[1..2]); print($"{h.length} {h[0]} {h[1]}");
+    }
+    static void small() { char[] a = ['a', 'ö', '€']; char[] b = ['x']; b.addAll(a[1..3]); ui8[] u = [250, 251, 252]; ui8[] w = [1]; w.addAll(u[1..3]); w[1] += 4; bool[] t = [true, false, true]; bool[] g = [false]; g.addAll(t[2..3]); print($"{b[0]}{b[1]}{b[2]} {w[0]} {w[1]} {w[2]} {g[0]} {g[1]} {a.indexOf('a', 1) ?? -1}"); }
+}
+i32 main(string[] args) {
+    for (i64 r = 0; r < 3; r++) { U::whole(r); U::broken(r); U::small(); }
+    return 0;
+}

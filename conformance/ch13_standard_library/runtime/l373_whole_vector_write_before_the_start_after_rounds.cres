@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-4.33
+// Erwartet: Ausgabe "1 2 4\n1 2 4\n0 2 4"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// Ein Vektor aus ganzen Zahlen: Schreiben vor den Anfang nach mehreren Runden.
+class U { public: static void set(mut i64[] v, i64 i) { v[i] = i * 2; } }
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    for (i64 r = 2; r > -2; r--) { U::set(mut v, r); print($"{v[0]} {v[1]} {v[2]}"); }
+    return 0;
+}

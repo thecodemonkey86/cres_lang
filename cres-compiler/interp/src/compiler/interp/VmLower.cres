@@ -8,6 +8,7 @@
 // und return sowie beim Abwickeln (Aufräumbereiche) legt der Übersetzer fest.
 package compiler.interp;
 
+using compiler.project.Workspace;
 using compiler.sema.Checker;
 using compiler.sema.Program;
 using compiler.sema.Types;
@@ -32,11 +33,13 @@ export class VmLower : StepWatch {
 public:
     VmFunc f;
     shared Checker c;
+    shared Workspace ws;
     bool debug = false;
     bool check = false;
 
-    constructor(shared Checker c, string label, i64 labelCls, i64 cls, i64 file, bool debug, bool check) {
+    constructor(shared Checker c, shared Workspace ws, string label, i64 labelCls, i64 cls, i64 file, bool debug, bool check) {
         this.c = c;
+        this.ws = ws;
         this.f = new VmFunc(label, labelCls, cls, file);
         this.cls = cls;
         this.debug = debug;
@@ -47,8 +50,8 @@ public:
     // ---------------------------------------------------------- Einstiege
 
     // Methode (Knoten "method"); m: die Beschreibung aus der Prüfung
-    static shared VmFunc method(shared Checker c, Node node, MethodInfo m, i64 file, bool debug, bool check) {
-        VmLower l = new VmLower(c, m.name, m.owner, m.owner, file, debug, check);
+    static shared VmFunc method(shared Checker c, shared Workspace ws, Node node, MethodInfo m, i64 file, bool debug, bool check) {
+        VmLower l = new VmLower(c, ws, m.name, m.owner, m.owner, file, debug, check);
         l.hasSelf = !m.isStatic;
         l.collectCells(node.kids[4]);
         l.openScope();
@@ -68,8 +71,8 @@ public:
 
     // Konstruktor mit der Nummer member (node: Knoten "ctor" oder null für den impliziten); base:
     // Basisklasse oder -1
-    static shared VmFunc ctor(shared Checker c, Node? node, i64 cls, i64 member, i64 file, i64 baseCls, bool debug, bool check) {
-        VmLower l = new VmLower(c, "constructor", cls, cls, file, debug, check);
+    static shared VmFunc ctor(shared Checker c, shared Workspace ws, Node? node, i64 cls, i64 member, i64 file, i64 baseCls, bool debug, bool check) {
+        VmLower l = new VmLower(c, ws, "constructor", cls, cls, file, debug, check);
         l.hasSelf = true;
         l.openScope();
         if (node != null) {
@@ -85,8 +88,7 @@ public:
             }
         }
         l.setRet(-1);
-        l.startBase();
-        discard l.emit(Vo::INITFIELDS, cls, 0, 0, 0);
+        l.startFields(cls, baseCls);
         if (node != null) {
             l.ctorBody(node, baseCls, "");
             l.covered(node);
@@ -100,8 +102,8 @@ public:
     }
 
     // Destruktor
-    static shared VmFunc dtor(shared Checker c, Node bodyNode, i64 cls, i64 file, bool debug, bool check) {
-        VmLower l = new VmLower(c, "destructor", cls, cls, file, debug, check);
+    static shared VmFunc dtor(shared Checker c, shared Workspace ws, Node bodyNode, i64 cls, i64 file, bool debug, bool check) {
+        VmLower l = new VmLower(c, ws, "destructor", cls, cls, file, debug, check);
         l.hasSelf = true;
         l.collectCells(bodyNode);
         l.openScope();
@@ -113,24 +115,23 @@ public:
 
     // Kopierdeklaration (Knoten "copy"): Ablauf wie bei einem Konstruktor (R-7.10), statt des
     // Basiskonstruktors läuft copy der Basisklasse
-    static shared VmFunc copying(shared Checker c, Node decl, i64 cls, i64 file, i64 baseCls, bool debug, bool check) {
-        VmLower l = new VmLower(c, "copy", cls, cls, file, debug, check);
+    static shared VmFunc copying(shared Checker c, shared Workspace ws, Node decl, i64 cls, i64 file, i64 baseCls, bool debug, bool check) {
+        VmLower l = new VmLower(c, ws, "copy", cls, cls, file, debug, check);
         l.hasSelf = true;
         l.collectCells(decl);
         l.openScope();
         string arg = decl.kids[0].kids[1].text;
         l.param(arg, -1);
         l.setRet(-1);
-        l.startBase();
-        discard l.emit(Vo::INITFIELDS, cls, 0, 0, 0);
+        l.startFields(cls, baseCls);
         l.ctorBody(decl, baseCls, arg);
         l.covered(decl);
         return l.finish();
     }
 
     // Feldinitialisierer: liefert den Wert (gespeichert wie bei einer Zuweisung)
-    static shared VmFunc initializer(shared Checker c, string name, Node value, i64 cls, i64 file, bool isStatic, bool debug, bool check) {
-        VmLower l = new VmLower(c, name, cls, cls, file, debug, check);
+    static shared VmFunc initializer(shared Checker c, shared Workspace ws, string name, Node value, i64 cls, i64 file, bool isStatic, bool debug, bool check) {
+        VmLower l = new VmLower(c, ws, name, cls, cls, file, debug, check);
         l.hasSelf = !isStatic;
         l.collectCells(value);
         l.openScope();
@@ -151,8 +152,8 @@ public:
 
     // Watch-Ausdruck des Debuggers: liest die Variablen des angehaltenen Rahmens über die
     // Umgebung (names); das Ergebnis ist geliehen, Zwischenwerte bleiben in temps
-    static shared VmFunc watch(shared Checker c, Node expr, i64 file, i64 cls, bool hasSelf, string[] names) {
-        VmLower l = new VmLower(c, "watch", -1, cls, file, true, false);
+    static shared VmFunc watch(shared Checker c, shared Workspace ws, Node expr, i64 file, i64 cls, bool hasSelf, string[] names) {
+        VmLower l = new VmLower(c, ws, "watch", -1, cls, file, true, false);
         l.inLambda = true;
         l.hasSelf = hasSelf;
         for (string n : names) {
@@ -176,8 +177,8 @@ public:
     }
 
     // main: Parameter args (der Vektor der Programmargumente)
-    static shared VmFunc entry(shared Checker c, Node node, i64 file, bool debug, bool check) {
-        VmLower l = new VmLower(c, "main", -1, -1, file, debug, check);
+    static shared VmFunc entry(shared Checker c, shared Workspace ws, Node node, i64 file, bool debug, bool check) {
+        VmLower l = new VmLower(c, ws, "main", -1, -1, file, debug, check);
         l.collectCells(node.kids[1]);
         l.openScope();
         l.param(node.kids[0].text, -1);
@@ -936,6 +937,7 @@ private:
         i64 tag = tagOf(t);
         f.paramKind.push(k);
         f.paramTag.push(tag);
+        f.paramTy.push(t);
         return reg(k, tag);
     }
 
@@ -1344,11 +1346,26 @@ private:
         discard emit(Vo::LEAVE, 0, 0, 0, 0);
     }
 
-    // Register, das festhält, ob der Basisanteil fertig ist (R-9.13)
-    void startBase() mut {
-        i64 bd = reg(Vk::I, Tag::BOOL);
-        f.baseDone = bd;
-        discard emit(Vo::KI, bd, 0, 0, 0);
+    // Anfang eines Konstruktors oder einer Kopierdeklaration der Klasse cls: das Register, das festhält,
+    // ob der Basisanteil fertig ist (R-9.13), und die Anfangswerte der eigenen Felder (R-7.6)
+    void startFields(i64 cls, i64 baseCls) mut {
+        shared Checker c = this.c;
+        if (baseCls >= 0) {
+            i64 bd = reg(Vk::I, Tag::BOOL);
+            f.baseDone = bd;
+            discard emit(Vo::KI, bd, 0, 0, 0);
+        }
+        bool any = false;
+        for (FieldInfo x : c.p.defs[cls].fields) {
+            if (!x.isStatic && x.hasInit) {
+                any = true;
+            }
+        }
+        if (any) {
+            i64 n = reg(Vk::I, Tag::I64);
+            discard emit(Vo::KI, n, 0, 0, 0);
+            discard emit(Vo::INITFIELDS, cls, n, 0, 0);
+        }
     }
 
     // Rumpf eines Konstruktors oder einer Kopierdeklaration (arg: deren Parameter, sonst "").
@@ -1514,6 +1531,24 @@ private:
         }
         noteLongRefs(e);
         return true;
+    }
+
+    // Die Anweisung v.push(x) an einer lokalen Variablen v, deren Argument keine Zwischenwerte anlegt?
+    bool barePush(Node s) mut {
+        if (s.kind == "assign" || s.kids[0].kind != "call") {
+            return false;
+        }
+        ref Node call = s.kids[0];
+        ref Node callee = call.kids[0];
+        if (callee.kind != "member" || callee.text == "safe" || callee.kids.length < 2 || callee.kids[1].text != "push") {
+            return false;
+        }
+        ref Node on = callee.kids[0];
+        if (on.kind != "name" || lookupVar(on.text) < 0 || !isSeq(typeOf(on.id))) {
+            return false;
+        }
+        ref Node list = call.kids[1];
+        return !mayTemp(list) && !runsCode(list);
     }
 
     // Marke für Zwischenwerte einer Anweisung; -1, wenn keine entstehen können
@@ -1796,7 +1831,7 @@ private:
             case "tupledecl": tupleDecl(s); saved = next; break;
             case "ref": borrow(s); saved = next; break;
             case "exprstmt": {
-                i64 m = markTemps(s.kids[0]);
+                i64 m = barePush(s.kids[0]) ? -1 : markTemps(s.kids[0]);
                 effect(s.kids[0]);
                 endTemps(m);
                 break;
@@ -2845,6 +2880,9 @@ private:
 
     // Eingebaute Methoden eines Vektors mit mut-Empfänger
 
+    // Ausdruck einer Anweisung, dessen Ergebnis niemand liest; -1 ohne
+    i64 alone = -1;
+
     void effect(Node e) mut {
         if (e.kind == "assign") {
             assign(e);
@@ -2862,7 +2900,9 @@ private:
             closeStep(op);
             return;
         }
+        alone = x.id;
         i64 r = value(x, false, -1);
+        alone = -1;
         i64 xt = typeOf(x.id);
         bool isVoid = xt >= 0 && c.live.kind(xt) == TK::Void;
         if (rk[r] == Vk::V && !isVoid && mayOwn(xt)) {
@@ -3395,6 +3435,12 @@ private:
             } else {
                 discard emit(Vo::MOVV, qReg, x, 0, 0);
             }
+            return;
+        }
+        if (qVk != Vk::V && rk[v] == qVk && qTag >= Tag::BOOL && (qKind == 4 || (qKind == 5 && ixV == 0))) {
+            // eine Zahl geht aus ihrem Register an den Platz (M67)
+            i64 y = coerce(v, qVk, qTag);
+            discard emit(qKind == 4 ? Vo::SETFIELDN : Vo::SETINDEXN, qObj, qIdx, y, qTag);
             return;
         }
         i64 x = v;
@@ -4434,11 +4480,7 @@ private:
         }
         i64 r = read(e, dst);
         if (store) {
-            if (consumes(e.id) && rk[r] == Vk::V && !isPlace(e)) {
-                i64 d = regTag(Vk::V, r);
-                discard emit(Vo::PROMOTE, d, r, 0, 0);
-                r = d;
-            } else if (consumes(e.id) && rk[r] == Vk::V) {
+            if (consumes(e.id) && rk[r] == Vk::V && !freshPlain(e)) {
                 i64 d = regTag(Vk::V, r);
                 discard emit(Vo::PROMOTE, d, r, 0, 0);
                 r = d;
@@ -4446,6 +4488,46 @@ private:
             r = storeConvert(r, storeOf(e.id));
         }
         return r;
+    }
+
+    // Ein neuer Vektor, oder ein neues Tupel nur aus Zahlen und Texten? Es ist keine Sicht und enthält
+    // keine: PROMOTE hätte nichts zu tun
+    bool freshPlain(Node e) mut {
+        if (e.kind == "array") {
+            return true;
+        }
+        if (e.kind != "tuple") {
+            return false;
+        }
+        for (Node x : e.kids) {
+            i64 t = typeOf(x.id);
+            if (t < 0 || (!isString(t) && kindOf(t) == Vk::V)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Grundtyp + 1, wenn alle Elemente des Literals e Zahlen desselben Typs sind; sonst 0
+    i64 sameNumbers(Node e) mut {
+        i64 lt = typeOf(e.id);
+        i64 n = e.kids.length;
+        if (lt < 0 || n == 0) {
+            return 0;
+        }
+        bool tuple = e.kind == "tuple";
+        if (tuple && (c.live.kind(lt) != TK::Tuple || c.live.nargs(lt) != n)) {
+            return 0;
+        }
+        i64 tag = -1;
+        for (i64 i = 0; i < n; i++) {
+            i64 t = tuple ? c.live.arg(lt, i) : elemTy(lt);
+            if (t < 0 || kindOf(t) == Vk::V || tagOf(t) < 0 || (i > 0 && tagOf(t) != tag)) {
+                return 0;
+            }
+            tag = tagOf(t);
+        }
+        return tag + 1;
     }
 
     // Zielregister für ein Ergebnis der Art k: dst, wenn es passt, sonst ein neues
@@ -4591,6 +4673,10 @@ private:
             i64 nc = c.plainNamed(cls);
             FieldInfo? fi = c.fieldOf(nc, name);
             if (fi != null && fi.isStatic) {
+                i64 known = constant(e, fi.owner, name, -1);
+                if (known >= 0) {
+                    return known;
+                }
                 i64 d = reg(Vk::V, tagOf(t));
                 i64 h5 = text(name);
                 discard emit(Vo::STATICFIELD, d, fi.owner, h5, 0);
@@ -4607,6 +4693,35 @@ private:
             }
         }
         return internal(name + " is unknown");
+    }
+
+    // Grundwert der static const name der Klasse def, wenn ihr Initialisierer ein Literal ist: Er steht im
+    // Code (M67); -1: Das Feld wird gelesen
+    i64 constant(Node e, i64 def, string name, i64 dst) mut {
+        if (kindOf(typeOf(e.id)) == Vk::V) {
+            return -1;
+        }
+        shared Checker c = this.c;
+        shared Workspace ws = this.ws;
+        ref Node decl = ws.files[c.p.defs[def].file].unit.kids[c.p.defs[def].decl];
+        i64 mi = Program::kidIndex(decl, "members");
+        if (mi < 0) {
+            return -1;
+        }
+        for (i64 i = 0; i < decl.kids[mi].kids.length; i++) {
+            ref Node item = decl.kids[mi].kids[i];
+            if (item.kind != "field" || item.kids.length < 3 || item.kids[1].text != name || !Program::flag(item, "static")) {
+                continue;
+            }
+            ref Node init = item.kids[2];
+            bool negative = init.kind == "unary" && init.text == "-";
+            string k = negative ? init.kids[0].kind : init.kind;
+            if (k == "int" || k == "float") {
+                return negative ? literal(e, init.kids[0], true, dst) : literal(e, init, false, dst);
+            }
+            return k == "bool" || k == "char" ? literal(e, init, false, dst) : -1;
+        }
+        return -1;
     }
 
     // Literal; lit: der Literal-Knoten, e: der Knoten mit dem Typ (bei -x der unäre Ausdruck)
@@ -5141,7 +5256,8 @@ private:
         }
         i64 d = reg(Vk::V, -1);
         i64 h7 = text(fname);
-        discard emit(Vo::MEMBER, d, r, h7, safe ? 1 : 0);
+        // + 2: Der Wert gehört einer Variablen, er endet nicht mit der Anweisung
+        discard emit(Vo::MEMBER, d, r, h7, (safe ? 1 : 0) + (isVarReg(r) ? 2 : 0));
         if (k != Vk::V) {
             return coerce(d, k, tagOf(t));
         }
@@ -5189,6 +5305,10 @@ private:
                     return d;
                 }
                 if (tg.kind == TargetKind::StaticField) {
+                    i64 known = constant(e, tg.def, tg.name, dst);
+                    if (known >= 0) {
+                        return known;
+                    }
                     i64 d = reg(Vk::V, tagOf(t));
                     i64 h8 = text(tg.name);
                     discard emit(Vo::STATICFIELD, d, tg.def, h8, 0);
@@ -5245,8 +5365,14 @@ private:
     i64 aggregate(Node e) mut {
         i64 n = e.kids.length;
         i64 first = next;
+        // Zahlen eines Typs bleiben in ihren Registern, bis der Befehl sie verpackt (M67)
+        i64 num = sameNumbers(e);
         for (i64 i = 0; i < n; i++) {
-            discard reg(Vk::V, -1);
+            if (num > 0) {
+                discard reg(Tag::isFloat(num - 1) ? Vk::F : Vk::I, num - 1);
+            } else {
+                discard reg(Vk::V, -1);
+            }
         }
         // Ein eigenes Objekt in einem Tupelelement shared T oder weak T wird geteilt (R-4.35, V-9)
         // wie in CGen: Die Prüfung trägt für Tupelelemente keinen Zieltyp ein, und ohne die
@@ -5256,7 +5382,7 @@ private:
         bool typed = lt >= 0 && c.live.kind(lt) == TK::Tuple && c.live.nargs(lt) == n;
         i64 from = waitAt.length;
         for (i64 i = 0; i < n; i++) {
-            i64 v = value(e.kids[i], true, -1);
+            i64 v = value(e.kids[i], true, num > 0 ? first + i : -1);
             if (typed) {
                 i64 ety = c.live.arg(lt, i);
                 if (ByteRuntime::isSharedTy(c.live, ety) || ByteRuntime::isWeakTy(c.live, ety) || Tag::isNum(tagOf(ety))) {
@@ -5277,7 +5403,15 @@ private:
             called();
         }
         i64 d = reg(Vk::V, -1);
-        discard emit(e.kind == "tuple" ? Vo::TUPLE : Vo::ARRAY, d, first, n, 0);
+        if (e.kind == "tuple") {
+            discard emit(Vo::TUPLE, d, first, n, num);
+            return d;
+        }
+        // Zahlen liegen im neuen Vektor roh (M67)
+        i64 at = typeOf(e.id);
+        i64 et = isSeq(at) ? elemTy(at) : -1;
+        i64 elem = kindOf(et) != Vk::V ? tagOf(et) : 0;
+        discard emit(Vo::ARRAY, d, first, n, num + elem * 64);
         return d;
     }
 
@@ -5325,7 +5459,7 @@ private:
             }
         }
         // Rumpf
-        VmLower l = new VmLower(c, "Lambda", -1, cls, f.file, debug, check);
+        VmLower l = new VmLower(c, ws, "Lambda", -1, cls, f.file, debug, check);
         l.inLambda = true;
         l.hasSelf = hasSelf && !isOwn;
         for (string n : envNames) {
@@ -5518,6 +5652,9 @@ private:
             s.prim = Tag::ofPrim(t.prim);
             args(e.kids[1], t.params, s, false);
             tellArgs(e.kids[1], s);
+            if ((s.name == "parse" || s.name == "tryParse") && s.args.length == 1 && s.kinds[0] == Vk::V && (s.prim == Tag::I64 || s.prim == Tag::I32)) {
+                s.short = 300 + s.prim;
+            }
             return finishCall(s, rty);
         }
         if (k == TargetKind::Lock) {
@@ -5559,16 +5696,17 @@ private:
             called();
         }
         if (s.kind == 0 || s.kind == 1 || s.kind == 4) {
+            callFrame(s, h12, d, k, tag);
+        } else if (s.kind == 7) {
+            callFrame(s, h12, d, Vk::BUILT, tag);
+        } else if (s.short > 0) {
             i64 n = s.args.length;
-            discard emit(Vo::CALLF, d, h12, n, s.recv + 1);
-            discard emit(Vo::ARGS, k, tag, 0, 0);
-            for (i64 j = 0; j < n; j += 2) {
-                i64 r1 = j + 1 < n ? s.args[j + 1] : -1;
-                i64 k1 = j + 1 < n ? s.kinds[j + 1] : -1;
-                discard emit(Vo::ARGS, s.args[j], s.kinds[j], r1, k1);
-            }
+            i64 r0 = n > 0 ? s.args[0] : -1;
+            i64 r1 = n > 1 ? s.args[1] : -1;
+            discard emit(Vo::BUILTIN, d, s.short >= 300 ? r0 : s.recv, s.short, h12);
+            discard emit(Vo::ARGS, r0, r1, k, tag);
         } else {
-            discard emit(s.kind == 7 || s.kind == 8 ? Vo::NEW : Vo::CALL, d, h12, 0, 0);
+            discard emit(s.kind == 8 ? Vo::NEW : Vo::CALL, d, h12, 0, 0);
         }
         wbFinish(from, wbRegions, bk, bt);
         // Ein Verweis, den die Aufrufstelle freigibt (frameless), kann mit einem Programmfehler enden
@@ -5578,6 +5716,19 @@ private:
         endRegion(region);
         s.recvHolds = 0;
         return d;
+    }
+
+    // Aufruf, der einen Rahmen in derselben Schleife bekommt: Aufrufstelle s mit der Nummer h, Ziel d
+    // der Art k mit dem Grundtyp tag
+    void callFrame(shared VmSite s, i64 h, i64 d, i64 k, i64 tag) mut {
+        i64 n = s.args.length;
+        discard emit(Vo::CALLF, d, h, n, s.recv + 1);
+        discard emit(Vo::ARGS, k, tag, 0, 0);
+        for (i64 j = 0; j < n; j += 2) {
+            i64 r1 = j + 1 < n ? s.args[j + 1] : -1;
+            i64 k1 = j + 1 < n ? s.kinds[j + 1] : -1;
+            discard emit(Vo::ARGS, s.args[j], s.kinds[j], r1, k1);
+        }
     }
 
     // Die wartenden Argumente gehen an den Aufruf s, der als Nächstes kommt
@@ -5849,6 +6000,7 @@ private:
         shared VmSite s = newSite(e.id, 2);
         s.frameless = true;
         s.name = name;
+        s.num = Bm::of(name);
         ref Node recvNode = callee.kids[0];
         s.safe = callee.text == "safe";
         i64 recvTy = typeOf(recvNode.id);
@@ -5864,9 +6016,13 @@ private:
         if (lock || changes) {
             pathRefs(recvNode, false, false);
         }
-        i64 r = value(recvNode, false, -1);
+        // eine lokale Variable als Empfänger: der Befehl liest ihr Register selbst
+        i64 r = hasArgUpdate(e) ? -1 : ownerReg(recvNode);
+        if (r < 0) {
+            r = value(recvNode, false, -1);
+        }
         // schnelle Wege
-        if (!s.safe && name == "toString" && e.kids[1].kids.length == 0 && rk[r] == Vk::I && (rtag[r] == Tag::I32 || rtag[r] == Tag::I64 || rtag[r] == Tag::I16 || rtag[r] == Tag::I8)) {
+        if (!s.safe && s.num == Bm::TO_STRING && e.kids[1].kids.length == 0 && rk[r] == Vk::I && rtag[r] >= Tag::I8 && rtag[r] <= Tag::U32) {
             i64 d = reg(Vk::V, -1);
             tell(recvNode, r, -2);
             if (watching) {
@@ -5875,7 +6031,9 @@ private:
             discard emit(Vo::ITOS, d, r, 0, 0);
             return d;
         }
-        r = boxed(r);
+        if (s.safe || (rk[r] != Vk::I && rk[r] != Vk::F)) {
+            r = boxed(r);
+        }
         i64 nullJump = -1;
         if (s.safe) {
             nullJump = emit(Vo::JNULL, r, 0, 0, 0);
@@ -5885,6 +6043,8 @@ private:
         // M63: eingebaute Methoden eines geteilten Werts laufen an seinem Inhalt
         r = opened(r, recvTy, false);
         s.recv = r;
+        s.recvKind = rk[r];
+        s.recvTag = rtag[r];
         i64[] refs = [];
         i64[] refIds = [];
         bool[] kept = [];
@@ -5937,26 +6097,31 @@ private:
         tell(recvNode, r, -2);
         tellArgs(list, s);
         if (!s.safe && name == "push" && isSeq(recvTy) && list.kids.length == 1) {
-            i64 v = coerce(s.args[0], Vk::V, s.tags[0]);
+            // eine Zahl verpackt der Befehl selbst
+            i64 v = s.args[0];
+            i64 num = s.kinds[0] != Vk::V && s.tags[0] >= 0 && rtag[v] == s.tags[0] ? s.tags[0] + 1 : 0;
+            if (num == 0) {
+                v = coerce(v, Vk::V, s.tags[0]);
+            }
             i64 d = reg(Vk::V, -1);
             handOverArgs(s);
             if (watching) {
                 called();
             }
-            discard emit(Vo::PUSH, r, v, 0, 0);
+            i64 pt = elemTy(recvTy);
+            if (num > 0 && kindOf(pt) == rk[v] && tagOf(pt) == num - 1) {
+                discard emit(Vo::PUSHN, r, v, num - 1, 0);
+            } else {
+                discard emit(Vo::PUSH, r, v, num, 0);
+            }
             releaseHolds(s);
             release(s.recvHolds);
-            emitKV(d, Val::simple(Tag::VOID));
+            if (alone != e.id) {
+                emitKV(d, Val::simple(Tag::VOID));
+            }
             return d;
         }
-        // eingebaute Methoden bekommen gepackte Werte
-        for (i64 i = 0; i < s.args.length; i++) {
-            if (s.kinds[i] != Vk::V) {
-                i64 v = coerce(s.args[i], Vk::V, s.tags[i]);
-                s.args[i] = v;
-                s.kinds[i] = Vk::V;
-            }
-        }
+        s.short = shortWay(s);
         i64 et = calls && c.severalCmp ? elemTy(recvTy) : -1;
         if (et >= 0) {
             // die Suche und sort vergleichen Elemente (R-13.16): Vergleichstyp ist ihr Typ
@@ -5973,6 +6138,60 @@ private:
             patch(end, 1, here());
         }
         return d;
+    }
+
+    // Nummer der eingebauten Methode für Vo::BUILTIN, wenn die Argumente der Stelle s dafür passen; 0:
+    // nur der allgemeine Weg. Ein Index bleibt eine Zahl im Register, ein Element wird dafür verpackt
+    i64 shortWay(shared VmSite s) mut {
+        i64 m = s.num;
+        i64 n = s.args.length;
+        i64 k0 = n > 0 ? s.kinds[0] : -1;
+        if (s.recvKind != Vk::V) {
+            bool same = n == 1 && k0 == s.recvKind && s.tags[0] == s.recvTag;
+            if (s.recvKind == Vk::F) {
+                if (n == 0 && (m == Bm::ABS || m == Bm::IS_NAN || m == Bm::IS_INFINITE || m == Bm::IS_FINITE)) {
+                    return 200 + m;
+                }
+                return same && (m == Bm::MIN || m == Bm::MAX) ? 200 + m : 0;
+            }
+            if (s.recvTag == Tag::CHAR) {
+                bool letter = (m >= Bm::IS_LETTER && m <= Bm::IS_LOWER) || m == Bm::TO_UPPER || m == Bm::TO_LOWER;
+                return n == 0 && (letter || m == Bm::TO_STRING) ? 100 + m : 0;
+            }
+            if (s.recvTag < Tag::I8 || s.recvTag >= Tag::U64) {
+                return 0;
+            }
+            return (n == 0 && m == Bm::ABS) || (same && (m == Bm::MIN || m == Bm::MAX)) ? 100 + m : 0;
+        }
+        if (m == Bm::REMOVE || m == Bm::INSERT || m == Bm::SWAP || m == Bm::SUBSTRING || m == Bm::BYTE_AT) {
+            bool two = m == Bm::SWAP || m == Bm::SUBSTRING;
+            if (k0 != Vk::I || (two && s.kinds[1] != Vk::I)) {
+                return 0;
+            }
+            if (m == Bm::INSERT) {
+                packArg(s, 1);
+            }
+            return m;
+        }
+        bool none = m == Bm::POP || m == Bm::FIRST || m == Bm::LAST || m == Bm::IS_EMPTY || m == Bm::TRIM || m == Bm::TO_UPPER
+            || m == Bm::TO_LOWER || m == Bm::TO_STRING;
+        bool one = m == Bm::CONTAINS || m == Bm::INDEX_OF || m == Bm::STARTS_WITH || m == Bm::ENDS_WITH;
+        if ((none && n == 0) || (one && n == 1) || (m == Bm::REPLACE && n == 2)) {
+            for (i64 i = 0; i < n; i++) {
+                packArg(s, i);
+            }
+            return m;
+        }
+        return 0;
+    }
+
+    // Argument i der Stelle s als Wert
+    void packArg(shared VmSite s, i64 i) mut {
+        if (s.kinds[i] != Vk::V) {
+            i64 v = coerce(s.args[i], Vk::V, s.tags[i]);
+            s.args[i] = v;
+            s.kinds[i] = Vk::V;
+        }
     }
 
     i64 invokeValue(Node e) mut {
@@ -6248,11 +6467,11 @@ private:
         return internal("new without a constructor");
     }
 
-    // Argumente des Basiskonstruktors, dann der Basisanteil (CTORBASE); in einer Kopierdeklaration
-    // mit dem Parameter copyArg die der Basisklasse
+    // Argumente des Basiskonstruktors, dann sein Aufruf; in einer Kopierdeklaration mit dem Parameter
+    // copyArg die der Basisklasse (CTORBASE)
     void baseCall(Node? node, i64 baseCls, string copyArg) mut {
         shared Checker c = this.c;
-        shared VmSite s = newSite(-1, 7);
+        shared VmSite s = newSite(-1, 9);
         s.def = baseCls;
         s.index = -2;
         if (copyArg != "") {
@@ -6300,13 +6519,6 @@ private:
                     bk.push(s.kinds[wbArg[j]]);
                     bt.push(s.tags[wbArg[j]]);
                 }
-                for (i64 i = 0; i < s.args.length; i++) {
-                    if (s.kinds[i] != Vk::V) {
-                        i64 v = coerce(s.args[i], Vk::V, s.tags[i]);
-                        s.args[i] = v;
-                        s.kinds[i] = Vk::V;
-                    }
-                }
                 tellArgs(list, s);
             }
         }
@@ -6316,7 +6528,11 @@ private:
         i64 h14 = addSite(s);
         i64 h15 = f.baseDone;
         handOverArgs(s);
-        discard emit(Vo::CTORBASE, h14, h15, 0, 0);
+        if (copyArg != "") {
+            discard emit(Vo::CTORBASE, h14, h15, 0, 0);
+        } else {
+            callFrame(s, h14, h15, Vk::BASE, -1);
+        }
         wbFinish(from, wbRegions, bk, bt);
         releaseHolds(s);
         closeStep(based);

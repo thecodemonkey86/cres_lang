@@ -1,0 +1,16 @@
+id: vmexec-number-behind-the-mask
+runtime: cresi
+fix: 2026-12-30
+found: made for M67 part 2
+tests: ch07_classes/runtime/l65_fields_with_numbers
+shows: output
+tool: forms
+cause: The mask of the fields kept without boxes has one bit per field. Writing a field behind the last bit asked the bit of another field; the number went to a place that no one reads.
+note: Put in for the unboxed numbers of M67.
+
+--- cres-compiler/interp/src/compiler/interp/VmExec.cres
+<<<<
+                            if (o != null && o.raws != 0 && b < Shape::LIMIT && ((o.raws >> b) & 1) != 0) {
+====
+                            if (o != null && o.raws != 0 && ((o.raws >> b) & 1) != 0) {
+>>>>

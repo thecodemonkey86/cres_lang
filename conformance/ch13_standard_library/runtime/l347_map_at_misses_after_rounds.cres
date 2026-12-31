@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-9.14
+// Erwartet: Ausgabe "0\n1\n2\n3"; Exit-Code 2; Fehlerausgabe enthält "IndexError: The key is missing from the map"
+// Fehlt der Schlüssel erst nach einigen Runden, meldet dieselbe Aufrufstelle den Programmfehler.
+using cres.collections.Map;
+i32 main(string[] args) {
+    Map<i64, i64> m = new Map<i64, i64>();
+    for (i64 i = 0; i < 4; i++) { m.put(i * 3, i); }
+    for (i64 i = 0; i < 6; i++) { print(m.at(cast<i64>(i * 3)).toString()); }
+    return 0;
+}
