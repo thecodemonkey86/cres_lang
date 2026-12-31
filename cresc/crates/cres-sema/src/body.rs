@@ -169,6 +169,8 @@ struct InlineBody {
 struct Frame {
     ret: Option<Ret>,
     inferred: Vec<Ty>,
+    /// Ausdruck je Wert in `inferred`; None: ein `return` ohne Wert
+    inferred_at: Vec<Option<Key>>,
     /// Stelle des ersten `return`, dessen Wert `null` ohne Typ ist (R-10.3)
     null_at: Option<Span>,
     loops: usize,
@@ -198,7 +200,7 @@ struct Frame {
 impl Frame {
     fn new(ret: Option<Ret>, own_lambda: bool) -> Frame {
         Frame {
-            ret, inferred: Vec::new(), null_at: None, loops: 0, switches: 0, own_lambda, in_finally: 0, jumps: Vec::new(), tries: Vec::new(), finals: Vec::new(), captures: Vec::new(), capture_access: Vec::new(),
+            ret, inferred: Vec::new(), inferred_at: Vec::new(), null_at: None, loops: 0, switches: 0, own_lambda, in_finally: 0, jumps: Vec::new(), tries: Vec::new(), finals: Vec::new(), captures: Vec::new(), capture_access: Vec::new(),
             mut_spans: Vec::new(), scope_param: None, scope_shared: Vec::new(), clears: BTreeSet::new(), returned: Vec::new(),
         }
     }
@@ -2719,7 +2721,9 @@ impl<'p> Checker<'p> {
                                 self.frame().null_at.get_or_insert(v.span);
                             }
                         }
+                        let at = v.as_ref().map(|v| self.key(v));
                         self.frame().inferred.push(t);
+                        self.frame().inferred_at.push(at);
                     }
                 }
                 false
@@ -6960,7 +6964,9 @@ impl<'p> Checker<'p> {
                             let msg = format!("The lambda returns {}, expected {}", self.show(&t), self.show(&r));
                             self.err(x.span, "R-10.14", msg);
                         } else {
-                            // R-10.5: Der Ausdruck wird zurückgegeben wie mit return (R-5.20).
+                            // R-10.5: Der Ausdruck wird zurückgegeben wie mit return (R-5.20), auch in der
+                            // Besitzform und Zahlenart des Ergebnisses
+                            self.store_of(x, r.clone());
                             self.consume(x, &t, &r, "R-5.3", &["R-5.20"]);
                         }
                         r
@@ -6979,6 +6985,7 @@ impl<'p> Checker<'p> {
                     }
                     _ => {
                         if t != Ty::Void && !t.is_error() {
+                            self.store_of(x, t.clone());
                             self.consume(x, &t, &t, "R-5.3", &["R-5.20"]);
                         }
                         t
@@ -7035,6 +7042,12 @@ impl<'p> Checker<'p> {
                             let at = self.frame().null_at.unwrap_or(span);
                             self.err(at, "R-4.40", "null requires a nullable type from context");
                             t = Ty::Error;
+                        }
+                        if self.quiet == 0 && !t.is_error() {
+                            // Jeder Wert nimmt den gemeinsamen Typ an, sobald er zurückgegeben wird
+                            for key in std::mem::take(&mut self.frame().inferred_at).into_iter().flatten() {
+                                self.p.rt.record_store(key, t.clone());
+                            }
                         }
                         t
                     }

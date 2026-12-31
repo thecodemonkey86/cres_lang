@@ -182,6 +182,8 @@ class Frame {
 public:
     Ret? ret = null;
     i64[] inferred = [];
+    // Knoten der Werte in inferred; -1: ein return ohne Wert
+    i64[] inferredIds = [];
     i64 loops = 0;
     i64 switches = 0;
     bool ownLambda;
@@ -4519,6 +4521,7 @@ private:
             }
         }
         frames[top()].inferred.push(vt);
+        frames[top()].inferredIds.push(hasV ? s.kids[0].id : -1);
     }
 
     void jumpStmt(Node s, bool isBreak) mut {
@@ -10182,7 +10185,9 @@ private:
                     string msg = "The lambda returns " + show(t) + ", expected " + show(rty);
                     err(body.line, body.col, "R-10.14", msg);
                 } else {
-                    // R-10.5: Der Ausdruck wird zurückgegeben wie mit return (R-5.20).
+                    // R-10.5: Der Ausdruck wird zurückgegeben wie mit return (R-5.20), auch in der
+                    // Besitzform und Zahlenart des Ergebnisses
+                    storeOf(body, rty);
                     consume(body, t, rty, "R-5.3", ["R-5.20"]);
                 }
                 result = rty;
@@ -10199,6 +10204,7 @@ private:
                     t = types.error();
                 }
                 if (types.kind(t) != TK::Void && !types.isError(t)) {
+                    storeOf(body, t);
                     consume(body, t, t, "R-5.3", ["R-5.20"]);
                 }
                 result = t;
@@ -10249,6 +10255,13 @@ private:
                     i32 nc = frames[top()].nullCol;
                     err(nl, nc, "R-4.40", "null requires a nullable type from context");
                     t = types.error();
+                }
+                // Jeder Wert nimmt den gemeinsamen Typ an, sobald er zurückgegeben wird
+                for (i64 k = 0; quiet == 0 && !types.isError(t) && k < frames[top()].inferredIds.length; k++) {
+                    i64 id = frames[top()].inferredIds[k];
+                    if (id >= 0) {
+                        setStore(id, t);
+                    }
                 }
                 result = t;
             }

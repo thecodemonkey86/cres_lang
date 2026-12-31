@@ -5010,7 +5010,9 @@ impl Interp {
             r = self.after_drop(r, d);
         }
         if level + 1 == lay.levels.len() {
-            let d = self.drop_fields(o, lay.levels[level].1.end);
+            // auch die Einträge einer von Map oder Set abgeleiteten Klasse; sie liegen hinter den Feldern
+            let n = o.slots.borrow().len();
+            let d = self.drop_fields(o, n);
             r = self.after_drop(r, d);
             o.dying.set(true);
         }

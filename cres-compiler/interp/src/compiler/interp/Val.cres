@@ -474,6 +474,14 @@ public:
     i64 shift = 32;
     // leere Plätze in slots, aufsteigend; der letzte Platz ist nie einer (Collections)
     i64[] gaps = [];
+    // Map: Grundtyp (Tag) der Schlüssel, wenn es Ganzzahlen, bool, char oder byte sind. Sie stehen dann
+    // nur in hashes, denn eine Ganzzahl ist ihr eigener Hashwert. 0: Die Schlüssel stehen in keys
+    i64 keyTag = 0;
+    // Map: Schlüssel je Platz (moved an einem leeren). Die Werte stehen in der Map selbst wie die
+    // Elemente eines Vektors, Zahlen also roh. Ein Set hält dort seine Elemente und lässt keys leer
+    shared Val[] keys = [];
+    // Prüfmodus: Einträge, die ByteRuntime.entryOf zuletzt verliehen hat
+    shared Obj[] lent = [];
     StringBuilder? text = null;
     TextReader? reader = null;
     SaveFile? save = null;
@@ -522,6 +530,27 @@ public:
             at = (at + 1) & (n - 1);
         }
         return out;
+    }
+
+    // Gehört der Index zu einer Map mit Einträgen?
+    bool isMap() {
+        return keyTag > 0 || keys.length > 0;
+    }
+
+    // Map: der Schlüssel am Platz p
+    shared Val keyAt(i64 p) {
+        return keyTag > 0 ? Val::ofInt(keyTag, hashes[p]) : keys[p];
+    }
+
+    // Map: Der nächste Eintrag (enter) hat den Schlüssel key
+    void addKey(shared Val key) mut {
+        if (hashes.length == 0) {
+            // K ist nie ein T? (R-7.26), also haben alle Schlüssel denselben Grundtyp
+            keyTag = key.k <= Tag::U64 ? key.k : 0;
+        }
+        if (keyTag == 0) {
+            keys.push(key);
+        }
     }
 
     // Der nächste Platz in slots bekommt einen Eintrag mit dem Hashwert hv
@@ -600,15 +629,15 @@ public:
 
     // Der letzte Platz fällt weg, mit den Lücken davor; liefert die Zahl der übrigen Plätze
     i64 shorten() mut {
-        discard hashes.pop();
+        cutLast();
         while (gaps.length > 0 && gaps[gaps.length - 1] == hashes.length - 1) {
             discard gaps.pop();
-            discard hashes.pop();
+            cutLast();
         }
         return hashes.length;
     }
 
-    // Die Einträge sind zusammengerückt (Obj.pack): Hashwerte und Index folgen
+    // Die Einträge sind zusammengerückt (Obj.pack): Hashwerte, Schlüssel und Index folgen
     void pack() mut {
         i64 w = 0;
         i64 g = 0;
@@ -617,11 +646,14 @@ public:
                 g++;
             } else {
                 hashes[w] = hashes[r];
+                if (keys.length > 0 && w != r) {
+                    keys.swap(w, r);
+                }
                 w++;
             }
         }
         while (hashes.length > w) {
-            discard hashes.pop();
+            cutLast();
         }
         gaps.clear();
         i64 n = table.length;
@@ -633,6 +665,8 @@ public:
         table.clear();
         hashes.clear();
         gaps.clear();
+        keys.clear();
+        keyTag = 0;
         shift = 32;
     }
 
@@ -666,6 +700,14 @@ public:
     }
 
 private:
+    // Hashwert und Schlüssel am letzten Platz fallen weg
+    void cutLast() mut {
+        discard hashes.pop();
+        if (keys.length > hashes.length) {
+            discard keys.pop();
+        }
+    }
+
     // Tabelle mit n Fächern (Zweierpotenz) aus den Hashwerten aller Einträge
     void build(i64 n) mut {
         if (n == table.length) {
@@ -785,17 +827,18 @@ public:
     // Felder (geerbte zuerst) bzw. Elemente. Zugriff über size, at, put … (unten). Direkt lesen und
     // schreiben nur die Stellen, denen ein Aufruf zu teuer ist (M67): die Zahlenwege in VmExec.loop,
     // ihre Methoden in ByteRuntime (sightInto bis pushInto, nextInto, newPlain, leaveCtor),
-    // VmExec.forBack und Collections (Map und Set)
+    // VmExec.forBack und Collections (Map und Set). Eine Map hält hier ihre Werte, die Schlüssel in host
     shared Val[] slots;
     // M67: Zahlen ohne Val (rohe Plätze). 0: Alles steht in slots. Bei einem Vektor der Grundtyp (Tag)
-    // seiner Elemente, die dann alle in ints oder floats (f32, f64) stehen; slots ist leer. Bei einem
-    // Objekt einer Klasse die Felder, die dort stehen (Shape.mask), jedes am Platz seiner Nummer.
+    // seiner Elemente, die dann alle in ints oder floats (f32, f64) stehen; slots ist leer. Ebenso bei
+    // einer Map der Grundtyp ihrer Werte (shape ist dann null). Bei einem anderen Objekt einer Klasse
+    // die Felder, die dort stehen (Shape.mask), jedes am Platz seiner Nummer.
     // Die rohe Form ist nur ein Weg, Platz und Zeit zu sparen: Einen Wert, der nicht passt, nimmt das
     // Objekt an, indem es zur verpackten zurückkehrt (box). Jede Stelle fragt raws, keine nimmt es an
     i64 raws = 0;
     i64[]? ints = null;
     f64[]? floats = null;
-    // Grundtypen der rohen Felder; null bei einem Vektor und ohne rohe Felder
+    // Grundtypen der rohen Felder; null bei einem Vektor, einer Map und ohne rohe Felder
     shared Shape? shape = null;
     i64 rc = 0;
     bool alive = true;
@@ -881,9 +924,9 @@ public:
         if (raws == 0) {
             return slots.length;
         }
-        if (cls >= 0) {
-            ref Shape? s = shape;
-            return s == null ? 0 : s.tags.length;
+        ref Shape? s = shape;
+        if (s != null) {
+            return s.tags.length;
         }
         if (raws >= Tag::F32) {
             ref f64[]? fs = floats;
@@ -898,14 +941,11 @@ public:
         if (raws == 0) {
             return 0;
         }
-        if (cls < 0) {
+        ref Shape? s = shape;
+        if (s == null) {
             return raws;
         }
-        if (i >= Shape::LIMIT || ((raws >> i) & 1) == 0) {
-            return 0;
-        }
-        ref Shape? s = shape;
-        return s == null ? 0 : s.tags[i];
+        return i >= Shape::LIMIT || ((raws >> i) & 1) == 0 ? 0 : s.tags[i];
     }
 
     // die rohe Zahl am Platz i: eine ganze oder eine gebrochene
@@ -1175,7 +1215,7 @@ public:
 
     void add(shared Val v) mut {
         if (raws != 0) {
-            if (cls < 0 && v.k == raws) {
+            if (shape == null && v.k == raws) {
                 if (raws >= Tag::F32) {
                     addBroken(v.f);
                 } else {
@@ -1225,6 +1265,23 @@ public:
         return true;
     }
 
+    // Hängt die rohen Schlüssel (keys) oder Werte der Map o mit dem Index h an; dieser Vektor ist für
+    // ihren Grundtyp angelegt
+    void addColumn(shared Obj o, shared Host h, bool keys) mut {
+        i64 g = 0;
+        for (i64 p = 0; p < h.hashes.length; p++) {
+            if (g < h.gaps.length && h.gaps[g] == p) {
+                g++;
+            } else if (keys) {
+                addWhole(h.hashes[p]);
+            } else if (raws >= Tag::F32) {
+                addBroken(o.brokenAt(p));
+            } else {
+                addWhole(o.wholeAt(p));
+            }
+        }
+    }
+
     // die Zeichen von text anfügen
     void addChars(string text) mut {
         ref mut i64[]? xs = mut ints;
@@ -1272,18 +1329,34 @@ public:
     void pack(i64[] gaps) mut {
         i64 w = 0;
         i64 g = 0;
-        for (i64 r = 0; r < slots.length; r++) {
+        i64 n = size();
+        for (i64 r = 0; r < n; r++) {
             if (g < gaps.length && gaps[g] == r) {
                 g++;
             } else {
                 if (w != r) {
-                    slots.swap(w, r);
+                    if (raws == 0) {
+                        slots.swap(w, r);
+                    } else if (raws >= Tag::F32) {
+                        setBroken(w, brokenAt(r));
+                    } else {
+                        setWhole(w, wholeAt(r));
+                    }
                 }
                 w++;
             }
         }
-        while (slots.length > w) {
-            discard slots.pop();
+        shorten(w);
+    }
+
+    // behält nur die ersten n Plätze; in den übrigen steht nichts, was jemandem gehört
+    void shorten(i64 n) mut {
+        while (size() > n) {
+            if (raws == 0) {
+                discard slots.pop();
+            } else {
+                dropAt(size() - 1);
+            }
         }
     }
 
@@ -1339,7 +1412,7 @@ public:
         return slots.remove(i);
     }
 
-    // entfernt den rohen Platz i eines Vektors
+    // entfernt den rohen Platz i eines Vektors oder einer Map
     void dropAt(i64 i) mut {
         if (raws >= Tag::F32) {
             ref mut f64[]? fs = mut floats;

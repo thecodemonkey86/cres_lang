@@ -1,0 +1,16 @@
+id: both-lambda-expression-keeps-form
+runtime: both
+fix: 2026-12-31
+found: fuzz_lang.py --profile forms, block columns (M67)
+tests: ch10_lambdas/runtime/l31_expression_body_takes_result_type, ch13_standard_library/runtime/l382_get_or_put_with_shared_values
+shows: output
+tool: forms
+cause: The checker did not record the result type for the expression that is the body of a lambda, so getOrPut kept an own object as the value of a Map<K, shared T> and removing the entry ended it although others still held it.
+
+--- cres-compiler/front/src/compiler/sema/Checker.cres
+<<<<
+                    storeOf(body, rty);
+
+====
+
+>>>>

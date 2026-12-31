@@ -1,0 +1,21 @@
+id: bytert-map-ends-with-old-size
+runtime: cresi
+fix: 2026-12-31
+found: made for M67
+tests: ch13_standard_library/runtime/l377_map_releases_keys_and_values
+shows: output
+tool: forms
+cause: A Map laid out its keys in front of its values before it ended, but the release still counted the places of before; the last keys and values were never released.
+note: Put in for the columns of a Map (M67): it keeps keys and values apart and makes an Entry only when somebody looks at one.
+
+--- cres-compiler/interp/src/compiler/interp/ByteRuntime.cres
+<<<<
+        Natives::dropNative(mut this, o);
+        // auch eingebaute Inhalte hinter den deklarierten Feldern
+        return o.size();
+====
+        i64 n = o.size();
+        Natives::dropNative(mut this, o);
+        // auch eingebaute Inhalte hinter den deklarierten Feldern
+        return n;
+>>>>

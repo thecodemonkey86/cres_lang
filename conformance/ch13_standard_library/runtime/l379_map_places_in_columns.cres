@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.33, R-8.19
+// Erwartet: Ausgabe "39 44671 49=8432 0=-1 50=-51 100=-101 150=-151 200=-201 250=-251 \nby cz! dneu? 2b2 3c30 true2.25 false4.25 "; Exit-Code 0
+// Orte aus at und getOrPut in einer Map mit entfernten Einträgen, für Zahlen, Texte, Tupel und Optionale. Der
+// Wert geht an den richtigen Eintrag, auch wenn die Map danach zusammenrückt.
+using cres.collections.Map;
+using cres.collections.Entry;
+class Run { public:
+    static void add(mut i64 x, i64 by) { x = x + by; }
+    static void numbers() {
+        Map<i64, i64> m = new Map<i64, i64>();
+        for (i64 i = 0; i < 300; i++) { m.put(i, i); }
+        for (i64 i = 0; i < 300; i++) { if (i % 9 != 4) { discard m.remove(i); } }
+        for (i64 i = 0; i < 300; i++) {
+            if (m.contains(i)) { ref mut i64 w = mut m.at(i); w += 1000; }
+            if (m.contains(i)) { Run::add(mut m.at(i), 5); }
+            if (i % 50 == 0) { ref mut i64 g = mut m.getOrPut(i, () => -i); g -= 1; }
+        }
+        for (i64 round = 0; round < 3; round++) { ref mut i64 g = mut m.getOrPut(49, () => 0); g = g * 2; }
+        i64 sum = 0;
+        string few = "";
+        for (Entry<i64, i64> e : m) { sum = sum + e.value; if (e.key % 50 == 0 || e.key == 49) { few = few + e.key.toString() + "=" + e.value.toString() + " "; } }
+        print(m.length().toString() + " " + sum.toString() + " " + few);
+    }
+    static void others() {
+        Map<string, string> t = new Map<string, string>();
+        t.put("a", "x"); t.put("b", "y"); discard t.remove("a"); t.put("c", "z");
+        { ref mut string w = mut t.at("c"); w = w + "!"; }
+        { ref mut string w = mut t.getOrPut("d", () => "neu"); w = w + "?"; }
+        string out = "";
+        for (Entry<string, string> e : t) { out = out + e.key + e.value + " "; }
+        Map<i64, (i64, string)> p = new Map<i64, (i64, string)>();
+        p.put(1, (1, "a")); p.put(2, (2, "b")); discard p.remove(1); p.put(3, (3, "c"));
+        { ref mut (i64, string) w = mut p.at(3); w.0 = 30; }
+        for (Entry<i64, (i64, string)> e : p) { out = out + e.key.toString() + e.value.1 + e.value.0.toString() + " "; }
+        Map<bool, f64> b = new Map<bool, f64>();
+        for (i64 i = 0; i < 6; i++) { ref mut f64 w = mut b.getOrPut(i % 3 == 0, () => 0.25); w += 1.0; }
+        for (Entry<bool, f64> e : b) { out = out + e.key.toString() + e.value.toString() + " "; }
+        print(out);
+    }
+}
+i32 main(string[] args) { Run::numbers(); Run::others(); return 0; }

@@ -1,0 +1,16 @@
+id: natives-map-end-key-first
+runtime: cresi
+fix: 2026-12-31
+found: made for M67
+tests: ch13_standard_library/runtime/l377_map_releases_keys_and_values
+shows: output
+tool: forms
+cause: At the end of a Map each entry released its key before its value.
+note: Put in for the columns of a Map (M67): it keeps keys and values apart and makes an Entry only when somebody looks at one.
+
+--- cres-compiler/interp/src/compiler/interp/Natives.cres
+<<<<
+owned(o, h, false)
+====
+owned(o, h, true)
+>>>>

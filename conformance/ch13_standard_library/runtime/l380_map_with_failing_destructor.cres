@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-9.14, V-7
+// Erwartet: Ausgabe "  key 1\n  box 1\nend\nbad 2\n  box 2\n  key 2\n  box 0\n  key 0"; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: from bad"; Exit-Code 2
+// Der Destruktor einer von Map abgeleiteten Klasse wirft: Schlüssel und Werte aller Einträge werden trotzdem
+// freigegeben, vom letzten zum ersten.
+using cres.collections.Map;
+using cres.core.Equatable;
+using cres.core.Hashable;
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    bool loud;
+    constructor(i64 id, bool loud) { this.id = id; this.loud = loud; }
+    destructor() { if (loud) { print("  key " + id.toString()); } }
+    i64 hash() { return id; }
+    bool equals(Key other) { return id == other.id; }
+}
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("  box " + id.toString()); }
+}
+class Bad : Map<Key, Box> {
+public:
+    constructor(i64 n) { for (i64 i = 0; i < n; i++) { this.put(new Key(i, true), new Box(i)); } }
+    destructor() { print("bad " + this.length().toString()); throw new Exception("from bad"); }
+}
+class Run { public:
+    static void flat() {
+        Bad b = new Bad(3);
+        discard b.remove(new Key(1, false));
+        print("end");
+    }
+}
+i32 main(string[] args) {
+    Run::flat();
+    return 0;
+}

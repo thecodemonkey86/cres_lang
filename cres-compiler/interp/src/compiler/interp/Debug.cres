@@ -1094,7 +1094,15 @@ public:
         // M63: die Teile einer Zelle sind die ihres Werts
         shared Val v = Val::open(vn);
         shared Obj? o = v.o;
-        if (v.k == Tag::OBJ && o != null) {
+        shared Host? h = o == null ? null : o.host;
+        if (v.k == Tag::OBJ && o != null && h != null && h.isMap()) {
+            // eine Map hält keine Einträge; gezeigt werden sie trotzdem
+            for (i64 i = 0; i < Collections::countOf(o); i++) {
+                shared Val e = it.entryOf(o, Collections::placeAt(o, i));
+                Json one = variable(mut it, d, "[" + i.toString() + "]", e);
+                list.append(one);
+            }
+        } else if (v.k == Tag::OBJ && o != null) {
             string[] names = [];
             if (o.cls >= 0) {
                 shared Lay lay = it.layout(o.cls);
@@ -1105,7 +1113,7 @@ public:
             i64 gone = names.length;
             for (i64 i = 0; i < o.size(); i++) {
                 if (o.cls >= 0 && i >= names.length && o.kindAt(i) == Tag::MOVED) {
-                    // leerer Platz einer Map oder eines Set
+                    // leerer Platz eines Set
                     gone++;
                     continue;
                 }

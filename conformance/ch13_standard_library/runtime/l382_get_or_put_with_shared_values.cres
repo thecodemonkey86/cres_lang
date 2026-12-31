@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.33, R-13.17, R-10.5
+// Erwartet: Ausgabe "make a\ntrue 2\nremove\na\nreplace\nb c\nclear\n  ~c 0\nb\nagain\nd 1\nend of map\n  ~e 1\nd\nend d\n  ~d 1\n  ~b 1\n  ~a 2"; Exit-Code 0
+// Legt die Factory von getOrPut einen geteilten Wert an, hält die Map einen Verweis davon: Das Objekt lebt,
+// solange noch jemand anders einen hat, gleich ob der Eintrag entfernt, ersetzt oder geleert wird oder die Map
+// endet. Läuft die Factory nicht, ändert sich nichts.
+using cres.collections.Map;
+using cres.collections.Entry;
+
+class Node {
+public:
+    string name;
+    i64 uses = 0;
+    constructor(string name) { this.name = name; }
+    destructor() { print("  ~" + name + " " + uses.toString()); }
+    void use() mut { uses++; }
+}
+
+class Cache {
+public:
+    Map<string, shared Node> nodes = new Map<string, shared Node>();
+
+    shared Node node(string name) mut {
+        shared Node n = nodes.getOrPut(name, () => Cache::create(name));
+        n.use();
+        return n;
+    }
+
+    shared Node direct(string name) mut {
+        shared Node n = nodes.getOrPut(name, () => new Node(name));
+        n.use();
+        return n;
+    }
+
+    static Node create(string name) {
+        print("make " + name);
+        return new Node(name);
+    }
+}
+
+i32 main(string[] args) {
+    Cache c = new Cache();
+    shared Node a = c.node("a");
+    shared Node b = c.direct("b");
+    shared Node a2 = c.node("a");
+    print(same(a, a2).toString() + " " + a.uses.toString());
+    print("remove");
+    discard c.nodes.remove("a");
+    print(a.name);
+    print("replace");
+    c.nodes.put("b", new Node("c"));
+    print(b.name + " " + c.nodes.at("b").name);
+    print("clear");
+    c.nodes.clear();
+    print(b.name);
+    print("again");
+    shared Node d = c.direct("d");
+    for (Entry<string, shared Node> e : c.nodes) {
+        print(e.key + " " + e.value.uses.toString());
+    }
+    {
+        Map<i64, shared Node> m = new Map<i64, shared Node>();
+        discard m.getOrPut(1, () => d);
+        discard m.getOrPut(2, () => new Node("e"));
+        m.getOrPut(2, () => new Node("never")).use();
+        print("end of map");
+    }
+    print(d.name);
+    c = new Cache();
+    print("end " + d.name);
+    return 0;
+}

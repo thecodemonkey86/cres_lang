@@ -72,7 +72,6 @@ public:
     // Klassen von der Wurzel bis zur Klasse selbst, mit dem Bereich ihrer Felder
     i64[] levelDef = [];
     i64[] levelStart = [];
-    i64[] levelEnd = [];
 }
 
 // Ort eines Werts: Zelle einer Variablen oder Fach eines Objekts
@@ -244,8 +243,10 @@ public:
     // die Zeichen 0 .. 255 (für Schleifen über Strings)
     shared Val[] smallChars = [];
     shared Val vFalse;
-    // Klasse cres.collections.Entry (-1: noch nicht gesucht)
+    // Klasse cres.collections.Entry (-1: noch nicht gesucht) und Vorlagen ihrer Objekte (entryOf) nach
+    // den Grundtypen von Schlüssel und Wert
     i64 entryCls = -1;
+    shared Shape?[] entryShapes = [];
     // je Klasse: Läuft for über sie mit den eingebauten Methoden von Map (Nat::MAP) oder Set (SET)?
     // 0 nein, -1 noch nicht bestimmt
     i64[] colKinds = [];
@@ -533,7 +534,6 @@ public:
                     lay.names.push(fi.name);
                 }
             }
-            lay.levelEnd.push(lay.names.length);
         }
         shared Val[] first = [];
         for (i64 i = 0; i < lay.names.length; i++) {
@@ -863,12 +863,14 @@ public:
                 // kein Destruktor und kein Handle: nur Wirtsinhalt und Felder
                 if (o.host != null) {
                     Natives::dropNative(mut this, o);
+                    n = o.size();
                 }
             } else {
                 try {
                     n = runDestructors(o);
                 } catch (Unwind e) {
                     err = e;
+                    n = o.size();
                 }
             }
             err = dropFields(o, n, 0, err);
@@ -983,11 +985,11 @@ public:
             return s;
         }
         shield++;
-        s.next = oo.size() - 1;
         try {
             s.next = runDestructors(oo) - 1;
         } catch (Unwind e) {
             s.err = e;
+            s.next = oo.size() - 1;
         }
         return s;
     }
@@ -1078,16 +1080,21 @@ public:
         return err;
     }
 
-    // R-9.13: Ein Konstruktor bricht mit err ab. Die Destruktoren der Stufen from bis 0 laufen, danach
-    // enden die ersten fields Felder; liefert den Fehler, der weitergeht
-    Unwind undoCtor(shared Obj o, i64 from, i64 fields, own Unwind err) mut {
+    // R-9.13: Ein Konstruktor bricht mit err ab. Die Destruktoren der Stufen from bis 0 laufen; ist es
+    // der Konstruktor der Klasse des Objekts (whole), enden danach die Felder und die Einträge einer
+    // von Map oder Set abgeleiteten Klasse. Liefert den Fehler, der weitergeht
+    Unwind undoCtor(shared Obj o, i64 from, bool whole, own Unwind err) mut {
         shared Lay lay = layout(o.cls);
         Unwind u = err;
         Unwind? d = runLevels(o, lay, from);
         if (d != null) {
             u = merge(u, d);
         }
-        Unwind? f = dropFields(o, fields, 0, null);
+        if (!whole) {
+            return u;
+        }
+        Natives::dropNative(mut this, o);
+        Unwind? f = dropFields(o, o.size(), 0, null);
         if (f != null) {
             u = merge(u, f);
         }
@@ -3331,25 +3338,12 @@ public:
                 return true;
             }
             case Nat::MAP_PUT: {
-                shared Val value = argOf(fb + prog[q + 8], prog[q + 9], tags / 64 - 2);
-                if (k0 == Vk::I) {
-                    i64 hv = ri[r0];
-                    shared Host h = Natives::hostOf(o);
-                    i64 p = h.first(hv);
-                    if (p < 0) {
-                        shared Val key = VmExec::boxInt(this, t0, hv);
-                        addEntry(o, h, hv, key, value);
-                    } else {
-                        shared Obj? e = o.slots[p].o;
-                        if (e != null) {
-                            shared Val old = e.exchange(1, value);
-                            if (old.k >= Tag::OBJ) {
-                                dropValue(old);
-                            }
-                        }
-                    }
-                } else {
+                i64 r1 = fb + prog[q + 8];
+                i64 k1 = prog[q + 9];
+                i64 t1 = tags / 64 - 2;
+                if (!putNumbers(o, r0, k0, t0, r1, k1, t1)) {
                     shared Val key = argOf(r0, k0, t0);
+                    shared Val value = argOf(r1, k1, t1);
                     Collections::put(mut this, o, key, value);
                 }
                 rv[d] = vVoid;
@@ -3370,7 +3364,7 @@ public:
                 if (p < 0) {
                     throw fatal("IndexError", "The key is missing from the map");
                 }
-                rv[d] = Collections::entryPlace(vNull, o, p);
+                rv[d] = Val::placeOf(o, p);
                 return true;
             }
             case Nat::MAP_REMOVE: {
@@ -3409,7 +3403,13 @@ public:
                 if (i < 0 || i >= Collections::countOf(o)) {
                     return false;
                 }
-                entryInto(d, k, o, Collections::placeAt(o, i));
+                i64 p = Collections::placeAt(o, i);
+                if (nat == Nat::MAP_ENTRY) {
+                    shared Val e = entryOf(o, p);
+                    rv[d] = e;
+                } else {
+                    elementInto(d, k, o, p);
+                }
                 return true;
             }
             case Nat::TEXT_APPEND: {
@@ -3449,7 +3449,7 @@ public:
                 if (nat == Nat::MAP_GET_OR_PUT && (k0 == Vk::I || (k0 == Vk::V && rv[r0].k == Tag::STR))) {
                     i64 p = seek(o, r0, k0, t0, true);
                     if (p >= 0) {
-                        rv[d] = Collections::entryPlace(vNull, o, p);
+                        rv[d] = Val::placeOf(o, p);
                         return true;
                     }
                 }
@@ -3485,49 +3485,159 @@ public:
         return Collections::find(mut this, o, hv, key, map);
     }
 
-    // Neuer Eintrag mit dem Hashwert hv am Ende der Map
+    // Map.put, wenn Schlüssel (Register r0, Art k0, Grundtyp t0) und Wert (r1, k1, t1) Zahlen in Registern
+    // sind und die Map beide roh hält. false: anders, dann ist nichts geschehen
+    bool putNumbers(shared Obj o, i64 r0, i64 k0, i64 t0, i64 r1, i64 k1, i64 t1) mut {
+        shared Host? found = o.host;
+        if (k0 != Vk::I || k1 == Vk::V || found == null || t1 < 0) {
+            return false;
+        }
+        shared Host h = found;
+        // Der erste Eintrag legt die Form der Map fest (addEntry)
+        if (o.raws != t1 || h.keyTag != t0) {
+            return false;
+        }
+        i64 hv = ri[r0];
+        i64 p = h.first(hv);
+        if (k1 == Vk::F) {
+            ref mut f64[]? fs = mut o.floats;
+            if (fs != null) {
+                if (p < 0) {
+                    fs.push(rf[r1]);
+                } else {
+                    fs[p] = rf[r1];
+                }
+            }
+        } else {
+            ref mut i64[]? xs = mut o.ints;
+            if (xs != null) {
+                if (p < 0) {
+                    xs.push(ri[r1]);
+                } else {
+                    xs[p] = ri[r1];
+                }
+            }
+        }
+        if (p < 0) {
+            h.enter(hv);
+            if (access) {
+                Collections::lose(o, h);
+            }
+        }
+        return true;
+    }
+
+    // Neuer Eintrag mit dem Hashwert hv am Ende der Map. Ist sie leer, entscheidet er, ob sie ihre Werte
+    // roh hält; passt später einer nicht dazu, verpackt add alle
     void addEntry(shared Obj o, shared Host h, i64 hv, shared Val key, shared Val value) mut {
-        if (entryCls < 0) {
-            entryCls = Natives::stdDef(mut this, "cres.collections.Entry");
+        if (h.hashes.length == 0 && o.raws == 0 && value.k >= Tag::BOOL && value.k <= Tag::F64) {
+            o.startRaw(value.k);
         }
-        Obj ob = new Obj(entryCls);
-        ob.slots.reserve(2);
-        ob.slots.push(key);
-        ob.slots.push(value);
-        shared Obj e = ob;
-        if (check) {
-            register(e);
-        }
-        o.slots.push(Val::ofObj(e, Tag::OWN));
+        o.add(value);
+        h.addKey(key);
         h.enter(hv);
+        if (access) {
+            Collections::lose(o, h);
+        }
     }
 
     // Sicht auf den Wert des Eintrags am Platz p der Map
     void valueInto(i64 d, shared Obj o, i64 p) mut {
+        if (o.raws != 0) {
+            rv[d] = o.raws < Tag::F32 ? VmExec::boxInt(this, o.raws, o.wholeAt(p)) : Val::ofFloat(o.raws, o.brokenAt(p));
+            return;
+        }
         {
-            ref Obj? e = o.slots[p].o;
-            if (e != null) {
-                ref Val v = e.slots[1];
-                if (v.k < Tag::OBJ) {
-                    rv[d] = e.slots[1];
-                    return;
+            ref Val v = o.slots[p];
+            if (v.k < Tag::OBJ) {
+                rv[d] = o.slots[p];
+                return;
+            }
+        }
+        rv[d] = Val::view(o.slots[p]);
+    }
+
+    // Element am Platz p eines Set ins Register d der Art k, geliehen
+    void elementInto(i64 d, i64 k, shared Obj o, i64 p) mut {
+        shared Val e = o.slots[p];
+        if (e.k == Tag::OBJ) {
+            // das Element steht in einem Halter
+            e = Collections::elementAt(vNull, o, p);
+        }
+        if (k == Vk::V) {
+            rv[d] = e;
+        } else {
+            VmExec::store(mut this, d, k, -1, e);
+        }
+    }
+
+    // Eintrag am Platz p der Map o, geliehen (R-13.17: ref Entry<K, V> at). Die Map hält keine Einträge:
+    // Das Objekt steht für Schlüssel und Wert, solange es geliehen ist, und besitzt nichts davon; niemand
+    // gibt es frei
+    shared Val entryOf(shared Obj o, i64 p) mut {
+        if (entryCls < 0) {
+            entryCls = Natives::stdDef(mut this, "cres.collections.Entry");
+        }
+        shared Host h = Natives::hostOf(o);
+        shared Shape s = entryShape(entryForm(o, h));
+        Obj ob = new Obj(entryCls, s.slots);
+        ob.startShape(s);
+        shared Obj e = ob;
+        fillEntry(e, o, h, p);
+        if (access) {
+            // genug, um eine Sicht auf eine geänderte Map zu melden
+            if (h.lent.length >= 1000) {
+                h.lent.clear();
+            }
+            h.lent.push(e);
+        }
+        return Val::ofObj(e, Tag::BORROW);
+    }
+
+    // Was in den Einträgen einer Map roh steht: Grundtyp des Schlüssels und des Werts, 0 verpackt
+    static i64 entryForm(Obj o, Host h) {
+        return h.keyTag * (Tag::F64 + 1) + o.raws;
+    }
+
+    // Vorlage der Einträge mit dieser Form (entryForm)
+    shared Shape entryShape(i64 at) mut {
+        while (entryShapes.length <= at) {
+            entryShapes.push(null);
+        }
+        shared Shape? have = entryShapes[at];
+        if (have != null) {
+            return have;
+        }
+        i64 kt = at / (Tag::F64 + 1);
+        i64 vt = at % (Tag::F64 + 1);
+        shared Shape s = Shape::of([kt > 0 ? kt : -1, vt > 0 ? vt : -1], [vNull, vNull]);
+        entryShapes[at] = s;
+        return s;
+    }
+
+    // Schlüssel und Wert vom Platz p der Map o in den Eintrag e aus entryOf
+    static void fillEntry(shared Obj e, Obj o, Host h, i64 p) {
+        i64 vt = o.raws;
+        {
+            ref mut i64[]? xs = mut e.ints;
+            if (xs != null) {
+                if (h.keyTag > 0) {
+                    xs[0] = h.hashes[p];
+                }
+                ref i64[]? from = o.ints;
+                if (vt > 0 && from != null) {
+                    xs[1] = from[p];
                 }
             }
         }
-        rv[d] = Collections::entryValue(vNull, o, p);
-    }
-
-    // Eintrag am Platz p einer Map bzw. Element eines Set ins Register d der Art k, geliehen
-    void entryInto(i64 d, i64 k, shared Obj o, i64 p) mut {
-        shared Val e = o.slots[p];
-        if (e.k == Tag::OBJ && e.y == Tag::SHARED) {
-            // Set: das Element steht in einem Halter
-            e = Collections::keyAt(vNull, o, p, false);
+        if (vt >= Tag::F32) {
+            e.setBroken(1, o.brokenAt(p));
         }
-        if (k == Vk::V) {
-            rv[d] = e.k < Tag::OBJ ? e : Val::view(e);
-        } else {
-            VmExec::store(mut this, d, k, -1, e);
+        if (h.keyTag == 0) {
+            e.slots[0] = h.keys[p];
+        }
+        if (vt == 0) {
+            e.slots[1] = o.slots[p];
         }
     }
 
@@ -3559,6 +3669,20 @@ public:
     // FOROBJNEXT: das Element am Cursor im Register n der Map oder des Set im Register s nach d (Art k):
     // 0 geschehen, 1 am Ende, 2 eine andere Klasse
     i64 nextEntry(i64 d, i64 s, i64 n, i64 k) mut {
+        i64 end = -1;
+        {
+            ref Obj? m = rv[s].o;
+            if (m != null && m.cls >= 0 && colKinds[m.cls] == Nat::MAP) {
+                end = nextFields(rv[n], m);
+            }
+        }
+        if (end >= 0) {
+            shared Items? kept = rv[n].items;
+            if (end == 0 && kept != null) {
+                rv[d] = kept.list[0];
+            }
+            return end;
+        }
         shared Obj? found = rv[s].o;
         if (found == null) {
             return 2;
@@ -3571,8 +3695,47 @@ public:
         if (i >= Collections::countOf(o)) {
             return 1;
         }
-        entryInto(d, k, o, Collections::placeAt(o, i));
+        i64 p = Collections::placeAt(o, i);
+        if (colKinds[o.cls] == Nat::SET) {
+            elementInto(d, k, o, p);
+            return 0;
+        }
+        shared Host h = Natives::hostOf(o);
+        shared Val cur = rv[n];
+        shared Val e = entryOf(o, p);
+        cur.y = entryForm(o, h);
+        cur.items = Items::of([e]);
+        rv[d] = e;
         return 0;
+    }
+
+    // nextEntry ab dem zweiten Durchlauf: Der Eintrag im Cursor zeigt danach den nächsten. 0 geschehen,
+    // 1 am Ende der Map o, -1 anders
+    static i64 nextFields(Val cur, Obj o) {
+        ref Host? h = o.host;
+        ref Items? kept = cur.items;
+        if (h == null || kept == null || cur.y != entryForm(o, h)) {
+            return -1;
+        }
+        shared Obj? e = kept.list[0].o;
+        if (e == null) {
+            return -1;
+        }
+        i64 i = cur.x;
+        if (i >= h.hashes.length - h.gaps.length) {
+            return 1;
+        }
+        fillEntry(e, o, h, h.gaps.length == 0 ? i : h.placeOf(i));
+        return 0;
+    }
+
+    // FOROBJ über eine Map oder ein Set: Der Cursor gehört nur dieser Schleife (nextEntry, advance). In items
+    // steht der Eintrag einer Map, in y seine Form. Nach dem Durchlauf hält ihn niemand mehr, denn er lässt sich weder
+    // speichern noch erfassen (R-5.3, R-10.9) und ref nicht neu setzen (R-8.19); der nächste nimmt sein Objekt
+    static shared Val loopCursor() {
+        Val v = new Val(Tag::I64);
+        shared Val r = v;
+        return r;
     }
 
     // FOROBJADV: der nächste Cursor; false: eine andere Klasse
@@ -3583,7 +3746,7 @@ public:
                 return false;
             }
         }
-        rv[n] = VmExec::boxInt(this, Tag::I64, rv[n].x + 1);
+        rv[n].x++;
         return true;
     }
 

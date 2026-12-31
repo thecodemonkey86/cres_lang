@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17
+// Erwartet: Ausgabe "7: 0=2000 3=2001 6=2002 9=2003 12=2004 15=2005 100=null\n8: 3=7 6=2002 9=2003 12=null 100=null 40=40 41=41 42=42\n2002 40 true false\n2: 1=null 2=5\n5: 0=2000 6=2002 12=2004 15=2005 100=null\n7: 6=2002 12=null 100=null 3=7 40=40 41=41 42=42\n2002 40 true false\n2: 1=null 2=5\n6: 0=2000 3=2001 6=null 9=2003 12=2004 15=2005\n7: 3=7 6=null 9=2003 12=null 40=40 41=41 42=42\nnull 40 true false\n2: 1=null 2=5\n4: 0=2000 6=null 12=2004 15=2005\n6: 6=null 12=null 3=7 40=40 41=41 42=42\nnull 40 true false\n2: 1=null 2=5\n6: 0=2000 3=2001 6=null 9=2003 12=2004 15=2005\n7: 3=7 6=null 9=2003 12=null 40=40 41=41 42=42\nnull 40 true false\n2: 1=null 2=5\n4: 0=2000 6=null 12=2004 15=2005\n6: 6=null 12=null 3=7 40=40 41=41 42=42\nnull 40 true false\n2: 1=null 2=5\nk0=0 k7=3.5 k14=7 k21=10.5 k28=14 k35=17.5 k42=21 k49=24.5 k56=28 \n67 7360.25 1 neu"; Exit-Code 0
+// Eine Map<K, V?> bekommt zuerst nur Zahlen und danach null, auch wenn davor Einträge entfernt wurden: Die
+// übrigen Einträge, ihre Reihenfolge und spätere Änderungen bleiben richtig.
+using cres.collections.Map;
+using cres.collections.Entry;
+class Run { public:
+    static string show(i64? v) { return v == null ? "null" : v.toString(); }
+    static string all(Map<i64, i64?> m) {
+        string out = m.length().toString() + ":";
+        for (Entry<i64, i64?> e : m) { out = out + " " + e.key.toString() + "=" + Run::show(e.value); }
+        return out;
+    }
+    // null kommt durch put an einem neuen Schlüssel, an einem alten oder über einen Ort
+    static void numbers(i64 how, bool gap) {
+        Map<i64, i64?> m = new Map<i64, i64?>();
+        for (i64 i = 0; i < 6; i++) { m.put(i * 3, i + 2000); }
+        if (gap) { discard m.remove(3); discard m.remove(9); }
+        if (how == 0) { m.put(100, null); } else if (how == 1) { m.put(6, null); } else { ref mut i64? w = mut m.at(6); w = null; }
+        print(Run::all(m));
+        m.put(3, 7);
+        m.put(12, null);
+        discard m.remove(0);
+        discard m.remove(15);
+        for (i64 i = 40; i < 43; i++) { m.put(i, i); }
+        print(Run::all(m));
+        i64? a = m.get(6);
+        i64? b = m.get(40);
+        print(Run::show(a) + " " + Run::show(b) + " " + m.contains(12).toString() + " " + m.contains(15).toString());
+        m.clear();
+        m.put(1, null);
+        m.put(2, 5);
+        print(Run::all(m));
+    }
+    // dasselbe mit Gleitkommazahlen und so vielen Lücken, dass die Einträge zusammenrücken
+    static void many() {
+        Map<string, f64?> m = new Map<string, f64?>();
+        for (i64 i = 0; i < 400; i++) { m.put("k" + i.toString(), cast<f64>(i) / 2.0); }
+        for (i64 i = 0; i < 390; i++) { if (i % 7 != 0) { discard m.remove("k" + i.toString()); } }
+        string few = "";
+        for (Entry<string, f64?> e : m) { if (few.length < 60) { few = few + e.key + "=" + (e.value ?? -1.0).toString() + " "; } }
+        print(few);
+        m.put("k7", null);
+        m.put("neu", 1.25);
+        f64 sum = 0.0;
+        i64 empty = 0;
+        string last = "";
+        for (Entry<string, f64?> e : m) {
+            f64? v = e.value;
+            if (v == null) { empty++; } else { sum = sum + v; }
+            last = e.key;
+        }
+        print(m.length().toString() + " " + sum.toString() + " " + empty.toString() + " " + last);
+    }
+}
+i32 main(string[] args) {
+    for (i64 how = 0; how < 3; how++) { Run::numbers(how, false); Run::numbers(how, true); }
+    Run::many();
+    return 0;
+}

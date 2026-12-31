@@ -7055,3 +7055,47 @@ Offen: Im Rumpf einer generischen Klasse kennt der Übersetzer den Elementtyp ni
 - **Mutanten.** Von 110 Mutanten der rohen Plätze finden die Tests 71; dafür kamen `l264`, `l67` und `l371` bis `l374` dazu. Die übrigen 39 ändern kein Verhalten: Der allgemeine Weg oder `box` fängt sie ab, die Stelle wird nur langsamer, oder kein Aufrufer erreicht den Fall. `mutate_codegen.py --impl vmlower`: 213 von 303 gefunden, die übrigen 90 sind als gleichwertig eingetragen.
 - **Geprüft.** Alles mit dem endgültigen Stand: alle Konformitätstests in `cresi` (2.992), auch mit `CRES_CHECK_ACCESS=1`; die neuen Tests dazu in `cresc` und nativ; `compare_c.py --interp` (2.607); 2.186 Läufe mit `--check-invariants` wie vor Teil 2; alle Tabellen von `combos.py`, auch die der Sperren (9.195 Fälle); `steps.py` für `cresi`; `fuzz_lang.py` in allen Profilen (1.142 Programme), dazu 1.500 Programme nur aus der neuen Form; `fuzz_coll.py` (1.244), `fuzz_mut.py` (1.337) und `dap-fuzz` (605 Sitzungen); `check.py cli`, `dap`, `debug`, `stack`, `fmt` und `lsp`. Keine Abweichung. Nicht geprüft: Linux; das übernimmt die CI.
 - **Offen.** Tupel und die Einträge einer `Map` sind weiter verpackt; der Plan sieht dafür eigene Schritte vor. Sie würden `put` und das `push` von Tupeln beschleunigen. `getOrPut` bleibt langsam.
+
+**Teil 2, Fortsetzung: Einträge einer `Map` (31.12.2026).** Zahlen in einer `Map` liegen jetzt auch als bloße Zahlen da. Eine `Map` hält keine Eintragsobjekte mehr. Sprache und Meldungen bleiben gleich.
+
+| Messung | vorher | jetzt | `cresc run` |
+|---|---|---|---|
+| `Map<i64, i64>`: `put` eines neuen Schlüssels | 1.010 ns | 360 ns | 1.170 ns |
+| `put` eines vorhandenen Schlüssels | 710 ns | 320 ns | 1.260 ns |
+| `get` | 650 ns | 500 ns | 1.220 ns |
+| Schleife über Schlüssel und Werte, je Eintrag | 940 ns | 440 ns | 1.050 ns |
+| `values()`, je Eintrag | 350 ns | 30 ns | 70 ns |
+| `m.at(k)` | 1.090 ns | 1.020 ns | 1.240 ns |
+| `getOrPut` eines neuen Schlüssels | 3.930 ns | 3.480 ns | 2.060 ns |
+| `remove` | 1.430 ns | 1.450 ns | 1.670 ns |
+| `Map<i64, f64>`: `put` | 1.010 ns | 280 ns | 1.130 ns |
+| `Map<string, i64>`: `put` | 940 ns | 780 ns | 930 ns |
+| `Map<i64, C>` mit einer Klasse `C`: `get` | 1.390 ns | 790 ns | 1.310 ns |
+| Speicher je Eintrag, `Map<i64, i64>` | 1.340 Byte | 20 bis 50 Byte | 455 Byte |
+| Speicher je Eintrag, `Map<string, i64>` | 1.380 Byte | 370 Byte | 499 Byte |
+| Speicher je Eintrag, `Map<i64, C>` | 1.910 Byte | 905 Byte | 725 Byte |
+| `bench/`, geometrisches Mittel gegen den Stand vor M67 | 0,53 | 0,52 | – |
+
+Gemessen mit 100.000 Einträgen und Schlüsseln im Abstand 7. In `bench/interp.py` mit 50.000 lückenlosen Schlüsseln braucht `put` 220 ns (vorher 1.020) und `get` 290 (vorher 480).
+
+- **Ablage.** Die Werte liegen im Objekt der `Map` wie die Elemente eines Vektors, Zahlen also roh. Die Schlüssel liegen im Index (`Host`). Eine Ganzzahl, ein `bool`, `char` oder `byte` steht dort nur als Hashwert, denn sie ist ihr eigener Hashwert; andere Schlüssel stehen in `keys`. Bekommt eine `Map<i64, i64?>` ihr erstes `null`, kehren die Werte zur verpackten Form zurück.
+- **Ein Eintrag entsteht erst, wenn jemand ihn ansieht** (`ByteRuntime.entryOf`). Er besitzt nichts und wird nicht freigegeben. Eine Schleife benutzt sein Objekt in jedem Durchlauf wieder. Das ist erlaubt, weil kein Programm einen geliehenen Eintrag behalten kann: Der Prüfer lehnt Speichern (R-5.3), Erfassen in einem `own`-Lambda (R-10.9), neues Binden (R-8.19) und `copy` (R-7.11) ab.
+- **Prüfmodus.** `CRES_CHECK_ACCESS=1` und `crescc test --interp` machen verliehene Einträge ungültig, sobald sich die Zahl der Einträge ändert. Eine Probe ohne Sperren zeigt, dass ein veralteter Eintrag dann gemeldet wird. Im Normalfall lehnt schon die Sperre die Änderung ab.
+- **Ziele.** (5) ist jetzt erreicht: `put` 360 und `get` 500 ns, verlangt sind 800. (8) Langsamer als `cresc run` sind noch `getOrPut` und `m.at(k) += x` (1.470 gegen 1.360 ns), weil dort das Lambda und der Ort teuer sind, und in einer Messreihe `Set.remove` (1.360 gegen 1.330 ns). (11) `cresi` baut in 73,0 s, vorher in 72,3 s; `crescc` und sein Startpunkt sind unverändert.
+- **`Set`.** Seine Elemente bleiben verpackt. Die Schleife darüber ist schneller. `remove` war in einer Messreihe 3 % schneller und in der anderen 10 % langsamer, `add` 25 % schneller und 12 % langsamer; allein gemessen ist `add` gleich schnell.
+- **Tests.** Neu sind Kapitel 13 `l375` bis `l381`. `fuzz_lang.py --profile forms` erzeugt jetzt Programme mit allen Schlüssel- und Wertarten einer `Map`, `check.py dap` prüft die Anzeige der Einträge. Der Fehlerkatalog hat vier neue Einträge, zwei sind angepasst; das Profil `forms` findet jeden der sechs in höchstens 49 s.
+- **Mutanten.** Von 177 Mutanten finden die Tests 118. Die übrigen 59 ändern kein Verhalten: Der allgemeine Weg fängt sie ab, die Stelle wird nur langsamer, oder sie betreffen eine zweite Absicherung.
+- **Ein Fehler beim Bauen.** `--check-invariants` kannte die Schlüssel im Index nicht und meldete an 13 Tests einen Verweis zu wenig. `Invariants.check` zählt sie jetzt mit.
+- **Zwei ältere Fehler, gefunden und danach behoben** (siehe Nachtrag): `m.getOrPut(k, () => new C())` an einer `Map<K, shared C>` gab das neue Objekt zu früh frei, und beim gescheiterten Konstruktor einer von `Map` abgeleiteten Klasse liefen die Destruktoren der schon eingefügten Werte nicht.
+- **Geprüft.** Mit dem endgültigen Stand: alle Konformitätstests in `cresi` (3.054), auch mit `CRES_CHECK_ACCESS=1`; die sieben neuen Tests dazu in `cresc` und nativ; `compare_c.py --interp` (2.649); alle Tabellen von `combos.py`, auch die der Sperren (9.195 Fälle); `steps.py` für `cresi`; `fuzz_lang.py` in allen Profilen (623 Programme), dazu 1.460 Programme nur aus der neuen Form und 180 weitere nativ; `fuzz_mut.py` (4.238 Mutanten) und `dap-fuzz` (198 Sitzungen); `check.py cli`, `dap`, `debug`, `stack`, `fmt` und `lsp`; `run_tests.py` und `spec_check.py`. Außer dem ersten der beiden älteren Fehler keine Abweichung. Nicht geprüft: Linux; das übernimmt die CI.
+- **Offen.** Tupel und die Elemente eines `Set` sind weiter verpackt. `getOrPut` und Orte aus `at` bleiben langsam.
+
+**Nachtrag: Zwei ältere Fehler behoben (31.12.2026).** Beide hat die Arbeit an den Einträgen der `Map` gezeigt, beide gab es schon vorher.
+
+- **Lambda mit einem Ausdruck als Rumpf.** `m.getOrPut(k, () => new C())` an einer `Map<K, shared C>` legte das neue Objekt als eigenen statt als geteilten Wert ab. Endete der Eintrag, endete auch das Objekt, obwohl andere es noch hielten; nativ konnte das Programm abstürzen. Das betraf `crescc` und `cresi`. Ebenso betroffen waren `weak` (der Verweis galt weiter, obwohl das Objekt weg war), `shared (A, B)` und Lambdas mit abgeleitetem Ergebnistyp wie `own () => c ? new C() : s`. Sichtbar war es nur bei `getOrPut`, denn jeder andere Aufrufer wandelt das Ergebnis noch einmal um.
+- **Ursache.** Der Prüfer vermerkt für jeden Wert, den ein Besitzer aufnimmt, den Zieltyp; danach richten sich `crescc` und `cresi`. Für `return e;` tat er es, für `=> e` und für die Werte eines abgeleiteten Ergebnistyps nicht. Jetzt gilt für alle dasselbe, auch in `cresc`: Dort stimmte das Ergebnis schon, nur die Reihenfolge der Freigabe gegenüber den Zwischenwerten des Rumpfs konnte abweichen.
+- **Gescheiterter Konstruktor.** Wirft der Konstruktor einer von `Map` oder `Set` abgeleiteten Klasse, enden die schon eingefügten Einträge jetzt wie am Ende der Lebenszeit, nach den Destruktoren der fertigen Basisklassen. Eine neue Regel braucht es dafür nicht: R-9.13 verlangt die Freigabe des fertigen Basisanteils, und die Einträge gehören dazu. R-13.17 sagt das jetzt ausdrücklich. In allen drei Laufzeiten endeten vorher nur die Felder, und eine solche Klasse hat keine.
+- **Tests.** Neu sind Kapitel 9 `l56` und `l57`, Kapitel 10 `l31` und Kapitel 13 `l382`. `fuzz_lang.py --profile forms` hat zwei neue Formen (Ergebnisse von Lambdas, gescheiterte Konstruktoren von `Map` und `Set`), und die Umgehung bei `getOrPut` ist weg. Der Fehlerkatalog hat vier neue Einträge; einer davon ändert die C-Laufzeit, was `faults.py` bisher nicht konnte.
+- **Tempo.** Der C-Code ändert sich nur bei Programmen mit solchen Lambdas (9 von 134 verglichenen), bei keinem aus `bench/`. Deren Bytecode ist ebenfalls gleich. `cresi` selbst war in zwei Messungen 1 bis 2 % langsamer; zwei Kopien derselben Programmdatei wichen im Mittel um 0,8 % voneinander ab.
+- **Geprüft** unter Windows: alle 3.058 Konformitätstests in `cresc`, nativ und in `cresi`; `compare_c.py --interp` (2.657 Vergleiche); alle Tabellen von `combos.py` in `cresc` und `cresi`, vier davon auch nativ; `steps.py` für `cresi`; `fuzz_lang.py` in allen Profilen (666 Programme) und 180 Programme der neuen Formen in allen drei Laufzeiten; `fuzz_mut.py` (983 Mutanten); alle Mutanten der Prüfer und der Codeerzeugung (3.059); `check.py cli`, `dap`, `debug`, `stack`, `fmt` und `lsp`; `run_tests.py` und `spec_check.py`. Kein Unterschied. Von den Mutanten überlebt nur `cgen:assignTo:+22:drop-call:0`, der unter Windows immer überlebt, weil er nur Speicher verliert.
+- **Nicht geprüft:** `dap-fuzz`. Unter Linux liefen nur acht Programme zu den beiden Fehlern mit ASan und UBSan, ohne Speicherfehler; den Rest prüft die CI.

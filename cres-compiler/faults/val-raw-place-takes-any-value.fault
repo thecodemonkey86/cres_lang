@@ -20,7 +20,7 @@ note: Put in for the unboxed numbers of M67: a value of another kind takes the w
             setBroken(i, v.f);
 >>>>
 <<<<
-            if (cls < 0 && v.k == raws) {
+            if (shape == null && v.k == raws) {
 ====
-            if (cls < 0) {
+            if (shape == null) {
 >>>>

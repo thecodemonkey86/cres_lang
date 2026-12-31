@@ -6,8 +6,9 @@
 // wird zur gleichnamigen Exception des Programms.
 //
 // Zustand eingebauter Objekte:
-// - Map: je Eintrag ein Entry-Objekt (besitzt Schlüssel und Wert) in den Fächern, in
-//   Einfügereihenfolge; Set: die Elemente; dazu ein Hash-Index im Wirtszustand (Obj.host);
+// - Map: die Werte in den Fächern (Zahlen roh, wie bei einem Vektor), die Schlüssel mit dem
+//   Hash-Index im Wirtszustand (Obj.host), beides in Einfügereihenfolge; Set: die Elemente in den
+//   Fächern, dazu derselbe Index;
 // - StringBuilder, TextReader, SaveFile, FileReader, FileWriter: das gleichnamige Objekt des
 //   Wirts in Obj.host;
 // - File, TextReader, SaveFile, FileReader, FileWriter: der Pfad im ersten Fach.
@@ -1541,6 +1542,7 @@ public:
         if (h != null) {
             h.reader = null;
             h.save = null;
+            Collections::unfold(o, h);
             h.empty();
         }
     }
@@ -1813,7 +1815,7 @@ public:
     // gehasht. Ein Cursor zählt nur die vorhandenen Einträge.
     static i64 countOf(shared Obj o) {
         ref Host? h = o.host;
-        return h == null ? o.slots.length : o.slots.length - h.gaps.length;
+        return h == null ? 0 : h.hashes.length - h.gaps.length;
     }
 
     // Platz des Eintrags i
@@ -1825,14 +1827,21 @@ public:
         return h.placeOf(i);
     }
 
-    // Nimmt den Eintrag am Platz p heraus
+    // Nimmt den Eintrag am Platz p heraus. Ein Set bekommt sein Element zurück; bei einer Map hat der
+    // Aufrufer Schlüssel und Wert schon
     static shared Val takeOut(shared Val moved, shared Obj o, i64 p) {
         shared Host h = Natives::hostOf(o);
+        lose(o, h);
         h.cut(p);
-        shared Val item = o.slots[p];
-        i64 n = o.slots.length;
+        shared Val item = o.raws == 0 ? o.slots[p] : moved;
+        i64 n = h.hashes.length;
         if (p + 1 < n) {
-            o.slots[p] = moved;
+            if (o.raws == 0) {
+                o.slots[p] = moved;
+            }
+            if (h.keys.length > 0) {
+                h.keys[p] = moved;
+            }
             h.open(p);
             i64 g = h.gaps.length;
             if (g > 32 && g * g > 128 * (n - g)) {
@@ -1842,18 +1851,61 @@ public:
             return item;
         }
         i64 left = h.shorten();
-        while (o.slots.length > left) {
-            discard o.slots.pop();
-        }
+        o.shorten(left);
         return item;
     }
 
-    // Schlüssel des Eintrags am Platz i (Map) bzw. das Element (Set)
-    static shared Val keyAt(shared Val none, shared Obj o, i64 i, bool map) {
+    // Die Zahl der Einträge ändert sich: Orte in der Map gelten nicht mehr, und niemand sieht noch einen
+    // Eintrag, den entryOf verliehen hat (Prüfmodus)
+    static void lose(shared Obj o, shared Host h) {
+        o.gen++;
+        if (h.lent.length > 0) {
+            for (shared Obj e : h.lent) {
+                e.alive = false;
+            }
+            h.lent.clear();
+        }
+    }
+
+    // Was den Einträgen einer Map gehört, von vorn nach hinten, je Eintrag erst der Wert (valueFirst)
+    // oder erst der Schlüssel
+    static shared Val[] owned(shared Obj o, shared Host h, bool valueFirst) {
+        shared Val[] out = [];
+        for (i64 p = 0; p < h.hashes.length; p++) {
+            bool value = o.raws == 0 && o.slots[p].k >= Tag::OBJ;
+            if (value && valueFirst) {
+                out.push(o.slots[p]);
+            }
+            if (h.keys.length > 0 && h.keys[p].k >= Tag::OBJ) {
+                out.push(h.keys[p]);
+            }
+            if (value && !valueFirst) {
+                out.push(o.slots[p]);
+            }
+        }
+        return out;
+    }
+
+    // Eine Map endet: Schlüssel, die etwas besitzen, kommen in slots vor ihren Wert. Die Freigabe der
+    // Felder (ByteRuntime.dropFields, DropStep) geht rückwärts, also vom letzten Eintrag zum ersten, je
+    // Eintrag erst der Wert, dann der Schlüssel (R-13.17)
+    static void unfold(shared Obj o, shared Host h) {
+        lose(o, h);
+        for (i64 p = 0; p < h.keys.length; p++) {
+            if (h.keys[p].k >= Tag::OBJ) {
+                shared Val[] all = owned(o, h, false);
+                discard o.takeAll();
+                o.addAll(all);
+                return;
+            }
+        }
+    }
+
+    // Element eines Set am Platz i
+    static shared Val elementAt(shared Val none, shared Obj o, i64 i) {
         shared Val e = Val::view(o.slots[i]);
-        // Map-Einträge und die geteilten Set-Einträge für nicht kopierbare Werte besitzen
-        // den Schlüssel im ersten Feld. Einfache Set-Werte liegen direkt im Fach.
-        if (map || e.k == Tag::OBJ) {
+        // Was nicht kopierbar ist, liegt in einem geteilten Halter, einfache Werte direkt im Fach
+        if (e.k == Tag::OBJ) {
             shared Obj? eo = e.o;
             if (eo != null && eo.slots.length > 0) {
                 return Val::view(eo.slots[0]);
@@ -1863,21 +1915,18 @@ public:
         return e;
     }
 
-    // Steht am Platz p der Schlüssel key, eine Ganzzahl oder ein Text (derselbe Typ und Wert)?
-    static bool holds(shared Obj o, i64 p, bool map, shared Val key) {
-        if (p < 0 || p >= o.slots.length) {
-            return false;
+    // Steht am Platz p, dem ersten mit ihrem Hashwert, der Schlüssel key, eine Ganzzahl oder ein Text
+    // (derselbe Typ und Wert)?
+    static bool holds(shared Obj o, shared Host h, i64 p, bool map, shared Val key) {
+        if (map && h.keyTag > 0) {
+            return h.keyTag == key.k;
+        }
+        if (map) {
+            ref Val kv = h.keys[p];
+            return kv.k == key.k && (key.k == Tag::STR ? kv.s == key.s : kv.x == key.x);
         }
         ref Val e = o.slots[p];
-        if (e.k == Tag::OBJ) {
-            ref Obj? eo = e.o;
-            if (eo != null && eo.slots.length > 0) {
-                ref Val kv = eo.slots[0];
-                return kv.k == key.k && (key.k == Tag::STR ? kv.s == key.s : kv.x == key.x);
-            }
-            return false;
-        }
-        return !map && e.k == key.k && (key.k == Tag::STR ? e.s == key.s : e.x == key.x);
+        return e.k == key.k && (key.k == Tag::STR ? e.s == key.s : e.x == key.x);
     }
 
     // Platz des Eintrags mit dem Schlüssel (Map) bzw. des Elements (Set), dessen Hashwert hv ist; -1 ohne
@@ -1891,40 +1940,23 @@ public:
             return -1;
         }
         // Ganzzahlen und Texte vergleicht kein Rumpf des Programms
-        if (((key.k >= Tag::BOOL && key.k <= Tag::U64) || key.k == Tag::STR) && holds(o, first, map, key)) {
+        if (((key.k >= Tag::BOOL && key.k <= Tag::U64) || key.k == Tag::STR) && holds(o, h, first, map, key)) {
             return first;
         }
         if (it.c.severalCmp) {
             it.cmpTy = it.firstArgOf(o, map ? "cres.collections.Map" : "cres.collections.Set");
         }
         for (i64 i : h.all(hv)) {
-            if (i >= o.slots.length) {
+            if (i >= h.hashes.length) {
                 continue;
             }
             shared Val none = it.vNull;
-            shared Val k = keyAt(none, o, i, map);
+            shared Val k = map ? Val::view(h.keyAt(i)) : elementAt(none, o, i);
             if (Ops::sameKey(mut it, k, key)) {
                 return i;
             }
         }
         return -1;
-    }
-
-    // M40 (ref mut V): Ort des Werts, wenn er sich ersetzen lässt (Val::placeOf)
-    static shared Val entryPlace(shared Val none, shared Obj o, i64 i) {
-        shared Obj? e = o.slots[i].o;
-        if (e != null && e.slots.length > 1) {
-            return Val::placeOf(e, 1);
-        }
-        return none;
-    }
-
-    static shared Val entryValue(shared Val none, shared Obj o, i64 i) {
-        shared Obj? e = o.slots[i].o;
-        if (e != null && e.slots.length > 1) {
-            return Val::view(e.slots[1]);
-        }
-        return none;
     }
 
     // R-12.11: put und add scheitern beim Hashen oder Vergleichen; die übernommenen Werte gehören
@@ -1957,10 +1989,11 @@ public:
             return;
         }
         // ersetzt den Wert, behält die Position; der alte Wert wird freigegeben, dann der Schlüssel
-        shared Obj? e = o.slots[f].o;
         shared Val old = it.vVoid;
-        if (e != null) {
-            old = e.exchange(1, value);
+        if (o.raws != 0) {
+            o.put(f, value);
+        } else {
+            old = o.exchange(f, value);
         }
         if (old.k >= Tag::OBJ || key.k >= Tag::OBJ) {
             shared Val[] both = [old, key];
@@ -1996,17 +2029,15 @@ public:
         h.enter(hv);
     }
 
-    // Map.remove: der Wert zum Eintrag am Platz f; der Eintrag endet mit seinem Schlüssel
+    // Map.remove: der Wert zum Eintrag am Platz f; sein Schlüssel wird freigegeben
     static shared Val removeEntry(mut ByteRuntime it, shared Obj o, i64 f) {
         shared Val moved = it.vMoved;
-        shared Val item = takeOut(moved, o, f);
-        shared Val value = it.vNull;
-        shared Obj? e = item.o;
-        if (e != null && e.slots.length > 1) {
-            value = e.exchange(1, moved);
-        }
+        shared Host h = Natives::hostOf(o);
+        shared Val value = o.at(f);
+        shared Val key = h.keyTag > 0 ? moved : h.keys[f];
+        discard takeOut(moved, o, f);
         try {
-            it.dropValue(item);
+            it.dropValue(key);
         } catch (Unwind u) {
             shared Val none = it.vVoid;
             throw dropTaken(mut it, u, value, none);
@@ -2032,8 +2063,11 @@ public:
             case Nat::MAP_BEGIN, Nat::SET_BEGIN: return Val::ofInt(Tag::I64, 0);
             case Nat::MAP_DONE, Nat::SET_DONE: return it.ofBool(Natives::intArg(args, 0) >= countOf(o));
             case Nat::MAP_NEXT, Nat::SET_NEXT: return Val::ofInt(Tag::I64, Natives::intArg(args, 0) + 1);
-            case Nat::MAP_ENTRY: return Val::view(o.slots[cursorAt(mut it, o, Natives::intArg(args, 0))]);
-            case Nat::SET_ENTRY: return keyAt(none, o, cursorAt(mut it, o, Natives::intArg(args, 0)), false);
+            case Nat::MAP_ENTRY: {
+                i64 p = cursorAt(mut it, o, Natives::intArg(args, 0));
+                return it.entryOf(o, p);
+            }
+            case Nat::SET_ENTRY: return elementAt(none, o, cursorAt(mut it, o, Natives::intArg(args, 0)));
             case Nat::MAP_CONTAINS, Nat::SET_CONTAINS: {
                 i64 hv = hashValue(mut it, args[0]);
                 i64 f = find(mut it, o, hv, args[0], map);
@@ -2042,7 +2076,7 @@ public:
             case Nat::MAP_GET: {
                 i64 hv = hashValue(mut it, args[0]);
                 i64 f = find(mut it, o, hv, args[0], true);
-                return f < 0 ? none : entryValue(none, o, f);
+                return f < 0 ? none : Val::view(o.at(f));
             }
             case Nat::MAP_AT: {
                 i64 hv = hashValue(mut it, args[0]);
@@ -2050,7 +2084,7 @@ public:
                 if (f < 0) {
                     throw it.fatal("IndexError", "The key is missing from the map");
                 }
-                return entryPlace(none, o, f);
+                return Val::placeOf(o, f);
             }
             case Nat::MAP_PUT: {
                 put(mut it, o, args[0], args[1]);
@@ -2063,12 +2097,18 @@ public:
             }
             // M37 (R-13.105): Kopien in der Reihenfolge des Einfügens (nur kopierbare Typen)
             case Nat::MAP_KEYS, Nat::MAP_VALUES, Nat::SET_TO_VECTOR: {
+                shared Host h = Natives::hostOf(o);
+                i64 raw = nat == Nat::MAP_KEYS ? h.keyTag : nat == Nat::MAP_VALUES ? o.raws : 0;
+                if (raw > 0) {
+                    shared Obj column = it.rawVec(raw);
+                    column.addColumn(o, h, nat == Nat::MAP_KEYS);
+                    return Val::ofObj(column, Tag::OWN);
+                }
                 shared Val[] items = [];
-                for (i64 i = 0; i < o.slots.length; i++) {
-                    if (o.slots[i].k == Tag::MOVED) {
-                        continue;
-                    }
-                    shared Val v = nat == Nat::MAP_VALUES ? entryValue(none, o, i) : keyAt(none, o, i, map);
+                i64 n = countOf(o);
+                for (i64 i = 0; i < n; i++) {
+                    i64 p = placeAt(o, i);
+                    shared Val v = nat == Nat::MAP_KEYS ? Val::view(h.keyAt(p)) : map ? Val::view(o.at(p)) : elementAt(none, o, p);
                     items.push(it.ownCopy(v));
                 }
                 shared Obj made = it.newVec(items);
@@ -2097,7 +2137,7 @@ public:
                     throw it.internal("appendEntry without a source");
                 }
                 i64 i = placeAt(source, Natives::intArg(args, 1));
-                shared Val key = keyAt(none, source, i, false);
+                shared Val key = elementAt(none, source, i);
                 i64 hv = hashValue(mut it, key);
                 shared Val entry = it.ownCopy(source.slots[i]);
                 o.slots.push(entry);
@@ -2120,9 +2160,11 @@ public:
             }
             case Nat::MAP_CLEAR, Nat::SET_CLEAR: {
                 shared Host h = Natives::hostOf(o);
+                lose(o, h);
+                shared Val[] items = map ? owned(o, h, true) : [];
                 h.empty();
-                shared Val[] items = o.takeAll();
-                it.dropAll(items);
+                shared Val[] slots = o.takeAll();
+                it.dropAll(map ? items : slots);
                 return it.vVoid;
             }
             default: throw it.internal("method " + nat.toString() + " of a collection");
@@ -2155,11 +2197,10 @@ public:
             } catch (Unwind u) {
                 throw dropTaken(mut it, u, key, nothing);
             }
-            f = o.slots.length;
+            f = o.size();
             it.addEntry(o, Natives::hostOf(o), hv, key, value);
         }
-        shared Val null0 = it.vNull;
-        return entryPlace(null0, o, f);
+        return Val::placeOf(o, f);
     }
 }
 
@@ -2380,6 +2421,13 @@ public:
             for (i64 k = 0; k < o.size(); k++) {
                 stack.push(o.at(k));
                 where.push("object field " + k.toString());
+            }
+            shared Host? h = o.host;
+            if (h != null) {
+                for (shared Val key : h.keys) {
+                    stack.push(key);
+                    where.push("key of a Map");
+                }
             }
         }
         while (stack.length > 0) {

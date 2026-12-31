@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.13, R-9.14, V-11
+// Erwartet: Ausgabe "box 3\nbox 2\nbox 1"; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: box 2"; Exit-Code 2
+// Der Konstruktor einer von Map abgeleiteten Klasse wirft, danach auch der Destruktor eines Eintrags: Die
+// übrigen Einträge enden trotzdem, dann endet das Programm.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() {
+        print("box " + id.toString());
+        if (id == 2) { throw new Exception("box 2"); }
+    }
+}
+
+class Boxes : Map<i64, Box> {
+public:
+    constructor(i64 n) {
+        for (i64 i = 1; i <= n; i++) { this.put(i, new Box(i)); }
+        throw new Exception("full");
+    }
+}
+
+i32 main(string[] args) {
+    try {
+        Boxes b = new Boxes(3);
+    } catch (Exception e) {
+        print("caught " + e.message);
+    }
+    print("end");
+    return 0;
+}

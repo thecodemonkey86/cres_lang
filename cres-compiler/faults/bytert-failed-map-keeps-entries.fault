@@ -1,0 +1,21 @@
+id: bytert-failed-map-keeps-entries
+runtime: cresi
+fix: 2026-12-31
+found: M67, while the entries of a Map were moved into columns
+tests: ch09_exceptions/runtime/l56_constructor_of_map_class_fails, ch09_exceptions/runtime/l57_failed_map_constructor_and_failing_destructor
+shows: output
+tool: forms
+cause: When the constructor of a class derived from Map or Set threw, the entries already put in were not released (R-9.13).
+
+--- cres-compiler/interp/src/compiler/interp/ByteRuntime.cres
+<<<<
+        if (!whole) {
+            return u;
+        }
+        Natives::dropNative(mut this, o);
+====
+        if (!whole || o.host != null) {
+            return u;
+        }
+        Natives::dropNative(mut this, o);
+>>>>

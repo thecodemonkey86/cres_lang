@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17
+// Erwartet: Ausgabe "put old\n  key 4\nremove\n  key 1\n  key 1\n10\nend 1544\n  key 5\n  key 4\n  key 3\n  key 2\n  key 0\nreplace\n  box 2\nremove\ngot 0\n  box 0\n  box 3\nclear\n  box 1\n  box 22\n  box 4\nend\n  box 9\nremove\n  key 2\n  box 2\n  key 2\nclear\n  box 0\n  key 0\n  box 1\n  key 1\n  box 3\n  key 3\n  box 7\n  key 7\n  key 8\n  box 8\n  key 8\nend\n  both 2\n  box 10\n  key 10\n  box 9\n  key 9\n  box 1\nend\n  box 3\n  box 2\ndeep\n  tree 60000\n  tree 40000\n  tree 20000\n  tree 0"; Exit-Code 0
+// Freigabe der Einträge, wenn nur der Schlüssel, nur der Wert oder beide etwas besitzen: remove und ein Ende
+// der Map von hinten nach vorn, clear von vorn nach hinten, je Eintrag erst der Wert, dann der Schlüssel. Auch
+// mit Lücken, in einer abgeleiteten Klasse und tief verschachtelt.
+using cres.collections.Map;
+using cres.collections.Entry;
+using cres.core.Equatable;
+using cres.core.Hashable;
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("  key " + id.toString()); }
+    i64 hash() { return id % 3; }
+    bool equals(Key other) { return id == other.id; }
+}
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("  box " + id.toString()); }
+}
+class Both : Map<Key, Box> {
+public:
+    constructor(i64 n) { for (i64 i = 0; i < n; i++) { this.put(new Key(i), new Box(i)); } }
+    destructor() { print("  both " + this.length().toString()); }
+}
+class Tree {
+public:
+    Map<i64, Tree> kids;
+    i64 id;
+    constructor(i64 id) { this.id = id; this.kids = new Map<i64, Tree>(); }
+    destructor() { if (id % 20000 == 0) { print("  tree " + id.toString()); } }
+}
+class Run { public:
+    static void keys() {
+        Map<Key, i64> m = new Map<Key, i64>();
+        for (i64 i = 0; i < 6; i++) { m.put(new Key(i), i * 10); }
+        print("put old");
+        m.put(new Key(4), 44);
+        print("remove");
+        i64? gone = m.remove(new Key(1));
+        print((gone ?? -1).toString());
+        i64 sum = 0;
+        for (Entry<Key, i64> e : m) { sum = sum + e.key.id * 100 + e.value; }
+        print("end " + sum.toString());
+    }
+    static void values() {
+        Map<i64, Box> m = new Map<i64, Box>();
+        for (i64 i = 0; i < 5; i++) { m.put(i, new Box(i)); }
+        print("replace");
+        m.put(2, new Box(22));
+        print("remove");
+        { Box? b = m.remove(0); print("got " + (b?.id ?? -1).toString()); }
+        discard m.remove(3);
+        print("clear");
+        m.clear();
+        m.put(9, new Box(9));
+        print("end");
+    }
+    static void both() {
+        Both m = new Both(4);
+        print("remove");
+        discard m.remove(new Key(2));
+        m.put(new Key(7), new Box(7));
+        print("clear");
+        m.clear();
+        m.put(new Key(8), new Box(8));
+        m.put(new Key(9), new Box(9));
+        discard m.remove(new Key(8));
+        m.put(new Key(10), new Box(10));
+        print("end");
+    }
+    static void texts() {
+        Map<string, Box> m = new Map<string, Box>();
+        m.put("a", new Box(1));
+        m.put("b", new Box(2));
+        discard m.remove("a");
+        m.put("c", new Box(3));
+        print("end");
+    }
+    static void deep() {
+        Tree root = new Tree(0);
+        for (i64 i = 1; i <= 60000; i++) {
+            Tree t = new Tree(i);
+            t.kids.put(i, root);
+            root = t;
+        }
+        print("deep");
+    }
+}
+i32 main(string[] args) {
+    Run::keys();
+    Run::values();
+    Run::both();
+    Run::texts();
+    Run::deep();
+    return 0;
+}

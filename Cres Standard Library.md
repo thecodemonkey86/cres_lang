@@ -260,7 +260,7 @@ public:
 }
 ```
 
-Entries are traversed in insertion order (V-13.2); `put` with an existing key keeps the position. When the lifetime of the map ends, the entries are released from back to front, with `clear()` from front to back; in every entry the value goes before the key, and so do the arguments of `put` if `hash` or `equals` throws an exception (added on 24.12.2026). A class that derives from `Map` has no fields of its own (R-13.14).
+Entries are traversed in insertion order (V-13.2); `put` with an existing key keeps the position. When the lifetime of the map ends, the entries are released from back to front, with `clear()` from front to back; in every entry the value goes before the key, and so do the arguments of `put` if `hash` or `equals` throws an exception (added on 24.12.2026). A class that derives from `Map` has no fields of its own (R-13.14). If its constructor throws, the entries already put in belong to the finished base part (R-9.13): they are released as at the end of the lifetime, after the destructors of the base classes that were already finished (clarified on 31.12.2026).
 
 Costs with n entries (added on 24.12.2026): `get`, `at(key)`, `contains` and `put` take constant time on average. `remove` searches as fast and then moves at most O(√n) entries in memory on average, wherever the entry stands. `remove` calls `hash` only for the key passed in and `equals` only for keys with the same hash value, in the order of the entries.
 

@@ -1,0 +1,23 @@
+id: both-inferred-return-keeps-form
+runtime: both
+fix: 2026-12-31
+found: made with both-lambda-expression-keeps-form
+tests: ch10_lambdas/runtime/l31_expression_body_takes_result_type
+shows: output
+tool: forms
+cause: The values a lambda with an inferred result type returned, from the block or as the expression of its body, did not take that type.
+
+--- cres-compiler/front/src/compiler/sema/Checker.cres
+<<<<
+                    if (id >= 0) {
+                        setStore(id, t);
+====
+                    if (id >= 0 && id < -1) {
+                        setStore(id, t);
+>>>>
+<<<<
+                    storeOf(body, t);
+
+====
+
+>>>>

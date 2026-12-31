@@ -3217,14 +3217,24 @@ int rt_lock_weak(rv* out, rv w) {
     return ST_OK;
 }
 
+static int native_drop(RObj* o);
+static void coll_open(RObj* o);
+
+/* R-9.13: Eine von Map oder Set abgeleitete Klasse hat keine Felder; an deren Stelle enden die schon
+ * eingefügten Einträge, vom letzten zum ersten wie in destruct */
 int rt_drop_fields(RObj* o, int64_t upto) {
     int st = ST_OK;
+    if (o->native) {
+        coll_open(o);
+        upto = o->len;
+    }
     for (int64_t k = upto - 1; k >= 0; k--) {
         if (k >= o->len) continue;
         rv x = o->slots[k];
         o->slots[k] = rv_moved();
         st |= rt_drop(x);
     }
+    if (o->native) st |= native_drop(o);
     return st;
 }
 
@@ -3267,9 +3277,6 @@ int rt_run_dtors(RObj* o, const RClass* from) {
     for (const RClass* c = from; c; c = c->base) st |= run_dtor(o, c);
     return st;
 }
-
-static int native_drop(RObj* o);
-static void coll_open(RObj* o);
 
 /* V-7: Destruktoren von der Klasse zur Basis, dann die Felder rückwärts; alle auch dann, wenn
  * einer scheitert (R-9.14) */

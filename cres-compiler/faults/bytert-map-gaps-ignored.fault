@@ -10,9 +10,9 @@ note: Put in for the short way of for over a Map.
 
 --- cres-compiler/interp/src/compiler/interp/ByteRuntime.cres
 <<<<
-        entryInto(d, k, o, Collections::placeAt(o, i));
-        return 0;
+        i64 p = Collections::placeAt(o, i);
+        if (colKinds[o.cls] == Nat::SET) {
 ====
-        entryInto(d, k, o, i);
-        return 0;
+        i64 p = i;
+        if (colKinds[o.cls] == Nat::SET) {
 >>>>

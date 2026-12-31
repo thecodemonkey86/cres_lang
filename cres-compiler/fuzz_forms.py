@@ -2010,6 +2010,144 @@ public:
                 body += [f"i64 {x} = {c}::{first[1]};", f"{x} += {n};", self.out(f"({x} * {c}::{first[1]}).toString()")]
         return [f"for (i64 {n} = 0; {n} < 3; {n}++) {{", *self.indent(body), "}"]
 
+    def blk_columns(self):
+        """A Map keeps its keys and its values apart, numbers without boxes (M67); an Entry is made when somebody looks
+        at one. Keys and values of every kind, values that begin as numbers and get null, places from at and getOrPut
+        behind gaps, several entries of one Map in sight at once, a Map that empties and starts again."""
+        n, s, a, c = self.fresh("n"), self.fresh("s"), self.fresh("m"), self.fresh("Ec")
+        self.need("Map", "Entry")
+        own = self.fresh("Ky")
+        keys = {own: (lambda i: f"new {own}({i})", "{x}.id.toString()"), "i64": (lambda i: str(i * wide), "{x}.toString()"), "i32": (lambda i: f"cast<i32>({i - 3})", "{x}.toString()"),
+                "ui8": (lambda i: str(i % 256), "{x}.toString()"), "bool": (lambda i: "true" if i % 2 else "false", "{x}.toString()"),
+                "char": (lambda i: "'" + chr(97 + i % 26) + "'", "{x}.toString()"), "string": (lambda i: f'"k{i}"', "{x}"),
+                "f64": (lambda i: f"{i}.5", "{x}.toString()"), "(i64, string)": (lambda i: f'({i}, "x")', "{x}.0.toString()")}
+        wide = self.pick(1, 1, 7, 4096)
+        K = self.pick("i64", "i64", "i64", own, *keys)
+        if K == own:
+            # ein Schlüssel, der seine Freigabe zeigt
+            self.decls.append("\n".join([f"class {own} {{", "    import Hashable;", f"    import Equatable<{own}>;", "public:", "    i64 id;", f"    constructor(i64 id) {{ this.id = id; }}",
+                                         '    destructor() { print("~key" + id.toString()); }', f"    i64 hash() {{ return id % {self.r(2, 9)}; }}", f"    bool equals({own} o) {{ return id == o.id; }}", "}"]))
+        V = self.pick("shared Nt", *["i64"] * (K != own), "f64", "ui8", "bool", "char", "f32", "i32", "string", "(i64, string)", "shared Nt", "i64?", "i64?", "f64?", "string?")
+        base = V[:-1] if V in ("i64?", "f64?") else V
+        value = lambda: "null" if base != V and self.chance(0.3) else self.TYPES[base][0](self)
+        key, shown = keys[K]
+        size = self.r(2, 7)
+        some = lambda: key(self.r(0, size + 1))
+        text = lambda x: f"{c}::opt({x})" if base != V else self.TYPES[V][2].replace("{x}", x)
+        if V == "string?":
+            self.need("Fm")
+        E = f"Entry<{K}, {V}>"
+        one = lambda e: shown.replace("{x}", f"{e}.key") + ' + "=" + ' + text(f"{e}.value")
+        self.decls.append("\n".join([f"class {c} {{", "public:", f"    Map<{K}, {V}> m;", "    i64 calls = 0;", f"    constructor() {{ m = new Map<{K}, {V}>(); }}",
+                                     *([f'    static string opt({V} x) {{ return x == null ? "null" : x.toString(); }}'] if base != V else []),
+                                     f"    ref {E}? nth(i64 n) {{ i64 i = 0; for ({E} e : m) {{ if (i == n) {{ return e; }} i++; }} return null; }}",
+                                     f'    static string one({E}? e) {{ return e == null ? "none" : {one("e")}; }}',
+                                     f"    static string two({E} a, {E} b) {{ return {one('a')} + \"/\" + {one('b')}; }}", "}"]))
+        h, m = self.fresh("h"), None
+        if self.chance(0.5):
+            make, m = f"{c} {h} = new {c}();", f"{h}.m"
+        else:
+            make, m = f"Map<{K}, {V}> {a} = new Map<{K}, {V}>();", a
+        body = [make, f'string {s} = "";', *[f"{m}.put({key(k)}, {self.TYPES[base][0](self)});" for k in range(size)]]
+        for _ in range(self.r(4, 10)):
+            e, f, w = self.fresh("e"), self.fresh("f"), self.fresh("w")
+            what = self.pick("put", "put", "remove", "remove", "get", "at", "place", "nested", "loop", "keys", "values", "clear", "entry", "split", "break")
+            if what == "put":
+                body.append(f"{m}.put({some()}, {value()});")
+            elif what == "remove":
+                body.append(f"discard {m}.remove({some()});")
+            elif what == "get" and V != "string?":
+                body.append(f'{{ {base}? {w} = {m}.get({some()}); {s} += {w} == null ? "- " : {self.TYPES[base][2].replace("{x}", w)} + " "; }}')
+            elif what == "get":
+                body.append(f"{s} += {m}.contains({some()}).toString();")
+            elif what in ("at", "place") and V == "shared Nt":
+                k = some()
+                make = self.pick(value(), f"{{ return {value()}; }}")
+                body.append(f"if ({m}.contains({k})) {{ {m}.at({k}).bump(); }}" if what == "at" else f"{m}.getOrPut({k}, () => {make}).bump();")
+            elif what in ("at", "place"):
+                k, change = some(), self.pick(*self.TYPES[base][1]) if base == V else f"q = {value()};"
+                change = re.sub(r"\bq\b", w, change)
+                if what == "at":
+                    body.append(f"if ({m}.contains({k})) {{ ref mut {V} {w} = mut {m}.at({k}); {change} }}")
+                else:
+                    body.append(f"{{ ref mut {V} {w} = mut {m}.getOrPut({k}, () => {value()}); {change} }}")
+            elif what == "nested":
+                body.append(f"for ({E} {e} : {m}) {{ for ({E} {f} : {m}) {{ if ({m}.length() < 5) {{ {s} += {c}::two({e}, {f}) + \" \"; }} }} {s} += {one(e)}; }}")
+            elif what == "loop":
+                body.append(f"for ({E} {e} : {m}) {{ {s} += {one(e)} + \" \"; }}")
+            elif what == "break":
+                body.append(f"for ({E} {e} : {m}) {{ if ({m}.length() > {self.r(1, 6)}) {{ {self.pick('continue', 'break')}; }} {s} += {one(e)} + \",\"; }}")
+            elif what == "split":
+                body.append(f"for (({K} {e}, {V} {f}) : {m}) {{ {s} += {shown.replace('{x}', e)} + \":\" + {text(f)} + \" \"; }}")
+            elif what == "keys" and K != own:
+                body.append(f"for ({K} {e} : {m}.keys()) {{ {s} += {shown.replace('{x}', e)} + \" \"; }}")
+            elif what == "values" and V != "shared Nt":
+                body.append(f"for ({V} {e} : {m}.values()) {{ {s} += {text(e)} + \" \"; }}")
+            elif what == "clear" and self.chance(0.4):
+                body += [f"{m}.clear();", f"{m}.put({some()}, {value()});"]
+            elif what == "entry" and m != a:
+                body.append(f"{{ ref {E}? {e} = {h}.nth({self.r(0, 3)}); ref {E}? {f} = {h}.nth({self.r(0, 6)}); {s} += {c}::one({e}) + {c}::one({f}) + \" \"; }}")
+        body += [f"for ({E} {(e := self.fresh('e'))} : {m}) {{ {s} += {one(e)} + \" \"; }}", self.out(f'{s} + {m}.length().toString()')]
+        return [f"for (i64 {n} = 0; {n} < 3; {n}++) {{", *self.indent(body), "}"]
+
+    def blk_lambda_result(self):
+        """The result of a lambda takes its type (R-10.5, R-10.3): an own object becomes shared, a shared one weak, an
+        i32 an f64, in `=> e` as in `{ return e; }` and with an inferred type. A Map keeps what getOrPut gets as it
+        comes, so a value in the wrong form ends too early or too late, or is read as another number."""
+        self.need("Map")
+        n, m, s, f, x = self.fresh("n"), self.fresh("m"), self.fresh("s"), self.fresh("f"), self.fresh("x")
+        made = lambda: f'new Nt("{self.pick("p", "q")}{self.r(0, 9)}")'
+        V = self.pick("shared Nt", "shared Nt", "shared Nt", "shared Nt?", "weak Nt", "f64", "i64", "shared (Nt, i64)", "(shared Nt, i64)")
+        before = {"f64": [f"i32 {s} = cast<i32>({n}) + 3;"], "i64": [f"i32 {s} = cast<i32>({n}) + 3;"]}.get(V, [f"shared Nt {s} = {made()};"])
+        own = {"weak Nt": s, "f64": s, "i64": s, "shared (Nt, i64)": f"({made()}, {self.r(0, 9)})", "(shared Nt, i64)": f"({made()}, {self.r(0, 9)})"}.get(V) or made()
+        other = {"f64": "2.5", "i64": "5000000000", "shared Nt?": self.pick("null", s)}.get(V, own if "(" in V else s)
+        cond = f"{n} {self.pick('==', '!=', '<')} 1"
+        named = self.chance(0.5) or V in ("weak Nt", "shared Nt?") or "(" in V
+        both = [own, other] if self.chance(0.5) else [other, own]
+        forms = [f"() => {own}", f"() => ({own})", f"() => {{ return {own}; }}", f"() => {{ if ({cond}) {{ return {both[0]}; }} return {both[1]}; }}"]
+        if V in ("shared Nt", "shared Nt?", "f64", "i64"):
+            forms.append(f"() => {cond} ? {both[0]} : {both[1]}")
+        body = [f"Map<i64, {V}> {m} = new Map<i64, {V}>();", *before]
+        for k in range(self.r(1, 3)):
+            form = self.pick(*forms) if named else self.pick(*forms[3:])
+            if self.chance(0.4) or not named:
+                g = self.fresh("f")
+                body += [f"{'var' if not named else f'Func<{V}>'} {g} = own {form};", f"discard {m}.getOrPut({k}, {g});"]
+            else:
+                body.append(f"discard {m}.getOrPut({k}, {form});")
+        if V == "weak Nt":
+            body += [f"{s} = {made()};", self.out(f"({m}.at(0).lock() == null).toString()")]
+        elif V in ("f64", "i64"):
+            body += [self.out(f"({m}.at(0) / {'2.0' if V == 'f64' else '2'}).toString()")]
+        elif V == "(shared Nt, i64)":
+            body += [f"shared Nt {x} = {m}.at(0).0;", f"{m}.clear();", self.out(f"{x}.n")]
+        else:
+            show = {"shared Nt": f"{x}.n", "shared Nt?": f'({x}?.n ?? "none")', "shared (Nt, i64)": f"{x}.0.n"}[V]
+            body += [f"{V} {x} = {m}.at(0);", f"{m}.clear();" if self.chance(0.7) else f"discard {m}.remove(0);", self.out(show)]
+        return [f"for (i64 {n} = 0; {n} < 3; {n}++) {{", *self.indent(body), "}"]
+
+    def blk_failed_map(self):
+        """The constructor of a class derived from Map or Set throws after some entries (R-9.13): they end like those of
+        a finished one, after the destructors of the finished base classes, from the last to the first."""
+        self.need("Map", "Set")
+        n, a, c, k, i = self.fresh("n"), self.fresh("Fa"), self.fresh("Fc"), self.fresh("Fk"), self.fresh("i")
+        self.decls.append("\n".join([f"class {k} {{", "    import Hashable;", f"    import Equatable<{k}>;", "public:", "    i64 id;", "    constructor(i64 id) { this.id = id; }",
+                                     '    destructor() { print("~key" + id.toString()); }', f"    i64 hash() {{ return id % {self.r(2, 9)}; }}", f"    bool equals({k} o) {{ return id == o.id; }}", "}"]))
+        K, key = self.pick((k, lambda x: f"new {k}({x})"), (f"shared {k}", lambda x: f"new {k}({x})"), ("i64", lambda x: x), ("string", lambda x: f'"k" + ({x}).toString()'))
+        V, value = self.pick(("Nt", lambda: 'new Nt("v")'), ("shared Nt", lambda: self.pick('new Nt("v")', "keep")), ("i64", lambda: "7"), ("(shared Nt, i64)", lambda: "(keep, 1)"))
+        whole = self.chance(0.7)
+        T = f"Map<{K}, {V}>" if whole else f"Set<{K}>"
+        put = lambda x: f"this.put({key(x)}, {value()});" if whole else f"this.add({key(x)});"
+        end = lambda x: [f'    destructor() {{ print("~{x} " + this.length().toString()); }}'] if self.chance(0.6) else []
+        gone = f" discard this.remove({key('1')});" if whole else f" this.remove({key('1')});"
+        gone = gone if self.chance(0.5) else ""
+        size = self.r(1, 5)
+        self.decls.append("\n".join([f"class {a} : {T} {{", "public:", f"    constructor(i64 at, shared Nt keep) {{ for (i64 {i} = 0; {i} < {size}; {i}++) {{ {put(i)} }}{gone} if (at == 0) {{ throw new Exception(\"base\"); }} }}", *end(a), "}"]))
+        self.decls.append("\n".join([f"class {c} : {a} {{", "public:", f"    constructor(i64 at, shared Nt keep) : base(at, keep) {{ {put('at + 20')}{self.pick('', ' ' + put('at + 30'))} if (at == 1) {{ throw new Exception(\"own\"); }} }}", *end(c), "}"]))
+        s, x = self.fresh("s"), self.fresh("x")
+        return [f'shared Nt {s} = new Nt("keep");', f"for (i64 {n} = 0; {n} < 3; {n}++) {{", *self.indent(["try {", f"    {c} {x} = new {c}({n}, {s});", "    " + self.out(f"{x}.length().toString()"),
+                "} catch (Exception e) {", "    " + self.out("e.message"), "}"]), "}", self.out(f"{s}.n")]
+
     def blk_builtin(self):
         """Built-in methods in a loop (M67): cresi learns the call of a Map, a Set or a StringBuilder the first time;
         a vector or a text gets an instruction of its own. Receivers behind ?., gaps in a Map, another class at the
@@ -2759,7 +2897,7 @@ public:
             return out + [self.out('"before"'), f"({v}w[{at}], {v}[0]) = ({rhs}, 1);", self.out('"after"')]
         return out + [self.out('"before"'), f"{target} {op} {rhs};", self.out('"after"')]
 
-    BLOCKS = ["numbers", "numbers", "stored", "stored", "builtin", "builtin", "generic_mut", "generic_mut", "as_temporary", "builtin_search", "case_binding", "case_binding", "compound_chain", "field_function", "held_receiver",
+    BLOCKS = ["lambda_result", "lambda_result", "failed_map", "columns", "columns", "numbers", "numbers", "stored", "stored", "builtin", "builtin", "generic_mut", "generic_mut", "as_temporary", "builtin_search", "case_binding", "case_binding", "compound_chain", "field_function", "held_receiver",
               "held_receiver", "borrowed_result", "borrowed_result", "null_at_borrow", "for_update", "shared_key", "tuple_target",
               "shared_part", "shared_part", "loop_type", "nan", "ref_wider", "bits", "condition_effect", "text_compound", "tuple_mut", "literals", "captured_ref",
               "base_lambda", "compare", "int_f32", "ctor_line", "owner_tuple", "deep_tuple", "long", "tuple_write", "shared_tuple", "copy_tuple", "temporaries",

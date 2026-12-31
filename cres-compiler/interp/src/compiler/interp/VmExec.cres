@@ -862,7 +862,7 @@ public:
                 if (it.colOf(o.cls) > 0) {
                     // Map und Set: nextEntry und advance
                     it.rv[fb + b] = Val::view(cv);
-                    it.rv[fb + a] = it.smallI64[128];
+                    it.rv[fb + a] = ByteRuntime::loopCursor();
                     break;
                 }
                 i64 begin = iterCode(mut it, o.cls, 0);

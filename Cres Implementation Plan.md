@@ -7055,3 +7055,47 @@ Open: in the body of a generic class the lowering does not know the element type
 - **Mutants.** Of 110 mutants of the raw slots, the tests find 71; `l264`, `l67` and `l371` to `l374` were added for this. The remaining 39 change no behaviour: the general way or `box` catches them, the place only becomes slower, or no caller reaches the case. `mutate_codegen.py --impl vmlower`: 213 of 303 found, the remaining 90 are listed as equivalent.
 - **Checked.** All with the final state: all conformance tests in `cresi` (2,992), also with `CRES_CHECK_ACCESS=1`; the new tests also in `cresc` and natively; `compare_c.py --interp` (2,607); 2,186 runs with `--check-invariants` as before part 2; all tables of `combos.py`, including the one of the locks (9,195 cases); `steps.py` for `cresi`; `fuzz_lang.py` in all profiles (1,142 programs) and 1,500 programs of the new form alone; `fuzz_coll.py` (1,244), `fuzz_mut.py` (1,337) and `dap-fuzz` (605 sessions); `check.py cli`, `dap`, `debug`, `stack`, `fmt` and `lsp`. No difference. Not checked: Linux; the CI does that.
 - **Open.** Tuples and the entries of a `Map` are still boxed; the plan provides steps of their own for them. They would speed up `put` and `push` of tuples. `getOrPut` stays slow.
+
+**Part 2, continued: entries of a `Map` (31.12.2026).** Numbers in a `Map` are now plain numbers as well. A `Map` no longer keeps entry objects. Language and messages stay the same.
+
+| Measurement | before | now | `cresc run` |
+|---|---|---|---|
+| `Map<i64, i64>`: `put` of a new key | 1,010 ns | 360 ns | 1,170 ns |
+| `put` of an existing key | 710 ns | 320 ns | 1,260 ns |
+| `get` | 650 ns | 500 ns | 1,220 ns |
+| Loop over keys and values, per entry | 940 ns | 440 ns | 1,050 ns |
+| `values()`, per entry | 350 ns | 30 ns | 70 ns |
+| `m.at(k)` | 1,090 ns | 1,020 ns | 1,240 ns |
+| `getOrPut` of a new key | 3,930 ns | 3,480 ns | 2,060 ns |
+| `remove` | 1,430 ns | 1,450 ns | 1,670 ns |
+| `Map<i64, f64>`: `put` | 1,010 ns | 280 ns | 1,130 ns |
+| `Map<string, i64>`: `put` | 940 ns | 780 ns | 930 ns |
+| `Map<i64, C>` with a class `C`: `get` | 1,390 ns | 790 ns | 1,310 ns |
+| Memory per entry, `Map<i64, i64>` | 1,340 bytes | 20 to 50 bytes | 455 bytes |
+| Memory per entry, `Map<string, i64>` | 1,380 bytes | 370 bytes | 499 bytes |
+| Memory per entry, `Map<i64, C>` | 1,910 bytes | 905 bytes | 725 bytes |
+| `bench/`, geometric mean against the state before M67 | 0.53 | 0.52 | – |
+
+Measured with 100,000 entries and keys 7 apart. In `bench/interp.py` with 50,000 keys without gaps, `put` takes 220 ns (1,020 before) and `get` 290 (480 before).
+
+- **Storage.** The values are in the object of the `Map` like the elements of a vector, so numbers are raw. The keys are in the index (`Host`). An integer, a `bool`, `char` or `byte` is there only as its hash value, because it is its own hash value; other keys are in `keys`. When a `Map<i64, i64?>` gets its first `null`, the values return to the boxed form.
+- **An entry is made only when somebody looks at it** (`ByteRuntime.entryOf`). It owns nothing and is not released. A loop uses its object again in every round. This is allowed because no program can keep a borrowed entry: the checker rejects storing it (R-5.3), capturing it in an `own` lambda (R-10.9), binding it again (R-8.19) and `copy` (R-7.11).
+- **Check mode.** `CRES_CHECK_ACCESS=1` and `crescc test --interp` make lent entries invalid as soon as the number of entries changes. A trial without locks shows that an old entry is then reported. Normally the lock already refuses the change.
+- **Goals.** (5) is now met: `put` 360 and `get` 500 ns, 800 required. (8) Still slower than `cresc run` are `getOrPut` and `m.at(k) += x` (1,470 against 1,360 ns), because there the lambda and the place are expensive, and in one series `Set.remove` (1,360 against 1,330 ns). (11) `cresi` builds in 73.0 s, 72.3 s before; `crescc` and its starting point are unchanged.
+- **`Set`.** Its elements stay boxed. The loop over it is faster. `remove` was 3% faster in one series and 10% slower in the other, `add` 25% faster and 12% slower; measured alone, `add` is as fast as before.
+- **Tests.** New are chapter 13 `l375` to `l381`. `fuzz_lang.py --profile forms` now generates programs with all kinds of keys and values of a `Map`, and `check.py dap` checks how the entries are shown. The fault catalogue has four new entries and two are adapted; the profile `forms` finds each of the six in at most 49 s.
+- **Mutants.** Of 177 mutants the tests find 118. The remaining 59 change no behaviour: the general way catches them, the place only becomes slower, or they concern a second safeguard.
+- **A fault during the work.** `--check-invariants` did not know the keys in the index and reported one reference too few in 13 tests. `Invariants.check` now counts them.
+- **Two older faults, found and fixed afterwards** (see the addendum): `m.getOrPut(k, () => new C())` on a `Map<K, shared C>` released the new object too early, and when the constructor of a class derived from `Map` failed, the destructors of the values already inserted did not run.
+- **Checked.** With the final state: all conformance tests in `cresi` (3,054), also with `CRES_CHECK_ACCESS=1`; the seven new tests also in `cresc` and natively; `compare_c.py --interp` (2,649); all tables of `combos.py`, including the one of the locks (9,195 cases); `steps.py` for `cresi`; `fuzz_lang.py` in all profiles (623 programs) and 1,460 programs of the new form alone and 180 further ones natively; `fuzz_mut.py` (4,238 mutants) and `dap-fuzz` (198 sessions); `check.py cli`, `dap`, `debug`, `stack`, `fmt` and `lsp`; `run_tests.py` and `spec_check.py`. Apart from the first of the two older faults, no difference. Not checked: Linux; the CI does that.
+- **Open.** Tuples and the elements of a `Set` are still boxed. `getOrPut` and places from `at` stay slow.
+
+**Addendum: two older faults fixed (31.12.2026).** The work on the entries of the `Map` showed both, and both were there before.
+
+- **Lambda with an expression as its body.** `m.getOrPut(k, () => new C())` on a `Map<K, shared C>` stored the new object as an own instead of a shared value. When the entry ended, the object ended too, although others still held it; natively the program could crash. This affected `crescc` and `cresi`. Also affected were `weak` (the reference stayed valid although the object was gone), `shared (A, B)` and lambdas with an inferred result type such as `own () => c ? new C() : s`. It only showed with `getOrPut`, because every other caller converts the result once more.
+- **Cause.** For every value that an owner takes, the checker records the target type; `crescc` and `cresi` go by it. It did so for `return e;`, but not for `=> e` nor for the values of an inferred result type. Now all of them are treated alike, in `cresc` too: there the result was already right, only the order of the release relative to the temporaries of the body could differ.
+- **Failed constructor.** When the constructor of a class derived from `Map` or `Set` throws, the entries already put in now end as at the end of the lifetime, after the destructors of the finished base classes. This needs no new rule: R-9.13 demands the release of the finished base part, and the entries belong to it. R-13.17 now says so explicitly. Before, in all three runtimes only the fields ended, and such a class has none.
+- **Tests.** New are chapter 9 `l56` and `l57`, chapter 10 `l31` and chapter 13 `l382`. `fuzz_lang.py --profile forms` has two new forms (results of lambdas, failed constructors of `Map` and `Set`), and the workaround for `getOrPut` is gone. The catalogue of faults has four new entries; one of them changes the C runtime, which `faults.py` could not do before.
+- **Speed.** The C code only changes for programs with such lambdas (9 of 134 compared), for none of `bench/`. Their bytecode is the same as well. `cresi` itself was 1 to 2 % slower in two measurements; two copies of the same executable differed by 0.8 % on average.
+- **Checked** on Windows: all 3,058 conformance tests in `cresc`, natively and in `cresi`; `compare_c.py --interp` (2,657 comparisons); all tables of `combos.py` in `cresc` and `cresi`, four of them natively too; `steps.py` for `cresi`; `fuzz_lang.py` in all profiles (666 programs) and 180 programs of the new forms in all three runtimes; `fuzz_mut.py` (983 mutants); all mutants of the checkers and of the code generation (3,059); `check.py cli`, `dap`, `debug`, `stack`, `fmt` and `lsp`; `run_tests.py` and `spec_check.py`. No difference. Of the mutants only `cgen:assignTo:+22:drop-call:0` survives, which always survives on Windows because it only leaks memory.
+- **Not checked:** `dap-fuzz`. On Linux only eight programs for the two faults ran, with ASan and UBSan and without memory errors; the CI checks the rest.

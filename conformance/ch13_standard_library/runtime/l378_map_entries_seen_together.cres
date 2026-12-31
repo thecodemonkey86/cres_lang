@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.10
+// Erwartet: Ausgabe "1=14 6=15 none 1=14\n01 02 04 05 06 0=0 16 1=14 24 26 2=5 46 4=10 56 5=1 6=15 \n42705\n0 114 205 410 501 615 \n14 -9 -9 14 \n0=0 5=1 2=5 4=10 1=14 6=15 \n30849"; Exit-Code 0
+// Mehrere Einträge derselben Map sind zugleich zu sehen: aus verschachtelten Schleifen, aus einer Methode mit
+// dem Ergebnis ref Entry, in einem Lambda und als Argument. Jeder zeigt seinen
+// Schlüssel und Wert, auch in einer Schleife, die danach weiterläuft.
+using cres.collections.Map;
+using cres.collections.Entry;
+class Numbers {
+public:
+    Map<i64, i64> m;
+    constructor() { this.m = new Map<i64, i64>(); for (i64 i = 0; i < 7; i++) { m.put(i, (i * 37) % 23); } discard m.remove(3); }
+    ref Entry<i64, i64>? above(i64 x) { for (Entry<i64, i64> e : m) { if (e.value > x) { return e; } } return null; }
+}
+class Run { public:
+    static string text(Entry<i64, i64>? e) { return e == null ? "none" : e.key.toString() + "=" + e.value.toString(); }
+    static bool less(Entry<i64, i64> a, Entry<i64, i64> b) { return a.value < b.value; }
+    static i64 call(Func<i64> f) { return f(); }
+    static i64 walk(Map<i64, i64> m, i64 level) {
+        i64 sum = 0;
+        for (Entry<i64, i64> e : m) {
+            if (level > 0 && e.key % 2 == 0) { sum = sum + Run::walk(m, level - 1); }
+            sum = sum * 3 % 100003 + e.key * e.value;
+        }
+        return sum;
+    }
+}
+i32 main(string[] args) {
+    Numbers n = new Numbers();
+    {
+        ref Entry<i64, i64>? a = n.above(13);
+        ref Entry<i64, i64>? b = n.above(14);
+        ref Entry<i64, i64>? c = n.above(50);
+        print(Run::text(a) + " " + Run::text(b) + " " + Run::text(c) + " " + Run::text(a));
+    }
+    ref Map<i64, i64> m = n.m;
+    string pairs = "";
+    for (Entry<i64, i64> x : m) {
+        for (Entry<i64, i64> y : m) {
+            if (Run::less(x, y) && x.key < y.key) { pairs = pairs + x.key.toString() + y.key.toString() + " "; }
+        }
+        pairs = pairs + Run::text(x) + " ";
+    }
+    print(pairs);
+    print(Run::walk(m, 3).toString());
+    string calls = "";
+    for (Entry<i64, i64> e : m) { calls = calls + Run::call(() => e.key * 100 + e.value).toString() + " "; }
+    print(calls);
+    string split = "";
+    for ((i64 k, i64 v) : m) { for ((i64 k2, i64 v2) : m) { if (k2 == k + 1) { split = split + (v2 - v).toString() + " "; } } }
+    print(split);
+    string order = "";
+    m.seq().sortedBy((Entry<i64, i64> e) => e.value).forEach((Entry<i64, i64> e) => { order = order + Run::text(e) + " "; });
+    print(order);
+    i64 best = 0;
+    for (i64 round = 0; round < 3; round++) {
+        for (Entry<i64, i64> e : m) { if (e.value > 10) { best = best + e.key; break; } }
+        for (Entry<i64, i64> e : m) { if (e.key < 2) { continue; } best = best * 2 + e.value; }
+    }
+    print(best.toString());
+    return 0;
+}

@@ -3369,6 +3369,32 @@ i32 main(string[] args) {
 }
 """
 
+# cresi keeps the keys and the values of a Map apart and shows its entries all the same (M67)
+DAP_MAP_PROGRAM = """using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+i32 main(string[] args) {
+    Map<i64, i64> numbers = new Map<i64, i64>();
+    for (i64 i = 5; i < 8; i++) {
+        numbers.put(i, i * 10);
+    }
+    discard numbers.remove(6);
+    Map<string, Box> boxes = new Map<string, Box>();
+    boxes.put("x", new Box(1));
+    Map<i64, i64> empty = new Map<i64, i64>();
+    print(numbers.length().toString() + boxes.length().toString() + empty.length().toString());
+    return 0;
+}
+"""
+
 DAP_CELL_PROGRAM = """class Box {
 public:
     i64 n;
@@ -3618,6 +3644,22 @@ def check_dap(crescc):
         client.request("continue", {"threadId": thread})
         dap_expect("exit code with two threads", client.event("exited")["body"]["exitCode"], 0)
         dap_expect("output with two threads", client.output("stdout"), "20200\n")
+        client.close()
+
+        # The entries of a Map: without the removed one, a number like any other value (M67)
+        program = tmp / "maps.cres"
+        program.write_text(DAP_MAP_PROGRAM, encoding="utf-8")
+        at_print = next(i + 1 for i, line in enumerate(DAP_MAP_PROGRAM.splitlines()) if "print(" in line)
+        client = dap_start(crescc, program, {program: [{"line": at_print}]})
+        body = client.stopped("breakpoint")
+        local = client.locals(client.frames(body["threadId"])[0]["id"])
+        shown = {}
+        for name in ("numbers", "boxes", "empty"):
+            entries = client.variables(local[name]["variablesReference"]) if local[name]["variablesReference"] else {}
+            shown[name] = {n: [client.variables(e["variablesReference"])[f]["value"] for f in ("key", "value")] for n, e in entries.items()}
+        dap_expect("entries of a Map", shown, {"numbers": {"[0]": ["5", "50"], "[1]": ["7", "70"]}, "boxes": {"[0]": ['"x"', "Box"]}, "empty": {}})
+        client.request("continue", {"threadId": body["threadId"]})
+        dap_expect("exit code with maps", client.event("exited")["body"]["exitCode"], 0)
         client.close()
 
         # A shared value (M63, R-4.53) is shown as its value, not as the cell that holds it: two

@@ -1,0 +1,17 @@
+id: bytert-entry-of-round-before
+runtime: cresi
+fix: 2026-12-31
+found: made for M67
+tests: ch13_standard_library/runtime/l375_map_with_every_basic_type, ch13_standard_library/runtime/l105_map_entry_views
+shows: output
+tool: forms
+cause: A loop over a Map used the object of its Entry again without filling it; every round saw the first key and value.
+note: Put in for the columns of a Map (M67): it keeps keys and values apart and makes an Entry only when somebody looks at one.
+
+--- cres-compiler/interp/src/compiler/interp/ByteRuntime.cres
+<<<<
+        fillEntry(e, o, h, h.gaps.length == 0 ? i : h.placeOf(i));
+        return 0;
+====
+        return 0;
+>>>>

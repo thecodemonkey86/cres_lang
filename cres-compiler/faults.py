@@ -54,7 +54,8 @@ and runs the tests of its fix, which must fail (status `tests only`; otherwise t
 
 Where a fault does not change what crescc writes, its program cannot show it. So the tools get
 --same with today's crescc and build natively only the programs whose C code the fault changes
-(unchanged.py); a fault in the C runtime would need the full run (--no-same).
+(unchanged.py). A fault in the C runtime changes no C code of crescc: its programs are built with a
+runtime of their own (CRES_HOME is a directory with the changed copy), and the tools make the full run.
 
 Tools (--tools, default forms,combos,access,alias,cmp,fuzz,locks,operands,aborts,shared,choices; in the
 order of their cost per finding: the profiles forms and alias found most faults of CGen in less time
@@ -258,6 +259,12 @@ def restore(saved):
         open(p, "w", encoding="utf-8", newline="").write(s)
 
 
+def home(f, d):
+    """CRES_HOME for the programs of this fault: crescc takes the C runtime from there, so a fault in the
+    runtime needs a home of its own"""
+    return os.path.join(d, "home") if any("/runtime/" in p for p, _, _ in f["edits"]) else ROOT
+
+
 def build(f, copy):
     """crescc and cresi with the fault, in WORK/out/ID; an unchanged partner is copied"""
     d = os.path.join(WORK, "out", f["id"])
@@ -271,6 +278,11 @@ def build(f, copy):
             os.remove(p)
     log = ""
     t = time.time()
+    own = home(f, d)
+    if own != ROOT:
+        shutil.rmtree(own, ignore_errors=True)
+        shutil.copytree(os.path.join(copy, "runtime"), os.path.join(own, "cres-compiler", "runtime"))
+        shutil.copytree(os.path.join(ROOT, "cresc", "std"), os.path.join(own, "cresc", "std"))
     if rt in ("native", "both"):
         code, out, _ = run([crescc, "build", "--release", "-o", os.path.join(d, "crescc" + EXE), copy], env, 1800)
         log += out
@@ -342,7 +354,7 @@ def check(f, d):
     td, n = test_dir(f, d)
     if n == 0:
         return None, "no tests (shown by a program of its own)"
-    env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(d, "checkcache"))
+    env = dict(os.environ, CRES_HOME=home(f, d), CRES_BUILD_CACHE=os.path.join(d, "checkcache"))
     shutil.rmtree(env["CRES_BUILD_CACHE"], ignore_errors=True)
     if s in ("asan", "lsan"):
         env["CRES_SANITIZE"] = "address"
@@ -359,7 +371,7 @@ def check(f, d):
     msg = f"{failed} of {int(m.group(1)) + failed} tests of the fix fail"
     if failed > 0:
         # only the fault may make them fail, not a missing file or program
-        code, out, _ = run([os.path.join(HERE, "build", "crescc" + EXE), "test"] + mode + [td], env, 900)
+        code, out, _ = run([os.path.join(HERE, "build", "crescc" + EXE), "test"] + mode + [td], dict(env, CRES_HOME=ROOT), 900)
         if code != 0:
             return False, f"{msg}, but not all pass without the fault either: {out[-300:]}"
     elif f["runtime"] in ("cresi", "both"):
@@ -380,7 +392,7 @@ def steps(f, d):
     td, n = test_dir(f, d)
     if n == 0:
         return None, "no tests (shown by a program of its own)"
-    env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(d, "stepscache"))
+    env = dict(os.environ, CRES_HOME=home(f, d), CRES_BUILD_CACHE=os.path.join(d, "stepscache"))
     shutil.rmtree(env["CRES_BUILD_CACHE"], ignore_errors=True)
     shown, notes = False, []
     # one after the other, each with a file of its own: a backend that compares does not stand in for one
@@ -408,7 +420,7 @@ def steps(f, d):
 def tool_cmd(f, d, tool, args):
     rt = f["runtime"]
     exe = os.path.join(d, "crescc" + EXE)
-    env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(d, "bcache"))
+    env = dict(os.environ, CRES_HOME=home(f, d), CRES_BUILD_CACHE=os.path.join(d, "bcache"))
     py = [sys.executable, "-X", "utf8"]
     skips = []
     for t in f["tests"] + SKIP_ALWAYS:
@@ -422,8 +434,8 @@ def tool_cmd(f, d, tool, args):
             return None
         env["CRES_CHECK_ACCESS"] = "1"
         return py + [os.path.join(HERE, "compare_c.py"), "--interp", "--exe", exe, "-j", jobs, "--fr", "50"] + skips, env
-    # today's crescc for --same: the edits change the compiler, never the C runtime
-    same = [] if args.no_same or any("/runtime/" in p for p, _, _ in f["edits"]) else ["--same", os.path.join(HERE, "build", "crescc" + EXE)]
+    # today's crescc for --same: it compares what crescc writes, and a fault in the C runtime is not in there
+    same = [] if args.no_same or home(f, d) != ROOT else ["--same", os.path.join(HERE, "build", "crescc" + EXE)]
     if tool in TABLES:
         impls = ",".join((["native", "release"] if native else []) + (["cresi"] if interp else []))
         if interp:
@@ -473,7 +485,7 @@ def today_deviates(cmd, env, out, limit):
         c.remove("--stop")
         if "--same" in c:
             del c[c.index("--same"):c.index("--same") + 2]
-        code, text, _ = run(c, env, limit)
+        code, text, _ = run(c, dict(env, CRES_HOME=ROOT), limit)
         log += f"\n\nseed {seed} with today's crescc:\n{text}"
         hit, crashed = judge(code, text)
         if crashed or code == -9:
@@ -568,7 +580,7 @@ def main():
         stamp = hashlib.sha256((sources + repr((f["runtime"], f["edits"]))).encode("utf-8")).hexdigest()
         d = os.path.join(WORK, "out", f["id"])
         mark = os.path.join(d, "stamp")
-        if not args.rebuild and os.path.isfile(mark) and open(mark).read() == stamp:
+        if not args.rebuild and os.path.isfile(mark) and open(mark).read() == stamp and os.path.isdir(home(f, d)):
             return d, 0.0, "", ""
         k = copies.get()
         try:

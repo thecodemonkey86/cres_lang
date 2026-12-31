@@ -1,0 +1,19 @@
+id: val-map-pack-leaves-keys
+runtime: cresi
+fix: 2026-12-31
+found: made for M67
+tests: ch13_standard_library/runtime/l341_map_and_set_like_lists, ch13_standard_library/runtime/l376_map_of_numbers_gets_a_null
+shows: output
+tool: forms
+cause: When the entries of a Map moved together after many removals, the keys stayed at their old places; each value got the key of another one.
+note: Put in for the columns of a Map (M67): it keeps keys and values apart and makes an Entry only when somebody looks at one.
+
+--- cres-compiler/interp/src/compiler/interp/Val.cres
+<<<<
+                if (keys.length > 0 && w != r) {
+                    keys.swap(w, r);
+                }
+====
+                if (keys.length > 0 && w != r) {
+                }
+>>>>

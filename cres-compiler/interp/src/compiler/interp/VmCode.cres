@@ -609,7 +609,7 @@ public:
         }
         shared Val[] finals = VmExec::finals(it, b, fn.paramKind.length);
         bool whole = fn.cls == o.cls;
-        Unwind u = it.undoCtor(o, baseDone ? level - 1 : -1, whole ? lay.levelEnd[level] : 0, err);
+        Unwind u = it.undoCtor(o, baseDone ? level - 1 : -1, whole, err);
         VmExec::setFinals(mut it, b, finals);
         if (whole) {
             o.dying = true;

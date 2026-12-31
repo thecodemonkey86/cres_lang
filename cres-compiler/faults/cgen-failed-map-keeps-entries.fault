@@ -1,0 +1,20 @@
+id: cgen-failed-map-keeps-entries
+runtime: native
+fix: 2026-12-31
+found: M67, while the entries of a Map were moved into columns
+tests: ch09_exceptions/runtime/l56_constructor_of_map_class_fails, ch09_exceptions/runtime/l57_failed_map_constructor_and_failing_destructor
+shows: output
+tool: forms
+cause: When the constructor of a class derived from Map or Set threw, the entries already put in were not released (R-9.13).
+
+--- cres-compiler/runtime/cres_rt.c
+<<<<
+        coll_open(o);
+        upto = o->len;
+    }
+    for (int64_t k = upto - 1; k >= 0; k--) {
+====
+        coll_open(o);
+    }
+    for (int64_t k = upto - 1; k >= 0; k--) {
+>>>>

@@ -260,7 +260,7 @@ public:
 }
 ```
 
-Einträge werden in Einfügereihenfolge durchlaufen (V-13.2); `put` mit einem vorhandenen Schlüssel behält die Position. Endet die Lebenszeit der Map, werden die Einträge von hinten nach vorn freigegeben, bei `clear()` von vorn nach hinten; in jedem Eintrag geht der Wert vor dem Schlüssel, ebenso bei den Argumenten von `put`, wenn `hash` oder `equals` eine Ausnahme wirft (ergänzt am 24.12.2026). Eine Klasse, die von `Map` ableitet, hat keine eigenen Felder (R-13.14).
+Einträge werden in Einfügereihenfolge durchlaufen (V-13.2); `put` mit einem vorhandenen Schlüssel behält die Position. Endet die Lebenszeit der Map, werden die Einträge von hinten nach vorn freigegeben, bei `clear()` von vorn nach hinten; in jedem Eintrag geht der Wert vor dem Schlüssel, ebenso bei den Argumenten von `put`, wenn `hash` oder `equals` eine Ausnahme wirft (ergänzt am 24.12.2026). Eine Klasse, die von `Map` ableitet, hat keine eigenen Felder (R-13.14). Wirft ihr Konstruktor, gehören die schon eingefügten Einträge zum fertigen Basisanteil (R-9.13): Sie werden wie am Ende der Lebenszeit freigegeben, nach den Destruktoren der Basisklassen, die schon fertig waren (präzisiert am 31.12.2026).
 
 Kosten bei n Einträgen (ergänzt am 24.12.2026): `get`, `at(key)`, `contains` und `put` brauchen im Mittel konstante Zeit. `remove` sucht ebenso schnell und verschiebt danach im Mittel höchstens O(√n) Einträge im Speicher, gleich an welcher Stelle der Eintrag steht. `remove` ruft `hash` nur für den übergebenen Schlüssel auf und `equals` nur für Schlüssel mit demselben Hashwert, in der Reihenfolge der Einträge.
 

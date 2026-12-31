@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-9.14, V-7
+// Erwartet: Ausgabe "deep 2\n  key 31\n  link\n  key 22\n  key 21\n  link"; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: from link; during cleanup also DestructorError: An exception escaped a destructor: from link"; Exit-Code 2
+// Tief in einer Kette von Maps wirft der Destruktor einer davon: Schlüssel und Werte aller ihrer Einträge werden
+// trotzdem freigegeben.
+using cres.collections.Map;
+using cres.core.Equatable;
+using cres.core.Hashable;
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    bool loud;
+    constructor(i64 id, bool loud) { this.id = id; this.loud = loud; }
+    destructor() { if (loud) { print("  key " + id.toString()); } }
+    i64 hash() { return id; }
+    bool equals(Key other) { return id == other.id; }
+}
+class Link : Map<Key, Link> {
+public:
+    constructor() { }
+    destructor() { if (this.length() == 3) { print("  link"); throw new Exception("from link"); } }
+}
+class Run { public:
+    static void deep(i64 n) {
+        Link root = new Link();
+        for (i64 i = 1; i <= n; i++) {
+            Link next = new Link();
+            next.put(new Key(i * 10, i <= 3), root);
+            next.put(new Key(i * 10 + 1, i <= 3), new Link());
+            if (i <= 2) { next.put(new Key(i * 10 + 2, true), new Link()); }
+            root = next;
+        }
+        print("deep " + root.length().toString());
+    }
+}
+i32 main(string[] args) {
+    Run::deep(5000);
+    return 0;
+}

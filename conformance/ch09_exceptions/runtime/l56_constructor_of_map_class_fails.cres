@@ -1,0 +1,110 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.13, R-13.17, R-13.18
+// Aussage: R-9.13/a, R-9.13/b
+// Erwartet: Ausgabe "at 1\n  box 3\n  key 3\n  box 2\n  box 1\n  key 1\nfirst\nat 2\n  box 2\n  box 3\n  key 3\n  box 1\n  key 1\nremoved\nat 3\n  box 2\n  ~First 3\n  box 4\n  key 4\n  box 3\n  key 3\n  box 1\n  key 1\nsecond\nat 4\n  box 2\nmade 3\n  ~Second 3\n  ~First 3\n  box 4\n  key 4\n  box 3\n  key 3\n  box 1\n  key 1\n  key 2\n  key 1\n  key 0\nkeys\n  box 8\nshares\nnumbers 1000\n  box 12\n  box 11\n  box 10\nholder\nend 7\n  box 7\n  key 2"; Exit-Code 0
+// Wirft der Konstruktor einer von Map oder Set abgeleiteten Klasse, enden die schon eingefügten Einträge
+// wie am Lebensende der Map: nach den Destruktoren der fertigen Basisklassen, vom letzten zum ersten, der
+// Wert vor dem Schlüssel. Ein entfernter Eintrag endet nur einmal.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.core.Equatable;
+using cres.core.Hashable;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("  key " + id.toString()); }
+    i64 hash() { return id; }
+    bool equals(Key other) { return id == other.id; }
+}
+
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("  box " + id.toString()); }
+}
+
+class First : Map<shared Key, Box> {
+public:
+    constructor(i64 at, shared Key gone) {
+        this.put(new Key(1), new Box(1));
+        this.put(gone, new Box(2));
+        this.put(new Key(3), new Box(3));
+        if (at == 1) { throw new Exception("first"); }
+        discard this.remove(gone);
+        if (at == 2) { throw new Exception("removed"); }
+    }
+    destructor() { print("  ~First " + this.length().toString()); }
+}
+
+class Second : First {
+public:
+    constructor(i64 at, shared Key gone) : base(at, gone) {
+        this.put(new Key(4), new Box(4));
+        if (at == 3) { throw new Exception("second"); }
+    }
+    destructor() { print("  ~Second " + this.length().toString()); }
+}
+
+class Keys : Set<shared Key> {
+public:
+    constructor(i64 n) {
+        for (i64 i = 0; i < n; i++) { this.add(new Key(i)); }
+        throw new Exception("keys");
+    }
+}
+
+// Zahlen als Schlüssel, geteilte Werte: Nur der eigene Verweis endet
+class Shares : Map<i64, shared Box> {
+public:
+    constructor(shared Box keep) {
+        this.put(1, keep);
+        this.put(2, new Box(8));
+        throw new Exception("shares");
+    }
+}
+
+class Numbers : Map<i64, i64> {
+public:
+    constructor(i64 n) {
+        for (i64 i = 0; i < n; i++) { this.put(i, i * i); }
+        throw new Exception("numbers " + this.length().toString());
+    }
+}
+
+// Eine Map in einem Feld endet mit den gesetzten Feldern
+class Holder {
+public:
+    Map<i64, Box> boxes = new Map<i64, Box>();
+    Box last;
+    constructor() {
+        boxes.put(1, new Box(10));
+        boxes.put(2, new Box(11));
+        last = new Box(12);
+        throw new Exception("holder");
+    }
+}
+
+i32 main(string[] args) {
+    shared Key gone = new Key(2);
+    for (i64 at = 1; at <= 4; at++) {
+        print("at " + at.toString());
+        try {
+            Second s = new Second(at, gone);
+            print("made " + s.length().toString());
+        } catch (Exception e) {
+            print(e.message);
+        }
+    }
+    try { Keys k = new Keys(3); } catch (Exception e) { print(e.message); }
+    shared Box keep = new Box(7);
+    try { Shares k = new Shares(keep); } catch (Exception e) { print(e.message); }
+    try { Numbers k = new Numbers(1000); } catch (Exception e) { print(e.message); }
+    try { Holder k = new Holder(); } catch (Exception e) { print(e.message); }
+    print("end " + keep.id.toString());
+    return 0;
+}
