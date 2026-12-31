@@ -471,7 +471,7 @@ jobs:
         run: python3 -X utf8 cres-compiler/combos.py --inferred --jobs 4
       - name: Operands that a later operand changes (R-8.2, R-8.4; cresc, crescc, cresi and natively in both modes)
         # what uses the value x its type x the place it was read from x how a later operand changes that
-        # place: the use sees the value from before the change (12480 cases)
+        # place: the use sees the value from before the change (15480 cases)
         if: matrix.part == 'operands'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache

@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.20, R-4.52, R-8.4, R-6.11
+// Aussage: R-8.20/a, R-8.20/c, R-4.52/a
+// Erwartet: Ausgabe "string aba\nshared aba\nlambda aba\nnarrowed aba\nnarrowed lambda aba\nparen aba\ncaptured aba\nself ababababacd\nloop ab012\nthrown cd"; Exit-Code 0
+// `x += e` rechnet mit dem Text, den x vor e hatte, auch wenn e die Variable ändert: bei string, shared string und
+// einem verengten string? gleich. Der alte Text lebt, bis die Verbindung fertig ist.
+class Texts {
+public:
+    static string text(string s) { return s + ""; }
+    static string set(mut string x) { x = Texts::text("cd"); return "a"; }
+    static string setShared(mut shared string x) { x = Texts::text("cd"); return "a"; }
+    static string setOptional(mut string? x) { x = Texts::text("cd"); return "a"; }
+    static string run(Func<string> f) { return f(); }
+    static void go(Func<void> f) { f(); }
+}
+
+i32 main(string[] args) {
+    string a = Texts::text("ab");
+    a += Texts::set(mut a);
+    print("string " + a);
+    shared string b = Texts::text("ab");
+    b += Texts::setShared(mut b);
+    print("shared " + b);
+    shared string c = Texts::text("ab");
+    c += Texts::run(() => { c = Texts::text("cd"); return "a"; });
+    print("lambda " + c);
+    string? d = Texts::text("ab");
+    if (d != null) {
+        d += Texts::setOptional(mut d);
+        print("narrowed " + d);
+    }
+    string? e = Texts::text("ab");
+    if (e != null) {
+        e += Texts::run(() => { e = Texts::text("cd"); return "a"; });
+        print("narrowed lambda " + e);
+    }
+    shared string f = Texts::text("ab");
+    ((f)) += Texts::setShared(mut f);
+    print("paren " + f);
+    shared string g = Texts::text("ab");
+    Texts::go(() => { g += Texts::setShared(mut g); });
+    print("captured " + g);
+    shared string h = Texts::text("ab");
+    h += h;
+    h += h + Texts::setShared(mut h) + h;
+    print("self " + h);
+    shared string k = Texts::text("ab");
+    for (i64 i = 0; i < 3; i++) {
+        k += Texts::run(() => { k = Texts::text("zz"); return i.toString(); });
+    }
+    print("loop " + k);
+    shared string m = Texts::text("ab");
+    try {
+        m += Texts::run(() => { m = Texts::text("cd"); throw new Exception("x"); });
+    } catch (Exception x) {
+        print("thrown " + m);
+    }
+    return 0;
+}

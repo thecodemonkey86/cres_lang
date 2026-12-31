@@ -5339,6 +5339,7 @@ private:
             i64 vt = expr(value, tt);
             discard requireAt(vt, tt, value.line, value.col);
             movedTarget(target, narrowed, "the assigned expression");
+            textTarget(target, tt);
         } else {
             i64 vt = types.error();
             if (isLiteral(value)) {
@@ -5358,6 +5359,17 @@ private:
         i64 id = localIdOf(target);
         if (id >= 0) {
             assigned(id, tt);
+        }
+    }
+
+    // Der Typ der Variablen links von += an einem Text für den Codegenerator, auch bei shared string und
+    // einem verengten string?: lvalue vermerkt nur einen Grundtyp. Ohne ihn hält die Zuweisung den alten
+    // Text nicht fest, und ein Wert, der die Variable ändert, gibt ihn vor dem Verbinden frei (R-8.20)
+    void textTarget(Node target, i64 t) mut {
+        if (target.kind == "paren") {
+            textTarget(target.kids[0], t);
+        } else if (quiet == 0 && target.kind == "name" && target.id >= 0 && findLocal(target.text) >= 0) {
+            setType(target.id, t);
         }
     }
 

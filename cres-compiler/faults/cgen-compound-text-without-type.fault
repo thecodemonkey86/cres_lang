@@ -1,0 +1,16 @@
+id: cgen-compound-text-without-type
+runtime: native
+fix: 2026-12-31
+found: while looking for a table that finds cgen-shared-string-place (the type sstring of --operands)
+tests: ch08_statements/runtime/l69_text_kept_during_compound_assignment
+shows: output
+tool: operands
+cause: The checker recorded the type of a variable on the left of += only for a plain primitive type. For shared string and a narrowed string? the code generator did not know that the target is a text and did not keep the old one: a value that sets the variable (x += f(mut x)) freed it before the two were joined.
+
+--- cres-compiler/front/src/compiler/sema/Checker.cres
+<<<<
+            movedTarget(target, narrowed, "the assigned expression");
+            textTarget(target, tt);
+====
+            movedTarget(target, narrowed, "the assigned expression");
+>>>>

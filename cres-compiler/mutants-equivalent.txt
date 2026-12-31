@@ -476,6 +476,12 @@ crescc:lambdaGivesSlice:+3:relop:0  # Y
 crescc:lambdaGivesSlice:+3:relop:1  # Y
 crescc:lambdaGivesSlice:+3:logic:0  # Y
 crescc:keeps:+1:relop:2  # P: weak auf den Fehlertyp
+# AE: Typvermerk an einer Variablen als Ziel (lvalue) nur im Vorlauf einer Schleife. Bei einem Text mit += setzt ihn
+#     textTarget ohnehin (l69). Bei den übrigen Grundtypen bestimmt er nur, ob die Codeerzeugung den schnellen Weg nimmt:
+#     Den Wert wandelt sie an seiner eigenen Stelle in den Typ des Ziels um, und rt_arith prüft den Überlauf nach dem Typ
+#     des alten Werts. Geprobt am 31.12.2026: --operands nativ in beiden Modi (15.480 Fälle), breitere Ziele und Überläufe
+#     an erfassten Variablen; shared i64 und ein verengtes i64? haben den Vermerk nie und rechnen ebenso.
+crescc:lvalue:+54:relop:0  # AE
 
 # ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
 # V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist

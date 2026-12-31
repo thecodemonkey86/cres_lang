@@ -1,10 +1,10 @@
 id: cgen-shared-string-place
 runtime: native
 fix: 2026-12-28
-found: the forms mix... of combos.py --locks (a string index into c ? s.f : t with a shared string t)
+found: the forms mix... of combos.py --locks (a string index into c ? s.f : t with a shared string t); since that index is kept elsewhere, only += and $"..." show it (the type sstring of --operands)
 tests: ch05_ownership/runtime/l252
 shows: output
-tool: locks
+tool: operands
 cause: shared string did not count as string (R-4.52), so an index was not taken from the text read before it but from the place read after it, a choice locked the object it read from, and s.f += e read the old text after e had freed it.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

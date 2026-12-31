@@ -3326,6 +3326,8 @@ OP_TYPES = {
     "f64":    ("f64", (("1.5", 1.5), ("8.5", 8.5), ("2.25", 2.25)), "x.toString()", None),
     "bool":   ("bool", (("true", True), ("false", False), ("true", True)), "x.toString()", None),
     "string": ("string", (("OpU::text(\"ab\")", "ab"), ("OpU::text(\"cd\")", "cd"), ("\"a\"", "a")), "\"'\" + x + \"'\"", ""),
+    # before string `shared` changes nothing (R-4.52): the same rules, but another type for the code generator
+    "sstring": ("shared string", (("OpU::text(\"ab\")", "ab"), ("OpU::text(\"cd\")", "cd"), ("\"a\"", "a")), "\"'\" + x + \"'\"", None),
     "ni64":   ("i64?", (("OpU::someNumber()", 2), ("null", None), ("4", 4)), "(x == null ? \"null\" : x.toString())", None),
     "nstring": ("string?", (("OpU::someText()", "ab"), ("null", None), ("\"a\"", "a")), "(x == null ? \"null\" : \"'\" + x + \"'\")", None),
     "pair":   ("(i64, string)", (("(2, OpU::text(\"ab\"))", (2, "ab")), ("(5, OpU::text(\"cd\"))", (5, "cd")), ("OpU::third()", (4, "a"))),
@@ -3335,14 +3337,15 @@ OP_TYPES = {
 }
 OP_INTS = ("i64", "i32")
 OP_NUMS = ("i64", "i32", "f64")
-OP_TEXTS = ("i64", "i32", "f64", "bool", "string")
+OP_STRINGS = ("string", "sstring")
+OP_TEXTS = ("i64", "i32", "f64", "bool") + OP_STRINGS
 
 
 def op_show(t, v):
     """Text of a value as OpU::s_<t> prints it."""
     if v is None:
         return "null"
-    if t in ("string", "nstring"):
+    if t in OP_STRINGS + ("nstring",):
         return f"'{v}'"
     if t == "pair":
         return f"{v[0]}{v[1]}"
@@ -3395,12 +3398,12 @@ OP_USES = {
     "preplus":  (OP_INTS, "r = OpU::s_{t}(++{A} + {C});", lambda t, a, c, p: op_show(t, a + c)),
     "pretarget": (("i64",), "w[++{A}] = 90 + {C}; r = OpU::list(w[..]);", lambda t, a, c, p: op_vec(lambda w: op_put(w, a, 90 + c))),
     "coalesce": (("ni64",), "r = OpU::two_ni64({A} ?? 9, {C});", lambda t, a, c, p: op_two(t, a, c)),
-    "plus":     (OP_NUMS + ("string",), "r = OpU::s_{t}({A} + {C});", lambda t, a, c, p: op_show(t, a + c)),
-    "plusagain": (OP_NUMS + ("string",), "r = OpU::s_{t}({A} + {C} + {A});", lambda t, a, c, p: op_show(t, a + c + p)),
+    "plus":     (OP_NUMS + OP_STRINGS, "r = OpU::s_{t}({A} + {C});", lambda t, a, c, p: op_show(t, a + c)),
+    "plusagain": (OP_NUMS + OP_STRINGS, "r = OpU::s_{t}({A} + {C} + {A});", lambda t, a, c, p: op_show(t, a + c + p)),
     "wideplus": (("i32",), "r = ({A} + ({C} + OpU::half())).toString();", lambda t, a, c, p: op_text(a + c + 0.5)),
-    "eq":       (("i64", "i32", "f64", "bool", "string", "pair", "enum"), "r = ({A} == {C}).toString();",
+    "eq":       (OP_TEXTS + ("pair", "enum"), "r = ({A} == {C}).toString();",
                  lambda t, a, c, p: op_text(a == c)),
-    "less":     (OP_NUMS + ("string",), "r = ({A} <= {C}).toString();", lambda t, a, c, p: op_text(a <= c)),
+    "less":     (OP_NUMS + OP_STRINGS, "r = ({A} <= {C}).toString();", lambda t, a, c, p: op_text(a <= c)),
     "text":     (OP_TEXTS, 'r = $"{{A}},{{C}}";', lambda t, a, c, p: f"{op_text(a)},{op_text(c)}"),
     "range":    (("i64",), "for (i64 n : Seq::range({A}, {C})) { r = r + n.toString() + \";\"; }", lambda t, a, c, p: "".join(f"{x};" for x in range(a, c))),
     "slice":    (("i64",), "r = OpU::list(w[{A}..{C}]);", lambda t, a, c, p: "".join(f"{10 + x};" for x in range(a, c))),
@@ -3411,7 +3414,7 @@ OP_USES = {
     "insert":   (("i64",), "w.insert({A}, {C}); r = OpU::list(w[..]);", lambda t, a, c, p: op_vec(lambda w: w.insert(a, c))),
     "put":      (("i64",), "k.put({A}, {C}); r = (k.get(2) ?? 0).toString();", lambda t, a, c, p: str(c)),
     "stages":   (("i64",), "r = w.seq().skip({A}).take({C}).count().toString();", lambda t, a, c, p: str(min(c, 8 - a))),
-    "op":       (OP_NUMS + ("string",), "{P} += {C}; r = OpU::s_{t}({A});", lambda t, a, c, p: op_show(t, a + c)),
+    "op":       (OP_NUMS + OP_STRINGS, "{P} += {C}; r = OpU::s_{t}({A});", lambda t, a, c, p: op_show(t, a + c)),
 }
 
 OP_LENDS = ("arg", "argagain", "method", "ctor", "base", "fvalue", "direct", "generic", "choice")
@@ -3432,6 +3435,7 @@ OP_CHANGES = {
 # declared type, {1} the first value; the use stands in the block at {U}
 OP_PLACES = {
     "local":    ("{D} x = {1};\n{U}", "x"),
+    "narrowed": ("{D}? x = {1};\nif (x == null) {\n    return;\n}\n{U}", "x"),
     "param":    None,
     "mutparam": None,
     "refmut":   ("{D} y = {1};\n{ ref mut {D} x = mut y;\n{U} }", "x"),
@@ -3466,8 +3470,11 @@ def op_excluded(t, use, place):
     # such an argument is lent, a later change is an error (--loans)
     if t in ("pair", "enum", "shared") and use in OP_LENDS:
         return True
+    # the change ends the narrowing of the variable, and only op= narrows it again (R-8.20/c)
+    if place == "narrowed" and use != "op":
+        return True
     # a parameter is written only as `own T`, and there is no `own shared T` and no `ref mut shared T`
-    return t == "shared" and place in ("param", "refmut", "refelem")
+    return t in ("shared", "sstring") and place in ("param", "refmut", "refelem")
 
 
 def op_expected(c):
@@ -3577,7 +3584,7 @@ enum OpE {
 ''']
     for t, (ty, values, _, _) in OP_TYPES.items():
         # the arguments of base(...) are operands, too
-        own = "own " if t not in ("pair", "enum", "shared") else ""
+        own = "own " if t not in ("pair", "enum", "shared", "sstring") else ""
         second = f"OpU::first_{t}(b, replace(mut a, {values[1][0]}))" if own else "b"
         P.append(f'''class OpH_{t} {{
 public:
