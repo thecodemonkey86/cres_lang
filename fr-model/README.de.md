@@ -31,7 +31,31 @@ py -X utf8 compare.py 2000 --run        # zusätzlich Ausführung mit crescc run
 | [Testbericht](test-report.de.txt) · [English](test-report.txt) | Ausgabe eines frühen Laufs von `run_tests.py` und `fuzz.py` (22.11.2026) |
 | `fcres/to_cres.py` | Übersetzung von FCres in Cres (Kapitel 5, Abschnitt 7, rückwärts) |
 | `compare.py` | Vergleich mit `crescc`: gleiches Urteil für übersetzte Programme |
+| `places/` | Referenzmodell für Orte, Schreibrecht und Leihen; `cres-compiler/combos.py` leitet daraus die Urteile der Entscheidungstabellen ab (V-14.8) |
+| `transfer/` | Referenzmodell für die Übertragbarkeit (R-16.7 bis R-16.10, M68), siehe unten |
 | [Vergleichsbericht](comparison-report.de.txt) · [English](comparison-report.txt) | Ausgabe des ersten Vergleichs (21.11.2026, noch gegen `cresc`) |
+
+## Übertragbarkeit (`transfer/`)
+
+Welche Werte in einen anderen Thread gehen dürfen, entscheidet R-16.7. Die Prüfer rechnen dabei mit offenen Typ-Parametern und an einigen Stellen mit Näherungen, die nur zu viel ablehnen (Entwurfsentscheidungen §24z). Das Modell geht einen anderen Weg: Es setzt für jeden offenen Typ-Parameter geschlossene Typen ein, bildet alle Klassen, die dann zum geprüften Typ gehören, und sucht darin einen Wert, der nicht übertragbar ist. Findet es keinen, darf ein Prüfer den Typ annehmen; nennt es einen, muss er ihn ablehnen. Jedes Nein nennt den Weg dorthin.
+
+```
+py -X utf8 transfer/test_model.py                         # Modell gegen feste Fälle, die Gegenlesung und eine erschöpfende Suche
+py -X utf8 transfer/compare.py --count 1000               # Zufallsprogramme jeder Art gegen cresc und crescc
+py -X utf8 transfer/compare.py --kind generic --show 5      # ein Programm mit den Urteilen des Modells
+py -X utf8 ../cres-compiler/combos.py --transfer          # Entscheidungstabelle (Aussagenkatalog 2.2)
+```
+
+| Pfad | Zweck |
+|---|---|
+| `transfer/terms.py` | Typen, Klassen und Programme; Ausgabe als Cres-Quelltext |
+| `transfer/model.py` | das Modell; oben steht, welcher Satz aus R-16.7 in welcher Funktion steckt |
+| `transfer/table.py` | Dimensionen und Fälle der Entscheidungstabelle |
+| `transfer/programs.py` | Zufallsgeneratoren: `closed` (geschlossene Typen), `generic` (Prüfung in generischem Code), `growing` (Typargumente, die ohne Ende wachsen) |
+| `transfer/compare.py` | Vergleich mit den Prüfern; Endcode 1 bei einer Abweichung |
+| `transfer/test_model.py`, `transfer/crosscheck.txt` | Prüfung des Modells; 120 Urteile eines Lesers, der nur die Kapitel kannte |
+
+`compare.py` unterscheidet, was es findet. Eine Abweichung ist ein Typ, den ein Prüfer annimmt und das Modell nicht, oder einer, den er ohne benannten Grund ablehnt. Gezählt, aber keine Abweichung ist eine Ablehnung, die auf einer Näherung aus §24z oder auf der offenen Frage F-56 beruht. `open` heißt, dass das Modell selbst keine Antwort hat, weil ein Typ zu schnell wächst.
 
 ## Textform
 

@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (der Typ des Felds node hat genau 500 Teile, so viele vergleicht die Prüfung noch mit allen Ebenen: A und B sind verschieden).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Node<T> {
+public:
+    T? value;
+}
+
+// Das Typargument von Node wächst ohne Ende, wenn es ein Vektor ist
+class Child<U> : Node<U[]> {
+public:
+    Node<U[][]>? next;
+}
+
+class Hidden<A, C> : Node<(A, A, A, A, A, A, A, A, A, C)> {
+public:
+    shared Box? box;
+}
+
+// A und B haben 49 Teile, C hat 48; mit den zehn Plätzen und dem Tupel selbst sind es 500
+class Outer<A, B, C> {
+public:
+    Node<(A, B, B, B, B, B, B, B, B, C)>? node;
+}
+
+class Middle<W, X, Y> {
+public:
+    Outer<(W, W, W, W, W, W, W), (X, X, X, X, X, X, X), (Y, Y, Y, Y, Y, Y, Y, Y)>? outer;
+}
+
+i32 main(string[] args) {
+    Check::test(new Middle<(i64, i64, i64, i64, i64, i64), (i32, i32, i32, i32, i32, i32), (i32, i32, i32, i32, i32)>());
+    return 0;
+}

@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (Typargumente werden hier nur kürzer oder bleiben gleich, also werden auch zehn Ebenen ganz verglichen: Aus T[][][][][][][][][][] wird nie ein string[][][][][][][][][]).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin Inner<T, S> {
+}
+
+mixin Outer<U, V> {
+    import Inner<U[], V>;
+}
+
+// Zusammen gibt das Inner<X[], i32>: eine Ebene weniger auf dem Weg hierher, eine mehr im Feld
+class Same<X> {
+    import Outer<X, i32>;
+public:
+    Inner<X[], i32>? next;
+}
+
+class Hidden {
+    import Inner<string[][][][][][][][][], i32>;
+public:
+    shared Box? box;
+}
+
+class Run<T : Transferable> {
+public:
+    static void pass(own Inner<T[][][][][][][][][][], i32> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

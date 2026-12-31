@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-6.20
+// Aussage: R-16.7/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Child<i32?> hat ein Feld vom Typ Plain<i32?>, und Hidden ist einer).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Plain<T> {
+public:
+    T? value;
+}
+
+class Hidden : Plain<i32?> {
+public:
+    shared Box? box;
+}
+
+class Base<T> {
+public:
+    T? value;
+}
+
+class Child<U> : Base<U?> {
+public:
+    Plain<U>? plain;
+}
+
+i32 main(string[] args) {
+    Check::test(new Child<i32?>()); // FEHLER
+    return 0;
+}

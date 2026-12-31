@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/e
+// Erwartet: fehlerfrei (auch SortedMap, SortedSet und StringBuilder sind mit übertragbaren Typargumenten übertragbar).
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.sync.Transferable;
+using cres.text.StringBuilder;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Item<K : Comparable<K> & Transferable, V : Transferable> {
+public:
+    SortedMap<K, V>? map;
+}
+
+i32 main(string[] args) {
+    Check::test(new SortedMap<i32, string[]>());
+    Check::test(new SortedSet<string>());
+    Check::test(new StringBuilder());
+    Check::test(new Item<string, i32>());
+    return 0;
+}

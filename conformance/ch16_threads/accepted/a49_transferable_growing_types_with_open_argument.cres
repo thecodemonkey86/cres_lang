@@ -1,0 +1,88 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k, R-16.7/i
+// Erwartet: fehlerfrei (wie a46, mit einem Typargument T?, das die Zahl der Grid-Typen nicht erhöht: Es bleiben 999).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+// Z wächst ohne Ende: neun Typen mit acht Ebenen. SetA bis SetG machen aus einem i32 ein string; von den sechs
+// Feldern in Start aus sind so 111 Verteilungen auf A bis G zu erreichen
+class Grid<A, B, C, D, E, F, G, Z, P> {
+public:
+    Grid<A, B, C, D, E, F, G, Z[], P>? next;
+}
+
+class SetA<B, C, D, E, F, G, Z, P> : Grid<i32, B, C, D, E, F, G, Z, P?> {
+public:
+    Grid<string, B, C, D, E, F, G, Z, P?>? other;
+}
+
+class SetB<A, C, D, E, F, G, Z, P> : Grid<A, i32, C, D, E, F, G, Z, P?> {
+public:
+    Grid<A, string, C, D, E, F, G, Z, P?>? other;
+}
+
+class SetC<A, B, D, E, F, G, Z, P> : Grid<A, B, i32, D, E, F, G, Z, P?> {
+public:
+    Grid<A, B, string, D, E, F, G, Z, P?>? other;
+}
+
+class SetD<A, B, C, E, F, G, Z, P> : Grid<A, B, C, i32, E, F, G, Z, P?> {
+public:
+    Grid<A, B, C, string, E, F, G, Z, P?>? other;
+}
+
+class SetE<A, B, C, D, F, G, Z, P> : Grid<A, B, C, D, i32, F, G, Z, P?> {
+public:
+    Grid<A, B, C, D, string, F, G, Z, P?>? other;
+}
+
+class SetF<A, B, C, D, E, G, Z, P> : Grid<A, B, C, D, E, i32, G, Z, P?> {
+public:
+    Grid<A, B, C, D, E, string, G, Z, P?>? other;
+}
+
+class SetG<A, B, C, D, E, F, Z, P> : Grid<A, B, C, D, E, F, i32, Z, P?> {
+public:
+    Grid<A, B, C, D, E, F, string, Z, P?>? other;
+}
+
+// Mit weniger als sechs Ebenen wäre nicht mehr zu sehen, dass Z hier ein anderer Typ ist
+// Das letzte Typargument ist immer T?: Für P kommen nur T und T? in Frage, und beides gibt wieder T?
+class Hidden<P> : Grid<string, string, string, string, string, string, string, string[][][][][], P> {
+public:
+    shared Box? box;
+}
+
+class Last { }
+
+class Start<T : Transferable> {
+public:
+    Grid<i32, i32, i32, i32, i32, string, i32, i32, T?>? s0;
+    Grid<i32, i32, i32, i32, i32, i32, string, i32, T?>? s1;
+    Grid<string, i32, i32, i32, string, i32, i32, i32, T?>? s2;
+    Grid<i32, string, i32, i32, string, i32, i32, i32, T?>? s3;
+    Grid<i32, i32, string, i32, string, i32, i32, i32, T?>? s4;
+    Grid<i32, i32, i32, string, string, i32, i32, i32, T?>? s5;
+    Last? last;
+}
+
+class Run {
+public:
+    static void pass<T : Transferable>(own Start<T> x) {
+        Check::test(x);
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

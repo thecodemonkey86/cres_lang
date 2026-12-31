@@ -31,7 +31,31 @@ py -X utf8 compare.py 2000 --run                  # Also compare execution with 
 | [Test report](test-report.txt) · [Deutsch](test-report.de.txt) | Output of an early run of `run_tests.py` and `fuzz.py` (22.11.2026) |
 | `fcres/to_cres.py` | Translation of FCres into Cres (Chapter 5, Section 7, backwards) |
 | `compare.py` | Comparison with `crescc`: same verdict for translated programs |
+| `places/` | Reference model for places, write permission and loans; `cres-compiler/combos.py` derives the verdicts of the decision tables from it (V-14.8) |
+| `transfer/` | Reference model for transferability (R-16.7 to R-16.10, M68), see below |
 | [Comparison report](comparison-report.txt) · [Deutsch](comparison-report.de.txt) | Output of the first comparison (21.11.2026, still against `cresc`) |
+
+## Transferability (`transfer/`)
+
+R-16.7 decides which values may go to another thread. The checkers compute with open type parameters and, at some places, with approximations that only reject too much (Design Decisions §24z). The model takes another way: it puts closed types in the place of every open type parameter, forms all classes that then belong to the checked type, and looks for a value among them that is not transferable. If it finds none, a checker may accept the type; if it names one, the checker has to reject it. Every no names the way there.
+
+```
+py -X utf8 transfer/test_model.py                         # Model against fixed cases, the cross-check and an exhaustive search
+py -X utf8 transfer/compare.py --count 1000               # Random programs of every kind against cresc and crescc
+py -X utf8 transfer/compare.py --kind generic --show 5      # One program with the verdicts of the model
+py -X utf8 ../cres-compiler/combos.py --transfer          # Decision table (rule catalog 2.2)
+```
+
+| Path | Purpose |
+|---|---|
+| `transfer/terms.py` | Types, classes and programs; output as Cres source text |
+| `transfer/model.py` | The model; its head says which sentence of R-16.7 is in which function |
+| `transfer/table.py` | Dimensions and cases of the decision table |
+| `transfer/programs.py` | Random generators: `closed` (closed types), `generic` (checks in generic code), `growing` (type arguments that grow without end) |
+| `transfer/compare.py` | Comparison with the checkers; exit code 1 for a deviation |
+| `transfer/test_model.py`, `transfer/crosscheck.txt` | Check of the model; 120 verdicts of a reader who knew only the chapters |
+
+`compare.py` tells apart what it finds. A deviation is a type that a checker accepts and the model does not, or one that it rejects without a named reason. A rejection that rests on an approximation from §24z or on the open question F-56 is counted, but it is no deviation. `open` means that the model itself has no answer because a type grows too fast.
 
 ## Text form
 

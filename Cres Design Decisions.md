@@ -997,6 +997,18 @@ Laid down on 30.12.2026 after the reviewer's counter-check at the state 75769adf
 - [E] R-16.7, R-7.30: An open type parameter of a subclass counts as non-transferable even if the method being checked constrains the same type parameter of its own class to `Transferable` with `where`. Both checkers applied this constraint to other values of the same class too.
 - [E] R-7.25, R-7.26, R-4.41: Constraints hold at every place, also in the head of a class and in imports, and whatever the order of the declarations. Both checkers checked the types from the heads at the first method with `where`, and so before the fields, constructors and variants of the other classes and enums were known; `Transferable`, `new()` and `Copyable` wrongly counted as satisfied there, and `weak E` before an enum with data that is declared later was wrongly an error. They also did not check `new()` if the type argument itself was a type parameter (`Maker<U>` without `U : new()`). Which classes R-16.7 counts now rests on these constraints.
 
+## 24aa. Transferability described more precisely (31.12.2026)
+
+Laid down on 31.12.2026 with M68. The reference model `fr-model/transfer/` derives verdicts from R-16.7 to R-16.10 without looking at the checkers, and a reader judged 120 cases by the chapters alone. Both times places stood out where the text said less than both checkers do, or something else. The following points describe the behaviour so far; no verdict changes.
+
+- [E] R-16.7, V-16.6 (F-49): For classes, mixins and exceptions the text still said that a field with `shared` makes the type non-transferable. What matters is whether the type of the field is transferable; a field `shared i32` is.
+- [E] R-16.7: The greatest fixpoint holds not only for mixins (F-19) but for every type that contains itself. Otherwise `class Node { Node? next; }` could not be judged.
+- [E] R-16.7: If a subclass counts only with types that satisfy its constraints, that also holds for the types of its fields. A constraint does not determine a type parameter, though: in `class Child<U : Of<V>, V> : Base<U>`, `V` counts as in the body, even if only one type is possible for `U`.
+- [E] R-16.7: The chapter now says about the rest of a type that grows without end what only §24z said so far: it has to be transferable itself with all its parts. So with `class Node<T> { Node<T[]>? next; }`, `Node<shared Box>` is not transferable, although no field holds a `T`.
+- [E] R-16.7: A class counts for a mixin also if it imports it through another one. `SortedMap`, `SortedSet` and `StringBuilder` are classes like any other; only `Map` and `Set` do not hold their entries in fields.
+- [E] R-16.10: A generic exception class is checked at its definition like generic code. Rejected: to check every choice of type arguments on its own; the error would then not stand at the class that has it.
+- Open (F-56): does the constraint `Transferable` count when other types are in question? With `T : Transferable`, both checkers also consider in generic code that `T` is not transferable. At a class below they do not judge uniformly: with `class Kid<U : Transferable> : Base<U?, U?>`, `Base<T, T?>` is allowed and `Base<T?, T>` is not. That is not unsafe, because there is no value with a violated constraint.
+
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 
 Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

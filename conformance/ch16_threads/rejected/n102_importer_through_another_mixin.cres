@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Bad importiert Source<i32> über More<i32> und hält einen shared-Verweis).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+mixin Source<T> {
+    T? get();
+}
+
+mixin More<T> {
+    import Source<T>;
+}
+
+class Good {
+    import Source<i32>;
+public:
+    i32? get() { return null; }
+}
+
+class Bad {
+    import More<i32>;
+public:
+    shared Box? box;
+    i32? get() { return null; }
+}
+
+i32 main(string[] args) {
+    own Source<i32> x = new Good();
+    Check::test(x); // FEHLER
+    return 0;
+}

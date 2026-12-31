@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Typ des Felds node hat 501 Teile, einen zu viel; vom oberen Teil aus ist A nicht von B zu unterscheiden).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Node<T, V> {
+public:
+    T? value;
+}
+
+// Das Typargument von Node wächst ohne Ende, wenn es ein Vektor ist
+class Child<U, V> : Node<U[], V> {
+public:
+    Node<U[][], V>? next;
+}
+
+class Hidden<A, C, V> : Node<(A, A, A, A, A, A, A, A, A, C), V> {
+public:
+    shared Box? box;
+}
+
+// A und B haben 49 Teile, C hat 48; mit den zehn Plätzen, dem Tupel selbst und dem i32 sind es 501
+class Outer<A, B, C> {
+public:
+    Node<(A, B, B, B, B, B, B, B, B, C), i32>? node;
+}
+
+class Middle<W, X, Y> {
+public:
+    Outer<(W, W, W, W, W, W, W), (X, X, X, X, X, X, X), (Y, Y, Y, Y, Y, Y, Y, Y)>? outer;
+}
+
+i32 main(string[] args) {
+    Check::test(new Middle<(i64, i64, i64, i64, i64, i64), (i32, i32, i32, i32, i32, i32), (i32, i32, i32, i32, i32)>()); // FEHLER
+    return 0;
+}

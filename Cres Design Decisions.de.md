@@ -997,6 +997,18 @@ Festgelegt am 30.12.2026 nach der Gegenprobe des Reviewers am Stand 75769adf. Si
 - [E] R-16.7, R-7.30: Ein offener Typ-Parameter einer Unterklasse gilt auch dann als nicht übertragbar, wenn die Methode, die gerade geprüft wird, denselben Typ-Parameter ihrer eigenen Klasse mit `where` auf `Transferable` beschränkt. Beide Prüfer übernahmen diese Schranke auch für fremde Werte derselben Klasse.
 - [E] R-7.25, R-7.26, R-4.41: Schranken gelten an jeder Stelle, auch im Kopf einer Klasse und in Importen, und unabhängig von der Reihenfolge der Deklarationen. Beide Prüfer prüften die Typen aus den Köpfen schon bei der ersten Methode mit `where` und damit, bevor die Felder, Konstruktoren und Varianten der übrigen Klassen und Enums bekannt waren; `Transferable`, `new()` und `Copyable` galten dort zu Unrecht als erfüllt, und `weak E` vor einem später deklarierten Enum mit Daten war zu Unrecht ein Fehler. Außerdem prüften sie `new()` nicht, wenn das Typargument selbst ein Typ-Parameter war (`Maker<U>` ohne `U : new()`). Auf diesen Schranken beruht jetzt, welche Klassen R-16.7 zählt.
 
+## 24aa. Übertragbarkeit genauer beschrieben (31.12.2026)
+
+Festgelegt am 31.12.2026 mit M68. Das Referenzmodell `fr-model/transfer/` leitet Urteile aus R-16.7 bis R-16.10 ab, ohne auf die Prüfer zu sehen, und ein Leser hat 120 Fälle nur nach den Kapiteln beurteilt. Beide Male fielen Stellen auf, an denen der Text weniger oder anderes sagte, als beide Prüfer tun. Die folgenden Punkte beschreiben das bisherige Verhalten; kein Urteil ändert sich.
+
+- [E] R-16.7, V-16.6 (F-49): Bei Klassen, Mixins und Ausnahmen stand noch, ein Feld mit `shared` mache den Typ nicht übertragbar. Es kommt darauf an, ob der Typ des Felds übertragbar ist; ein Feld `shared i32` ist es.
+- [E] R-16.7: Der größte Fixpunkt gilt nicht nur für Mixins (F-19), sondern für jeden Typ, der sich selbst enthält. Sonst wäre `class Node { Node? next; }` nicht zu beurteilen.
+- [E] R-16.7: Zählt eine Unterklasse nur mit Typen, die ihre Schranken erfüllen, gilt das auch für die Typen ihrer Felder. Eine Schranke legt aber keinen Typ-Parameter fest: In `class Child<U : Of<V>, V> : Base<U>` gilt `V` wie im Rumpf, auch wenn für `U` nur ein Typ in Frage kommt.
+- [E] R-16.7: Vom Rest eines endlos wachsenden Typs steht jetzt im Kapitel, was bisher nur §24z sagte: Er muss mit allen seinen Teilen selbst übertragbar sein. Mit `class Node<T> { Node<T[]>? next; }` ist also `Node<shared Box>` nicht übertragbar, obwohl kein Feld einen `T` hält.
+- [E] R-16.7: Eine Klasse zählt für ein Mixin auch, wenn sie es über ein anderes importiert. `SortedMap`, `SortedSet` und `StringBuilder` sind Klassen wie andere; nur `Map` und `Set` halten ihre Einträge nicht in Feldern.
+- [E] R-16.10: Eine generische Ausnahmeklasse wird an ihrer Definition geprüft wie generischer Code. Verworfen: jede Belegung einzeln zu prüfen; der Fehler stünde dann nicht bei der Klasse, die ihn hat.
+- Offen (F-56): Zählt die Schranke `Transferable`, wenn es um andere Typen geht? Mit `T : Transferable` rechnen beide Prüfer in generischem Code auch damit, dass `T` nicht übertragbar ist. An einer Klasse darunter urteilen sie nicht einheitlich: Mit `class Kid<U : Transferable> : Base<U?, U?>` ist `Base<T, T?>` erlaubt und `Base<T?, T>` nicht. Unsicher ist das nicht, weil es keinen Wert mit verletzter Schranke gibt.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

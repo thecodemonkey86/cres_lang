@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.10, R-16.8
+// Aussage: R-16.10/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (T ist ohne Transferable nicht übertragbar, auch wenn das Programm nur Failed<i32> benutzt).
+using cres.sync.Transferable;
+
+class Failed<T> : Exception {
+public:
+    T? value; // FEHLER
+    constructor(string message) : base(message) { }
+}
+
+i32 main(string[] args) {
+    Failed<i32> a = new Failed<i32>("a");
+    return a.value == null ? 0 : 1;
+}

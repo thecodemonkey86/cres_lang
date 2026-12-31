@@ -1,0 +1,10 @@
+# Konformitätstest Kapitel 15 – muss übersetzt werden.
+# Regel: R-13.94, R-16.7
+# Erwartet: fehlerfrei (ein Parcel ist mit jedem Inhalt übertragbar, auch wenn der Inhalt es nicht ist).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

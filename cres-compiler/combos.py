@@ -62,6 +62,13 @@ Usage (from the repository root or from cres-compiler/):
                                                             to be handed over (form x value x what fails x
                                                             where, R-9.11): which destructors run when, in
                                                             every runtime
+  python -X utf8 cres-compiler/combos.py --transfer         values for another thread (relation x type
+                                                            argument in the head x constraint x field x
+                                                            checked type x use, R-16.7 to R-16.10): verdict,
+                                                            rule and named class in cresc and crescc, against
+                                                            fr-model/transfer. With --part push the full
+                                                            product of head, constraint, field and checked
+                                                            type and every pair with relation and use
   options: --cresc EXE --crescc EXE --std DIR (other builds, e.g. an old state for a cross-check)
            --impls cresc,crescc,cresi,native,release,nocompact,nospec   --jobs N   --keep DIR
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
@@ -4715,6 +4722,121 @@ def ch_render(c):
 CH_TABLE = ("choices", ch_expected, lambda: CH_PRELUDE, ch_render, ch_name)
 
 
+# ---------------------------------------------------------------------------------------------
+# M68: values for another thread (R-16.7 to R-16.10). The cases and their programs are in
+# fr-model/transfer/table.py, the verdicts in fr-model/transfer/model.py. Only the checkers decide here,
+# so there is no runtime part.
+
+TF_NAMED = re.compile(r": (\w+) (?:is derived from|imports) \w+ and is not transferable")
+
+
+def tf_cases(part, only=None):
+    from transfer import table
+    cases = table.all_cases()[0]
+    if part == "push":
+        cases = table.selection(cases, random.Random(68))
+    if only:
+        rx = re.compile(only)
+        cases = [c for c in cases if rx.search(table.case_id(c))]
+    return cases
+
+
+def tf_program(groups):
+    """(program text, {line: case id}, {case id: number of its family in the program})"""
+    from transfer import table
+    p, asked = table.program([c for g in groups for c in g])
+    text, at = table.text(p, asked)
+    return text, {line: table.case_id(c) for line, c in at.items()}, \
+        {table.case_id(c): name[1:].split("x")[0] for c, name, _ in asked}
+
+
+def tf_check(tools, impls, cases, work, jobs, size=12):
+    """deviations as (case id, impl, message), number of cases the model accepts"""
+    from transfer import table
+    os.makedirs(work, exist_ok=True)
+    groups = tools.order(table.families(cases))
+    want, files = {}, []
+    with concurrent.futures.ProcessPoolExecutor(jobs) as ex:
+        for some in ex.map(table.verdicts, list(chunks(groups, 16))):
+            want.update(some)
+    for k, part in enumerate(chunks(groups, size)):
+        text, at, number = tf_program(part)
+        path = os.path.join(work, f"transfer_{k:04d}.cres")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        files.append((path, at, number))
+
+    def one(impl, path, at, number):
+        if tools.found.is_set():
+            return []
+        errs, code, out = tools.static(impl, path)
+        if code != 0 and not errs:
+            return tools.note([(cid, impl, "crash: " + out.strip()[-300:]) for cid in at.values()])
+        found, got = [], {}
+        for line, rules, msg in errs:
+            if line in at:
+                got.setdefault(at[line], []).append((rules, msg))
+            else:
+                found.append((f"line {line}", impl, f"error outside the cases in {os.path.basename(path)}: {rules} {msg}"))
+        for cid in at.values():
+            ok, rule, name, why = want[cid]
+            mine = got.get(cid, [])
+            text = "; ".join(f"[{', '.join(rules)}] {msg}" for rules, msg in mine)
+            if ok or not mine:
+                if ok == bool(mine):
+                    found.append((cid, impl, f"{'rejected' if mine else 'accepted'}, model: {why}. {text}"))
+                continue
+            named = TF_NAMED.search(mine[0][1])
+            named = named and named.group(1)
+            if len(mine) > 1 or mine[0][0] != [rule]:
+                found.append((cid, impl, f"model: one error [{rule}]. {text}"))
+            elif named != (name and name + number[cid]):
+                found.append((cid, impl, f"model: names {name}. {text}"))
+        return tools.note(found)
+
+    deviations = []
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        for fu in [ex.submit(one, impl, *f) for f in files for impl in impls]:
+            deviations += fu.result()
+    return deviations, sum(1 for v in want.values() if v[0])
+
+
+def tf_main(a):
+    from transfer import table
+    cases = tf_cases(a.part, a.only or (a.show and "^" + re.escape(a.show) + "$"))
+    if a.stats:
+        out = table.all_cases()[1]
+        print(f"{len(cases)} transfer cases in {len(table.families(cases))} families: "
+              + ", ".join(f"{len(v)} {n}" for n, v in table.DIMENSIONS))
+        for why, n in sorted(out.items(), key=lambda x: -x[1]):
+            print(f"  {n:6d} excluded: {why}")
+        want = table.verdicts(table.families(cases))
+        print(f"model: accepted {sum(v[0] for v in want.values())}, rejected {sum(not v[0] for v in want.values())}")
+        return 0
+    if not cases:
+        tool_error("no such case")
+    if a.show:
+        print(tf_program([cases])[0])
+        ok, rule, name, why = table.verdicts([cases])[a.show]
+        print("model:", ("accepted" if ok else f"rejected with {rule}" + (f", names {name}" if name else "")) + f" ({why})")
+        return 0
+    impls = [i for i in a.impls.split(",") if i in ("cresc", "crescc")]
+    a.impls = ",".join(impls)
+    tools = Tools(a)
+    work = a.keep or tempfile.mkdtemp(prefix="combos_")
+    deviations, accepted = tf_check(tools, impls, cases, work, a.jobs)
+    print(f"transfer: {len(cases)} cases, {accepted} accepted by the model, in {', '.join(impls)}, {len(deviations)} deviations")
+    lines = [f"{cid} [{impl}] {msg}" for cid, impl, msg in deviations]
+    if a.report:
+        with open(a.report, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + ("\n" if lines else ""))
+    for ln in lines[:200]:
+        print(ln)
+    if not a.keep:
+        shutil.rmtree(work, ignore_errors=True)
+    return 1 if deviations else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stats", action="store_true")
@@ -4736,6 +4858,8 @@ def main():
     ap.add_argument("--aborts", action="store_true", help="an exception while finished values wait to be handed over (R-9.11), static and runtime")
     ap.add_argument("--results", action="store_true", help="results `ref T` with T = shared C (R-5.24): permission, loans and the second operand, static and runtime")
     ap.add_argument("--choices", action="store_true", help="a choice with an own and a shared side as a value that is kept or written to (F-43, F-44, F-45), static and runtime")
+    ap.add_argument("--transfer", action="store_true", help="values for another thread (R-16.7 to R-16.10): verdict, rule and named class, static")
+    ap.add_argument("--part", choices=["all", "push"], default="all", help="with --transfer: all cases, or the part for every push")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
@@ -4744,9 +4868,12 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 2))
     ap.add_argument("--keep")
     ap.add_argument("--report", help="write the deviations to this file")
-    ap.add_argument("--stop", action="store_true", help="with --locks, --operands, --aborts, --loans, --returns, --inferred, --results, --choices: end at the first deviation (faults.py)")
+    ap.add_argument("--stop", action="store_true", help="with --locks, --operands, --aborts, --loans, --returns, --inferred, --results, --choices, --transfer: end at the first deviation (faults.py)")
     ap.add_argument("--same", help="native code only where this crescc generates other C code (faults.py)")
     a = ap.parse_args()
+
+    if a.transfer:
+        return tf_main(a)
 
     if a.shared:
         svc = sv_cases()

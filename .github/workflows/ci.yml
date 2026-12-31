@@ -38,6 +38,7 @@ jobs:
         run: |
           python -X utf8 cres-grammar/tools/spec_check.py
           python -X utf8 fr-model/places/test_model.py
+          python -X utf8 fr-model/transfer/test_model.py
       - name: Build cresc
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Run syntax tests with cresc
@@ -332,7 +333,9 @@ jobs:
       matrix:
         part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc-rename, variants-cresc-order, variants-cresc-fmt, combos, operands, locks, alias, forms, threads, world, ffi, debugger, steps]
         include:
-          - { part: combos, limit: 50 }
+          - { part: combos, limit: 60 }
+          # the build under the sanitizers takes half of the time and varies; 40 minutes were too few once
+          - { part: server-asan, limit: 60 }
           - { part: locks, limit: 75 }
           - { part: operands, limit: 60 }
           - { part: steps, limit: 75 }
@@ -416,6 +419,20 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: ./cresc/target/debug/cresc test "cres-compiler/build/variants/${PART#variants-cresc-}"
+      - name: Values for another thread, decision table against the reference model (R-16.7; cresc, crescc)
+        # how a class belongs to the checked type x type argument in its head x constraint x field x checked
+        # type x use: verdict, rule and named class (M68). At night all 165480 cases, with a push every case
+        # of the four inner dimensions and every pair with the others
+        if: matrix.part == 'combos'
+        run: python3 -X utf8 cres-compiler/combos.py --transfer --jobs 4 --part "$PART"
+        env:
+          PART: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'push' }}
+      - name: Values for another thread, random programs against the reference model (R-16.7; cresc, crescc)
+        # closed types, generic code and type arguments that grow without end (M68)
+        if: matrix.part == 'combos'
+        run: python3 -X utf8 fr-model/transfer/compare.py --jobs 4 --count "$COUNT" --first "$((FUZZ_SEED * 3000))"
+        env:
+          COUNT: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '3000' || '200' }}
       - name: Decision table for places and write permissions against the reference model (cresc, crescc, cresi)
         if: matrix.part == 'combos'
         # cresi with access checking (M58): a reference that is released too early is a finding even

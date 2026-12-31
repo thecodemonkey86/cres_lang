@@ -5,8 +5,8 @@ Targeted changes to the functions for places, write permission, loans and owners
 checkers -- `body.rs` of cresc and `Checker.cres` of crescc -- one at a time. Every mutant is checked
 with
 
-  1. the cases of combos.py (static verdict, rules and every message of this compiler), compared
-     with the unchanged compiler,
+  1. the cases of combos.py, places and transferability (static verdict, rules and every message of this
+     compiler), compared with the unchanged compiler,
   2. the accepted and rejected conformance tests of all chapters, for cresc also the runtime tests
      of chapters 4, 5, 6, 8, 9, 10 and 12 in its interpreter,
   3. for crescc, if it survived 1 and 2: the runtime tests of chapters 4, 5, 6, 8, 9, 10 and 12, built
@@ -104,7 +104,14 @@ TARGETS = {
                   "linked", "safe_operand"],
         # was kopierbar ist (R-7.11)
         "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]},
-                 {"file": "cresc/crates/cres-sema/src/defs.rs", "funcs": ["no_copy", "has_copy"]}],
+                 {"file": "cresc/crates/cres-sema/src/defs.rs",
+                  "funcs": ["no_copy", "has_copy",
+                            # M68, R-16.7: what may go to another thread; the type arguments of the classes below
+                            # it, open type parameters (R-16.8) and type arguments that grow without end
+                            "can_satisfy", "transfer_reason", "settled", "types_under", "no_fit", "unify", "unify_all",
+                            "bind", "allowed", "opened", "given", "unknown", "room", "deeper", "cut", "solid", "flows",
+                            "grows", "growing", "transfer_fixed", "transferable_in", "own_fields_transferable",
+                            "fields_transferable"]}],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
@@ -131,7 +138,14 @@ TARGETS = {
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",
                             "placeBelowAs", "elemsUpTo", "safeStep", "indirect", "indexStep"]},
                  {"file": "cres-compiler/front/src/compiler/sema/Ty.cres", "funcs": ["unfinished"]},
-                 {"file": "cres-compiler/front/src/compiler/sema/Program.cres", "funcs": ["noCopy", "hasCopy"]},
+                 {"file": "cres-compiler/front/src/compiler/sema/Program.cres",
+                  "funcs": ["noCopy", "hasCopy",
+                            # M68, R-16.7: what may go to another thread
+                            "canSatisfy", "firstArgIs", "same", "transferReason", "settled", "transferableIn",
+                            "transferFixed", "typesUnder", "noFit", "bare", "unify", "unifyAll", "bind", "allowed",
+                            "opened", "within", "given", "unknown", "room", "countParts", "deeper", "cut", "solid",
+                            "growing", "grows", "reached", "flows", "passed", "ownFieldsTransferable",
+                            "fieldsTransferable"]},
                  {"file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres", "funcs": ["valueWritten", "assigns", "ownPart"]}],
     },
 }
@@ -148,7 +162,8 @@ def func_range(lines, name, lang):
     if lang == "rust":
         rx = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?fn " + re.escape(name) + r"\b")
     else:
-        rx = re.compile(r"^    (?:static )?[A-Za-z_][\w<>?\[\], ]* " + re.escape(name if "(" in name else name + "("))
+        # the result can also be a tuple: (i64, i64)[] flows(...)
+        rx = re.compile(r"^    (?:static )?[A-Za-z_(][\w<>?\[\](), ]* " + re.escape(name if "(" in name else name + "("))
     found = [i for i, ln in enumerate(lines) if rx.match(ln) and ln.rstrip().endswith("{")]
     if len(found) > 1:
         sys.exit(f"function {name} is ambiguous (lines {', '.join(str(i + 1) for i in found)}): "
@@ -306,6 +321,35 @@ def oracle(impl, exe, cases, work, limit=None, jobs=2):
     return {cid: (v["verdict"], tuple(v.get("rules", [])), tuple(v.get("msgs", []))) for cid, v in st.items()}
 
 
+def transfer_programs(work):
+    """the cases of combos.py --transfer that run with every push (M68), mixed: [(path, {line: case id})]"""
+    from transfer import table
+    groups = table.families(combos.tf_cases("push"))
+    random.Random(0).shuffle(groups)
+    out = []
+    for k, some in enumerate(combos.chunks(groups, 25)):
+        text, at, _ = combos.tf_program(some)
+        path = os.path.join(work, f"{k:03d}.cres")
+        batch.write(path, text)
+        out.append((path, at))
+    return out
+
+
+def transfer_oracle(impl, exe, path, at, limit=None):
+    """as oracle, for one program of transfer_programs"""
+    tools = combos.Tools(type("A", (), {"cresc": exe, "crescc": exe, "std": None})())
+    tools.ends = time.time() + limit if limit else None
+    errs, code, out = tools.static(impl, path)
+    if code != 0 and not errs:
+        return {cid: ("crash", (), (out.strip()[-200:],)) for cid in at.values()}
+    found = {}
+    for line, rules, msg in errs:
+        found.setdefault(at.get(line, f"line {line}"), []).append((tuple(rules), msg))
+    verdicts = {cid: ("accept", (), ()) for cid in at.values()}
+    verdicts.update({cid: ("reject", tuple(r for r, _ in some), tuple(m for _, m in some)) for cid, some in found.items()})
+    return verdicts
+
+
 def differing(base, now):
     """the result of a mutant whose cases of combos.py differ; None if all are the same"""
     diff = [cid for cid in base if now.get(cid) != base[cid]]
@@ -376,6 +420,12 @@ class Worker:
         r = work()
         self.seconds[stage] = time.time() - t
         return r
+
+    def transfer(self, programs):
+        out = {}
+        for path, at in programs:
+            out.update(transfer_oracle(self.impl, self.exe, path, at, self.limit("transfer")))
+        return out
 
     def run_tests(self):
         cmd = [self.exe, "test"] + ([] if self.impl == "cresc" else ["--check-only"]) + [self.tests]
@@ -453,6 +503,8 @@ def single(a, todo, record, started):
             sys.exit(f"baseline does not build:\n{out[-2000:]}")
     w = workers[0]
     base = w.measure("combos", lambda: w.oracle(cases, os.path.join(a.work, "base")))
+    transfer = transfer_programs(os.path.join(a.work, "transfer"))
+    base_transfer = w.measure("transfer", lambda: w.transfer(transfer))
     bfail, bbad, _ = w.measure("tests", w.run_tests)
     if bfail != 0:
         sys.exit(f"baseline fails tests: {bfail} {bbad}")
@@ -469,7 +521,7 @@ def single(a, todo, record, started):
             ok, out = w.build()
             if not ok:
                 return {"status": "stillborn"}
-            r = differing(base, w.oracle(cases, os.path.join(w.dir, "combos")))
+            r = differing(base, w.oracle(cases, os.path.join(w.dir, "combos"))) or differing(base_transfer, w.transfer(transfer))
             if r:
                 return dict({"status": "killed", "by": "combos"}, **r)
             failed, bad, code = w.run_tests()
@@ -518,6 +570,8 @@ def batched(a, every, todo, hints, record, started):
         path = os.path.join(b.work, "combos", f"{k:03d}.cres")
         batch.write(path, combos.program(some, with_main=False)[0])
         files.append(batch.Program(f"combos/{k:03d}", path, some))
+    transfer = [batch.Program("transfer/" + os.path.basename(path)[:-5], path, at)
+                for path, at in transfer_programs(os.path.join(b.work, "transfer"))]
 
     def messages(server, p, numbers):
         return server.examine(("messages", p.path), numbers)
@@ -533,10 +587,20 @@ def batched(a, every, todo, hints, record, started):
             base[p.name] = verdicts(0)
         return differing(base[p.name], verdicts(n)) if n else None
 
+    def by_transfer(n, p):
+        def verdicts(k):
+            return transfer_oracle(a.impl, b.folders.exe(k, a.impl), p.path, p.data, b.PATIENCE)
+        if p.name not in base:
+            base[p.name] = verdicts(0)
+        return differing(base[p.name], verdicts(n)) if n else None
+
     def checked(n, p):
         return b.test(n, p, *([] if a.impl == "cresc" else ["--check-only"]))
 
     b.stage(batch.Stage("combos", files[:2], messages, by_cases), first=2)
+    # the mutants that let a type grow without end end here, each after its time limit: with the first programs they
+    # come in small groups, so that the workers share them
+    b.stage(batch.Stage("combos", transfer, messages, by_transfer), first=2)
     b.stage(batch.Stage("tests", batch.test_programs(("accepted", "rejected")), messages, checked))
     b.stage(batch.Stage("combos", files[2:], messages, by_cases))
     if b.engine.alive:

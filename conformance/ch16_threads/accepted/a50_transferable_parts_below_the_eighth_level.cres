@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/k
+// Erwartet: fehlerfrei (der Typ des Felds hat auf acht Ebenen nur 30 Teile und erst auf der neunten mehr als 500; also zählen alle acht, und i32 ist nicht string).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Node<T> {
+public:
+    T? value;
+}
+
+// Das Typargument von Node wächst ohne Ende, wenn es ein Vektor ist
+class Child<U> : Node<U[]> {
+public:
+    Node<U[][]>? next;
+}
+
+// Das Tupel steht auf der siebten Ebene, seine Teile auf der achten
+class Hidden<B> : Node<(string, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B)[][][][][][]> {
+public:
+    shared Box? box;
+}
+
+class Outer<B> {
+public:
+    Node<(i32, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B, B)[][][][][][]>? node;
+}
+
+i32 main(string[] args) {
+    Check::test(new Outer<(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)>());
+    return 0;
+}

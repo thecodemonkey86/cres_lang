@@ -506,7 +506,7 @@ The test programs are in `conformance/ch15_c_interop/`. The tests bring a small 
 | R-15.13 | – | `n12_extern_without_native` |
 | R-15.14, R-15.15 | `l10_allowed_dependency`, `a01_allow_native_without_c_code` | `n13_not_allowed`, `n14_not_allowed_indirect`, `n30_lock_without_native` |
 | R-15.18 | `l13_native_parcel` | `n15_native_package_without_native`, `n47_new_native`, `n48_new_native_library` |
-| R-13.94 (24.12.2026) | `l48_parcel_holds_any_value` (runtime: `NativeError`) | – |
+| R-13.94 (24.12.2026) | `a04_parcel_transferable`, `l48_parcel_holds_any_value` (runtime: `NativeError`) | – |
 | R-15.19 | `a02_native_library_not_used`, `l39_library_name_in_two_projects`, `l40_library_name_in_two_projects_shared`; `l43_library_name_without_entry` (runtime: `NativeError`) | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry`, `n35_library_directory_outside`, `n49_library_directory_is_project`, `n45_source_listed_twice`, `n46_empty_sources` |
 | R-15.20 | `l14_built_from_sources`, `l60_sources_with_the_same_name`, `l61_shared_beside_linked_library`, `l65_cpp_same_class_shared` | – |
 | R-15.21 | `l18_file_names`; `l67_file_names_missing`, `l68_file_names_without_symbol` (runtime: `NativeError` in both modes) | `n25_file_name_with_path` |

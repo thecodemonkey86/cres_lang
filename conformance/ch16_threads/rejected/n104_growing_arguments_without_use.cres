@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Typargument wächst ohne Ende, sein Rest ist nicht übertragbar, und das zählt auch ohne ein Feld, das ihn benutzt).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Node<T> {
+public:
+    Node<T[]>? next;
+}
+
+i32 main(string[] args) {
+    Check::test(new Node<i32>());
+    Check::test(new Node<shared Box>()); // FEHLER
+    return 0;
+}

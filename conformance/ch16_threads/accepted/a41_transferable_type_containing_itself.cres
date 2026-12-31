@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7/m
+// Erwartet: fehlerfrei (ein Typ, der sich selbst enthält, ist übertragbar, solange nichts anderes dagegen spricht).
+using cres.collections.Map;
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Node {
+public:
+    Node? next;
+    Node[] all = [];
+}
+
+class Left {
+public:
+    Right? right;
+}
+
+class Right : Left {
+public:
+    Map<string, Left> known = new Map<string, Left>();
+}
+
+enum Tree {
+    Leaf,
+    Fork(i32 value, Tree[] parts)
+}
+
+i32 main(string[] args) {
+    Check::test(new Node());
+    Check::test(new Left());
+    Check::test(Tree::Fork(1, [Tree::Leaf]));
+    return 0;
+}

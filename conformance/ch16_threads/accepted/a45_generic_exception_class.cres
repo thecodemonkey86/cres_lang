@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.10, R-16.8
+// Aussage: R-16.10/a
+// Erwartet: fehlerfrei (ein Feld vom Typ T? verlangt T : Transferable, ein Typ-Parameter ohne Feld nicht).
+using cres.sync.Transferable;
+
+class Failed<T : Transferable> : Exception {
+public:
+    T? value;
+    constructor(string message) : base(message) { }
+}
+
+class Tagged<T> : Exception {
+public:
+    i32 code = 0;
+    constructor(string message) : base(message) { }
+}
+
+i32 main(string[] args) {
+    Failed<i32> a = new Failed<i32>("a");
+    Tagged<shared i32[]> b = new Tagged<shared i32[]>("b");
+    return a.value == null && b.code == 0 ? 0 : 1;
+}

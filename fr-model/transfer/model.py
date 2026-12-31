@@ -1,456 +1,548 @@
-"""Zufallsvergleich zur Übertragbarkeit (R-16.7): erzeugt kleine Klassenhierarchien, rechnet das Urteil
-mit einem eigenen Modell aus und vergleicht es mit den Übersetzern.
-  model.py ERSTER ANZAHL [--bins cresc,cresi] [--generic] [--keep]
-Typen: ('p',name) ('n',name,args) ('v',x) ('t',xs) ('?',x) ('s',x) ('w',x) ('a',x,n) ('f',params,ret) ('P',name) ('O',klasse,name)"""
-import sys,os,random,subprocess,itertools,re
-from concurrent.futures import ThreadPoolExecutor
-R=os.getcwd().replace('\\','/'); S=os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace('\\','/')
-sys.setrecursionlimit(10000)
-I32=('p','i32'); STR=('p','string'); BOX=('n','Box',()); YES=('n','Yes',()); ARG=('n','Arg',())
-def q(x): return x if x[0]=='?' else ('?',x)
-def parts(t):
-    k=t[0]
-    if k in('n',): return list(t[2])
-    if k=='t': return list(t[1])
-    if k in 'vsw?a': return [t[1]]
-    if k=='f': return list(t[1])+[t[2]]
-    return []
-def build(t,xs):
-    k=t[0]
-    if k=='n': return ('n',t[1],tuple(xs))
-    if k=='t': return ('t',tuple(xs))
-    if k=='?': return q(xs[0])
-    if k in 'vsw': return (k,xs[0])
-    if k=='a': return ('a',xs[0],t[2])
-    if k=='f': return ('f',tuple(xs[:-1]),xs[-1])
-    return t
-def subst(t,m):
-    if t[0]=='P': return m.get(t[1],t)
-    ps=parts(t)
-    return build(t,[subst(x,m) for x in ps]) if ps else t
-def show(t):
-    k=t[0]
-    if k=='p': return t[1]
-    if k=='P': return t[1]
-    if k=='O': return t[2]+'°'
-    if k=='n': return t[1]+('<'+', '.join(map(show,t[2]))+'>' if t[2] else '')
-    if k=='t': return '('+', '.join(map(show,t[1]))+')'
-    if k=='v': return show(t[1])+'[]'
-    if k=='a': return show(t[1])+f'[{t[2]}]'
-    if k=='?': return show(t[1])+'?'
-    if k=='s': return 'shared '+show(t[1])
-    if k=='w': return 'weak '+show(t[1])
-    if k=='f': return 'Func<'+', '.join(map(show,t[1]+(t[2],)))+'>'
-def writable(t): return not(t[0] in 'sw' and t[1][0] not in 'pntP') and all(map(writable,parts(t)))
-def wild(t): return t[0]=='O' or any(map(wild,parts(t)))
-def depth(t): return max([0]+[1+depth(x) for x in parts(t)])
-class Prog:
-    """decls: name -> dict(kind, params=[(name,[schranken])], base=typ|None, imports=[typ], fields=[typ])"""
-    def __init__(s): s.d={}; s.order=[]
-    def add(s,name,**k):
-        k.setdefault('params',[]); k.setdefault('base',None); k.setdefault('imports',[]); k.setdefault('fields',[]); k.setdefault('kind','class')
-        s.d[name]=k; s.order.append(name)
-    # Schranken: 'Need', 'Copyable', 'new()', 'Transferable', ('Comparable',typ), ('Cv',typ)
-    def bounds(s,cls,p): return dict(s.d[cls]['params'])[p]
-    def supers(s,t):
-        out=[]; st=[t]
-        while st:
-            c=st.pop(); 
-            if c[0]!='n': continue
-            d=s.d[c[1]]; m={p[0]:a for p,a in zip(d['params'],c[2])}
-            for x in ([d['base']] if d['base'] else [])+d['imports']:
-                y=subst(x,m)
-                if y not in out: out.append(y); st.append(y)
+"""Reference model for transferability (M68): may a value of this type get into another thread?
+
+Written from the specification only: Chapter 16 (R-16.7 to R-16.10), Chapter 7 (R-7.25, R-7.26, R-7.29), Chapter 4
+(R-4.41 to R-4.43, R-4.52) and Chapter 6 (R-6.20). Every step names the statement of "Cres Rule Catalog.md" it
+follows from (ids like "R-16.7/f").
+
+The model works with closed types, that is, types without type parameters. A checker has to answer for generic code
+once and for all, so it computes with open type parameters; the model puts closed types in their place, one after the
+other, and asks for each of them. That makes it slow, but it needs none of the approximations of the checkers
+(section 24z of the design decisions), and a fault in their handling of open types cannot be in the model as well.
+
+The question for one closed type is the greatest fixpoint of R-16.7/b and /m, and Model.reach computes it by its definition:
+follow everything a value of the type can hold (fields, base classes, subclasses, importing classes); the type is
+transferable if nothing on the way is `weak`, a function value or `shared` before a type that is not copyable.
+
+Three questions remain that closed types alone do not settle; `reading` says how the model answers them:
+
+  EXACT  the `T : Transferable` of the checked generic code stands for the types that are transferable
+  FORM   it stands for every type that can be transferable by its form. Nothing follows for the type arguments of a
+         class (R-16.7/l): if T is `List<U>`, U can be anything
+  ANY    it stands for every type, because the constraint `Transferable` excludes no class (F-55, F-56)
+
+If EXACT finds a type argument with which the type is not transferable, a checker must reject; if not even ANY finds
+one, it must accept, except for what section 24z names. In between it rejects, and Answer.why says for which reason.
+Section 24z names two things that concern these programs: a type that grows without end (Answer.grown), and that a
+constraint `U : Of<V>` tells a checker nothing about V:
+
+  LOOSE  like ANY, and `U : Of<V>` only asks whether U is some `Of<...>`
+
+One more reading belongs to the open question F-56, and here a checker may answer either way. With
+`class Kid<U : Transferable> : Base<U?, U?>`, the type `Base<T, T?>` can be a `Kid<shared Box>` only if somebody
+breaks the constraint. The checkers take U from the head there and count it as in the body of Kid, but from T in
+`Base<T?, T>`:
+
+  HEAD   like ANY, and `Transferable` says nothing about a type parameter of a class that a head fixes, or about
+         a T that a head fixes
+
+A type parameter without `Transferable` can stand for anything that meets its constraints (R-16.8, R-16.7/g), also
+for classes that this program does not contain: IMAGINARY is such a class. It meets every constraint that a class can
+meet, and it has a field `shared Box`.
+"""
+
+import itertools
+import math
+from collections import namedtuple
+
+from transfer.terms import (COPYABLE, I32, NEW, STRING, TRANSFERABLE, Decl, cls, depth, nullable, params_of, parts,
+                            rebuild, shared, show, size, subst, subterms, tup, vector, weak)
+
+EXACT, FORM, ANY, HEAD, LOOSE = "exact", "form", "any", "head", "loose"
+WHOLE, OPEN = 1, 2
+# notes about a closed type that stands at the place of a type parameter T, the weakest first
+PART = 0            # a part of T about which nothing is known
+OPEN_T = 1          # T itself, about which nothing is known (R-16.8)
+SAFE = 2            # transferable, because T or the whole that it is a part of is (R-16.8, R-16.7/l)
+COPIED = 3          # transferable and copyable: X where `shared X` is transferable (R-16.7/h)
+IMAGINARY = cls("Imaginary")
+BOX = cls("Box")
+
+# ok: transferable; why: "" or the reading that says no; witness: {type parameter: closed type}; path: how a value of
+# the type gets to the part that must not cross; grown: 0, or if a type became deeper than the model follows, whether
+# all its parts are transferable (WHOLE) or not (OPEN: the answer stays open, so the type counts as not
+# transferable, R-16.7/k)
+Answer = namedtuple("Answer", "ok why witness path grown")
+
+
+class TooLarge(Exception):
+    """more types than the model follows; the answer stays open and is counted apart"""
+
+
+# ---- closed types, some of them at the place of a type parameter: ("known", note, t)
+
+def plain(t):
+    """t without the notes about type parameters"""
+    if t[0] == "known":
+        return plain(t[2])
+    ps = parts(t)
+    return rebuild(t, [plain(p) for p in ps]) if ps else t
+
+
+def as_part(t):
+    """the same type at the place of a part of the type parameter"""
+    return ("known", PART, t[2]) if t[0] == "known" and t[1] == OPEN_T else t
+
+
+def is_nullable(t):
+    return t[0] == "nullable" or t[0] == "known" and is_nullable(t[2])
+
+
+def not_null(t):
+    """X for the type X?"""
+    if t[0] == "known":
+        return ("known", as_part(t)[1], not_null(t[2])) if is_nullable(t[2]) else t
+    return not_null(t[1]) if t[0] == "nullable" else t
+
+
+def opened(t):
+    """a type at the place of a type parameter, with the note moved to its parts: what is known about T holds for the
+    parts of `X?`, `X[]`, `X[n]`, `(X, Y)` and `shared X`, but not for the type arguments of a class (R-16.7/l)"""
+    if t[0] != "known":
+        return t
+    _, note, inner = t
+    if inner[0] == "known":
+        return opened(inner)
+    if note < SAFE or inner[0] in ("class", "func"):
+        note = PART
+    elif inner[0] == "shared":
+        note = COPIED
+    ps = parts(inner)
+    return rebuild(inner, [("known", note, p) for p in ps]) if ps else inner
+
+
+def join(a, b):
+    """what is known if the same type stands at both places"""
+    if a == b:
+        return a
+    if a[0] == "known" and b[0] == "known":
+        return ("known", max(a[1], b[1]), a[2])
+    if is_nullable(a):
+        return nullable(join(not_null(a), not_null(b)))
+    a, b = opened(a), opened(b)
+    ps = [join(x, y) for x, y in zip(parts(a), parts(b))]
+    return rebuild(a, ps) if ps else a
+
+
+def matches(head, t, args=None):
+    """every choice of the type parameters in head with which head is the closed type t (R-16.7/f and /i)"""
+    args = args or {}
+    if head[0] == "param":
+        u = head[1]
+        if u not in args:
+            return [{**args, u: t}]
+        return [{**args, u: join(args[u], t)}] if plain(args[u]) == plain(t) else []
+    if head[0] == "nullable":
+        if not is_nullable(t):
+            return []
+        out = matches(head[1], not_null(t), args)
+        if head[1][0] == "param":
+            # X?? is X?, so U? is the type X? with U = X and with U = X? (R-6.20). If a type parameter stands for
+            # X?, U is a part of it here as well
+            out += matches(head[1], as_part(t), args)
         return out
-    def isparam(s,t): return t[0] in 'PO'
-    def bof(s,t): return s.outer[t[1]] if t[0]=='P' else s.bounds(t[1],t[2])
-    def uncopy(s,t):
-        k=t[0]
-        if k in('p','s','w'): return 0
-        if k=='?': return s.uncopy(t[1])
-        if k=='t': return max(map(s.uncopy,t[1]))
-        if k in 'PO': return 0 if 'Copyable' in s.bof(t) else 1
-        return 2
-    def same(s,a,b):
-        """gleich bis auf offene Typ-Parameter"""
-        if s.isparam(a) or s.isparam(b): return True
-        if a[0]!=b[0]: return False
-        if a[0]=='p' : return a==b
-        if a[0]=='n' and a[1]!=b[1]: return False
-        if a[0]=='a' and a[2]!=b[2]: return False
-        pa,pb=parts(a),parts(b)
-        return len(pa)==len(pb) and all(s.same(x,y) for x,y in zip(pa,pb))
-    def comparable(s,t,x):
-        """t : Comparable<x>"""
-        if s.isparam(t): return True
-        if not s.same(t,x): return False
-        if t[0]=='p': return t[1]!='bool'
-        if t[0]=='s': return s.comparable(t[1],t[1])
-        if t[0]=='t': return all(s.comparable(e,e) for e in t[1])
-        return False
-    def may(s,t,b):
-        """kann t die Schranke b erfüllen? (für geschlossene t: erfüllt es sie?)"""
-        if s.isparam(t) or b=='Transferable': return True
-        if b=='Copyable': return s.uncopy(t)!=2
-        if b=='new()': return t[0]=='n' and s.d[t[1]]['kind']=='class' and not s.d[t[1]].get('ctor')
-        if b=='Need': return t[0]=='n' and any(x==('n','Need',()) for x in [t]+s.supers(t))
-        if b[0]=='Comparable': return s.comparable(t,b[1])
-        if b[0]=='Cv': return t[0]=='n' and any(x[1]=='Cv' and s.same(x[2][0],b[1]) for x in [t]+s.supers(t))
-        assert 0,b
-    def allowed(s,cls,m):
-        """erfüllt die Belegung m (Parameter -> Typ) die Schranken von cls?"""
-        for p,bs in s.d[cls]['params']:
-            v=m[p]
-            if v==('O',cls,p): continue
-            for b in bs:
-                if isinstance(b,tuple): b=(b[0],subst(b[1],m))
-                if not s.may(v,b): return False
-        return True
-    def meet(s,a,b):
-        """gemeinsamer Typ zweier Typen mit offenen Parametern; None: es gibt keinen"""
-        if a==b: return a
-        if a[0]=='O': return b if s.mayopen(a,b) else None
-        if b[0]=='O': return a if s.mayopen(b,a) else None
-        if not s.same(a,b): return None
-        xs=[s.meet(x,y) for x,y in zip(parts(a),parts(b))]
-        return None if None in xs else build(a,xs)
-    def mayopen(s,o,t):
-        m={p:('O',o[1],p) for p,_ in s.d[o[1]]['params']}; m[o[2]]=t
-        return all(s.may(t,(b[0],subst(b[1],m)) if isinstance(b,tuple) else b) for b in s.bof(o))
-    def need(s,h,t,own,out):
-        """Forderungen an die Parameter, damit h mit ihnen t ist: out[p] = Liste von Alternativen"""
-        if h[0]=='P' and h[1] in own: out.append((h[1],[t])); return True
-        if t[0]=='O':
-            return s.mayopen(t,subst(h,{p:('O',own[p],p) for p in own}))
-        if h[0]=='O': return s.mayopen(h,t)
-        if h[0]=='?' and t[0]=='?':
-            if h[1][0]=='P' and h[1][1] in own: out.append((h[1][1],[t[1],t])); return True
-            return s.need(h[1],t[1],own,out)
-        if h[0]!=t[0] or (h[0]=='p' and h!=t) or (h[0]=='n' and h[1]!=t[1]) or (h[0]=='a' and h[2]!=t[2]): return False
-        a,b=parts(h),parts(t)
-        return len(a)==len(b) and all(s.need(x,y,own,out) for x,y in zip(a,b))
-    def under(s,c,t):
-        """alle Belegungen von c, unter denen ein Obertyp von c der Typ t ist"""
-        own={p:c for p,_ in s.d[c]['params']}
-        self_=('n',c,tuple(('P',p) for p in own)); res=[]
-        for sup in s.supers(self_):
-            if sup[0]!='n' or sup[1]!=t[1]: continue
-            out=[]
-            if not s.need(sup,t,own,out): continue
-            for alt in itertools.product(*[a for _,a in out]):
-                m={}; ok=True
-                for (p,_),v in zip(out,alt):
-                    if p in m:
-                        x=s.meet(m[p],v)
-                        if x is None: ok=False; break
-                        m[p]=x
-                    else: m[p]=v
-                if not ok: continue
-                for p in own: m.setdefault(p,('O',c,p))
-                if not wild(t): assert subst(sup,m)==t or any(wild(subst(sup,m)) for _ in [0]),(show(sup),m,show(t))
-                if s.allowed(c,m):
-                    r=subst(self_,m)
-                    if r not in res: res.append(r)
-        return res
-    def subclass(s,c,d):
-        while c:
-            if c==d: return True
-            b=s.d[c]['base']; c=b[1] if b else None
-        return False
-    def ownfields(s,t,seen):
-        d=s.d[t[1]]; m={p[0]:a for p,a in zip(d['params'],t[2])}
-        return all(s.tr(subst(f,m),seen) for f in d['fields'])
-    def fields(s,t,seen):
-        while t:
-            if not s.ownfields(t,seen): return False
-            d=s.d[t[1]]; m={p[0]:a for p,a in zip(d['params'],t[2])}
-            t=subst(d['base'],m) if d['base'] else None
-        return True
-    def tr(s,t,seen):
-        k=t[0]
-        if k=='p': return True
-        if k in 'fw': return False
-        if k=='s': return s.uncopy(t[1])==0 and s.tr(t[1],seen)
-        if k in 'v?a': return s.tr(t[1],seen)
-        if k=='t': return all(s.tr(x,seen) for x in t[1])
-        if k in 'PO': return 'Transferable' in s.bof(t)
-        if t in seen: return True
-        if depth(t)>14 or len(seen)>400: s.over=True; return True
-        seen.add(t)
-        if s.d[t[1]]['kind']=='class':
-            return s.fields(t,seen) and all(s.ownfields(x,seen) for c in s.order if s.d[c]['kind']=='class' and c!=t[1] and s.subclass(c,t[1]) for x in s.under(c,t))
-        return all(s.fields(x,seen) for c in s.order if s.d[c]['kind']=='class' for x in s.under(c,t))
-    over=False
-    def transferable(s,t):
-        s.over=False; r=s.tr(t,set())
-        if r and s.over: raise OverflowError
-        return r
-    # ---- Programmtext
-    def text(s,queries):
-        out=['using cres.sync.Transferable;']
-        for n in s.order:
-            d=s.d[n]
-            ps=', '.join(p+(' : '+' & '.join(b if isinstance(b,str) else f'{b[0]}<{show(b[1])}>' for b in bs) if bs else '') for p,bs in d['params'])
-            if n=='Copyable' or n=='Transferable': continue
-            h=('mixin ' if d['kind']=='mixin' else 'class ')+n+(f'<{ps}>' if ps else '')+(' : '+show(d['base']) if d['base'] else '')
-            body=' '.join(f'import {show(i)};' for i in d['imports'])
-            if d['kind']=='class':
-                body+=' public:'
-                for i,f in enumerate(d['fields']):
-                    own='own ' if f[0]=='n' and s.d[f[1]]['kind']=='mixin' or f[0]=='?' and f[1][0]=='n' and s.d[f[1][1]]['kind']=='mixin' else ''
-                    body+=f' {own}{show(q(f))} f{n}{i};'
-                if d.get('ctor'): body+=' constructor(i32 k) { }'
-            out.append(h+' { '+body+' }')
-        out.append('class Check { public: static void test<T : Transferable>(T x) { } }')
-        first=len(out)
-        for i,(t,g) in enumerate(queries):
-            if g is None: out.append(f'class Q{i} {{ public: static void q({show(t)} x) {{ Check::test(x); }} }}')
-            else:
-                bs=' & '.join(b if isinstance(b,str) else f'{b[0]}<{show(b[1])}>' for b in g)
-                out.append(f'class Q{i}<T{" : "+bs if bs else ""}> {{ public: void q({show(t)} x) {{ Check::test(x); }} }}')
-        out.append('i32 main(string[] args) { return 0; }')
-        return '\n'.join(out)+'\n',first
-QM='--q' in sys.argv
-def gen(rnd,generic):
-    p=Prog(); p.outer={}
-    p.add('Need',kind='mixin'); p.add('Cv',kind='mixin',params=[('X',[])])
-    p.add('Box'); p.add('Yes',imports=[('n','Need',())]); p.add('Arg',ctor=True,imports=[('n','Cv',(I32,))])
-    cont=[]
-    for i in range(rnd.randint(1,3)):
-        n=f'K{i}'; ps=['A','B'][:rnd.choice([1,1,1,2])]; cont.append(n)
-        p.add(n,params=[(x,[]) for x in ps])
-    for i in range(rnd.randint(0,2)):
-        n=f'M{i}'; ps=['A','B'][:rnd.choice([1,1,2])]; cont.append(n)
-        p.add(n,kind='mixin',params=[(x,[]) for x in ps])
-    base=[I32,I32,STR,BOX,YES,ARG,('s',I32),('s',BOX)]
-    def typ(ps,dep,free,shared=True):
-        """zufälliger Typ über den Parametern ps; free: Klassen, die darin stehen dürfen"""
-        r=rnd.random()
-        if ps and QM and r<.3: return q(('P',rnd.choice(ps)))
-        if ps and r<.42: return ('P',rnd.choice(ps))
-        if QM and dep<=1 and r<.8: return rnd.choice([I32,q(I32),q(YES),YES,q(STR)])
-        if dep<=0 or r<.58:
-            t=rnd.choice(base if shared else base[:6]); return t
-        k=rnd.choice(['?','?','?','v','t','n','n','n','s','a'])
-        x=typ(ps,dep-1,free,shared)
-        if k=='?': return q(x)
-        if k=='v': return ('v',x)
-        if k=='a': return ('a',x,rnd.choice([2,3]))
-        if k=='s': return ('s',x) if x[0] in 'pntP' else x
-        if k=='t': return ('t',(x,typ(ps,dep-1,free,shared)))
-        c=rnd.choice(free); d=p.d[c]
-        return ('n',c,tuple(([x]+[typ(ps,dep-1,free,shared) for _ in d['params'][1:]])[:len(d['params'])]))
-    subs=[]
-    for i in range(rnd.randint(1,4)):
-        n=f'C{i}'; ps=['U','V'][:rnd.choice([0,1,1,1,2])]
-        par=[]
-        for x in ps:
-            bs=[]
-            if rnd.random()<.35: bs=[rnd.choice(['Need','Copyable','new()','Transferable',('Comparable',('P',x)),('Cv',rnd.choice([I32,('P',ps[-1])]))])]
-            par.append((x,bs))
-        tgt=rnd.choice(cont+[s for s in subs if not any(b for _,b in p.d[s]['params'])])
-        d=p.d[tgt]; head=('n',tgt,tuple(typ(ps,rnd.choice([0,1,2,2,3]),cont) for _ in d['params']))
-        kw=dict(params=par)
-        if d['kind']=='mixin': kw['imports']=[head]
-        else: kw['base']=head
-        if rnd.random()<.15: kw['imports']=kw.get('imports',[])+[('n','Need',())]
-        p.add(n,**kw); subs.append(n)
-    nob=cont+[s for s in subs if not any(b for _,b in p.d[s]['params'])]
-    # Felder: selten nicht übertragbar, damit beide Urteile vorkommen
-    for n in cont+subs:
-        d=p.d[n]
-        if d['kind']=='mixin': continue
-        ps=[x for x,_ in d['params']]
-        for _ in range(rnd.choice([0,1,1,2])):
-            r=rnd.random()
-            if r<.25: d['fields'].append(('s',BOX))
-            else: d['fields'].append(typ(ps,rnd.choice([0,1,1,2]),nob,False))
-    def closed(dep): return typ([],dep,nob)
-    qs=[]
-    for _ in range(rnd.randint(5,9)):
-        c=rnd.choice(cont+subs); d=p.d[c]
-        g=None; ps=[]
-        if generic and rnd.random()<.7:
-            g=[]; ps=['T']
-            if rnd.random()<.6: g=[rnd.choice(['Transferable','Transferable','Need','Copyable','new()'])]
-            if rnd.random()<.15: g.append(rnd.choice(['Copyable','Transferable']) if g and g[0]=='Need' else 'Transferable'); g=list(dict.fromkeys(g))
-        # Typargumente gern aus den Köpfen der Unterklassen
-        heads=[h for s in subs for h in ([p.d[s]['base']] if p.d[s]['base'] else [])+p.d[s]['imports'] if h[1]==c]
-        if heads and rnd.random()<.6:
-            h=rnd.choice(heads); m={x:typ(ps,1,nob) if rnd.random()<.8 else q(typ(ps,1,nob)) for x in ['U','V']}
-            t=subst(h,m)
-        else: t=('n',c,tuple(typ(ps,rnd.choice([0,1,2]),nob) for _ in d['params']))
-        # Schranken der Klasse selbst müssen erfüllt sein
-        if any(b for _,b in d['params']):
-            if g is not None: continue
-            if not all(p.tr(a,set()) if b=='Transferable' else p.may(a,(b[0],subst(b[1],{x[0]:y for x,y in zip(d['params'],t[2])})) if isinstance(b,tuple) else b) for (x0,bs),a in zip(d['params'],t[2]) for b in bs): continue
-        if not writable(t): continue
-        qs.append((t,g))
-    return p,qs
-def wrap(rnd,x,ks,grow=False):
-    """setzt einen Baustein um x"""
-    r=rnd.random()
-    if not grow and r<.25: return x
-    if r<.5: return q(x)
-    if r<.62: return ('v',x)
-    if r<.7: return ('a',x,2)
-    if r<.82: return ('t',(x,x) if rnd.random()<.5 else (x,I32))
-    k=rnd.choice(ks); return ('n',k[0],tuple(x if i==0 or rnd.random()<.5 else I32 for i in range(k[1])))
-def gen_plant(rnd,generic):
-    """Eine Unterklasse, deren Feld genau bei einer Belegung nicht übertragbar ist"""
-    p=Prog(); p.outer={}
-    p.add('Need',kind='mixin'); p.add('Cv',kind='mixin',params=[('X',[])])
-    p.add('Box'); p.add('Yes',imports=[('n','Need',())]); p.add('Arg',ctor=True,imports=[('n','Cv',(I32,))])
-    p.add('L',params=[('A',[])]); p.add('K0',params=[('A',[])])
-    n=rnd.choice([1,1,2]); ps=['A','B'][:n]
-    p.add('X0',kind=rnd.choice(['class','mixin']),params=[(x,[]) for x in ps])
-    ks=[('L',1)]; us=['U','V'][:rnd.choice([1,1,2])]
-    def bounds(x):
-        if rnd.random()<.55: return []
-        return [rnd.choice(['Need','Copyable','new()','Transferable',('Comparable',('P',x)),('Cv',rnd.choice([I32,('P',us[-1])]))])]
-    def deep(x,n):
-        for _ in range(n): x=wrap(rnd,x,ks)
-        return x
-    head=tuple(deep(('P',rnd.choice(us)),rnd.choice([1,1,2,3])) for _ in ps)
-    g=deep(('P',rnd.choice(us)),rnd.choice([0,0,1,2]))
-    imp=p.d['X0']['kind']=='mixin'; h=('n','X0',head)
-    par=[(u,bounds(u)) for u in us]
-    mid=rnd.random()<.3 and not any(b for _,b in par)
-    p.add('C0',params=par,fields=[('n','K0',(g,))],**({'imports':[h]} if imp else {'base':h}))
-    if mid:
-        ws=['W']; p.add('C1',params=[('W',[b for b in bounds('W') if not isinstance(b,tuple) or b[0]=='Comparable'])],base=('n','C0',tuple(deep(('P','W'),rnd.choice([1,1,2])) for _ in us)))
-    small=[I32,I32,STR,YES,ARG,BOX,('s',I32),('s',BOX)]
-    val={u:rnd.choice(small) for u in us}
-    for u in us:
-        if rnd.random()<.5: val[u]=q(val[u])
-    p.add('Bad',base=('n','K0',(subst(g,val),)),fields=[('s',BOX)])
-    qs=[]
-    def var(v):
-        r=rnd.random()
-        if r<.4: return v
-        if r<.6: return v[1] if v[0]=='?' else q(v)
-        if r<.8: return rnd.choice(small)
-        return deep(rnd.choice(small),1)
-    for _ in range(8):
-        m={u:var(val[u]) for u in us}; t=subst(h,m)
-        if rnd.random()<.15 and n==2: t=('n','X0',(t[2][0],var(t[2][1])))
-        if writable(t) and all(x[0]!=t for x in qs): qs.append((t,None))
-        if generic:
-            T=('P','T'); m={u:rnd.choice([T,T,q(T),var(val[u])]) for u in us}; t=subst(h,m)
-            b=rnd.choice([[],['Transferable'],['Transferable'],['Need'],['Copyable'],['new()'],['Copyable','Transferable']])
-            if writable(t): qs.append((t,b))
-    return p,qs
-def gen_grow(rnd,generic):
-    """Klassen, deren Felder oder Obertypen wachsen"""
-    p=Prog(); p.outer={}
-    p.add('Need',kind='mixin'); p.add('Cv',kind='mixin',params=[('X',[])])
-    p.add('Box'); p.add('Yes',imports=[('n','Need',())]); p.add('Arg',ctor=True,imports=[('n','Cv',(I32,))])
-    n0=rnd.choice([1,1,2]); ks=[('L',1),('K0',n0),('K1',1)]
-    p.add('L',params=[('A',[])]); p.add('K0',params=[(x,[]) for x in 'AB'[:n0]]); p.add('K1',params=[('A',[])])
-    p.add('M0',kind='mixin',params=[('A',[])]); allk=ks+[('M0',1)]
-    def fld(ps):
-        if rnd.random()<.3:
-            x=('P',rnd.choice(ps))
-            return ('s',x if rnd.random()<.6 else ('t',(x,I32)))
-        k=rnd.choice(ks[1:]+[('M0',1)]) if rnd.random()<.85 else ks[0]
-        xs=[]
-        for i in range(k[1]):
-            x=('P',rnd.choice(ps))
-            for _ in range(rnd.choice([0,1,1,2])): x=wrap(rnd,x,ks)
-            xs.append(x)
-        return ('n',k[0],tuple(xs))
-    for k in ('K0','K1'):
-        ps=[x for x,_ in p.d[k]['params']]
-        p.d[k]['fields']=[fld(ps) for _ in range(rnd.choice([0,1,1,2]))]
-    for i in range(rnd.randint(1,3)):
-        us=['U']; 
-        def head(k):
-            xs=[]
-            for _ in range(k[1]):
-                x=('P','U')
-                for _ in range(rnd.choice([0,1,1,2,3,4])): x=wrap(rnd,x,ks)
-                xs.append(x if rnd.random()<.85 else I32)
-            return ('n',k[0],tuple(xs))
-        k=rnd.choice(allk[1:]); kw={'imports':[head(k)]} if k[0]=='M0' else {'base':head(k)}
-        p.add(f'C{i}',params=[('U',[rnd.choice(['Need','Copyable','new()'])] if rnd.random()<.25 else [])],fields=[fld(us) for _ in range(rnd.choice([0,1,1]))]+([('P','U')] if rnd.random()<.3 else []),**kw)
-    if rnd.random()<.75:
-        k=rnd.choice(allk[1:]); xs=[]
-        for _ in range(k[1]):
-            x=rnd.choice([I32,STR])
-            for _ in range(rnd.choice([0,1,2,3,5,7])): x=wrap(rnd,x,ks)
-            xs.append(x)
-        h=('n',k[0],tuple(xs)); p.add('Bad',fields=[('s',BOX)],**({'imports':[h]} if k[0]=='M0' else {'base':h}))
-    qs=[]
-    for _ in range(6):
-        k=rnd.choice(allk[1:]); xs=[]
-        for _ in range(k[1]):
-            x=rnd.choice([I32,I32,STR,('s',BOX),YES])
-            for _ in range(rnd.choice([0,0,1,2])): x=wrap(rnd,x,ks)
-            xs.append(x)
-        t=('n',k[0],tuple(xs))
-        if writable(t) and all(x[0]!=t for x in qs): qs.append((t,None))
-    return p,qs
-if '--plant' in sys.argv: gen=gen_plant
-if '--grow' in sys.argv: gen=gen_grow
-BIN={'klein':[S+'/cr2/target/debug/cresc.exe','check'],'cresc':[R+'/cresc/target/debug/cresc.exe','check'],'cresi':[R+'/cres-compiler/build/cresi.exe','run','--check-only'],'alt':[S+'/bin2/cresc.exe','check'],'alti':[S+'/bin2/cresi.exe','run','--check-only']}
-def verdicts(b,f,first,n):
-    r=subprocess.run(BIN[b]+[f],capture_output=True,text=True,encoding='utf-8',timeout=60)
-    bad={}; other=[]
-    for l in (r.stdout+r.stderr).splitlines():
-        m=re.search(r':?(\d+):(\d+):? .*?\[([^\]]+)\]',l) 
-        if m and first<int(m.group(1))<=first+n and m.group(3).startswith('R-7.26'): bad[int(m.group(1))-first-1]=l
-        elif l.strip() and not l.endswith(': ok'): other.append(l)
-    return bad,other
-def one(a):
-    seed,bins,generic=a
-    rnd=random.Random(seed); p,qs=gen(rnd,generic); res=[]
-    want=[]
-    U=[I32,STR,BOX,YES,ARG,('s',I32),('s',BOX),('?',I32),('?',YES),('v',I32),('v',BOX),('t',(I32,I32)),('t',(STR,I32)),('a',I32,2)]
-    for t,g in qs:
-        try:
-            if g is None: want.append(p.transferable(t))
-            else:
-                p.outer={'T':g}; sym=p.transferable(t) if False else None
-                extra=[]
-                for n in p.order:
-                    for h in ([p.d[n]['base']] if p.d[n]['base'] else [])+p.d[n]['imports']:
-                        st=[h]
-                        while st:
-                            x=st.pop(); st+=parts(x)
-                            y=subst(x,{'U':I32,'V':STR,'W':YES,'A':I32,'B':I32}); 
-                            if y not in extra: extra.append(y); extra.append(q(y))
-                inst=[x for x in U+extra if all(p.transferable(x) if b=='Transferable' else p.may(x,b) for b in g)]
-                bad=[x for x in inst if not p.transferable(subst(t,{'T':x}))]
-                want.append((not bad, bad[:1], len(inst)))
-        except OverflowError: want.append(None)
-    src,first=p.text(qs)
-    d=f'{S}/mod/w'; os.makedirs(d,exist_ok=True); f=f'{d}/m{seed}.cres'
-    open(f,'w',encoding='utf-8',newline='').write(src)
-    keep=False
-    for b in bins:
-        bad,other=verdicts(b,f,first,len(qs))
-        if other: res.append((seed,b,'SONST',other[0])); keep=True
-        for i,((t,g),w) in enumerate(zip(qs,want)):
-            got=i not in bad
-            if w is None: res.append((seed,b,'wächst, '+('ja' if got else 'nein'),'')); continue
-            if g is None: 
-                if got!=w: res.append((seed,b,'ZU VIEL ABGELEHNT' if w else 'ZU UNRECHT ANGENOMMEN',f'Q{i} {show(t)}')); keep=True
-                else: res.append((seed,b,'gleich '+('ja' if w else 'nein'),''))
-            else:
-                if got and not w[0]: res.append((seed,b,'GENERISCH ZU UNRECHT ANGENOMMEN',f'Q{i} {show(t)} T:{g} mit T={show(w[1][0])}')); keep=True
-                elif not got and w[0]: res.append((seed,b,'generisch strenger',f'Q{i} {show(t)} T:{g} ({w[2]} Instanzen)'))
-                else: res.append((seed,b,'generisch gleich '+('ja' if got else 'nein'),''))
-    if not keep and '--keep' not in sys.argv: os.remove(f)
-    return res
-if __name__=='__main__':
-    a=int(sys.argv[1]); n=int(sys.argv[2]); bins=['cresc']
-    for x in sys.argv:
-        if x.startswith('--bins='): bins=x[7:].split(',')
-    from collections import Counter
-    c=Counter(); shown=Counter()
-    with ThreadPoolExecutor(2) as ex:
-        for rs in ex.map(one,[(i,bins,'--generic' in sys.argv) for i in range(a,a+n)]):
-            for s_,b,k,x in rs:
-                c[(b,k)]+=1
-                if x and shown[(b,k)]<(12 if k.isupper() or 'UNRECHT' in k else 25): shown[(b,k)]+=1; print(s_,b,k,x)
-    for k,v in sorted(c.items()): print(*k,v)
+    if is_nullable(t):
+        return []
+    t = opened(t)
+    if head[0] != t[0] or head[0] == "prim" and head != t or head[0] == "class" and head[1] != t[1] \
+            or head[0] == "array" and head[2] != t[2] or len(parts(head)) != len(parts(t)):
+        return []
+    found = [args]
+    for h, p in zip(parts(head), parts(t)):
+        found = [m for f in found for m in matches(h, p, f)]
+    return found
+
+
+def fixed(head, t):
+    """the closed types that stand for a type parameter of the asking code where head names a type itself"""
+    if t[0] == "known" and not params_of(head):
+        return {plain(t)}
+    if head[0] == "param":
+        return set()
+    head, t = (x[1] if x[0] == "nullable" else x for x in (head, opened(not_null(t))))
+    return set().union(*map(fixed, parts(head), parts(t)))
+
+
+class Model:
+    """the question of R-16.7 for one program; types: closed types to put in place of the type parameters of generic
+    code; free: how many of them also for a type parameter of a class that its head leaves open"""
+
+    def __init__(self, program, types, reading=EXACT, free=60, most=20000):
+        self.program = program
+        self.types = types
+        self.free = types[:free]
+        self.reading = reading
+        self.most = most
+        self.limit = 12
+        self.yes, self.no = set(), {}
+        self.grown = 0
+        # size of the types that one closed type may still lead to, those in the rests of growing types included
+        self.work = math.inf
+        self.rests = {}
+        imaginary = Decl("Imaginary", fields=[shared(BOX)])
+        self.decls = {**program.decls, "Imaginary": imaginary}
+        # class -> [(class below it or importing it, that class's supertype over its own type parameters)]
+        self.below = {}
+        for name, d in program.decls.items():
+            if d.kind == "class":
+                for s in program.supertypes(d.me):
+                    self.below.setdefault(s[1], []).append((name, s))
+        self.levels = max([0] + [depth(s) for heads in self.below.values() for _, s in heads])
+
+    # ---- constraints (R-7.25, R-7.26, R-7.29, R-4.42)
+
+    def copyable(self, t):
+        """R-5.26"""
+        form = t[0]
+        if form in ("prim", "shared", "weak"):
+            return True
+        if form in ("nullable", "tuple"):
+            return all(map(self.copyable, parts(t)))
+        return form == "class" and self.decls[t[1]].kind == "enum" and not self.decls[t[1]].fields
+
+    def compares(self, t, bound):
+        """the constraints that values without a class meet as well (R-4.42, R-4.50)"""
+        if bound[2] and bound[2][0] != t or t[0] in ("weak", "nullable"):
+            return False
+        if t[0] == "prim":
+            return bound[1] != "Comparable" or t[1] != "bool"
+        if t[0] == "shared":
+            return self.meets(t[1], cls(bound[1], *[t[1]] * len(bound[2])))
+        if t[0] == "tuple":
+            return all(self.meets(p, cls(bound[1], *[p] * len(bound[2]))) for p in parts(t))
+        return t[0] == "class" and self.decls[t[1]].kind == "enum" and not self.decls[t[1]].fields \
+            and bound[1] != "Comparable"
+
+    def meets(self, t, bound):
+        """does the closed type t meet the constraint? `Transferable` is not asked here"""
+        if bound == TRANSFERABLE:
+            return True
+        if bound == COPYABLE:
+            return self.copyable(t)
+        if bound == NEW:
+            return t[0] == "class" and self.decls[t[1]].kind == "class" and self.decls[t[1]].new
+        if t == IMAGINARY:
+            return bound[1] not in ("Comparable", "Equatable") or bound[2] in ((), (t,))
+        if bound[1] in ("Comparable", "Equatable", "Hashable") and self.compares(t, bound):
+            return True
+        return t[0] == "class" and self.decls[t[1]].kind != "enum" and (t == bound or bound in self.program.supertypes(t))
+
+    def exists(self, params, args):
+        """is there a class with these type arguments? A choice that violates a constraint is none; only
+        `Transferable` excludes nothing (R-16.7/j, F-55)"""
+        closed = {u: plain(t) for u, t in args.items()}
+        if any(t[0] == "known" and t[1] == COPIED and not self.copyable(closed[u]) for u, t in args.items()):
+            return False
+        if self.reading == LOOSE:
+            return all(self.meets_some(closed[u], b if isinstance(b, str) else subst(b, {u: closed[u]}))
+                       for u, bounds in params for b in bounds)
+        return all(self.meets(closed[u], b if isinstance(b, str) else subst(b, closed)) for u, bounds in params for b in bounds)
+
+    def meets_some(self, t, bound):
+        """meets, with any type at the place of the type parameters that are left in the constraint (LOOSE)"""
+        if isinstance(bound, str) or not params_of(bound) or t == IMAGINARY:
+            return self.meets(t, bound)
+        return t[0] == "class" and self.decls[t[1]].kind != "enum" \
+            and any(matches(bound, s) for s in [t] + self.program.supertypes(t))
+
+    def values(self, bounds, types, reading):
+        """those of types that a type parameter with these constraints can stand for (R-16.8, R-16.7/g and /l)"""
+        out = []
+        for t in types:
+            if not all(self.meets(t, b) for b in bounds if isinstance(b, str) or not params_of(b)):
+                continue
+            if TRANSFERABLE not in bounds:
+                out.append(("known", OPEN_T, t))
+            elif reading == EXACT:
+                self.start(t)
+                if self.reach([t]) is None:
+                    out.append(("known", OPEN_T, t))
+            elif reading in (ANY, HEAD, LOOSE) or self.by_form(t):
+                out.append(("known", SAFE, t))
+        return out
+
+    def by_form(self, t):
+        """can t be transferable, whatever its classes are?"""
+        if t[0] in ("weak", "func"):
+            return False
+        if t[0] == "shared":
+            return self.copyable(t[1]) and self.by_form(t[1])
+        return t[0] == "class" or all(map(self.by_form, parts(t)))
+
+    # ---- what a value holds
+
+    def under(self, name, head, t):
+        """the types of the class `name` whose values a place of the type t can hold; head is its supertype there"""
+        params = self.decls[name].params
+        for args in matches(head, t):
+            if self.reading == HEAD:
+                there = fixed(head, t)
+                args = {u: plain(a) if plain(a) in there else a for u, a in args.items()}
+            for u, bounds in params:
+                if self.reading != HEAD and TRANSFERABLE in bounds and u in args and args[u][0] == "known" and args[u][1] == PART:
+                    # `Kid<U : Transferable> : Base<U[]>` for `Base<T>`: U is a part of T, so it stays open and counts
+                    # as in the body of Kid (F-56)
+                    args[u] = ("known", SAFE, args[u][2])
+            free = [(u, bounds) for u, bounds in params if u not in args]
+            # a type parameter of a class that nothing fixes counts as in its body (R-16.7/g)
+            reading = FORM if self.reading == EXACT else self.reading
+            for more in itertools.product(*[self.values(bounds, self.free, reading) for _, bounds in free]):
+                self.work -= 10     # about as much time as so many types take
+                chosen = {**args, **{u: t for (u, _), t in zip(free, more)}}
+                if self.exists(params, chosen):
+                    # closed from here on: what the constraints leave out is left out of the fields as well (R-16.7/n)
+                    yield cls(name, *[chosen[u] for u, _ in params])
+
+    def own(self, t):
+        """types of the fields of the class itself; for an enum its data, for `Map` and `Set` their type arguments
+        (R-16.7/e)"""
+        args = {u: a for (u, _), a in zip(self.decls[t[1]].params, t[2])}
+        return [subst(f, args) for f in self.decls[t[1]].fields]
+
+    def fields(self, t):
+        """types of the fields of the class and of its base classes"""
+        out = self.own(t)
+        while self.decls[t[1]].base:
+            args = {u: a for (u, _), a in zip(self.decls[t[1]].params, t[2])}
+            t = subst(self.decls[t[1]].base, args)
+            out += self.own(t)
+        return out
+
+    def held(self, t):
+        """[type] a value of the type t can hold directly; None: t itself must not cross"""
+        form = t[0]
+        if form == "known":
+            return [] if t[1] >= SAFE else [t[2]]
+        if form in ("weak", "func"):
+            return None
+        if form == "shared":
+            # nothing changes before a copyable type (R-16.7/h, R-4.52)
+            return [t[1]] if self.copyable(plain(t[1])) else None
+        if form != "class":
+            return parts(t)
+        kind = self.decls[t[1]].kind
+        if kind == "enum":
+            return self.own(t)
+        out = self.fields(t) if kind == "class" else []
+        for name, head in self.below.get(t[1], []):
+            for x in self.under(name, head, t):
+                # a value of the type can be one of a subclass (R-16.7/f), one of a mixin type is one of an
+                # importing class (R-16.7/a and /c)
+                out += self.own(x) if kind == "class" else self.fields(x)
+        return out
+
+    def rest(self, t):
+        """a type that became too deep: are all parts transferable that lie deeper than any head reaches? (R-16.7/k)"""
+        if t not in self.rests:
+            before, self.rests[t], lower = self.grown, WHOLE, [t]
+            for _ in range(self.levels + 1):
+                # what is known to be transferable is so with all its parts
+                lower = [p for x in lower for p in ([x] if x[0] == "known" and x[1] >= SAFE else parts(opened(x)))]
+            done = set()
+            while lower and self.rests[t] == WHOLE:
+                # each type once: one that contains itself twice has more parts than anybody can count
+                x = lower.pop()
+                if x not in done:
+                    done.add(x)
+                    lower += parts(x)
+                    if self.reach([x]):
+                        self.rests[t] = OPEN
+            self.grown = before
+        return self.rests[t]
+
+    def start(self, t):
+        """the limits for the question about the closed type t"""
+        self.limit = max(depth(plain(t)), self.levels) + 4
+        self.work = 1000 * self.most
+
+    def reach(self, types, seen=()):
+        """None if values of these types can cross, otherwise the way to a part that cannot; seen counts as
+        transferable (greatest fixpoint, R-16.7/b and /m). Notes in self.grown that a type became deeper than self.limit"""
+        way = {t: None for t in types}
+        way.update({t: None for t in seen})
+        todo, deep, work = [t for t in types if t not in seen], [], 40 * self.most
+        while todo:
+            t = todo.pop()
+            if t in self.yes:
+                continue
+            work -= size(t, work)
+            self.work -= 1 + size(t, work)
+            if work < 0 or self.work < 0:
+                raise TooLarge
+            if t[0] == "class" and depth(plain(t)) > self.limit:
+                deep.append(t)
+                continue
+            if len(way) > self.most:
+                raise TooLarge
+            more = None if t in self.no else self.held(t)
+            if more is None:
+                path, x = [], t
+                while x is not None:
+                    path.insert(0, x)
+                    x = way[x]
+                if not seen:
+                    for x in path:
+                        self.no.setdefault(x, True)
+                return path
+            for x in more:
+                if x not in way:
+                    way[x] = t
+                    todo.append(x)
+        if not seen and not deep:
+            self.yes.update(way)
+        self.grown = max([self.grown] + [self.rest(t) for t in deep])
+        return None
+
+    # ---- questions
+
+    def choices(self, params, few=None):
+        """every choice of closed types for the type parameters of generic code"""
+        values = [self.values(bounds, self.types, self.reading)[:few] for _, bounds in params]
+        for chosen in itertools.product(*values):
+            args = {u: t for (u, _), t in zip(params, chosen)}
+            if self.exists(params, args):
+                yield args
+
+    def refuted(self, t, params=(), few=None):
+        """(choice of the type parameters with which t is not transferable, way to the part), or None. The choices are
+        a sample anyway; if they lead to very many types, the first of them have to be enough"""
+        choices, self.grown, spent = list(self.choices(params, few)), 0, 0
+        for args in choices:
+            x = subst(t, args)
+            self.start(x)
+            path = self.reach([x])
+            if path:
+                return {u: plain(a) for u, a in args.items()}, path
+            spent += 1000 * self.most - self.work
+            if spent > 2000 * self.most:
+                break
+        return None
+
+    def blockers(self, t, params=(), few=None):
+        """names of the classes that the message has to name (R-16.7/c, R-16.9): the checked type is a class or a mixin
+        whose own fields can cross, and these classes below it or importing it are not transferable"""
+        while t[0] in ("nullable", "vector", "array"):
+            t = t[1]
+        if t[0] != "class" or self.decls[t[1]].kind == "enum":
+            return []
+        mixin = self.decls[t[1]].kind == "mixin"
+        found = set()
+
+        def blocked(types, x):
+            self.grown = 0
+            return self.reach(types, [x]) is not None or self.grown == OPEN
+
+        for args in list(self.choices(params, few)):
+            x = subst(t, args)
+            self.start(x)
+            if not mixin and blocked(self.fields(x), x):
+                return []
+            for name, head in self.below.get(t[1], []):
+                if name not in found and any(blocked(self.fields(k) if mixin else self.own(k), x)
+                                             for k in self.under(name, head, x)):
+                    found.add(name)
+        return sorted(found)
+
+
+def involved(t, params):
+    """those type parameters that t contains or that a constraint connects with them; the others change nothing"""
+    names, bounds = set(params_of(t)), {u: [b for b in bounds if not isinstance(b, str)] for u, bounds in params}
+    while True:
+        more = {v for u in bounds for b in bounds[u] for v in params_of(b) + [u] if {u, *params_of(b)} & names}
+        if more <= names:
+            return [p for p in params if p[0] in names]
+        names |= more
+
+
+class Judge:
+    """the readings of one program"""
+
+    def __init__(self, program, types, free=60, most=20000):
+        self.models = {r: Model(program, types, r, free, most) for r in (EXACT, FORM, ANY, HEAD, LOOSE)}
+        self.params = [p for d in program.decls.values() for p in d.params]
+
+    def answer(self, t, params=(), few=None, head=False):
+        """Answer for a type in generic code with the type parameters params ([(name, [constraint])]); few: only the
+        first so many types for each of them, if there are several; head: with the reading HEAD, for a type that a
+        checker rejects"""
+        params = involved(t, params)
+        few = few if len(params) > 1 else None
+        grown, all_params = 0, self.params + list(params)
+        readings = (EXACT, FORM, ANY) if any(TRANSFERABLE in bounds for _, bounds in all_params) else (EXACT,)
+        if any(params_of(b) not in ([], [u]) for u, bounds in all_params for b in bounds if not isinstance(b, str)):
+            readings += (LOOSE,)
+        if head and len(readings) > 1:
+            readings += (HEAD,)
+        for reading in readings:
+            found = self.models[reading].refuted(t, params, few)
+            if reading != EXACT or len(readings) == 1:
+                # EXACT looks into the types that `T : Transferable` stands for; for generic code they are closed
+                grown = max(grown, self.models[reading].grown)
+            if found:
+                return Answer(False, reading, found[0], found[1], grown)
+        return Answer(True, "", {}, [], grown)
+
+    def blockers(self, t, params=(), reading=ANY, few=None):
+        """classes that the message names; see Model.blockers"""
+        return self.models[reading].blockers(t, params, few)
+
+
+SMALL = [I32, nullable(I32), STRING, nullable(STRING), shared(BOX), nullable(shared(BOX)), weak(BOX), IMAGINARY,
+         nullable(IMAGINARY), shared(IMAGINARY)]
+MORE = [BOX, shared(I32), shared(STRING), shared(nullable(STRING)), shared(nullable(I32)), tup(I32, I32), vector(I32),
+        tup(shared(BOX), shared(BOX))]
+
+
+def candidates(program, asked, most=200, rnd=None, deep=False):
+    """closed types that can make a difference: the small ones and every form that occurs in a head, a field or a
+    checked type, with small types for its type parameters. deep: before them the type arguments of the heads with
+    every closed type that the program names, because a head and the field behind it can belong to different classes"""
+    # programs.py uses `Map` and `Set` only with keys that can be keys
+    bounded = {n for n, d in program.decls.items() if any(bounds for _, bounds in d.params) and n not in program.LIBRARY}
+
+    def usable(t):
+        # a class with constraints would have to meet them; `shared shared X` cannot be written, but with
+        # U = shared X it is what `shared U` stands for
+        return not any(x[0] == "class" and x[1] in bounded or x[0] == "shared" and x[1][0] in ("shared", "weak") and not deep
+                       for x in subterms(t))
+
+    def filled(forms, some, pairs):
+        """the forms with every one of some for their type parameter, or with every pair of pairs"""
+        for x in forms:
+            names = params_of(x)
+            for args in itertools.product(some if len(names) < 2 else pairs, repeat=len(names)):
+                y = subst(x, dict(zip(names, args)))
+                if usable(y):
+                    yield y
+                    yield nullable(y)
+
+    # also through several classes: with `C<U> : B<M<U>[]>` and `B<V>`, which imports `M<V[3]>`, C is an `M<M<U>[][3]>`
+    heads = [h for d in program.decls.values() for h in program.supertypes(d.me)]
+    forms = [x for t in heads + [f for d in program.decls.values() for f in d.fields] + asked for x in subterms(t)]
+    forms = sorted((x for x in dict.fromkeys(forms) if x[0] not in ("prim", "param")), key=depth)
+    # what the program names without a type parameter, with and without `?`
+    closed = [y for x in forms if not params_of(x) for y in (x, nullable(x), not_null(x))]
+    named = [x for x in dict.fromkeys(closed) if x not in SMALL + MORE]
+    classes = [cls(n) for n, d in program.decls.items() if d.kind != "mixin" and not d.params]
+    start = SMALL + classes + named[:30]
+    if deep:
+        values = list(dict.fromkeys([y for x in closed for y in subterms(x)] + SMALL + MORE + classes))
+        args = dict.fromkeys(a for h in heads for x in h[2] for a in subterms(x) if params_of(a) and a[0] != "param")
+        start += list(filled(args, values, values[:14]))
+    # one of every form, with types that must not cross
+    start += [x for x in filled([x for x in forms if x[0] != "class" and params_of(x)], [IMAGINARY, shared(BOX)], [IMAGINARY])][:60]
+    start = list(dict.fromkeys(start + MORE + named))
+    more = [x for x in dict.fromkeys(filled(forms, SMALL, SMALL[:5])) if x not in set(start)]
+    if len(more) > most:
+        head, tail = more[:most // 2], more[most // 2:]
+        if rnd:
+            rnd.shuffle(tail)
+        more = head + tail[:most - len(head)]
+    return start + more
+
+
+def explain(a):
+    """an answer in words"""
+    if a.ok:
+        return "transferable" + (["", " as far as the model follows its growing types", ", but a growing type has a part that is not"][a.grown])
+    with_ = f" with {', '.join(f'{u} = {show(t)}' for u, t in a.witness.items())}" if a.witness else ""
+    return f"not transferable{with_}: " + " holds ".join(show(plain(t)) for t in a.path)

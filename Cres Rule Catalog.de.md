@@ -8,7 +8,7 @@ Normativ bleiben die Kapitel. Der Katalog legt nichts fest, was nicht in ihnen s
 
 Pflichten: `angenommen` (ein angenommener Test nennt die Aussage), `abgelehnt` (ein abgelehnter Test), `Laufzeit` (ein Laufzeittest), `keine: <Grund>` (kein eigener Test nötig oder möglich). Mehrere sind durch Komma getrennt.
 
-Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombinationstests (`cres-compiler/combos.py`) aus diesen Aussagen ab und nennt zu jedem Urteil die Aussagen, denen es folgt.
+Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombinationstests (`cres-compiler/combos.py`) aus diesen Aussagen ab und nennt zu jedem Urteil die Aussagen, denen es folgt. Für die Übertragbarkeit (R-16.7 bis R-16.10) tut das `fr-model/transfer/model.py` (M68).
 
 ## 1. Aussagen
 
@@ -533,18 +533,21 @@ Entscheidung: §24j (F-21, 21.12.2026).
 |---|---|---|
 | R-16.7/a | Ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, übertragbar ist: Ein `own`-Wert vom Mixin-Typ geht mit `spawnWith` und durch einen Kanal in einen anderen Thread. | Laufzeit |
 | R-16.7/b | Hat eine importierende Klasse ein Feld vom Mixin-Typ selbst (`own ByteReader inner`), gilt der größte Fixpunkt: Das Feld macht weder die Klasse noch den Mixin-Typ unübertragbar (F-19). | Laufzeit |
-| R-16.7/c | Eine importierende Klasse mit einem Feld mit `shared` oder `weak` oder mit einem nicht übertragbaren Typ macht den Mixin-Typ im ganzen Programm nicht übertragbar; die Meldung (R-7.26) nennt die Klasse. | abgelehnt |
+| R-16.7/c | Eine importierende Klasse, auch eine, die das Mixin über ein anderes importiert, mit einem Feld mit einem nicht übertragbaren Typ (`weak`, `shared` vor einem nicht kopierbaren Typ) macht den Mixin-Typ im ganzen Programm nicht übertragbar; die Meldung (R-7.26) nennt die Klasse. | abgelehnt |
 | R-16.7/d | Ein Typparameter mit der Schranke `M & Transferable` ist übertragbar, auch wenn der Mixin-Typ `M` es im Programm nicht ist. | angenommen |
-| R-16.7/e | `Map<K, V>` und `Set<T>` sind genau dann übertragbar, wenn ihre Typargumente es sind, auch als Feld einer Klasse. | angenommen, abgelehnt |
+| R-16.7/e | `Map<K, V>` und `Set<T>` sind genau dann übertragbar, wenn ihre Typargumente es sind, auch als Feld einer Klasse. `SortedMap`, `SortedSet` und `StringBuilder` sind Klassen wie andere. | angenommen, abgelehnt |
 | R-16.7/f | Eine Unterklasse zählt mit den Typargumenten, unter denen ihr Basistyp der geprüfte Typ ist, eine importierende Klasse ebenso mit denen ihres Mixins; kann er es nicht sein, zählt sie nicht. `Base<shared i32>` und `Base<i32>` sind dabei verschiedene Typen (R-4.43). | angenommen, abgelehnt |
-| R-16.7/g | Ein Typ-Parameter der Klasse, den der geprüfte Typ nicht festlegt, gilt wie im Rumpf: ohne `Transferable` als nicht übertragbar, auch wenn eine Methode ihn mit `where` einschränkt. | abgelehnt |
+| R-16.7/g | Ein Typ-Parameter der Klasse, den der geprüfte Typ nicht festlegt, gilt wie im Rumpf: ohne `Transferable` als nicht übertragbar, auch wenn eine Methode ihn mit `where` einschränkt oder eine Schranke eines anderen Typ-Parameters ihn nennt (`U : Of<V>`). | abgelehnt |
 | R-16.7/h | `shared` vor einem kopierbaren Typ ändert nichts, auch nach dem Einsetzen von Typargumenten (`shared T` mit `T = i32`); vor jedem anderen Typ macht es ihn nicht übertragbar (F-49). | angenommen, abgelehnt, Laufzeit |
 | R-16.7/i | `U?` ist mit `U = X` und mit `U = X?` der Typ `X?` (R-6.20): Die Klasse zählt mit beiden Belegungen. | angenommen, abgelehnt, Laufzeit |
 | R-16.7/j | Eine Belegung, die eine Schranke nicht erfüllt, zählt nicht; nur `Transferable` schließt keine aus (F-55). | angenommen, abgelehnt, Laufzeit |
-| R-16.7/k | Typargumente zählen in jeder Tiefe. Nur wenn sie in den eigenen Feldern oder Unterklassen einer Klasse ohne Ende wachsen, genügt der obere Teil des Typs; bleibt die Antwort damit offen, gilt er als nicht übertragbar. | angenommen, abgelehnt |
+| R-16.7/k | Typargumente zählen in jeder Tiefe. Nur wenn sie in den eigenen Feldern oder Unterklassen einer Klasse ohne Ende wachsen, genügt der obere Teil des Typs; der Rest muss mit allen seinen Teilen übertragbar sein, auch wenn kein Feld ihn benutzt. Bleibt die Antwort damit offen, gilt der Typ als nicht übertragbar. | angenommen, abgelehnt |
 | R-16.7/l | In generischem Code zählt eine Klasse mit jedem dort erlaubten Typargument. Was über `T` bekannt ist, gilt auch für die Teile des Typs, für den `T` steht (`U` in `U?`), nicht für Typargumente einer Klasse (`U` in `List<U>`). | angenommen, abgelehnt |
+| R-16.7/m | Eine Klasse oder ein Enum, das sich selbst enthält, auch über andere Klassen, ist übertragbar, solange nichts anderes dagegen spricht (größter Fixpunkt). | angenommen |
+| R-16.7/n | Zählt eine Klasse, gelten ihre Schranken auch für die Typen ihrer Felder: Steht in `Child<U : Need>` ein Feld `Plain<U>`, zählt dafür keine Unterklasse von `Plain<i32>`, wenn `i32` die Schranke nicht erfüllt. | angenommen |
+| R-16.10/a | Eine generische Ausnahmeklasse wird an ihrer Definition geprüft wie generischer Code: Ein Feld vom Typ `T?` verlangt `T : Transferable`, gleich mit welchen Typargumenten das Programm sie benutzt. | angenommen, abgelehnt |
 
-Entscheidung: §24i (F-19, 20.12.2026); R-16.7/e: §24m; R-16.7/f bis /h: §24y; R-16.7/i bis /l: §24z.
+Entscheidung: §24i (F-19, 20.12.2026); R-16.7/e: §24m; R-16.7/f bis /h: §24y; R-16.7/i bis /l: §24z; R-16.7/m, /n und R-16.10/a: §24aa.
 
 ## 2. Entscheidungstabellen
 
@@ -636,6 +639,38 @@ Von Hand geprüfte Kerntabelle (Element `i64`, keine weiteren Borrow-Konflikte).
 
 Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells schreibt `python -X utf8 cres-compiler/combos.py --table DATEI`.
 
+### 2.2 Werte für einen anderen Thread
+
+`combos.py --transfer` (M68) prüft R-16.7 bis R-16.10. Ein Fall ist ein geprüfter Typ `Base<…>`, eine Klasse `Kid` darunter und eine Stelle, an der ein Wert in einen anderen Thread geht. Die Kennung ist `Beziehung/Kopf/Schranke/Feld/Argument/Passung/Verwendung`; verglichen werden Urteil, Regel und die Klasse, die die Meldung nennt.
+
+| Dimension | Wert | Bedeutung |
+|---|---|---|
+| Beziehung | `sub` | `Kid` ist eine Unterklasse von `Base` |
+| Beziehung | `sub2` | `Kid` ist eine Unterklasse von `Mid`, und `Mid<W>` eine von `Base<W>` |
+| Beziehung | `imp` | `Kid` importiert das Mixin `Base` |
+| Beziehung | `self` | wie `imp`, dazu ein Feld `own Base<…>? inner` (F-19) |
+| Kopf | `u`, `nullable`, `vector`, `list`, `pair`, `shared` | `Base<U>`, `Base<U?>`, `Base<U[]>`, `Base<List<U>>`, `Base<(U, V)>`, `Base<shared U>` |
+| Kopf | `twice` | `Base<U, U>`: ein Typ-Parameter an zwei Stellen |
+| Kopf | `fixed`, `other` | `Base<X>` mit dem Typ des Arguments, `Base<Y>` mit einem anderen |
+| Kopf | `none` | `Base` hat keinen Typ-Parameter |
+| Schranke | `none`, `transferable`, `copyable`, `new` | keine, `Transferable`, `Copyable`, `new()` an `U` |
+| Schranke | `need`, `comparable` | ein Mixin, das nur eine Klasse importiert; `Comparable<U>` |
+| Schranke | `of` | `Of<V>`: nennt den zweiten Typ-Parameter |
+| Feld | `none`, `shared`, `weak`, `value`, `sharedu` | keines, `shared Box?`, `weak Box?`, `U?`, `shared U?` |
+| Feld | `both` | `shared Box?`, und auch `Base` selbst hat ein solches Feld; die Meldung nennt dann keine Klasse |
+| Feld | `inner` | `W<U>?`; nur die Unterklasse von `W<i32?>` hat ein Feld `shared Box?` |
+| Feld | `grow`, `growbase` | `Node<U>?` und `Base<…>?`, deren Typargumente ohne Ende wachsen |
+| Argument | `i32`, `i32n`, `yes`, `arg`, `self` | `i32`, `i32?`, eine Klasse mit und eine ohne die Schranke, eine Klasse mit einem Feld vom geprüften Typ |
+| Argument | `deep` | `i32` mit neunmal `[]` |
+| Argument | `t`, `tt` | der Typ-Parameter `T` der prüfenden Klasse, ohne und mit `Transferable` |
+| Passung | `same`, `plain` | der Kopf mit dem Argument für `U`; `Base<…>` mit dem Argument selbst |
+| Verwendung | `inside` | in einem Vektor aus Arrays aus `X?` (`X?[3][]`) als Typargument für `T : Transferable`: R-7.26, und die Meldung nennt die Klasse trotzdem |
+| Verwendung | `bound`, `with`, `channel` | Typargument für `T : Transferable`, Eingabe von `spawnWith`, Element eines Kanals: R-7.26 |
+| Verwendung | `spawn` | erfasst in `Thread::spawn`: R-16.9 |
+| Verwendung | `exception` | Feld einer Ausnahmeklasse: R-16.10 |
+
+Das Modell setzt für jeden offenen Typ-Parameter geschlossene Typen ein, statt wie die Prüfer mit offenen zu rechnen; seine Urteile ergeben sich so aus der Bestimmung in R-16.7 und nicht aus dem Verfahren der Prüfer. 120 über alle Werte verteilte Fälle hat vor dem ersten Lauf ein Leser beurteilt, der nur die Kapitel 4, 6, 7 und 16 und diesen Katalog kannte (`fr-model/transfer/crosscheck.txt`): 113 Urteile stimmen überein, sechs betreffen den Rest endlos wachsender Typen (R-16.7/k, danach präzisiert), eines die Frage F-56. Dass der geprüfte Typ mit einer Schranke `T : Transferable` abgelehnt wird, weil eine Klasse nur mit einem nicht übertragbaren `T` zählt, verlangt die Tabelle bis zur Entscheidung von F-56 so, wie beide Prüfer es tun. Zufällige Programme gegen dasselbe Modell vergleicht `fr-model/transfer/compare.py`.
+
 ## 3. Invarianten
 
 | Invariante | Inhalt | Prüfungen |
@@ -652,7 +687,7 @@ Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells sc
 
 ## 4. Fragen an die Spezifikation
 
-F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 (§24t), F-43 und F-44 (§24u) am selben Tag, F-45 (§24v), F-46 (§24w) und F-47 (§24x) am 29.12.2026. F-48 bis F-54 (§24y) und F-55 (§24z) sind am 30.12.2026 entschieden.
+F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 (§24t), F-43 und F-44 (§24u) am selben Tag, F-45 (§24v), F-46 (§24w) und F-47 (§24x) am 29.12.2026. F-48 bis F-54 (§24y) und F-55 (§24z) sind am 30.12.2026 entschieden. F-56 ist offen.
 
 | Frage | Fall/Aussage | Klasse | Frage | Vorschlag | Entscheidung |
 |---|---|---|---|---|---|
@@ -708,3 +743,4 @@ F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14
 | F-53 | R-13.60, V-13.51; dasselbe Review (CRES-060) | nicht festgelegt | In welcher Einheit zählt die Position einer `EncodingException` bei `Utf16::fromUnits`? | (a) In `ui16`-Einheiten, bei `decode` in Bytes; (b) überall in Bytes. | Entschieden am 30.12.2026: (a) (§24y). |
 | F-54 | R-13.138; dasselbe Review (CRES-062) | nicht festgelegt | Geht eine Eingabe, die den leeren Puffer eines `BufferedWriter` genau füllt, am Puffer vorbei? | (a) Nein, sie bleibt bis zum nächsten Ausschreiben darin; (b) ja. | Entschieden am 30.12.2026: (a) (§24y). |
 | F-55 | R-16.7 gegen R-7.26 und R-16.8; aufgefallen bei der Gegenprobe zu demselben Review | nicht festgelegt | Eine Unterklasse zählt nicht, wenn ihre Typargumente eine Schranke nicht erfüllen. Gilt das auch für die Schranke `Transferable`? Mit `class Child<U : Transferable> : Base<U>`, die ein Feld mit `shared` hat, und `class Item { Base<Item>? other; }` wäre `Item` dann genau dann übertragbar, wenn es `Item` nicht ist. | (a) Nein, `Transferable` schließt keine Klasse aus; (b) ja, und ein Widerspruch macht den Typ unübertragbar. | Entschieden am 30.12.2026: (a) (§24z). |
+| F-56 | R-16.8 und R-16.7 mit F-55; Fall `sub2/other/new/shared/tt/same/channel` und alle Fälle mit dem Argument `tt`, die das Modell nur mit der Lesart `any` ablehnt; aufgefallen bei der Gegenlesung zu M68 und im Zufallsvergleich (Startwerte 13697 und 15727 der Art `generic`) | nicht festgelegt | Zählt die Schranke `Transferable`, wenn es um andere Typen geht? *In der prüfenden Methode:* Mit `class Kid : Base<shared Box>`, die ein Feld mit `shared` hat, und `void f<T : Transferable>(Base<T> x)` ist `Base<T>` nur dann nicht übertragbar, wenn `T` für `shared Box` stehen kann. Ein Aufruf mit diesem Typargument ist nach R-7.26 ein Fehler; beide Prüfer lehnen `Base<T>` in `f` trotzdem ab. *An der Klasse darunter:* Mit `class Kid<U : Transferable> : Base<U?>` und einem Feld `U?` lehnen beide `Base<shared Box?>` ab (F-55), nehmen `Base<T>` ohne Schranke an `T` aber an, obwohl `T` für `shared Box?` stehen kann. Bei zwei Typargumenten hängt es von der Reihenfolge ab: Mit `class Kid<U : Transferable> : Base<U?, U?>` ist `Base<T, T?>` erlaubt und `Base<T?, T>` nicht. | (a) Ja: Es zählen nur Typen, die übertragbar sein können; mehr generischer Code ist erlaubt. (b) Nein, `Transferable` schließt nirgends etwas aus; die Prüfer lehnen dann auch `Base<T>` und `Base<T, T?>` aus dem zweiten Beispiel ab. (c) Es bleibt, wie es ist. | Offen seit dem 31.12.2026. Unsicher ist nichts davon: Einen Wert der Klasse `Kid<shared Box>` mit verletzter Schranke gibt es nicht (R-7.26). Die Tabelle verlangt das heutige Verhalten; das Modell zählt die Fälle, die beide Antworten zulassen. |

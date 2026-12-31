@@ -1,0 +1,127 @@
+# Independent cross-check of the decision table (M68, phase 4), 2026-12-31.
+# Another context got only chapters 4, 6, 7 and 16 and the rule catalog and wrote down verdict, rule and named class
+# of 120 cases of `combos.py --transfer`, spread over all values, before it saw the model, a checker or an output.
+# In sub2/shared/new/growbase/self/plain/spawn the field was `Base<(shared U)[]>` then; the table has another one now.
+# Behind `!`: why the model and the checkers judge the case differently.
+#
+# relation/header/bound/field/arg/fit/use      expectation of the reader
+self/vector/none/weak/i32/same/exception                       rejected R-16.10 Kid
+imp/nullable/comparable/growbase/yes/plain/bound               accepted
+sub2/u/need/inner/self/same/channel                            accepted
+sub/list/new/sharedu/deep/plain/spawn                          accepted
+sub/shared/of/grow/tt/same/with                                accepted
+imp/pair/copyable/shared/t/same/with                           rejected R-7.26 Kid
+sub2/twice/transferable/none/i32/plain/channel                 accepted
+self/fixed/comparable/grow/arg/same/spawn                      accepted ! growing
+sub/other/transferable/growbase/i32n/same/bound                accepted
+sub/none/need/none/none/same/bound                             accepted
+self/shared/need/shared/i32n/plain/spawn                       accepted
+sub/twice/comparable/inner/t/plain/exception                   accepted
+sub2/pair/of/weak/deep/plain/with                              accepted
+sub2/vector/copyable/grow/arg/plain/bound                      accepted
+self/other/copyable/sharedu/yes/same/exception                 accepted
+sub2/pair/none/none/tt/plain/spawn                             accepted
+self/fixed/new/growbase/self/same/with                         accepted
+imp/twice/transferable/weak/self/same/spawn                    rejected R-16.9 Kid
+sub/nullable/none/shared/arg/same/channel                      rejected R-7.26 Kid
+imp/vector/new/sharedu/i32n/plain/channel                      accepted
+imp/other/of/none/arg/same/exception                           accepted
+self/fixed/transferable/shared/deep/same/bound                 rejected R-7.26 Kid
+self/list/of/inner/tt/same/channel                             accepted
+imp/shared/none/inner/yes/plain/bound                          accepted
+sub2/u/new/grow/t/same/exception                               accepted ! growing
+sub/pair/need/growbase/i32/plain/exception                     accepted
+sub2/list/comparable/none/i32n/same/with                       accepted
+sub/u/of/weak/yes/same/spawn                                   rejected R-16.9 Kid
+self/nullable/need/weak/t/same/bound                           rejected R-7.26 Kid
+imp/u/transferable/sharedu/arg/same/with                       rejected R-7.26 Kid
+self/pair/comparable/sharedu/self/plain/bound                  accepted
+sub2/other/copyable/inner/i32/same/spawn                       accepted
+sub2/nullable/transferable/shared/tt/plain/exception           rejected R-16.10 Kid
+sub2/shared/comparable/grow/deep/plain/channel                 accepted
+imp/twice/need/sharedu/tt/same/bound                           rejected R-7.26 Kid
+imp/list/none/grow/i32/same/bound                              accepted
+sub/nullable/copyable/none/deep/plain/spawn                    accepted
+imp/fixed/need/grow/yes/same/with                              accepted ! growing
+self/none/new/weak/none/same/exception                         rejected R-16.10 Kid
+sub2/none/of/grow/none/same/with                               accepted ! growing
+imp/none/comparable/shared/none/same/spawn                     rejected R-16.9 Kid
+sub2/vector/of/growbase/t/same/channel                         accepted
+sub2/fixed/of/inner/i32n/same/with                             accepted
+imp/vector/need/inner/deep/plain/with                          accepted
+sub/vector/none/none/self/plain/spawn                          accepted
+self/pair/new/none/yes/plain/channel                           accepted
+sub/twice/none/growbase/deep/plain/exception                   accepted
+imp/list/copyable/shared/self/plain/exception                  accepted
+sub2/shared/transferable/sharedu/t/plain/exception             rejected R-16.10 Kid
+imp/u/comparable/shared/i32/same/with                          rejected R-7.26 Kid
+sub2/shared/copyable/weak/tt/same/channel                      rejected R-7.26 Kid
+self/twice/new/growbase/arg/same/spawn                         accepted
+sub2/nullable/new/sharedu/i32/plain/bound                      accepted
+sub/nullable/of/grow/self/plain/bound                          accepted
+self/twice/none/weak/i32n/plain/with                           accepted
+imp/list/need/weak/arg/plain/channel                           accepted
+self/vector/transferable/shared/yes/same/channel               rejected R-7.26 Kid
+sub2/u/copyable/growbase/i32n/same/spawn                       accepted
+imp/u/none/none/t/same/spawn                                   accepted
+sub/pair/transferable/grow/i32n/same/spawn                     rejected R-16.9 Kid
+sub2/other/new/shared/tt/same/channel                          accepted ! F-56
+sub/u/comparable/growbase/tt/same/channel                      accepted
+sub2/twice/copyable/growbase/yes/plain/channel                 accepted
+sub/none/copyable/sharedu/none/same/exception                  rejected R-16.10 Kid
+self/pair/transferable/inner/arg/plain/spawn                   accepted
+imp/twice/of/shared/i32/same/channel                           accepted
+imp/none/transferable/grow/none/same/channel                   rejected R-7.26 Kid
+imp/other/comparable/weak/self/same/spawn                      accepted
+sub/fixed/copyable/sharedu/i32/same/channel                    rejected R-7.26 Kid
+self/nullable/new/inner/i32n/same/exception                    accepted
+sub2/shared/new/growbase/self/plain/spawn                      accepted
+sub/list/transferable/none/yes/plain/with                      accepted
+self/u/need/none/deep/same/bound                               accepted
+imp/other/none/sharedu/t/same/channel                          rejected R-7.26 Kid
+self/shared/need/none/i32/same/spawn                           accepted
+imp/list/need/growbase/t/same/channel                          accepted
+sub2/none/none/inner/none/same/spawn                           rejected R-16.9 Kid
+imp/other/of/grow/deep/same/with                               accepted
+sub2/vector/of/sharedu/tt/same/spawn                           rejected R-16.9 Kid
+imp/shared/need/grow/arg/same/bound                            accepted
+imp/fixed/none/none/i32n/same/channel                          accepted
+imp/vector/comparable/growbase/deep/same/spawn                 accepted
+self/fixed/new/weak/deep/same/with                             rejected R-7.26 Kid
+sub/fixed/copyable/shared/yes/same/exception                   rejected R-16.10 Kid
+self/twice/need/grow/deep/same/spawn                           accepted
+imp/nullable/comparable/inner/arg/same/with                    accepted
+imp/other/need/growbase/arg/same/bound                         accepted
+self/pair/new/shared/self/plain/channel                        accepted
+sub2/nullable/copyable/grow/i32/same/exception                 rejected R-16.10 Kid
+sub2/list/need/none/self/same/channel                          accepted
+sub2/fixed/none/growbase/i32/same/spawn                        accepted
+self/u/of/growbase/t/same/channel                              accepted
+sub2/other/of/growbase/t/same/spawn                            accepted
+imp/vector/need/inner/t/same/exception                         accepted
+sub2/pair/need/inner/tt/same/channel                           accepted
+sub/nullable/comparable/shared/tt/plain/spawn                  rejected R-16.9 Kid
+sub/nullable/of/grow/t/plain/spawn                             accepted ! growing
+imp/twice/none/sharedu/i32n/plain/spawn                        accepted
+sub2/other/new/inner/t/same/channel                            accepted
+self/pair/comparable/shared/i32/same/exception                 rejected R-16.10 Kid
+self/nullable/new/none/self/same/spawn                         accepted
+imp/other/copyable/none/yes/same/exception                     accepted
+self/nullable/none/none/arg/plain/channel                      accepted
+sub2/pair/transferable/shared/t/plain/exception                rejected R-16.10 Kid
+self/twice/new/sharedu/i32n/same/spawn                         accepted
+sub/u/copyable/shared/deep/same/exception                      accepted
+self/twice/copyable/sharedu/deep/plain/bound                   accepted
+sub/nullable/copyable/sharedu/self/plain/spawn                 accepted
+sub/twice/new/inner/deep/plain/spawn                           accepted
+sub/fixed/copyable/sharedu/deep/same/channel                   rejected R-7.26 Kid
+imp/vector/new/growbase/i32/same/channel                       accepted
+sub2/list/comparable/none/i32n/plain/channel                   accepted
+sub2/vector/need/grow/deep/same/spawn                          accepted
+imp/vector/none/growbase/arg/same/with                         accepted
+imp/vector/comparable/growbase/tt/same/channel                 accepted
+imp/fixed/comparable/shared/i32n/same/bound                    rejected R-7.26 Kid
+sub/nullable/copyable/none/tt/same/spawn                       accepted
+imp/fixed/comparable/grow/self/same/exception                  accepted ! growing
+sub/u/new/none/yes/same/exception                              accepted
+self/shared/none/weak/yes/plain/exception                      accepted

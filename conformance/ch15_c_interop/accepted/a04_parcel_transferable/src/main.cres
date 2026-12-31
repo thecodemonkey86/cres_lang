@@ -1,0 +1,17 @@
+using cres.native.Parcel;
+using cres.sync.Thread;
+
+class Box {
+public:
+    i32 n = 7;
+}
+
+i32 main(string[] args) {
+    Parcel<shared Box> p = Parcel<shared Box>::wrap(new Box());
+    Thread t = Thread::spawnWith(p, own (own Parcel<shared Box> x) => {
+        shared Box box = x.open();
+        print(box.n.toString());
+    });
+    t.join();
+    return 0;
+}

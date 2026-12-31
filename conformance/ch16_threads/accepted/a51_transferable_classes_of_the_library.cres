@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7
+// Aussage: R-16.7
+// Erwartet: fehlerfrei (die Klassen aus cres.sync, die R-16.7 nennt, und ein Mixin der Bibliothek, das nur Sammlungen mit übertragbaren Elementen importieren).
+using cres.sync.AtomicBool;
+using cres.sync.AtomicI64;
+using cres.sync.Mutex;
+using cres.sync.Receiver;
+using cres.sync.RwLock;
+using cres.sync.Select;
+using cres.sync.Sender;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.sync.ThreadPool;
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Ask {
+public:
+    static void thread(Thread x) { Check::test(x); }
+    static void task(Task<i32> x) { Check::test(x); }
+    static void pool(ThreadPool x) { Check::test(x); }
+    static void sender(Sender<string> x) { Check::test(x); }
+    static void receiver(Receiver<string[]> x) { Check::test(x); }
+    static void select(Select x) { Check::test(x); }
+    static void mutex(Mutex<i64> x) { Check::test(x); }
+    static void lock(RwLock<i64> x) { Check::test(x); }
+    static void number(AtomicI64 x) { Check::test(x); }
+    static void flag(AtomicBool x) { Check::test(x); }
+    static void all(Iterable<i32, i64> x) { Check::test(x); }
+}
+
+i32 main(string[] args) {
+    return 0;
+}
