@@ -164,6 +164,10 @@ The interpreter executes these statements directly. In a **check mode**, he addi
 | M65 | Determining places once (planned on 24.12.2026, implemented on 26.12.2026): calls, indices and bounds of a path run first, for an assignment then the right-hand side, then the place is determined, checked and locked once; a choice locks only the chosen source; a chain begins with its source; F-28 to F-32 (§24n) | no place is determined twice for the same access; only the 19 named tests change their expectation; three runtimes the same; speed at most 1 % worse; CI green |
 | M66 | One sequence per expression (planned on 24.12.2026, stage 1 implemented on 26.12.2026): order, fixing, holding, locking, converting, writing back and releasing once in `front`, with a checker of its own; stage 1 compares both backends with it, stage 2 switches `VmLower` and `CGen` over one kind of expression at a time; the language does not change | stage 1: every deviation explained, generated code the same; stage 2: no backend decides on its own about holding, locking or fixing; CI green |
 | M67 | Speed of `cresi` (planned on 27.12.2026): conversions and arithmetic of all integer types in registers, raw slots for primitive values in objects, vectors, tuples and `Map` entries (after a probe), constructors inside the loop instead of in a nested run, built-in methods by number instead of by name; the language does not change | `bench/` in `cresi` at most 0.6 times; no measured operation slower than in `cresc run` (release build); all tests and cross-checks without a deviation; CI green |
+| M68 | Securing transferability and generic type arguments (planned on 31.12.2026): a reference model for R-16.7 to R-16.10 in `fr-model/transfer`, the decision table `combos.py --transfer`, mutants of the checking functions in both checkers, a cross-reading from the specification alone; the fixed procedure also applies to corrections, with `AGENTS.md` and a list of findings; the language changes only through decided questions | 20,000 random programs per kind without a wrong acceptance; the table without an unexplained deviation; CRES-051 to CRES-054 and CRES-065 found in the old states without a hint; at least 90 % of the mutants; CI green |
+| M69 | Securing overloading and type inference (planned on 31.12.2026): statements for R-4.44, R-7.16, R-7.17, R-7.28 and R-10.18, the reference model `fr-model/calls`, the decision table `combos.py --calls`, the invariant INV-10 (every accepted call has exactly one target), overloads in the generator, mutants of the resolution | the table without an unexplained deviation in all runtimes; the same target in every order of the variants and arguments; CRES-016 and CRES-047 found in the old states without a hint; at least 90 % of the mutants; CI green |
+| M70 | Contracts of the standard library (planned on 31.12.2026): Chapter 13 read in four groups, split into statements and checked with independent expectations at all edges; every provision stated more than once with one normative place; after the first two groups it is decided whether the others follow | the probe finds at least 12 of 17 known findings; all 68 rules of groups (a) and (b) with statements and fulfilled obligations; all questions decided; CI green |
+| M71 | Transferability in Lean 4 (planned on 31.12.2026): matching type arguments with `?`, inheritance, mixins and constraints, and R-16.7 as a relation, plus an executable check as a fourth verdict; soundness for every program, completeness for closed types that do not grow; after M68 | five theorems without `sorry`, with the standard axioms only; four cross-checks proved; 10,000 programs without an unexplained deviation between Lean, the model and both checkers; the proofs of M56 and M57 unchanged; CI green |
 
 The release mode is created from the C code generator (decided on 24.11.2026); since M8 checks `crescc test` the Conformance also for it (R-14.7).
 
@@ -7121,3 +7125,274 @@ Measured with 100,000 entries and keys 7 apart. In `bench/interp.py` with 50,000
 - **Newly checked.** The table `--operands` knows the type `shared string` and the place “narrowed variable” (only with `op=`, otherwise the narrowing ends): 15,480 instead of 14,292 cases. Of the 1,188 new ones 18 failed natively before, in both modes; now every case passes in all five runtimes. Added as well: the test `l69` (Chapter 8) and the entry `cgen-compound-text-without-type`. The table finds the two entries in 6 and 12 s.
 - **Unchanged** are all messages (3,621 inputs), the bytecode (1,280), and the C code except for `l69` (1,280 per mode). The conformance tests pass in `cresc`, natively, and in `cresi` (3,164 each). `compare_c.py --interp` (2,663 programs), `steps.py` (1,439), and all fuzzer profiles found no difference.
 - **Mutants.** The old type record in `lvalue` no longer has an effect for texts with `+=`; one mutant of it (`crescc:lvalue:+54:relop:0`) therefore survives. For numbers the record only decides whether `CGen` takes the fast path; the result is the same (tried with the whole table `--operands` natively in both modes). It is listed with this reason (AE) in `mutants-equivalent.txt`.
+
+### M68. Securing transferability and generic type arguments: reference model, decision table, mutants, and the fixed procedure for corrections, too
+
+**M68 planned (31.12.2026).** The basis is a proposal of the reviewer model of 30.12.2026 ("Error prevention and formal verification with Lean 4", state 75769adf): seven process improvements (Q01 to Q07) and six areas for proofs. On 31.12.2026 the user chose the order "models first, Lean as M71" (not chosen: Lean first; the standard library first; only M68 and then more convenient enums and values). This gives M68 to M71:
+
+| Proposal | Where |
+|---|---|
+| Q01, Q03 fixed procedure, independent expectations, whole class of errors | M68 |
+| Q02, Q04, Q05 tables, reference models, mutants | M68 for transferability, M69 for overloading |
+| Q06 one place per provision | M70 |
+| Q07 evaluation of the findings | M68, as a list |
+| Lean: substitution, transferability | M71, both together |
+| Lean: overloading | M69, as a model without a proof |
+| Lean: null safety and flow analysis | afterwards, first as a model; not planned |
+| Lean: order of evaluation, transformations of the compiler | postponed; since M66 `steps.py` checks the order |
+
+What holds today (state dd6187ab):
+
+- **The pilot findings are fixed.** CRES-052, CRES-053 and CRES-065 have been done since 99574519 (§24z). The 42 programs of the proposal pass in `cresc` and `cresi`; they have not been run natively.
+- **The findings are mostly in the text.** Of the 51 findings CRES-015 to CRES-065, 20 are contradictions, 12 are gaps and 19 are errors of the implementation, 7 of them in the test tools. By area, with overlaps: standard library 17, transferability 5, overloading and inference 5.
+- **There is a model, but not in the repository.** While the cross-check was being fixed, a random comparison was written (three Python files, 808 lines). It is in a folder of a worktree that Git ignores. Today, in 800 programs per compiler, it agreed with both checkers completely in 2,519 verdicts on closed types, and in 2,214 on generic code except for 18. In 17 of them the check is deliberately too strict by §24z, one follows from F-55. The run takes 36 s.
+- **The model and the checkers have the same author.** The same session wrote both. A rule that was misread would be in both.
+- **No table knows generics.** `combos.py` checks places, loans, locks, results, choices and inferred types, but no type arguments of base classes and mixins.
+- **No mutant hits this check.** The targets of `mutate_checker.py` have 347 mutants in `cresc` and 1,018 in `crescc`. The functions for R-16.7 contain another 157 and 400 that never run; `flows` in `crescc` is not counted, because the tool does not read a header with a tuple result.
+- **The fixed procedure does not apply to corrections.** Section 4 demands the eight phases only of milestones that change the language. CRES-065, a race in accepted programs, came in with the correction of CRES-051.
+
+The core of M68 is **four parts**. The language changes only through decided questions (from F-56).
+
+1. **The reference model** `fr-model/transfer/`, rearranged from the random comparison: readable names, every step with the statement it follows from (R-16.7/a to /l), as in `fr-model/places`. It inserts closed types instead of computing with open ones, and therefore needs nothing of what the checkers cut and approximate. Three kinds of programs: closed types, generic code, type arguments that grow without end. Cases that become too large for the model are counted separately.
+2. **The decision table** `combos.py --transfer` with the model as the oracle:
+
+   | Dimension | Values |
+   |---|---|
+   | Relation | subclass, subclass at the second level, importing class, field of the mixin type itself |
+   | Type argument in the header | `U`, `U?`, `U[]`, `List<U>`, `(U, V)`, `U` in two places, fixed equal type, fixed other type, `shared U`, none at all (`Named<T> : Base`) |
+   | Constraint | none, satisfied, not satisfied, `Transferable`, `Copyable`, `new()`, one with a second type parameter |
+   | Field | none, `shared Box?`, `weak Box?`, `shared U`, `W<U>?` with a subclass that is a problem for `i32?` only, one that grows without end |
+   | Checked type | `i32`, `i32?`, class with and without `Need`, the class itself, nine levels deep, open `T` with and without `Transferable` |
+   | Use | constraint `T : Transferable`, capture in `Thread::spawn`, `spawnWith`, channel, field of an exception (R-16.10) |
+
+   Header × constraint × field × checked type run completely, relation and use in pairs in addition. Compared are the verdict, the rule (R-7.26, R-16.9, R-16.10) and the class that is named.
+3. **Mutants** of the checking functions for R-16.7 in both checkers: `typesUnder`, `unify`, `bind`, `allowed`, `canSatisfy`, `cut`, `solid`, `grows`, `flows`, `settled` and the functions for the fields.
+4. **The fixed procedure for corrections**, see the table.
+
+Considered and rejected:
+
+- *Starting with Lean.* Lean proves the algorithm in Lean, not the compilers; the connection to them is a comparison there, too. The model provides it at once. M71 needs its cases anyway.
+- *Letting the model compute with open types.* It would then share the approximations of §24z with the checkers and would not find their errors.
+- *Committing the reports of the reviewer.* The repository is public, and the programs in them belong in tests. The list is enough.
+
+| Part | Content |
+|---|---|
+| Saving | First: the three files from the worktree `review-046-064` unchanged into the repository, then the rearrangement |
+| Cross-reading (phase 4) | A context of its own receives only Chapters 4, 6, 7 and 16 and the statement catalog. For 120 cases of the table, spread over all values, it writes down verdict, rule and class before it sees the model, the checkers or outputs. Every deviation is an error of the model, of the checkers, or a question |
+| Pilot programs | the 42 programs of the proposal as fixed cases of the model; whatever no conformance test checks yet becomes one |
+| Looking back | table and model against the compilers of eac5363d and 75769adf |
+| Procedure | Section 4 also applies to corrections of a verdict or of the output: smallest counterexample with a neighbouring control case; expectations before the change; all places with the same assumption; mutants of the changed functions. Whatever does not apply is stated in one sentence. The row "Nightly" is corrected (since 28.12.2026 all mutants run every night) |
+| `AGENTS.md` | in the root directory, in English like the tools: the procedure in short form with a reference to Section 4, commands for building and checking, pitfalls (line endings, seed, test roots). `CLAUDE.md` includes it, so that both agents read the same |
+| List of findings | `reviews/findings.json`: number, revision, rule, area, kind, who found it, which phase should have found it, fixed with, recurred. First CRES-015 to CRES-065 |
+| Tools | `mutate_checker.py` reads headers with a tuple result; `combos.py` bundles many cases into one program |
+| CI | model and table in the part `combos` of the job `fuzz`, at night with seeds from the date |
+
+Order: saving; procedure, `AGENTS.md` and list of findings; cross-reading; rearranging the model; table; looking back; mutants; CI. The cross-reading comes before the rearrangement, so that its result can enter the model.
+
+Goals:
+
+| Measurement | Baseline | Goal |
+|---|---|---|
+| (1) Model against both checkers | 800 programs without a wrong acceptance | 20,000 programs per kind: no wrong acceptance; every rejection that is too strict belongs to an approximation named in §24z |
+| (2) Table | none | every case with a verdict of the model, no unexplained deviation in `cresc` and `crescc` |
+| (3) Looking back | – | table or model find without a hint CRES-051 to CRES-054 at eac5363d and CRES-052, CRES-053 and CRES-065 at 75769adf |
+| (4) Cross-reading | – | 120 of 120 cases assessed |
+| (5) Mutants | 557 never run | at least 90 % found, the rest with a reason in `mutants-equivalent.txt` |
+| (6) Duration | nightly jobs of the checker mutants 3 and 40 min | at most 10 and 75 min; the run on every push at most 3 min longer |
+| (7) CI | – | green on Ubuntu and Windows |
+
+| Risk | Countermeasure |
+|---|---|
+| The rearrangement distorts the model | the old version stays until both say the same for 5,000 seeds |
+| The table becomes too large | many cases per program; if that is not enough, the pairs run on every push and all cases at night |
+| The procedure becomes a burden for small corrections and is therefore bypassed | it demands a result or a sentence per item, no section of its own in the plan |
+
+Not in M68: proofs (M71); the runtime of threads (profile `threads` since M60); further areas of generics such as `where` on methods, except where R-16.7 depends on it.
+
+### M69. Securing overloading and type inference: statements, reference model, decision table, mutants
+
+**M69 planned (31.12.2026).** The second step from the proposal (see M68). Which variant a call chooses decides the behaviour of every program, and an error often stays silent. What holds today (state dd6187ab):
+
+- **Five of 51 findings.** CRES-016, CRES-020, CRES-030, CRES-047 and CRES-048, as many as for transferability. With CRES-047, a call remained without a target after the check; `: base(5)` to a mixin parameter left out the base constructor without a message.
+- **The rules are long and not split up.** R-7.17 has four ranks, markers, composite arguments and lambdas, R-4.44 has four stages. Neither has statements in the catalog, and neither do R-7.28 and R-10.18. 61 tests name one of the rules R-7.17, R-4.44 and R-7.28; which provision they check is recorded nowhere.
+- **No generator overloads.** In 360 programs of `fuzz_lang.py` (profiles `default`, `alias` and `forms`) no overloaded method occurred.
+- **No mutant hits the resolution.** The twelve functions per checker (`rank`, `rankArg`, `modesHold`, `keepFittingLambdas`, `inferMap`, `unify`, `invoke` and others) have 196 mutants in `cresc` and 512 in `crescc`; none runs.
+
+The core of M69 is **four parts**:
+
+1. **Statements** for R-4.44, R-7.16, R-7.17, R-7.28 and R-10.18 and for the parts of R-4.22 and R-7.26 that determine the rank and the dropping out, each with test obligations.
+2. **The reference model** `fr-model/calls/`, written from these statements before its author reads the checkers. It receives variants and arguments and returns the chosen variant with its type arguments, or "none", "ambiguous", "cannot be inferred" with the rule.
+3. **The decision table** `combos.py --calls`:
+
+   | Dimension | Values |
+   |---|---|
+   | Argument | variable; integer literal within and above `i32`; floating-point literal; `null`; `[]`; array and tuple literal; `?:` and `??` with literals; lambda with an expression and with a block; class with a base class and a mixin |
+   | Parameter type | equal, wider number type, nullable, base class, mixin, `Equatable<T>`, `Slice<T>`, `T`, `T?`, `T[]`, `Box<T>`, `Func<T>` |
+   | Marker | none, `mut`, `own`, `shared`, `weak` |
+   | Variants | one, two, three; generic beside non-generic; constraint satisfied and not |
+   | Call | method, static method, constructor, `base(…)`, method of a mixin, inherited beside own |
+
+   Argument × two parameter types runs completely, the rest in pairs. Every variant prints its number and the value that arrived; in this way the runtimes, too, show which target runs and whether a conversion took place.
+4. **Two properties without a model.** The same target in every order of the variants, and in every order of the arguments if the parameters move along (R-4.44; this is where CRES-016 failed). And a new invariant INV-10: every accepted call has exactly one target. If it is missing after the check, `crescc` ends with an internal error, as `requireTypes` does for a missing type.
+
+Considered and rejected:
+
+- *In Lean right away.* The resolution is finite and without recursion over classes; a complete table says almost as much here as a proof. If a question remains after M69 that it does not answer, Lean follows for it later.
+- *Simplifying the rules.* That would change the meaning of existing programs. If the table shows cases that nobody expects, they become a question.
+
+| Part | Content |
+|---|---|
+| Check of the specification (phase 2) | the seven questions to the five rules, above all: Is "more special" defined for every pair of types? What holds if a constraint of `T` is known only after the inference? |
+| Cross-reading (phase 4) | a context of its own with Chapters 4, 5, 6, 7 and 10; expectations for 150 cases |
+| Looking back | table against 5fdcb7f5 and eac5363d |
+| Generator | `fuzz_lang.py --profile forms` gets overloaded methods and constructors with two to three variants |
+| Tests | per statement by its obligation; selected cases of the table as conformance tests in all three runtimes |
+| Mutants | the twelve functions per checker |
+
+Order: check of the specification and questions; statements; cross-reading; model; table; looking back; fixing findings; INV-10; generator; mutants; CI.
+
+Goals:
+
+| Measurement | Baseline | Goal |
+|---|---|---|
+| (1) Table | none | no unexplained deviation in `cresc`, `crescc`, `cresi` and natively in both modes |
+| (2) Looking back | – | finds without a hint CRES-016 at 5fdcb7f5 and CRES-047 at eac5363d; CRES-020 and CRES-048 show up in phase 2 or as an open case of the model |
+| (3) Order | – | the same verdict for every order, in all cases of the table |
+| (4) Statements | 0 | each covered by tests with its obligations |
+| (5) Mutants | 708 never run | at least 90 % found, the rest with a reason |
+| (6) Behaviour | – | existing tests and programs unchanged, except through decided questions; the seed changed only by INV-10 and findings |
+| (7) CI | – | green on Ubuntu and Windows |
+
+| Risk | Countermeasure |
+|---|---|
+| Phase 2 yields many questions at once | present them together, each with the smallest program, today's behaviour and a proposal |
+| A decision changes which variant an existing program chooses | before the decision, count over tests, compiler and libraries whom it affects |
+| The model becomes a translation of the checkers | its author reads only the chapters and the catalog; looking back shows whether it finds known errors |
+
+Not in M69: proofs; the check of lambda bodies themselves; operators and built-in functions as far as they do not resolve an overload.
+
+### M70. Contracts of the standard library: Chapter 13 in statements, independent expectations, every provision in one place
+
+**M70 planned (31.12.2026).** In the proposal the standard library appears only in passing. By the findings it is the largest area. What holds today (state dd6187ab):
+
+- **17 of 51 findings** concern Chapter 13: CRES-019, CRES-028 to CRES-033, CRES-035, CRES-036 and CRES-055 to CRES-062. 16 of them are contradictions or gaps in the text. A comparison of the three runtimes does not find such a thing as long as they agree.
+- **Three of 135 rules are split up** (R-13.142, R-13.145, R-13.146). Every rule except R-13.2 is in the header of a test, but 35 in at most two. What holds at the edge (empty, negative, NaN, exactly full) is checked by a test only if somebody thought of it.
+- **Provisions are stated several times.** That `shared` before a copyable type changes nothing is said by R-4.52, and at least R-7.3, R-4.43, R-16.7 and the core calculus say it again for their case. This is the place where CRES-054 and the wrong verdict on `Base<shared i32>` arose (§24z).
+
+The core of M70 is **reading before testing**. Per group of rules, in this sequence:
+
+1. **Check of the specification.** A context of its own reads only the chapters and answers the seven questions of Section 4 for every rule, plus an eighth: What happens at the edges?
+
+   | Kind | Edges |
+   |---|---|
+   | Number | 0, −1, `MIN`, `MAX`, NaN, ±0, infinite |
+   | Count, index | negative, 0, length, length + 1 |
+   | Text | empty, one character, `\0`, characters of two `ui16` units, combining characters, invalid sequence |
+   | Collection, stream | empty, exactly full, changed during the loop, after closing |
+   | Lambda | throws, changes its source, is never called |
+   | Result | order, stability, position and unit in an exception |
+
+2. **Questions** to the user, collected per group, with the behaviour of all three runtimes and a proposal.
+3. **Statements** in the catalog, with test obligations.
+4. **Expectations** from the statements, before outputs are visible. For pure functions (numbers, text, encodings, formats) a small Python program, written from the text of the rule only, recomputes them in addition.
+5. **Tests** in three runtimes and both modes, fixing findings.
+
+| Group | Sections of Chapter 13 | Rules |
+|---|---|---|
+| (a) Principles, numbers, text, formats, encodings | 1 to 5, 12, 13, 22, 29, 31 | 39 |
+| (b) Collections, views, chains | 6, 11, 15, 23, 30, 32 | 29 |
+| (c) Files and streams | 7, 14, 33 | 23 |
+| (d) Randomness, JSON, processes, hash, time, network, TLS, `cres.native` | 10, 16 to 18, 20, 24 to 26, 28 | 44 |
+
+**First the probe, then the groups.** The reading context receives the old versions in which the reviewer made the findings (5fdcb7f5 and eac5363d), and only the rules of the 17 findings and as many others, without knowing which. If it finds fewer than 12 of the 17, the instructions are changed before the groups begin. **After (a) and (b) it is decided whether (c) and (d) follow:** yes, if (a) and (b) together yield at least seven findings, that is one per ten rules.
+
+**Every provision in one place (Q06).** The catalog gets a table: provision, normative rule, places that refer to it. In the other places at most the consequence for their case remains, with a reference. `spec_check.py` checks that every listed place names its normative rule. It starts with `shared` before copyable types (R-4.52), followed by everything that turns out to be stated twice while the groups are read.
+
+Considered and rejected:
+
+- *Only more tests.* A test records what somebody holds to be right. In 16 of the 17 findings exactly that was open.
+- *Random comparison of the runtimes.* It has existed for collections since M52 (`fuzz_coll.py`). It stays; it finds differences, not contradictions in the text.
+- *All chapters at once.* Chapters 6, 7, 9 to 12, 15 and 16 are hardly split up either. Whether they follow is told by the list of findings from M68.
+
+Goals:
+
+| Measurement | Baseline | Goal |
+|---|---|---|
+| (1) Probe | – | at least 12 of the 17 known findings, without a hint |
+| (2) Split rules in (a) and (b) | 0 of 68 | 68, each with statements and fulfilled obligations |
+| (3) Edges | – | for each of these rules every edge that applies is defined and checked, or left out with a reason |
+| (4) Recomputation in Python | none | every pure function of (a), 10,000 random inputs without a deviation |
+| (5) Questions | – | all decided before the implementation changes |
+| (6) Provisions stated twice | – | every listed one with one normative rule; both language versions equal |
+| (7) CI | – | green on Ubuntu and Windows |
+
+| Risk | Countermeasure |
+|---|---|
+| The reading context reports many trifles | A finding needs a program for which two rules demand different things or none says anything |
+| The catalog grows beyond the chapter | It defines nothing (V-14.7); a statement without a sentence in the chapter is a question |
+| Python rounds or counts differently from Cres | the deviation belongs in the description of the program, not in a list of exceptions |
+
+Not in M70: new methods; mutants of the library; the libraries outside the compiler (`creslib.http` and others).
+
+### M71. Transferability in Lean 4: type arguments and R-16.7, sound for every program and complete where the check does not cut
+
+**M71 planned (31.12.2026).** The proposal separates substitution and transferability; here they belong together, because the matching type arguments are needed only for R-16.7. M68 is a prerequisite. What holds today (state dd6187ab):
+
+- **FCres knows no generics.** M56 and M57 prove the ownership theorems for classes without type parameters. Type arguments, mixins and `Transferable` do not occur in `fr-model/lean`.
+- **The open question is completeness.** CRES-065 arose because `U?` against `i32?` has two solutions and the check found only one. That there is never a third kind is not shown by random programs.
+- **The check deliberately rejects too much.** For type arguments that grow without end and in generic code it approximates (§24z). The goal of the proposal, that algorithm and rule agree, is wrong there and is split here: sound always, complete only for closed types that do not grow.
+
+The core of M71 is **three stages**:
+
+- **Stage A: executable.** Types (primitive type, class with type arguments, `?`, vector, tuple, `shared`, `weak`, type parameter), normal form with `U?? = U?` (R-6.20), class table with base classes, mixins and constraints, the matching type arguments as a list, and the check. `transfer-lean` reads the programs from `fr-model/transfer` as JSON and judges as the fourth beside the model, `cresc` and `crescc`.
+- **Stage B: closed types.** R-16.7 as a relation: from a type, the types of its fields are reachable, also through base classes and through every allowed choice of type arguments of a subclass or importing class. Transferable means that no `shared` before a non-copyable type, no `weak` and no type that is excluded outright is reachable. That is the greatest fixed point of R-16.7, written as non-reachability.
+- **Stage C: generic code and growing types.** If the check accepts a type with open type parameters, every allowed insertion is transferable; the same holds for types that were cut. Completeness is not claimed here.
+
+| Theorem | Statement | Stage |
+|---|---|---|
+| `match_sound` | All type arguments found make header and type equal after normalization and satisfy the constraints. | B |
+| `match_complete` | All type arguments that do so are contained in the list or are a special case of an entry. | B |
+| `transfer_sound` | What the check accepts is transferable by the relation. | B, C |
+| `transfer_complete` | It accepts what is transferable if the type is closed and does not grow. | B |
+| `transferable_bound_paradox` | If the constraint `Transferable` excluded classes, too, the program of F-55 would have no verdict. | B |
+
+That the check ends follows in Lean from the definition, because it is a total function.
+
+**Cross-checks**, each proved in Lean as in M56: With only one solution for `U?`, `transfer_sound` does not hold (CRES-065). Without the constraints, `transfer_complete` does not hold (CRES-052). If a cut remainder matches nothing instead of everything, `transfer_sound` does not hold. If `Base<shared i32>` counts as `Base<i32>`, `transfer_complete` does not hold (`n39` before §24z).
+
+**First the probe, then the build.** The probe covers types, normal form and matching with `match_sound` and `match_complete`, without a class table. The `?` is the only thing there that goes beyond ordinary matching of terms. If `match_complete` does not succeed in it, stage A and the theorems on soundness remain, and the report says what the reason is.
+
+Considered and rejected:
+
+- *Extending FCres with generics.* The proofs of M57 (13,300 lines) would have to know every new type, although R-16.7 says nothing about evaluation. It becomes a second library `Transfer` in the same project.
+- *Carrying the algorithm of the checkers over to Lean.* It cuts in several ways in order to end quickly. The algorithm in Lean may be simple and slow; what is compared are the verdicts.
+- *The theorem "transferable means no race".* For that the semantics would need several threads. FCres has one.
+- *Generating one of the checkers from Lean.* The independent cross-check would then be missing.
+
+| Part | Content |
+|---|---|
+| Lean | `fr-model/lean/Transfer/` (types, matching, relation, check, proofs, cross-checks), program `transfer-lean`; without Mathlib as before |
+| Comparison | `compare_lean.py` gets the programs from `fr-model/transfer`. Where types grow or are open, all that counts is whether a checker accepts something that is not transferable |
+| Axioms | `check_proofs.py` takes up the five theorems; every `sorry` is a finding |
+| Calculus | "Cres Ownership Core Calculus" gets a section with the relation and the theorems, in both languages |
+| CI | in the job `lean`; cross-checks and more programs at night |
+
+Order: probe; stage A with the comparison; stage B; cross-checks; stage C; text and CI. If the formalization finds a gap in R-16.7, it becomes a question; until the decision there is a `sorry` with its number.
+
+Goals:
+
+| Measurement | Baseline | Goal |
+|---|---|---|
+| (1) Theorems | none | the five theorems without `sorry`, with the standard axioms only |
+| (2) Cross-checks | none | four of four proved in Lean |
+| (3) Comparison | – | 10,000 programs: for closed types that do not grow, Lean, the model and both checkers give the same verdict; otherwise none accepts anything that is not transferable by the model |
+| (4) Existing proofs | 13,300 lines, without `sorry` | unchanged |
+| (5) CI | job `lean` 3 to 4 min | at most 10 min |
+
+| Risk | Countermeasure |
+|---|---|
+| The relation in Lean and the text say different things | comparison with the model; in addition a context of its own reads the relation against R-16.7, without the proofs |
+| An assumption cannot be satisfied and the theorem is empty | for every theorem a program that satisfies its assumptions, evaluated in Lean |
+| Constraints that refer to the class itself make the matching nested | in stage B first constraints without type arguments, then with them |
+
+Not in M71: overloading, null safety and flow analysis; the order of evaluation and transformations of the compiler; a proof about `cresc` or `crescc` themselves.
