@@ -90,6 +90,6 @@
 {"id": "M69-35", "revision": "a085e364", "rules": ["R-7.20", "R-7.2", "R-7.14"], "area": ["classes"], "kind": "gap", "found_by": "mutants", "phase": 2, "fixed_with": [], "recurred": null, "title": "a method that is not public beside the same requirement of a mixin in an abstract class (F-113)"},
 {"id": "M69-36", "revision": "63676dee", "rules": ["R-13.82", "R-13.83", "R-13.81"], "area": ["standard library"], "kind": "implementation", "found_by": "tests", "phase": 6, "fixed_with": ["beb0c726"], "recurred": null, "title": "a TLS client on Windows asks the store of the system before the authorities from `trust`; under load this takes longer than the server waits for the handshake"},
 {"id": "M69-37", "revision": "63676dee", "rules": ["R-14.5"], "area": ["test tools"], "kind": "implementation", "found_by": "tests", "phase": 5, "fixed_with": ["beb0c726"], "recurred": null, "title": "a maximum duration does not end a program that hangs: both test runners wait for its end first"},
-{"id": "M69-38", "revision": "63676dee", "rules": ["R-14.5"], "area": ["test tools"], "kind": "gap", "found_by": "tests", "phase": 2, "fixed_with": [], "recurred": null, "title": "whether a test without a maximum duration has a limit (F-114)"}
+{"id": "M69-38", "revision": "63676dee", "rules": ["R-14.5"], "area": ["test tools"], "kind": "gap", "found_by": "tests", "phase": 2, "fixed_with": ["adb93660"], "recurred": null, "title": "whether a test without a maximum duration has a limit (F-114)"}
 ]
 }
