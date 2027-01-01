@@ -355,6 +355,8 @@ jobs:
           - { part: codegen-mutants-steps, night: true, limit: 120 }
           # all cases and 3000 random programs per kind take about 30 minutes: too long beside the other tables
           - { part: transfer, night: true, limit: 60 }
+          # combos has taken up to 49 minutes at night without this table (M69)
+          - { part: calls, night: true }
           - { part: faults-1, night: true }
           - { part: faults-2, night: true }
           - { part: faults-3, night: true }
@@ -375,7 +377,7 @@ jobs:
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
         # the parts that compare with it; the mutants of the checkers and of the steps do not
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || startsWith(matrix.part, 'variants-cresc-') || matrix.part == 'combos' || matrix.part == 'operands' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'forms' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || ((matrix.part == 'transfer' || matrix.part == 'codegen-mutants-cresi' || matrix.part == 'codegen-mutants-native' || startsWith(matrix.part, 'faults-')) && github.event_name != 'push' && github.event_name != 'pull_request')
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || startsWith(matrix.part, 'variants-cresc-') || matrix.part == 'combos' || matrix.part == 'operands' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'forms' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || ((matrix.part == 'transfer' || matrix.part == 'calls' || matrix.part == 'codegen-mutants-cresi' || matrix.part == 'codegen-mutants-native' || startsWith(matrix.part, 'faults-')) && github.event_name != 'push' && github.event_name != 'pull_request')
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -443,8 +445,9 @@ jobs:
       - name: Overloaded methods and type inference, decision table against the reference model (R-4.44, R-7.17)
         # arguments x parameter types of one to three variants x way to call: verdict, rule, chosen variant and type
         # arguments in both checkers, also with the variants in reverse order; then what every accepted call prints
-        # (M69). With a push a part of the pairs and a sample of the accepted calls, at night all of them
-        if: matrix.part == 'combos'
+        # (M69). With a push a part of the pairs and a sample of the accepted calls, at night all of them in a part
+        # of their own
+        if: matrix.part == ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'calls' || 'combos')
         run: python3 -X utf8 cres-compiler/combos.py --calls --jobs 4 --part "$PART" --impls cresc,crescc,cresi,native
         env:
           PART: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'push' }}

@@ -7332,7 +7332,7 @@ Nicht in M69: Beweise; die Prüfung von Lambda-Rümpfen selbst; Operatoren und e
 - **Generator.** `fuzz_lang.py --profile forms` überlädt Methoden und Konstruktoren mit zwei und drei Varianten; 240 Programme enthalten den Baustein 130-mal.
 - **Tests.** 39 neue: 6 Laufzeittests und 33 abgelehnte in den Kapiteln 5, 6, 7, 10 und 16. Mehr als die Hälfte entstand aus überlebenden Mutanten. So prüfte kein Test R-7.4 (Methode mit `this` in einer statischen), R-7.27 (statische Methode an einem Objekt) und die falsche Zahl von Argumenten.
 - **Mutanten.** `mutate_checker.py` nimmt die Funktionen der Auflösung und die Programme der Tabelle dazu. Ein Teil der Überlebenden saß in Code ohne Wirkung: ein zweiter Durchgang für unpassende Varianten, der Rang eines Literals an einem Mixin, das Entfernen des `?` links von `??`. Er ist in beiden Prüfern entfernt.
-- **CI.** Der Modelltest läuft im Schritt der Spezifikation, der Push-Teil der Tabelle (57.606 Fälle) im Teil `combos` des Jobs `fuzz`, nachts die ganze. Die Mutanten von `crescc` laufen nachts in vier Teilen statt in zweien, weil es jetzt 2.135 sind statt 1.470.
+- **CI.** Der Modelltest läuft im Schritt der Spezifikation, der Push-Teil der Tabelle (57.606 Fälle) im Teil `combos` des Jobs `fuzz`, nachts die ganze in einem eigenen Teil `calls`. Die Mutanten von `crescc` laufen nachts in vier Teilen statt in zweien, weil es jetzt 2.135 sind statt 1.470.
 
 Messung am 1.1.2027 (Windows, 24 Kerne):
 

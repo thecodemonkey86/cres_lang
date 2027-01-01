@@ -7332,7 +7332,7 @@ Not in M69: proofs; the check of lambda bodies themselves; operators and built-i
 - **Generator.** `fuzz_lang.py --profile forms` overloads methods and constructors with two and three variants; 240 programs contain the block 130 times.
 - **Tests.** 39 new ones: 6 runtime tests and 33 rejected ones in chapters 5, 6, 7, 10 and 16. More than half of them came from surviving mutants. No test had checked R-7.4 (method with `this` in a static one), R-7.27 (static method at an object) and the wrong number of arguments.
 - **Mutants.** `mutate_checker.py` now includes the functions of the resolution and the programs of the table. Some of the survivors sat in code without an effect: a second pass for variants that do not fit, the rank of a literal at a mixin, removing the `?` on the left of `??`. It is removed in both checkers.
-- **CI.** The model test runs in the step of the specification, the push part of the table (57,606 cases) in the part `combos` of the job `fuzz`, the whole table at night. The mutants of `crescc` run at night in four parts instead of two, because there are 2,135 of them now instead of 1,470.
+- **CI.** The model test runs in the step of the specification, the push part of the table (57,606 cases) in the part `combos` of the job `fuzz`, the whole table at night in a part of its own, `calls`. The mutants of `crescc` run at night in four parts instead of two, because there are 2,135 of them now instead of 1,470.
 
 Measured on 1.1.2027 (Windows, 24 cores):
 
