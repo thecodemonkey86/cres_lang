@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.21
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwei Rümpfe mit gleicher Signatur kann die Klasse durch
+// einen ersetzen, mit und ohne mut nicht. Changes kommt über Through; auf dem zweiten Weg zählt es nicht noch einmal, F-117).
+mixin Reads {
+    i32 f() { return 1; }
+}
+
+mixin Changes {
+    i32 f() mut { return 2; }
+}
+
+mixin Through {
+    import Changes;
+}
+
+mixin Good {
+    import Reads;
+    i32 f() { return 3; }
+}
+
+mixin Wrong {
+    import Reads;
+    import Through; // FEHLER
+    import Changes;
+}
+
+i32 main(string[] args) {
+    return 0;
+}

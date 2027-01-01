@@ -7435,6 +7435,17 @@ Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.298 Konformitätstests in `cresc
 
 Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.318 Konformitätstests in `cresc`, in `cresi` und nativ. `compare.py --cresc` mit `diagnose` und `defs` sowie `combos.py --calls` ohne Unterschied. Vorhandene Programme ergeben denselben C-Code. `spec_check.py`, `run_tests.py`, `check.py fmt` und `cargo test` ohne Befund.
 
+**Fünfter Nachtrag: F-117 entschieden und umgesetzt (1.1.2027).** Nach Vorschlag (a) (Entwurfsentscheidungen §24ah).
+
+- **Mixin, R-7.20.** Neben einer importierten Methode darf keine eigene und keine zweite importierte mit gleicher Parameterliste und anderer Signatur stehen, ob mit Rumpf oder ohne.
+- **Abstrakte Klasse, R-7.20.** Neben einer geerbten abstrakten Methode darf kein Mixin-Rumpf mit gleicher Parameterliste und anderer Signatur stehen.
+- **Tabelle vor dem Code, mit Orakel.** 1.274 Kombinationen: Anforderung, Rumpf, `virtual` und `where` auf beiden Seiten, 13 Köpfe der zweiten Methode, fünf Lagen im Mixin und drei in der Klasse. Zu jeder fragt das Werkzeug die bisherigen Prüfer nach vier Klassen, die beiden Methoden genügen könnten. 882 Fälle werden zum Fehler, und in jedem davon nahm bisher kein Prüfer eine Klasse an. Beide Prüfer ergeben genau die Vorhersage, mit gleichem Wortlaut.
+- **Nebenfund.** In 12 weiteren Fällen hängt das Urteil an einer leeren Zwischenklasse. Das ist die neue Frage F-119. F-118 fragt nach Methoden, die erst die Typargumente der Basisklasse gleich machen. In beiden Fällen verhalten sich die Prüfer wie vorher.
+- **Tests.** 11 neue in Kapitel 7: `n263` bis `n272` und `l86`. `n254` enthielt den Fall selbst und ist angepasst.
+- **Mutanten der geänderten Zeilen.** `cresc`: 7, alle gefunden. `crescc`: 20, davon 16 gefunden und 4 nicht übersetzbar. Im ersten Lauf überlebten zwei; daraus wurden `n272` und eine Ergänzung an `n265`.
+
+Geprüft: Fixpunkt mit neuem Startpunkt. Alle 4.341 Konformitätstests in `cresc`, in `cresi` und nativ. `compare.py --cresc` mit `diagnose` und `defs` ohne Unterschied. Vorhandene Programme ergeben denselben C-Code. Modelle, `spec_check.py`, `run_tests.py`, `check.py fmt` und `cargo test` ohne Befund.
+
 ### M70. Verträge der Standardbibliothek: Kapitel 13 in Aussagen, unabhängige Erwartungen, jede Festlegung an einer Stelle
 
 **M70 geplant (31.12.2026).** Im Vorschlag kommt die Standardbibliothek nur am Rand vor. Nach den Befunden ist sie das größte Gebiet. Was heute gilt (Stand dd6187ab):

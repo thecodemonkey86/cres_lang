@@ -128,6 +128,8 @@ TARGETS = {
                             "methods_with",
                             # F-113, F-115, F-116, R-7.20: what satisfies a requirement, and what may not stand beside it
                             "fulfilling", "fulfils", "same_head", "same_as", "is_open", "check_abstract",
+                            # F-117, R-7.20: methods of a mixin that no class can satisfy together
+                            "check_imports",
                             # R-7.13: a method overrides every inherited one with its parameter list
                             "alike", "overridden"]}],
     },
@@ -181,6 +183,8 @@ TARGETS = {
                             "methodsWith",
                             # F-113, F-115, F-116, R-7.20: what satisfies a requirement, and what may not stand beside it
                             "fulfilling", "fulfils", "sameHead", "sameAs", "isOpen", "abstractFindings",
+                            # F-117, R-7.20: methods of a mixin that no class can satisfy together
+                            "importFindings", "clashing",
                             # R-7.13: a method overrides every inherited one with its parameter list
                             "alike", "addAlike", "overridden"]},
                  {"file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres", "funcs": ["valueWritten", "assigns", "ownPart"]}],

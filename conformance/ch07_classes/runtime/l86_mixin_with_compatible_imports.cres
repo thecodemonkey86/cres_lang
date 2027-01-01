@@ -1,0 +1,80 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.20, R-7.21, R-7.30
+// Erwartet: Ausgabe "2 2 n3\n13 13\n6 6\n8 8"; Exit-Code 0
+// Was in einem Mixin neben einer importierten Methode stehen darf (F-117): dieselbe Signatur mit und ohne Rumpf, auf
+// mehreren Wegen, zwei Rümpfe, die die Klasse durch einen ersetzt, und eine Methode mit where neben einer ohne.
+mixin Named {
+    i32 f();
+}
+
+mixin Again {
+    import Named;
+    i32 f();
+    string f(i32 n) { return "n" + n.toString(); }
+}
+
+mixin Filled {
+    import Named;
+    i32 f() { return 2; }
+}
+
+mixin Ways {
+    import Again;
+    import Filled;
+}
+
+mixin Twice {
+    import Filled;
+    i32 f() { return 3; }
+}
+
+mixin Partly<T> {
+    i32 f() where T : Copyable { return 4; }
+}
+
+mixin Whole<T> {
+    import Partly<T>;
+    i32 f() { return 5; }
+}
+
+mixin Required<T> {
+    import Partly<T>;
+    import Named;
+}
+
+class First {
+    import Ways;
+}
+
+class Second {
+    import Twice;
+public:
+    override i32 f() { return Twice::f() + 10; }
+}
+
+class Third {
+    import Whole<i32>;
+public:
+    override i32 f() { return 6; }
+}
+
+class Fourth {
+    import Required<string>;
+public:
+    override i32 f() { return 8; }
+}
+
+class U {
+public:
+    static i32 named(Named x) { return x.f(); }
+    static i32 whole(Whole<i32> x) { return x.f(); }
+}
+
+i32 main(string[] args) {
+    First a = new First();
+    print(a.f().toString() + " " + U::named(new First()).toString() + " " + a.f(3));
+    print(new Second().f().toString() + " " + U::named(new Second()).toString());
+    print(new Third().f().toString() + " " + U::whole(new Third()).toString());
+    print(new Fourth().f().toString() + " " + U::named(new Fourth()).toString());
+    return 0;
+}

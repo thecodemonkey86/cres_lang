@@ -1081,6 +1081,16 @@ Entschieden am 1.1.2027: F-112, F-113, F-115 und F-116 des Regelkatalogs, jeweil
 - Folge: Kein Programm des Compilers, der Bibliotheken und der Suite ist betroffen.
 - Zwei weitere Fälle, in denen keine Klasse beiden Methoden genügen kann, lässt die Spezifikation offen: F-117 im Regelkatalog.
 
+## 24ah. Unvereinbare Methoden schon im Mixin ein Fehler (1.1.2027)
+
+Entschieden am 1.1.2027: F-117 des Regelkatalogs, Vorschlag (a).
+
+- [E] F-117, R-7.20, R-7.16: In einem Mixin darf neben einer importierten Methode keine eigene und keine zweite importierte mit derselben Parameterliste und anderer Signatur stehen, ob mit Rumpf oder ohne. Bisher fiel das erst an der Klasse auf, die das Mixin importiert, und jede war ein Fehler. Der Fehler steht an der eigenen Methode, sonst am späteren Import.
+- [E] F-117, R-7.20, R-7.13: Eine abstrakte Klasse darf neben einer geerbten abstrakten Methode kein Mixin importieren, das eine mit derselben Parameterliste, anderer Signatur und einem Rumpf mitbringt. Keine Unterklasse könnte beide überschreiben.
+- Eine `where`-Klausel allein zählt dabei nicht. Anders als neben einer offenen Anforderung (F-115) kann hier eine Methode ohne `where` beide ersetzen. Für alle 1.274 untersuchten Kombinationen ist geprüft, dass der Fehler genau dort steht, wo bisher keine Klasse angenommen wurde, bis auf die 12 Fälle aus F-119.
+- Folge: Kein Programm des Compilers und der Bibliotheken ist betroffen. Ein Test der Suite (`n254`) enthielt den Fall selbst und ist angepasst.
+- Was dabei neu auffiel und die Spezifikation offen lässt, steht als F-118 und F-119 im Regelkatalog.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

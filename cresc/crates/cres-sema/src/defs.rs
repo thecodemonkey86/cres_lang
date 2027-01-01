@@ -2811,8 +2811,8 @@ impl Program {
     /// keine Methode mit derselben Parameterliste stehen, die nicht `public` ist (F-113) oder, solange
     /// die Anforderung offen ist, eine andere Signatur hat (F-115): eigen, geerbt oder aus einem
     /// anderen Mixin. Neben einer Mixin-Methode mit Rumpf darf keine geerbte abstrakte mit derselben
-    /// Signatur stehen, die nicht `public` ist (F-116). `fresh` sind die Mixins, die erst diese Klasse
-    /// mitbringt.
+    /// Parameterliste stehen, zu der sie nicht passt (F-117) oder die nicht `public` ist (F-116).
+    /// `fresh` sind die Mixins, die erst diese Klasse mitbringt.
     fn check_abstract(&mut self, def: DefId, fresh: &[(Ty, DefId, Span)], before: usize) {
         let d = self.defs[def].clone();
         let file = d.file;
@@ -2840,9 +2840,15 @@ impl Program {
                     if !own.is_empty() {
                         continue;
                     }
-                    if let Some(c) = inherited.iter().find(|c| !c.has_body && c.access != Access::Public && self.same_as(c, &m)) {
-                        self.error(file, *ispan, "R-7.20", format!("The inherited {} of {} has the same signature as {} of {mixin} and must be public",
-                            c.name, self.defs[c.owner].name, m.name));
+                    let fits = |c: &MethodInfo| self.override_problem(&m, c).is_none();
+                    if let Some(c) = inherited.iter().find(|c| !c.has_body && (c.access != Access::Public || !fits(c))) {
+                        let base = self.defs[c.owner].name.clone();
+                        let msg = if fits(c) {
+                            format!("The inherited {} of {base} has the same signature as {} of {mixin} and must be public", c.name, m.name)
+                        } else {
+                            format!("The inherited {} of {base} has the same parameter list as {} of {mixin}, but a different signature", c.name, m.name)
+                        };
+                        self.error(file, *ispan, "R-7.20", msg);
                         told.push((c.owner, c.ast.2));
                         continue;
                     }
@@ -3182,6 +3188,7 @@ impl Program {
     }
 
     fn check_mixin(&mut self, def: DefId) {
+        let before = self.diags.len();
         let file = self.defs[def].file;
         for m in self.defs[def].methods.clone() {
             if m.is_static {
@@ -3192,6 +3199,39 @@ impl Program {
             }
         }
         self.check_overloads(def);
+        self.check_imports(def, before);
+    }
+
+    /// R-7.20: Zwei Methoden eines Mixins mit derselben Parameterliste, von denen es mindestens eine
+    /// importiert, müssen sich vertragen: Eine Klasse, die es importiert, braucht eine Methode, die zu
+    /// beiden passt (F-117). Der Fehler steht an der eigenen Methode, sonst am späteren Import.
+    fn check_imports(&mut self, def: DefId, before: usize) {
+        let d = self.defs[def].clone();
+        let itself = [Ty::Named(def, d.tparams.iter().map(|&p| Ty::Param(p)).collect())];
+        let mut seen: Vec<Ty> = Vec::new();
+        for (it, ispan) in &d.imports {
+            for t in self.with_supertypes(it) {
+                let Ty::Named(md, _) = &t else { continue };
+                // auf mehreren Wegen importiert zählt es einmal
+                if seen.contains(&t) {
+                    continue;
+                }
+                seen.push(t.clone());
+                let mixin = self.defs[*md].name.clone();
+                let methods: Vec<MethodInfo> = self.defs[*md].methods.iter().map(|m| m.ast.2).filter_map(|i| self.method_at(&t, i)).collect();
+                for m in methods {
+                    let clash = |ts: &[Ty]| self.alike(ts, &m).into_iter().find(|o| self.override_problem(o, &m).is_some());
+                    if let Some(c) = clash(&itself) {
+                        if !self.diags[before..].iter().any(|x| x.span == c.span) {
+                            self.error(d.file, c.span, "R-7.20", format!("{} has the same parameter list as {} of {mixin}, but a different signature", c.name, m.name));
+                        }
+                    } else if let Some(o) = clash(&seen) {
+                        self.error(d.file, *ispan, "R-7.20", format!("{} of {mixin} and {} of {} have the same parameter list, but different signatures",
+                            m.name, o.name, self.defs[o.owner].name));
+                    }
+                }
+            }
+        }
     }
 
     /// R-7.16: gleichnamige Methoden einer Klasse oder eines Mixins

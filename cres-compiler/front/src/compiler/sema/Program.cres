@@ -4457,7 +4457,55 @@ private:
             }
         }
         overloadFindings(mut T, def, mut out);
+        importFindings(mut T, def, mut out);
         return out;
+    }
+
+    // R-7.20: Zwei Methoden eines Mixins mit derselben Parameterliste, von denen es mindestens eine
+    // importiert, müssen sich vertragen: Eine Klasse, die es importiert, braucht eine Methode, die zu
+    // beiden passt (F-117). Der Fehler steht an der eigenen Methode, sonst am späteren Import
+    void importFindings(mut Types T, i64 def, mut Diag[] out) {
+        ref TypeDef d = defs[def];
+        i64[] itself = [plainOf(mut T, def)];
+        i64[] seen = [];
+        for (i64 i = 0; i < d.imports.length; i++) {
+            for (i64 t : withSupertypes(mut T, d.imports[i])) {
+                // auf mehreren Wegen importiert zählt es einmal
+                if (T.kind(t) != TK::Named || Program::hasTy(seen, t)) {
+                    continue;
+                }
+                seen.push(t);
+                string from = defs[T.idOf(t)].name;
+                Subst map = substMap(T.idOf(t), T.args(t));
+                for (MethodInfo m0 : defs[T.idOf(t)].methods) {
+                    MethodInfo m = m0.substituted(mut T, map);
+                    m.via = t;
+                    MethodInfo? c = clashing(mut T, itself, m);
+                    if (c != null) {
+                        if (!Program::told(out, c.line, c.col)) {
+                            out.push(mk(d.file, c.line, c.col, "R-7.20",
+                                c.name + " has the same parameter list as " + m.name + " of " + from + ", but a different signature"));
+                        }
+                        continue;
+                    }
+                    MethodInfo? o = clashing(mut T, seen, m);
+                    if (o != null) {
+                        out.push(mk(d.file, d.importLines[i], d.importCols[i], "R-7.20",
+                            m.name + " of " + from + " and " + o.name + " of " + defs[o.owner].name + " have the same parameter list, but different signatures"));
+                    }
+                }
+            }
+        }
+    }
+
+    // Die erste Methode der Typen ts mit der Parameterliste von m, die sich mit m nicht verträgt
+    MethodInfo? clashing(mut Types T, i64[] ts, MethodInfo m) {
+        for (MethodInfo x : alike(mut T, ts, m)) {
+            if (overrideProblem(mut T, x, m) != "") {
+                return x.copied();
+            }
+        }
+        return null;
     }
 
     // R-7.16: gleichnamige Methoden einer Klasse oder eines Mixins
@@ -4594,9 +4642,9 @@ private:
     // R-7.20: Eine abstrakte Klasse darf Anforderungen offen lassen. Neben einer Anforderung darf aber
     // keine Methode mit derselben Parameterliste stehen, die nicht public ist (F-113) oder, solange die
     // Anforderung offen ist, eine andere Signatur hat (F-115): eigen, geerbt oder aus einem anderen
-    // Mixin. Neben einer Mixin-Methode mit Rumpf darf keine geerbte abstrakte mit derselben Signatur
-    // stehen, die nicht public ist (F-116). freshTys sind die Mixins, die erst diese Klasse mitbringt,
-    // mit der Nummer des Imports in freshAt
+    // Mixin. Neben einer Mixin-Methode mit Rumpf darf keine geerbte abstrakte mit derselben
+    // Parameterliste stehen, zu der sie nicht passt (F-117) oder die nicht public ist (F-116). freshTys
+    // sind die Mixins, die erst diese Klasse mitbringt, mit der Nummer des Imports in freshAt
     void abstractFindings(mut Types T, i64 def, i64[] freshTys, i64[] freshAt, mut Diag[] out) {
         ref TypeDef d = defs[def];
         i64 file = d.file;
@@ -4651,7 +4699,13 @@ private:
                 string why = "";
                 if (m.hasBody) {
                     for (MethodInfo x : inherited) {
-                        if (c == null && !x.hasBody && x.access != Access::Public && sameAs(mut T, x, m)) {
+                        if (c != null || x.hasBody) {
+                            continue;
+                        }
+                        if (overrideProblem(mut T, m, x) != "") {
+                            c = x.copied();
+                            why = " has the same parameter list as " + m.name + " of " + from + ", but a different signature";
+                        } else if (x.access != Access::Public) {
                             c = x.copied();
                             why = " has the same signature as " + m.name + " of " + from + " and must be public";
                         }

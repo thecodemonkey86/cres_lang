@@ -3232,9 +3232,11 @@ int cres__M_227_230(rv* ret, rv self, rv* args);
 int cres__M_227_231(rv* ret, rv self, rv* args);
 int cres__M_227_232(rv* ret, rv self, rv* args);
 int cres__M_227_233(rv* ret, rv self, rv* args);
-int cres__N_227_234(int64_t* nret, rv self, int64_t a0);
 int cres__M_227_234(rv* ret, rv self, rv* args);
 int cres__M_227_235(rv* ret, rv self, rv* args);
+int cres__N_227_236(int64_t* nret, rv self, int64_t a0);
+int cres__M_227_236(rv* ret, rv self, rv* args);
+int cres__M_227_237(rv* ret, rv self, rv* args);
 int cres__I_227(RObj* o);
 int cres__K_227_i(RObj* o, rv* args);
 int cres__G_227_CUT(rv* out);
@@ -233625,7 +233627,7 @@ int cres__M_227_126(rv* ret, rv self, rv* args) {
     (A1)[0] = t10;
     (A1)[1] = t11;
     (A1)[2] = t12;
-    st = cres__M_227_224(&t9, rv_view(self), A1);
+    st = cres__M_227_226(&t9, rv_view(self), A1);
     L27:;
     if (st) goto L26;
     t7 = t9;
@@ -247985,7 +247987,7 @@ int cres__M_227_198(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = cres__M_227_224(&t0, rv_view(self), A0);
+    st = cres__M_227_226(&t0, rv_view(self), A0);
     L5:;
     if (st) goto L4;
     V[1] = t0;
@@ -248592,7 +248594,7 @@ int cres__M_227_202(rv* ret, rv self, rv* args) {
     (A0)[0] = t8;
     (A0)[1] = t9;
     (A0)[2] = t11;
-    st = cres__M_227_224(&t7, rv_view(self), A0);
+    st = cres__M_227_226(&t7, rv_view(self), A0);
     L22:;
     if (st) goto L21;
     t6 = t7;
@@ -248603,7 +248605,7 @@ int cres__M_227_202(rv* ret, rv self, rv* args) {
     (A1)[0] = t13;
     (A1)[1] = t14;
     (A1)[2] = t15;
-    st = cres__M_227_224(&t12, rv_view(self), A1);
+    st = cres__M_227_226(&t12, rv_view(self), A1);
     L23:;
     if (st) goto L21;
     t6 = t12;
@@ -249133,7 +249135,7 @@ int cres__M_227_205(rv* ret, rv self, rv* args) {
     t2 = rn_box(x7, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_232(&t0, rv_view(self), A0);
+    st = cres__M_227_234(&t0, rv_view(self), A0);
     L43:;
     if (st) goto L42;
     t3 = rt_exchange((&V[4]), t0);
@@ -249164,7 +249166,7 @@ int cres__M_227_205(rv* ret, rv self, rv* args) {
     t3 = rn_box(x8, RT_I64);
     (A0)[0] = t2;
     (A0)[1] = t3;
-    st = cres__M_227_232(&t1, rv_view(self), A0);
+    st = cres__M_227_234(&t1, rv_view(self), A0);
     L53:;
     if (st) goto X52;
     t1 = rt_temp(t1);
@@ -250505,7 +250507,7 @@ int cres__M_227_213(rv* ret, rv self, rv* args) {
     t2 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_235(&t0, rv_view(self), A0);
+    st = cres__M_227_237(&t0, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     V[3] = t0;
@@ -250541,7 +250543,7 @@ int cres__M_227_213(rv* ret, rv self, rv* args) {
     t2 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_233(&t0, rv_view(self), A0);
+    st = cres__M_227_235(&t0, rv_view(self), A0);
     L23:;
     if (st) goto L22;
     t3 = rt_exchange((&V[4]), t0);
@@ -250586,7 +250588,7 @@ int cres__M_227_213(rv* ret, rv self, rv* args) {
     t2 = rn_box(x0, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_235(&t0, rv_view(self), A0);
+    st = cres__M_227_237(&t0, rv_view(self), A0);
     L31:;
     if (st) goto L30;
     V[5] = t0;
@@ -253420,7 +253422,7 @@ int cres__M_227_222(rv* ret, rv self, rv* args) {
     rv A0[5];
     rv A1[1];
     rv V[3];
-    int64_t M[6];
+    int64_t M[7];
     rv* P[1];
     int64_t x0 = 0, x1 = 0;
     int64_t n0, n1, n2;
@@ -253532,16 +253534,28 @@ int cres__M_227_222(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = cres__M_227_223(&t0, rv_view(self), A0);
+    st = cres__M_227_225(&t0, rv_view(self), A0);
     L18:;
     if (st) goto L17;
     L17:;
     if (st) goto X1;
     M[5] = rt_tmark();
+    t1 = rv_view(V[0]);
+    t2 = rn_box(x0, RT_I64);
+    t3 = rv_view(V[1]);
+    (A0)[0] = t1;
+    (A0)[1] = t2;
+    (A0)[2] = t3;
+    st = cres__M_227_223(&t0, rv_view(self), A0);
+    L20:;
+    if (st) goto L19;
+    L19:;
+    if (st) goto X1;
+    M[6] = rt_tmark();
     t0 = rt_transfer_var(&V[1]);
     *ret = t0;
-    st = ST_RET; goto L19;
-    L19:;
+    st = ST_RET; goto L21;
+    L21:;
     if (st) goto X1;
     X1:;
     st = rt_scope_drop_ret(st, &V[1], ret);
@@ -253565,6 +253579,467 @@ static RStr* Sd227g254_6;
 static RStr* Sd227g254_7;
 static RStr* Sd227g254_8;
 int cres__M_227_223(rv* ret, rv self, rv* args) {
+    int st = ST_OK;
+    rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25;
+    rv A0[2];
+    rv A1[5];
+    rv A2[2];
+    rv V[11];
+    int64_t M[16];
+    int B[2];
+    rv* P[1];
+    int64_t x0 = 0, x1 = 0, x2 = 0;
+    int64_t n0, n1, n2, n3, n4, n5, n6, n7, n8, n9;
+    for (int i = 0; i < 11; i++) V[i] = rv_moved();
+    *ret = rv_void();
+    if ((st = rt_enter_rel()) != 0) return st;
+    V[0] = args[0];
+    x0 = RN(args[1], RT_I64);
+    V[1] = args[2];
+    M[0] = rt_tmark();
+    st = rn_index_ref(&P[0], rv_o(self)->slots[0], x0);
+    if (st) goto L2;
+    t0 = rv_view((*P[0]));
+    V[2] = t0;
+    L2:;
+    if (st) goto X1;
+    M[1] = rt_tmark();
+    t1 = rv_view(V[0]);
+    t2 = rn_box(x0, RT_I64);
+    (A0)[0] = t1;
+    (A0)[1] = t2;
+    st = cres__M_227_199(&t0, rv_view(self), A0);
+    L4:;
+    if (st) goto L3;
+    (A1)[0] = t0;
+    t3 = rt_vec_from_k(1, A1, RT_I64);
+    t3 = rt_promote(t3);
+    V[3] = t3;
+    L3:;
+    if (st) goto X1;
+    M[2] = rt_tmark();
+    t0 = rt_vec_from_k(0, NULL, RT_I64);
+    t0 = rt_promote(t0);
+    V[4] = t0;
+    L5:;
+    if (st) goto X1;
+    M[3] = rt_tmark();
+    x1 = ((int64_t)0ULL);
+    rv FC10 = rv_o(self)->slots[0];
+    L8:;
+    st = rn_len(&n0, rv_o(V[2])->slots[4], 0);
+    if (st) goto X7;
+    if (!((x1 < n0))) goto L9;
+    M[4] = rt_tmark();
+    t1 = rv_view(V[0]);
+    st = rn_index_k(&n1, rv_o(V[2])->slots[4], x1, RT_I64);
+    if (st) goto L15;
+    t2 = rn_box(n1, RT_I64);
+    (A0)[0] = t1;
+    (A0)[1] = t2;
+    st = cres__M_227_234(&t0, rv_view(self), A0);
+    L15:;
+    if (st) goto X14;
+    t0 = rt_temp(t0);
+    n2 = 0;
+    L17:;
+    if (t0.tag == RT_OBJ) {
+        if (n2 >= rv_o(t0)->len) goto L16;
+        x2 = rn_at_k(rv_o(t0), n2, RT_I64);
+    } else { st = rt_internal("for over this value"); goto X18; }
+    n2++;
+    M[5] = rt_tmark();
+    t6 = rv_view(V[0]);
+    t7 = rn_box(x2, RT_I64);
+    (A1)[0] = t7;
+    st = cres__M_247_19(&t5, rv_view(t6), A1);
+    L21:;
+    if (st) goto L20;
+    t5 = rt_temp(t5);
+    t8 = rv_enum(244, 4);
+    st = rt_equal(&B[0], t5, t8);
+    if (st) goto L20;
+    t4 = rv_bool(!B[0]);
+    t3 = rv_bool(rv_truthy(t4));
+    if (!rv_truthy(t3)) {
+    st = cres__N_227_66(&n3, rv_null(), rv_view(V[4]), x2);
+    if (st) goto L20;
+    t9 = rn_box(n3, RT_BOOL);
+    t3 = rv_bool(rv_truthy(t9));
+    }
+    B[1] = rv_truthy(t3);
+    L20: st = rt_trelease(M[5], st);
+    if (st) goto X19;
+    if (B[1]) {
+    st = ST_CONT; goto X23;
+    X23:;
+    if (st) goto X22;
+    X22:;
+    } else {
+    }
+    if (st) goto X19;
+    st = rn_push_k(V[4], rn_box(x2, RT_I64), RT_I64);
+    if (st) goto X19;
+    M[6] = rt_tmark();
+    st = cres__N_247_21(&n3, rv_view(V[0]), x2);
+    if (st) goto L24;
+    n4 = n3;
+    t3 = rv_view(FC10);
+    st = rt_index(&t4, t3, rn_box(n4, RT_I64));
+    if (st) goto L24;
+    t4 = rt_temp(t4);
+    t5 = rv_view(rv_o(t4)->slots[1]);
+    t5 = rt_promote(t5);
+    V[5] = t5;
+    L24: st = rt_trelease(M[6], st);
+    if (st) goto X19;
+    M[7] = rt_tmark();
+    st = cres__N_247_21(&n3, rv_view(V[0]), x2);
+    if (st) goto L26;
+    t4 = rn_box(n3, RT_I64);
+    t6 = rv_view(V[0]);
+    t7 = rn_box(x2, RT_I64);
+    (A1)[0] = t7;
+    st = cres__M_247_25(&t5, rv_view(t6), A1);
+    L27:;
+    if (st) goto L26;
+    t5 = rt_temp(t5);
+    (A2)[0] = t4;
+    (A2)[1] = t5;
+    st = cres__M_227_186(&t3, rv_view(self), A2);
+    L26:;
+    if (st) goto L25;
+    V[6] = t3;
+    L25: st = rt_trelease(M[7], st);
+    if (st) goto X19;
+    M[8] = rt_tmark();
+    st = cres__N_247_21(&n3, rv_view(V[0]), x2);
+    if (st) goto X29;
+    n4 = n3;
+    t3 = rv_view(FC10);
+    st = rt_index(&t4, t3, rn_box(n4, RT_I64));
+    if (st) goto X29;
+    t4 = rt_temp(t4);
+    t5 = rv_view(rv_o(t4)->slots[8]);
+    n5 = 0; n6 = 0;
+    L31:;
+    if (t5.tag == RT_OBJ) {
+        if (n5 >= rv_o(t5)->len) goto L30;
+        t6 = rt_vec_view(rv_o(t5), n5);
+    } else { st = rt_internal("for over this value"); goto X29; }
+    n5++;
+    V[7] = t6;
+    M[9] = rt_tmark();
+    t8 = rv_view(V[7]);
+    t9 = rv_view(V[0]);
+    t10 = rv_view(V[6]);
+    (A1)[0] = t9;
+    (A1)[1] = t10;
+    st = cres__M_211_22(&t7, rv_view(t8), A1);
+    L35:;
+    if (st) goto L34;
+    V[8] = t7;
+    L34:;
+    if (st) goto X33;
+    FI(rv_o(V[8]), 8) = x2;
+    M[10] = rt_tmark();
+    t8 = rv_view(V[0]);
+    t9 = rv_view(V[3]);
+    t10 = rv_view(V[8]);
+    (A1)[0] = t8;
+    (A1)[1] = t9;
+    (A1)[2] = t10;
+    st = cres__M_227_224(&t7, rv_view(self), A1);
+    L37:;
+    if (st) goto L36;
+    V[9] = t7;
+    L36:;
+    if (st) goto X33;
+    if (((rv_isnull(V[9]) == 0))) {
+    n7 = FI(rv_o(V[9]), 5);
+    n8 = FI(rv_o(V[9]), 6);
+    st = cres__N_227_68(&n9, rv_null(), rv_view(V[1]), n7, n8);
+    if (st) goto X39;
+    if (((!n9))) {
+    M[11] = rt_tmark();
+    t8 = rv_view(V[1]);
+    t10 = rv_view(V[2]);
+    t11 = rn_box(FI(rv_o(t10), 1), RT_I64);
+    t12 = rv_view(V[9]);
+    t13 = rn_box(FI(rv_o(t12), 5), RT_I32);
+    t14 = rv_view(V[9]);
+    t15 = rn_box(FI(rv_o(t14), 6), RT_I32);
+    t16 = rt_lit(&Sd227g254_0, "R-7.20", 6);
+    t18 = rv_view(V[9]);
+    t19 = rv_view(rv_o(t18)->slots[0]);
+    t20 = rt_lit(&Sd227g254_1, " has the same parameter list as ", 32);
+    t21 = rv_view(V[8]);
+    t22 = rv_view(rv_o(t21)->slots[0]);
+    t23 = rt_lit(&Sd227g254_2, " of ", 4);
+    t24 = rv_view(V[5]);
+    t25 = rt_lit(&Sd227g254_3, ", but a different signature", 27);
+    st = rt_str_concat(&t17, 6, (rv[]){t19, t20, t22, t23, t24, t25});
+    if (st) goto L43;
+    t17 = rt_temp(t17);
+    (A1)[0] = t11;
+    (A1)[1] = t13;
+    (A1)[2] = t15;
+    (A1)[3] = t16;
+    (A1)[4] = t17;
+    st = cres__M_227_89(&t9, rv_view(self), A1);
+    L43:;
+    if (st) goto L42;
+    M[12] = rt_tmark();
+    (A2)[0] = t9;
+    st = rt_bm_push(&t7, t8, (A2)[0]);
+    if (st) goto L42;
+    L42: st = rt_trelease(M[11], st);
+    if (st) goto X41;
+    X41:;
+    if (st) goto X40;
+    X40:;
+    } else {
+    }
+    if (st) goto X39;
+    st = ST_CONT; goto X39;
+    X39:;
+    if (st) goto X38;
+    X38:;
+    } else {
+    }
+    if (st) goto X33;
+    M[13] = rt_tmark();
+    t8 = rv_view(V[0]);
+    t9 = rv_view(V[4]);
+    t10 = rv_view(V[8]);
+    (A1)[0] = t8;
+    (A1)[1] = t9;
+    (A1)[2] = t10;
+    st = cres__M_227_224(&t7, rv_view(self), A1);
+    L45:;
+    if (st) goto L44;
+    V[10] = t7;
+    L44:;
+    if (st) goto X33;
+    if (((rv_isnull(V[10]) == 0))) {
+    M[14] = rt_tmark();
+    t8 = rv_view(V[1]);
+    t10 = rv_view(V[2]);
+    t11 = rn_box(FI(rv_o(t10), 1), RT_I64);
+    st = rn_index_k(&n7, rv_o(V[2])->slots[5], x1, RT_I32);
+    if (st) goto L49;
+    t12 = rn_box(n7, RT_I32);
+    st = rn_index_k(&n8, rv_o(V[2])->slots[6], x1, RT_I32);
+    if (st) goto L49;
+    t13 = rn_box(n8, RT_I32);
+    t14 = rt_lit(&Sd227g254_4, "R-7.20", 6);
+    t16 = rv_view(V[8]);
+    t17 = rv_view(rv_o(t16)->slots[0]);
+    t18 = rt_lit(&Sd227g254_5, " of ", 4);
+    t19 = rv_view(V[5]);
+    t20 = rt_lit(&Sd227g254_6, " and ", 5);
+    t21 = rv_view(V[10]);
+    t22 = rv_view(rv_o(t21)->slots[0]);
+    t23 = rt_lit(&Sd227g254_7, " of ", 4);
+    st = rn_index_ref(&P[0], FC10, FI(rv_o(V[10]), 0));
+    if (st) goto L49;
+    t24 = rv_view(rv_o((*P[0]))->slots[1]);
+    t25 = rt_lit(&Sd227g254_8, " have the same parameter list, but different signatures", 55);
+    st = rt_str_concat(&t15, 8, (rv[]){t17, t18, t19, t20, t22, t23, t24, t25});
+    if (st) goto L49;
+    t15 = rt_temp(t15);
+    (A1)[0] = t11;
+    (A1)[1] = t12;
+    (A1)[2] = t13;
+    (A1)[3] = t14;
+    (A1)[4] = t15;
+    st = cres__M_227_89(&t9, rv_view(self), A1);
+    L49:;
+    if (st) goto L48;
+    M[15] = rt_tmark();
+    (A2)[0] = t9;
+    st = rt_bm_push(&t7, t8, (A2)[0]);
+    if (st) goto L48;
+    L48: st = rt_trelease(M[14], st);
+    if (st) goto X47;
+    X47:;
+    if (st) goto X46;
+    X46:;
+    } else {
+    }
+    if (st) goto X33;
+    X33:;
+    st = rt_scope_drop(st, &V[10], 1);
+    st = rt_scope_drop(st, &V[9], 1);
+    st = rt_scope_drop(st, &V[8], 1);
+    if (st) goto X32;
+    X32:;
+    if (st == ST_BRK) { st = ST_OK; goto L30; }
+    if (st == ST_CONT) st = ST_OK;
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
+    if (st) goto X29;
+    goto L31;
+    L30:;
+    X29:;
+    if (st) goto L28;
+    L28: st = rt_trelease(M[8], st);
+    if (st) goto X19;
+    X19:;
+    st = rt_scope_drop(st, &V[6], 1);
+    st = rt_scope_drop(st, &V[5], 1);
+    if (st) goto X18;
+    X18:;
+    if (st == ST_BRK) { st = ST_OK; goto L16; }
+    if (st == ST_CONT) st = ST_OK;
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
+    if (st) goto X14;
+    goto L17;
+    L16:;
+    X14:;
+    if (st) goto L13;
+    L13: st = rt_trelease(M[4], st);
+    if (st) goto X12;
+    X12:;
+    if (st) goto X11;
+    X11:;
+    if (st == ST_BRK) { st = ST_OK; goto L9; }
+    if (st == ST_CONT) st = ST_OK;
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
+    if (st) goto X7;
+    st = rn_incdec_rel(&n1, x1, 1, RT_I64);
+    if (st) goto X7;
+    x1 = n1;
+    goto L8;
+    L9:;
+    X7:;
+    if (st) goto L6;
+    L6: st = rt_trelease(M[3], st);
+    if (st) goto X1;
+    X1:;
+    st = rt_scope_drop(st, &V[4], 1);
+    st = rt_scope_drop(st, &V[3], 1);
+    st = rt_scope_drop(st, &V[2], 1);
+    if (st) goto X0;
+    X0:;
+    st = rt_scope_drop(st, &V[1], 1);
+    st = rt_scope_drop(st, &V[0], 1);
+    XF: rt_leave();
+    if (st == ST_RET) st = ST_OK;
+    XR: return st;
+}
+
+static RStr* Sd227g255_0;
+int cres__M_227_224(rv* ret, rv self, rv* args) {
+    int st = ST_OK;
+    rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
+    rv A0[3];
+    rv A1[3];
+    rv V[4];
+    int64_t M[4];
+    int B[2];
+    int64_t n0, n1;
+    for (int i = 0; i < 4; i++) V[i] = rv_moved();
+    *ret = rv_void();
+    if ((st = rt_enter_rel()) != 0) return rt_drop_args(st, args, 3);
+    V[0] = args[0];
+    V[1] = args[1];
+    V[2] = args[2];
+    M[0] = rt_tmark();
+    t1 = rv_view(V[0]);
+    t2 = rv_view(V[1]);
+    t3 = rv_view(V[2]);
+    (A0)[0] = t1;
+    (A0)[1] = t2;
+    (A0)[2] = t3;
+    st = cres__M_227_230(&t0, rv_view(self), A0);
+    L4:;
+    if (st) goto X3;
+    t0 = rt_temp(t0);
+    n0 = 0; n1 = 0;
+    L6:;
+    if (t0.tag == RT_OBJ) {
+        if (n0 >= rv_o(t0)->len) goto L5;
+        t4 = rt_vec_view(rv_o(t0), n0);
+    } else { st = rt_internal("for over this value"); goto X3; }
+    n0++;
+    V[3] = t4;
+    M[1] = rt_tmark();
+    t7 = rv_view(V[0]);
+    t8 = rv_view(V[3]);
+    t9 = rv_view(V[2]);
+    (A1)[0] = t7;
+    (A1)[1] = t8;
+    (A1)[2] = t9;
+    st = cres__M_227_79(&t6, rv_view(self), A1);
+    L10:;
+    if (st) goto L9;
+    t6 = rt_temp(t6);
+    t10 = rt_lit(&Sd227g255_0, "", 0);
+    st = rt_equal(&B[0], t6, t10);
+    if (st) goto L9;
+    t5 = rv_bool(!B[0]);
+    B[1] = rv_truthy(t5);
+    L9: st = rt_trelease(M[1], st);
+    if (st) goto X8;
+    if (B[1]) {
+    M[2] = rt_tmark();
+    t12 = rv_view(V[3]);
+    st = cres__M_211_20(&t11, rv_view(t12), NULL);
+    L14:;
+    if (st) goto L13;
+    *ret = t11;
+    st = ST_RET; goto L13;
+    L13:;
+    if (st) goto X12;
+    X12:;
+    if (st) goto X11;
+    X11:;
+    } else {
+    }
+    if (st) goto X8;
+    X8:;
+    if (st) goto X7;
+    X7:;
+    if (st == ST_BRK) { st = ST_OK; goto L5; }
+    if (st == ST_CONT) st = ST_OK;
+    if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
+    if (st) goto X3;
+    goto L6;
+    L5:;
+    X3:;
+    if (st) goto L2;
+    L2: st = rt_trelease_ret(M[0], st, ret);
+    if (st) goto X1;
+    M[3] = rt_tmark();
+    t0 = rv_null();
+    t0 = rt_promote(t0);
+    *ret = t0;
+    st = ST_RET; goto L15;
+    L15:;
+    if (st) goto X1;
+    X1:;
+    if (st) goto X0;
+    X0:;
+    st = rt_scope_drop_ret(st, &V[2], ret);
+    st = rt_scope_drop_ret(st, &V[1], ret);
+    st = rt_scope_drop_ret(st, &V[0], ret);
+    XF: rt_leave();
+    if (st == ST_RET) st = ST_OK;
+    if (st == ST_OK) {
+    }
+    XR: return st;
+}
+
+static RStr* Sd227g256_0;
+static RStr* Sd227g256_1;
+static RStr* Sd227g256_2;
+static RStr* Sd227g256_3;
+static RStr* Sd227g256_4;
+static RStr* Sd227g256_5;
+static RStr* Sd227g256_6;
+static RStr* Sd227g256_7;
+static RStr* Sd227g256_8;
+int cres__M_227_225(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15;
     rv A0[5];
@@ -253641,8 +254116,8 @@ int cres__M_227_223(rv* ret, rv self, rv* args) {
     t6 = rn_box(FI(rv_o(t5), 5), RT_I32);
     t7 = rv_view(V[3]);
     t8 = rn_box(FI(rv_o(t7), 6), RT_I32);
-    t9 = rt_lit(&Sd227g254_0, "R-7.16", 6);
-    t11 = rt_lit(&Sd227g254_1, "A static and an instance method share the name ", 47);
+    t9 = rt_lit(&Sd227g256_0, "R-7.16", 6);
+    t11 = rt_lit(&Sd227g256_1, "A static and an instance method share the name ", 47);
     t12 = rv_view(V[3]);
     t13 = rv_view(rv_o(t12)->slots[0]);
     st = rt_arith(&t10, OP_ADD, t11, t13);
@@ -253698,7 +254173,7 @@ int cres__M_227_223(rv* ret, rv self, rv* args) {
     }
     if (st) goto X15;
     M[9] = rt_tmark();
-    t0 = rt_lit(&Sd227g254_2, "is declared more than once", 26);
+    t0 = rt_lit(&Sd227g256_2, "is declared more than once", 26);
     t0 = rt_promote(t0);
     V[5] = t0;
     L30:;
@@ -253719,7 +254194,7 @@ int cres__M_227_223(rv* ret, rv self, rv* args) {
     if (st) goto X15;
     if (B[0]) {
     M[11] = rt_tmark();
-    t5 = rt_lit(&Sd227g254_3, "differs only in its type parameters", 35);
+    t5 = rt_lit(&Sd227g256_3, "differs only in its type parameters", 35);
     t5 = rt_promote(t5);
     t6 = *(&V[5]); *(&V[5]) = t5;
     st = rt_drop(t6);
@@ -253746,7 +254221,7 @@ int cres__M_227_223(rv* ret, rv self, rv* args) {
     if (st) goto X15;
     if (B[0]) {
     M[13] = rt_tmark();
-    t5 = rt_lit(&Sd227g254_4, "differs only in the ownership or borrowing of its parameters", 60);
+    t5 = rt_lit(&Sd227g256_4, "differs only in the ownership or borrowing of its parameters", 60);
     t5 = rt_promote(t5);
     t6 = *(&V[5]); *(&V[5]) = t5;
     st = rt_drop(t6);
@@ -253781,7 +254256,7 @@ int cres__M_227_223(rv* ret, rv self, rv* args) {
     if (st) goto X15;
     if (B[0]) {
     M[15] = rt_tmark();
-    t9 = rt_lit(&Sd227g254_5, "differs only in return type", 27);
+    t9 = rt_lit(&Sd227g256_5, "differs only in return type", 27);
     t9 = rt_promote(t9);
     t10 = *(&V[5]); *(&V[5]) = t9;
     st = rt_drop(t10);
@@ -253804,11 +254279,11 @@ int cres__M_227_223(rv* ret, rv self, rv* args) {
     t6 = rn_box(FI(rv_o(t5), 5), RT_I32);
     t7 = rv_view(V[3]);
     t8 = rn_box(FI(rv_o(t7), 6), RT_I32);
-    t9 = rt_lit(&Sd227g254_6, "R-7.16", 6);
-    t11 = rt_lit(&Sd227g254_7, "Method ", 7);
+    t9 = rt_lit(&Sd227g256_6, "R-7.16", 6);
+    t11 = rt_lit(&Sd227g256_7, "Method ", 7);
     t12 = rv_view(V[3]);
     t13 = rv_view(rv_o(t12)->slots[0]);
-    t14 = rt_lit(&Sd227g254_8, " ", 1);
+    t14 = rt_lit(&Sd227g256_8, " ", 1);
     t15 = rv_view(V[5]);
     st = rt_str_concat(&t10, 4, (rv[]){t11, t13, t14, t15});
     if (st) goto L48;
@@ -253874,7 +254349,7 @@ int cres__M_227_223(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_227_224(rv* ret, rv self, rv* args) {
+int cres__M_227_226(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[2];
@@ -253981,7 +254456,7 @@ int cres__M_227_224(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_227_225(rv* ret, rv self, rv* args) {
+int cres__M_227_227(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8;
     rv A0[4];
@@ -254042,7 +254517,7 @@ int cres__M_227_225(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = cres__M_227_224(&t0, rv_view(self), A0);
+    st = cres__M_227_226(&t0, rv_view(self), A0);
     L8:;
     if (st) goto L7;
     V[4] = t0;
@@ -254134,7 +254609,7 @@ int cres__M_227_225(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_227_226(rv* ret, rv self, rv* args) {
+int cres__M_227_228(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[3];
@@ -254208,7 +254683,7 @@ int cres__M_227_226(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_227_227(rv* ret, rv self, rv* args) {
+int cres__M_227_229(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17;
     rv A0[3];
@@ -254374,7 +254849,7 @@ int cres__M_227_227(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_227_228(rv* ret, rv self, rv* args) {
+int cres__M_227_230(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5;
     rv A0[4];
@@ -254412,7 +254887,7 @@ int cres__M_227_228(rv* ret, rv self, rv* args) {
     (A0)[1] = t3;
     (A0)[2] = t4;
     (A0)[3] = t5;
-    st = cres__M_227_227(&t1, rv_view(self), A0);
+    st = cres__M_227_229(&t1, rv_view(self), A0);
     L10:;
     if (st) goto L9;
     L9:;
@@ -254450,9 +254925,9 @@ int cres__M_227_228(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static RStr* Sd227g260_0;
-static RStr* Sd227g260_1;
-int cres__M_227_229(rv* ret, rv self, rv* args) {
+static RStr* Sd227g262_0;
+static RStr* Sd227g262_1;
+int cres__M_227_231(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12;
     rv A0[3];
@@ -254473,7 +254948,7 @@ int cres__M_227_229(rv* ret, rv self, rv* args) {
     x0 = 0;
     x1 = 0;
     M[0] = rt_tmark();
-    t0 = rt_lit(&Sd227g260_0, "", 0);
+    t0 = rt_lit(&Sd227g262_0, "", 0);
     t0 = rt_promote(t0);
     V[4] = t0;
     L2:;
@@ -254485,7 +254960,7 @@ int cres__M_227_229(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = cres__M_227_228(&t0, rv_view(self), A0);
+    st = cres__M_227_230(&t0, rv_view(self), A0);
     L5:;
     if (st) goto X4;
     t0 = rt_temp(t0);
@@ -254540,7 +255015,7 @@ int cres__M_227_229(rv* ret, rv self, rv* args) {
     if (st) goto X9;
     M[3] = rt_tmark();
     t6 = rv_view(V[4]);
-    t7 = rt_lit(&Sd227g260_1, "", 0);
+    t7 = rt_lit(&Sd227g262_1, "", 0);
     st = rt_equal(&B[0], t6, t7);
     if (st) goto L18;
     t5 = rv_bool(B[0]);
@@ -254610,7 +255085,7 @@ int cres__M_227_229(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_227_230(rv* ret, rv self, rv* args) {
+int cres__M_227_232(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7;
     rv A0[4];
@@ -254634,7 +255109,7 @@ int cres__M_227_230(rv* ret, rv self, rv* args) {
     (A0)[1] = t3;
     (A0)[2] = t5;
     (A0)[3] = t6;
-    st = cres__M_227_225(&t1, rv_view(self), A0);
+    st = cres__M_227_227(&t1, rv_view(self), A0);
     L3:;
     if (st) goto L2;
     t1 = rt_temp(t1);
@@ -254658,24 +255133,28 @@ int cres__M_227_230(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static RStr* Sd227g262_0;
-static RStr* Sd227g262_1;
-static RStr* Sd227g262_2;
-static RStr* Sd227g262_3;
-static RStr* Sd227g262_4;
-static RStr* Sd227g262_5;
-static RStr* Sd227g262_6;
-static RStr* Sd227g262_7;
-static RStr* Sd227g262_8;
-static RStr* Sd227g262_9;
-static RStr* Sd227g262_10;
-static RStr* Sd227g262_11;
-static RStr* Sd227g262_12;
-static RStr* Sd227g262_13;
-static RStr* Sd227g262_14;
-static RStr* Sd227g262_15;
-static RStr* Sd227g262_16;
-int cres__M_227_231(rv* ret, rv self, rv* args) {
+static RStr* Sd227g264_0;
+static RStr* Sd227g264_1;
+static RStr* Sd227g264_2;
+static RStr* Sd227g264_3;
+static RStr* Sd227g264_4;
+static RStr* Sd227g264_5;
+static RStr* Sd227g264_6;
+static RStr* Sd227g264_7;
+static RStr* Sd227g264_8;
+static RStr* Sd227g264_9;
+static RStr* Sd227g264_10;
+static RStr* Sd227g264_11;
+static RStr* Sd227g264_12;
+static RStr* Sd227g264_13;
+static RStr* Sd227g264_14;
+static RStr* Sd227g264_15;
+static RStr* Sd227g264_16;
+static RStr* Sd227g264_17;
+static RStr* Sd227g264_18;
+static RStr* Sd227g264_19;
+static RStr* Sd227g264_20;
+int cres__M_227_233(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40, t41, t42, t43, t44, t45, t46, t47, t48, t49, t50, t51;
     rv A0[5];
@@ -254686,7 +255165,7 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     rv A5[5];
     rv A6[1];
     rv V[21];
-    int64_t M[43];
+    int64_t M[45];
     int B[3];
     rv* P[2];
     int64_t x0 = 0, x1 = 0, x2 = 0, x3 = 0, x4 = 0, x5 = 0, x6 = 0, x7 = 0, x8 = 0, x9 = 0, x10 = 0, x11 = 0, x12 = 0;
@@ -254731,7 +255210,7 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     t2 = rn_box(x3, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_232(&t0, rv_view(self), A0);
+    st = cres__M_227_234(&t0, rv_view(self), A0);
     L10:;
     if (st) goto X9;
     t0 = rt_temp(t0);
@@ -254960,7 +255439,7 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     (A0)[1] = t6;
     (A0)[2] = t7;
     (A0)[3] = t8;
-    st = cres__M_227_227(&t4, rv_view(self), A0);
+    st = cres__M_227_229(&t4, rv_view(self), A0);
     L50:;
     if (st) goto L49;
     L49:;
@@ -255109,7 +255588,7 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     L75:;
     if (st) goto X38;
     M[22] = rt_tmark();
-    t4 = rt_lit(&Sd227g262_0, "", 0);
+    t4 = rt_lit(&Sd227g264_0, "", 0);
     t4 = rt_promote(t4);
     V[17] = t4;
     L76:;
@@ -255125,58 +255604,93 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     } else { st = rt_internal("for over this value"); goto X80; }
     n5++;
     V[18] = t5;
-    M[24] = rt_tmark();
-    n7 = (((rv_isnull(V[16]) != 0) && (!FI(rv_o(V[18]), 4)))) != 0;
-    if (n7) {
-    n7 = ((RN(rv_o(V[18])->slots[6], RT_ENUM) != ((int64_t)0))) != 0;
+    if ((((rv_isnull(V[16]) == 0) || FI(rv_o(V[18]), 4)))) {
+    st = ST_CONT; goto X86;
+    X86:;
+    if (st) goto X85;
+    X85:;
+    } else {
     }
-    t7 = rn_box(n7, RT_BOOL);
-    t6 = rv_bool(rv_truthy(t7));
-    if (rv_truthy(t6)) {
-    t9 = rv_view(V[0]);
-    t10 = rv_view(V[18]);
-    t11 = rv_view(V[11]);
-    (A0)[0] = t9;
-    (A0)[1] = t10;
-    (A0)[2] = t11;
-    st = cres__M_227_226(&t8, rv_view(self), A0);
-    L86:;
-    if (st) goto L85;
-    t6 = rv_bool(rv_truthy(t8));
-    }
-    B[0] = rv_truthy(t6);
-    L85:;
     if (st) goto X84;
-    if (B[0]) {
+    M[24] = rt_tmark();
+    t8 = rv_view(V[0]);
+    t9 = rv_view(V[11]);
+    t10 = rv_view(V[18]);
+    (A0)[0] = t8;
+    (A0)[1] = t9;
+    (A0)[2] = t10;
+    st = cres__M_227_79(&t7, rv_view(self), A0);
+    L88:;
+    if (st) goto L87;
+    t7 = rt_temp(t7);
+    t11 = rt_lit(&Sd227g264_1, "", 0);
+    st = rt_equal(&B[0], t7, t11);
+    if (st) goto L87;
+    t6 = rv_bool(!B[0]);
+    B[1] = rv_truthy(t6);
+    L87: st = rt_trelease(M[24], st);
+    if (st) goto X84;
+    if (B[1]) {
     M[25] = rt_tmark();
     t13 = rv_view(V[18]);
     st = cres__M_211_20(&t12, rv_view(t13), NULL);
-    L90:;
-    if (st) goto L89;
+    L92:;
+    if (st) goto L91;
     t14 = rt_exchange((&V[16]), t12);
     st = rt_drop(t14);
-    if (st) goto L89;
-    L89:;
-    if (st) goto X88;
+    if (st) goto L91;
+    L91:;
+    if (st) goto X90;
     M[26] = rt_tmark();
-    t13 = rt_lit(&Sd227g262_1, " has the same signature as ", 27);
+    t13 = rt_lit(&Sd227g264_2, " has the same parameter list as ", 32);
     t14 = rv_view(V[11]);
     t15 = rv_view(rv_o(t14)->slots[0]);
-    t16 = rt_lit(&Sd227g262_2, " of ", 4);
+    t16 = rt_lit(&Sd227g264_3, " of ", 4);
     t17 = rv_view(V[8]);
-    t18 = rt_lit(&Sd227g262_3, " and must be public", 19);
+    t18 = rt_lit(&Sd227g264_4, ", but a different signature", 27);
     st = rt_str_concat(&t12, 5, (rv[]){t13, t15, t16, t17, t18});
-    if (st) goto L91;
+    if (st) goto L93;
     t12 = rt_promote(t12);
     t19 = *(&V[17]); *(&V[17]) = t12;
     st = rt_drop(t19);
-    if (st) goto L91;
-    L91:;
-    if (st) goto X88;
-    X88:;
-    if (st) goto X87;
-    X87:;
+    if (st) goto L93;
+    L93:;
+    if (st) goto X90;
+    X90:;
+    if (st) goto X89;
+    X89:;
     } else {
+    if (((RN(rv_o(V[18])->slots[6], RT_ENUM) != ((int64_t)0)))) {
+    M[27] = rt_tmark();
+    t7 = rv_view(V[18]);
+    st = cres__M_211_20(&t6, rv_view(t7), NULL);
+    L97:;
+    if (st) goto L96;
+    t8 = rt_exchange((&V[16]), t6);
+    st = rt_drop(t8);
+    if (st) goto L96;
+    L96:;
+    if (st) goto X95;
+    M[28] = rt_tmark();
+    t7 = rt_lit(&Sd227g264_5, " has the same signature as ", 27);
+    t8 = rv_view(V[11]);
+    t9 = rv_view(rv_o(t8)->slots[0]);
+    t10 = rt_lit(&Sd227g264_6, " of ", 4);
+    t11 = rv_view(V[8]);
+    t12 = rt_lit(&Sd227g264_7, " and must be public", 19);
+    st = rt_str_concat(&t6, 5, (rv[]){t7, t9, t10, t11, t12});
+    if (st) goto L98;
+    t6 = rt_promote(t6);
+    t13 = *(&V[17]); *(&V[17]) = t6;
+    st = rt_drop(t13);
+    if (st) goto L98;
+    L98:;
+    if (st) goto X95;
+    X95:;
+    if (st) goto X94;
+    X94:;
+    } else {
+    }
     }
     if (st) goto X84;
     X84:;
@@ -255190,125 +255704,125 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     L81:;
     X80:;
     if (st) goto L79;
-    L79:;
+    L79: st = rt_trelease(M[23], st);
     if (st) goto X78;
     X78:;
     if (st) goto X77;
     X77:;
     } else {
     x11 = 0;
-    M[27] = rt_tmark();
+    M[29] = rt_tmark();
     x12 = ((int64_t)0ULL);
-    L96:;
+    L103:;
     st = rn_len(&n5, V[13], 0);
-    if (st) goto X95;
+    if (st) goto X102;
     st = rn_len(&n6, V[14], 0);
-    if (st) goto X95;
+    if (st) goto X102;
     st = rn_arith_rel(&n7, OP_ADD, n5, n6, RT_I64);
-    if (st) goto X95;
-    if (!(((x12 < n7) && (!x11)))) goto L97;
-    M[28] = rt_tmark();
+    if (st) goto X102;
+    if (!(((x12 < n7) && (!x11)))) goto L104;
+    M[30] = rt_tmark();
     st = rn_len(&n8, V[13], 0);
-    if (st) goto L100;
+    if (st) goto L107;
     if (((x12 < n8))) {
     st = rn_index_ref(&P[0], V[13], x12);
-    if (st) goto L100;
+    if (st) goto L107;
     t6 = rv_view((*P[0]));
     t5 = t6;
     } else {
     st = rn_len(&n9, V[13], 0);
-    if (st) goto L100;
+    if (st) goto L107;
     st = rn_arith_rel(&n10, OP_SUB, x12, n9, RT_I64);
-    if (st) goto L100;
+    if (st) goto L107;
     st = rn_index_ref(&P[1], V[14], n10);
-    if (st) goto L100;
+    if (st) goto L107;
     t7 = rv_view((*P[1]));
     t5 = t7;
     }
     t5 = rt_temp(t5);
     st = cres__M_211_20(&t4, rv_view(t5), NULL);
-    L101:;
-    if (st) goto L100;
+    L108:;
+    if (st) goto L107;
     V[19] = t4;
-    L100: st = rt_trelease(M[28], st);
-    if (st) goto X99;
-    M[29] = rt_tmark();
+    L107: st = rt_trelease(M[30], st);
+    if (st) goto X106;
+    M[31] = rt_tmark();
     t5 = rv_view(V[0]);
     t6 = rv_view(V[19]);
     t7 = rv_view(V[11]);
     (A0)[0] = t5;
     (A0)[1] = t6;
     (A0)[2] = t7;
-    st = cres__M_227_226(&t4, rv_view(self), A0);
-    L103:;
-    if (st) goto L102;
+    st = cres__M_227_228(&t4, rv_view(self), A0);
+    L110:;
+    if (st) goto L109;
     B[0] = rv_truthy(t4);
-    L102:;
-    if (st) goto X99;
+    L109:;
+    if (st) goto X106;
     if (B[0]) {
     x11 = 1;
     if (((RN(rv_o(V[19])->slots[6], RT_ENUM) != ((int64_t)0)))) {
-    M[30] = rt_tmark();
+    M[32] = rt_tmark();
     t8 = rt_transfer_var(&V[19]);
     t9 = rt_exchange((&V[16]), t8);
     st = rt_drop(t9);
-    if (st) goto L108;
-    L108:;
-    if (st) goto X107;
-    M[31] = rt_tmark();
-    t8 = rt_lit(&Sd227g262_4, " satisfies a requirement of a mixin and must be public", 54);
+    if (st) goto L115;
+    L115:;
+    if (st) goto X114;
+    M[33] = rt_tmark();
+    t8 = rt_lit(&Sd227g264_8, " satisfies a requirement of a mixin and must be public", 54);
     t8 = rt_promote(t8);
     t9 = *(&V[17]); *(&V[17]) = t8;
     st = rt_drop(t9);
-    if (st) goto L109;
-    L109:;
-    if (st) goto X107;
-    X107:;
+    if (st) goto L116;
+    L116:;
+    if (st) goto X114;
+    X114:;
+    if (st) goto X113;
+    X113:;
+    } else {
+    }
+    if (st) goto X112;
+    X112:;
+    if (st) goto X111;
+    X111:;
+    } else {
+    }
     if (st) goto X106;
     X106:;
-    } else {
-    }
+    st = rt_scope_drop(st, &V[19], 1);
     if (st) goto X105;
     X105:;
-    if (st) goto X104;
-    X104:;
-    } else {
-    }
-    if (st) goto X99;
-    X99:;
-    st = rt_scope_drop(st, &V[19], 1);
-    if (st) goto X98;
-    X98:;
-    if (st == ST_BRK) { st = ST_OK; goto L97; }
+    if (st == ST_BRK) { st = ST_OK; goto L104; }
     if (st == ST_CONT) st = ST_OK;
     if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
-    if (st) goto X95;
+    if (st) goto X102;
     st = rn_incdec_rel(&n8, x12, 1, RT_I64);
-    if (st) goto X95;
+    if (st) goto X102;
     x12 = n8;
-    goto L96;
-    L97:;
-    X95:;
-    if (st) goto L94;
-    L94: st = rt_trelease(M[27], st);
-    if (st) goto X93;
+    goto L103;
+    L104:;
+    X102:;
+    if (st) goto L101;
+    L101: st = rt_trelease(M[29], st);
+    if (st) goto X100;
     if (((x11 && (rv_isnull(V[16]) != 0)))) {
-    st = ST_CONT; goto X111;
-    X111:;
-    if (st) goto X110;
-    X110:;
+    st = ST_CONT; goto X118;
+    X118:;
+    if (st) goto X117;
+    X117:;
     } else {
     }
-    if (st) goto X93;
-    M[32] = rt_tmark();
+    if (st) goto X100;
+    M[34] = rt_tmark();
     n5 = ((!x11)) != 0;
     if (n5) {
     st = rn_len(&n6, V[13], 0);
-    if (st) goto L112;
+    if (st) goto L119;
     st = rn_len(&n7, V[14], 0);
-    if (st) goto L112;
+    if (st) goto L119;
     st = rn_arith_rel(&n8, OP_ADD, n6, n7, RT_I64);
-    if (st) goto L112;
+    if (st) goto L119;
     n5 = ((n8 > ((int64_t)0ULL))) != 0;
     }
     t5 = rn_box(n5, RT_BOOL);
@@ -255320,86 +255834,86 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     (A0)[0] = t7;
     (A0)[1] = t8;
     (A0)[2] = t9;
-    st = cres__M_227_230(&t6, rv_view(self), A0);
-    L113:;
-    if (st) goto L112;
+    st = cres__M_227_232(&t6, rv_view(self), A0);
+    L120:;
+    if (st) goto L119;
     t4 = rv_bool(rv_truthy(t6));
     }
     B[0] = rv_truthy(t4);
-    L112:;
-    if (st) goto X93;
+    L119:;
+    if (st) goto X100;
     if (B[0]) {
-    M[33] = rt_tmark();
+    M[35] = rt_tmark();
     st = rn_len(&n9, V[13], 0);
-    if (st) goto L116;
+    if (st) goto L123;
     if (((n9 > ((int64_t)0ULL)))) {
     st = rn_index_ref(&P[0], V[13], ((int64_t)0ULL));
-    if (st) goto L116;
+    if (st) goto L123;
     t12 = rv_view((*P[0]));
     t11 = t12;
     } else {
     st = rn_index_ref(&P[1], V[14], ((int64_t)0ULL));
-    if (st) goto L116;
+    if (st) goto L123;
     t13 = rv_view((*P[1]));
     t11 = t13;
     }
     t11 = rt_temp(t11);
     st = cres__M_211_20(&t10, rv_view(t11), NULL);
-    L117:;
-    if (st) goto L116;
+    L124:;
+    if (st) goto L123;
     t14 = rt_exchange((&V[16]), t10);
     st = rt_drop(t14);
-    if (st) goto L116;
-    L116: st = rt_trelease(M[33], st);
-    if (st) goto X115;
-    M[34] = rt_tmark();
-    t11 = rt_lit(&Sd227g262_5, " has the same parameter list as the requirement ", 48);
+    if (st) goto L123;
+    L123: st = rt_trelease(M[35], st);
+    if (st) goto X122;
+    M[36] = rt_tmark();
+    t11 = rt_lit(&Sd227g264_9, " has the same parameter list as the requirement ", 48);
     t12 = rv_view(V[11]);
     t13 = rv_view(rv_o(t12)->slots[0]);
-    t14 = rt_lit(&Sd227g262_6, " of ", 4);
+    t14 = rt_lit(&Sd227g264_10, " of ", 4);
     t15 = rv_view(V[8]);
-    t16 = rt_lit(&Sd227g262_7, ", but a different signature", 27);
+    t16 = rt_lit(&Sd227g264_11, ", but a different signature", 27);
     st = rt_str_concat(&t10, 5, (rv[]){t11, t13, t14, t15, t16});
-    if (st) goto L118;
+    if (st) goto L125;
     t10 = rt_promote(t10);
     t17 = *(&V[17]); *(&V[17]) = t10;
     st = rt_drop(t17);
-    if (st) goto L118;
-    L118:;
-    if (st) goto X115;
-    X115:;
-    if (st) goto X114;
-    X114:;
+    if (st) goto L125;
+    L125:;
+    if (st) goto X122;
+    X122:;
+    if (st) goto X121;
+    X121:;
     } else {
     }
-    if (st) goto X93;
-    X93:;
-    if (st) goto X92;
-    X92:;
+    if (st) goto X100;
+    X100:;
+    if (st) goto X99;
+    X99:;
     }
     if (st) goto X38;
     if (((rv_isnull(V[16]) == 0))) {
     if (((FI(rv_o(V[16]), 0) != x0))) {
     st = rn_push_k(V[6], rn_box(FI(rv_o(V[16]), 0), RT_I64), RT_I64);
-    if (st) goto X122;
+    if (st) goto X129;
     st = rn_push_k(V[7], rn_box(FI(rv_o(V[16]), 7), RT_I64), RT_I64);
-    if (st) goto X122;
-    M[35] = rt_tmark();
+    if (st) goto X129;
+    M[37] = rt_tmark();
     t5 = rv_view(V[3]);
     t7 = rn_box(x1, RT_I64);
     t8 = rn_box(x7, RT_I32);
     t9 = rn_box(x8, RT_I32);
-    t10 = rt_lit(&Sd227g262_8, "R-7.20", 6);
-    t12 = rt_lit(&Sd227g262_9, "The inherited ", 14);
+    t10 = rt_lit(&Sd227g264_12, "R-7.20", 6);
+    t12 = rt_lit(&Sd227g264_13, "The inherited ", 14);
     t13 = rv_view(V[16]);
     t14 = rv_view(rv_o(t13)->slots[0]);
-    t15 = rt_lit(&Sd227g262_10, " of ", 4);
+    t15 = rt_lit(&Sd227g264_14, " of ", 4);
     st = rn_index_ref(&P[0], FC26, FI(rv_o(V[16]), 0));
-    if (st) goto L124;
+    if (st) goto L131;
     t16 = rv_view(rv_o((*P[0]))->slots[1]);
     t17 = rv_view(V[17]);
     st = rt_str_concat(&t11, 5, (rv[]){t12, t14, t15, t16, t17});
-    if (st) goto L124;
+    if (st) goto L131;
     t11 = rt_temp(t11);
     (A0)[0] = t7;
     (A0)[1] = t8;
@@ -255407,36 +255921,36 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     (A0)[3] = t10;
     (A0)[4] = t11;
     st = cres__M_227_89(&t6, rv_view(self), A0);
-    L124:;
-    if (st) goto L123;
-    M[36] = rt_tmark();
+    L131:;
+    if (st) goto L130;
+    M[38] = rt_tmark();
     (A1)[0] = t6;
     st = rt_bm_push(&t4, t5, (A1)[0]);
-    if (st) goto L123;
-    L123: st = rt_trelease(M[35], st);
-    if (st) goto X122;
-    X122:;
-    if (st) goto X121;
-    X121:;
+    if (st) goto L130;
+    L130: st = rt_trelease(M[37], st);
+    if (st) goto X129;
+    X129:;
+    if (st) goto X128;
+    X128:;
     } else {
     n5 = FI(rv_o(V[16]), 5);
     n6 = FI(rv_o(V[16]), 6);
     st = cres__N_227_68(&n7, rv_null(), rv_view(V[3]), n5, n6);
-    if (st) goto X120;
+    if (st) goto X127;
     if (((!n7))) {
-    M[37] = rt_tmark();
+    M[39] = rt_tmark();
     t5 = rv_view(V[3]);
     t7 = rn_box(x1, RT_I64);
     t8 = rv_view(V[16]);
     t9 = rn_box(FI(rv_o(t8), 5), RT_I32);
     t10 = rv_view(V[16]);
     t11 = rn_box(FI(rv_o(t10), 6), RT_I32);
-    t12 = rt_lit(&Sd227g262_11, "R-7.20", 6);
+    t12 = rt_lit(&Sd227g264_15, "R-7.20", 6);
     t14 = rv_view(V[16]);
     t15 = rv_view(rv_o(t14)->slots[0]);
     t16 = rv_view(V[17]);
     st = rt_arith(&t13, OP_ADD, t15, t16);
-    if (st) goto L128;
+    if (st) goto L135;
     t13 = rt_temp(t13);
     (A0)[0] = t7;
     (A0)[1] = t9;
@@ -255444,48 +255958,48 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     (A0)[3] = t12;
     (A0)[4] = t13;
     st = cres__M_227_89(&t6, rv_view(self), A0);
-    L128:;
-    if (st) goto L127;
-    M[38] = rt_tmark();
+    L135:;
+    if (st) goto L134;
+    M[40] = rt_tmark();
     (A1)[0] = t6;
     st = rt_bm_push(&t4, t5, (A1)[0]);
-    if (st) goto L127;
-    L127: st = rt_trelease(M[37], st);
-    if (st) goto X126;
-    X126:;
-    if (st) goto X125;
-    X125:;
+    if (st) goto L134;
+    L134: st = rt_trelease(M[39], st);
+    if (st) goto X133;
+    X133:;
+    if (st) goto X132;
+    X132:;
     } else {
     }
     }
-    if (st) goto X120;
-    st = ST_CONT; goto X120;
-    X120:;
-    if (st) goto X119;
-    X119:;
+    if (st) goto X127;
+    st = ST_CONT; goto X127;
+    X127:;
+    if (st) goto X126;
+    X126:;
     } else {
     }
     if (st) goto X38;
-    M[39] = rt_tmark();
+    M[41] = rt_tmark();
     t5 = rv_view(V[0]);
     t6 = rv_view(V[5]);
     t7 = rv_view(V[11]);
     (A0)[0] = t5;
     (A0)[1] = t6;
     (A0)[2] = t7;
-    st = cres__M_227_228(&t4, rv_view(self), A0);
-    L131:;
-    if (st) goto X130;
+    st = cres__M_227_230(&t4, rv_view(self), A0);
+    L138:;
+    if (st) goto X137;
     t4 = rt_temp(t4);
     n5 = 0; n6 = 0;
-    L133:;
+    L140:;
     if (t4.tag == RT_OBJ) {
-        if (n5 >= rv_o(t4)->len) goto L132;
+        if (n5 >= rv_o(t4)->len) goto L139;
         t8 = rt_vec_view(rv_o(t4), n5);
-    } else { st = rt_internal("for over this value"); goto X130; }
+    } else { st = rt_internal("for over this value"); goto X137; }
     n5++;
     V[20] = t8;
-    M[40] = rt_tmark();
+    M[42] = rt_tmark();
     t12 = rn_box((!FI(rv_o(V[11]), 4)), RT_BOOL);
     t11 = rv_bool(rv_truthy(t12));
     if (rv_truthy(t11)) {
@@ -255495,9 +256009,9 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     (A1)[0] = t15;
     (A1)[1] = t16;
     (A1)[2] = t17;
-    st = cres__M_227_226(&t14, rv_view(self), A1);
-    L137:;
-    if (st) goto L136;
+    st = cres__M_227_228(&t14, rv_view(self), A1);
+    L144:;
+    if (st) goto L143;
     t13 = rv_bool(!rv_truthy(t14));
     t11 = rv_bool(rv_truthy(t13));
     }
@@ -255509,9 +256023,9 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     (A2)[0] = t19;
     (A2)[1] = t20;
     (A2)[2] = t21;
-    st = cres__M_227_230(&t18, rv_view(self), A2);
-    L138:;
-    if (st) goto L136;
+    st = cres__M_227_232(&t18, rv_view(self), A2);
+    L145:;
+    if (st) goto L143;
     t10 = rv_bool(rv_truthy(t18));
     }
     t9 = rv_bool(rv_truthy(t10));
@@ -255525,9 +256039,9 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     (A3)[0] = t27;
     (A3)[1] = t28;
     (A3)[2] = t29;
-    st = cres__M_227_226(&t26, rv_view(self), A3);
-    L139:;
-    if (st) goto L136;
+    st = cres__M_227_228(&t26, rv_view(self), A3);
+    L146:;
+    if (st) goto L143;
     t25 = rv_bool(!rv_truthy(t26));
     t23 = rv_bool(rv_truthy(t25));
     }
@@ -255539,37 +256053,37 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     (A4)[0] = t31;
     (A4)[1] = t32;
     (A4)[2] = t33;
-    st = cres__M_227_230(&t30, rv_view(self), A4);
-    L140:;
-    if (st) goto L136;
+    st = cres__M_227_232(&t30, rv_view(self), A4);
+    L147:;
+    if (st) goto L143;
     t22 = rv_bool(rv_truthy(t30));
     }
     t9 = rv_bool(rv_truthy(t22));
     }
     B[0] = rv_truthy(t9);
-    L136:;
-    if (st) goto X135;
+    L143:;
+    if (st) goto X142;
     if (B[0]) {
-    M[41] = rt_tmark();
+    M[43] = rt_tmark();
     t35 = rv_view(V[3]);
     t37 = rn_box(x1, RT_I64);
     t38 = rn_box(x7, RT_I32);
     t39 = rn_box(x8, RT_I32);
-    t40 = rt_lit(&Sd227g262_12, "R-7.20", 6);
+    t40 = rt_lit(&Sd227g264_16, "R-7.20", 6);
     t42 = rv_view(V[11]);
     t43 = rv_view(rv_o(t42)->slots[0]);
-    t44 = rt_lit(&Sd227g262_13, " of ", 4);
+    t44 = rt_lit(&Sd227g264_17, " of ", 4);
     t45 = rv_view(V[8]);
-    t46 = rt_lit(&Sd227g262_14, " and ", 5);
+    t46 = rt_lit(&Sd227g264_18, " and ", 5);
     t47 = rv_view(V[20]);
     t48 = rv_view(rv_o(t47)->slots[0]);
-    t49 = rt_lit(&Sd227g262_15, " of ", 4);
+    t49 = rt_lit(&Sd227g264_19, " of ", 4);
     st = rn_index_ref(&P[0], FC26, FI(rv_o(V[20]), 0));
-    if (st) goto L144;
+    if (st) goto L151;
     t50 = rv_view(rv_o((*P[0]))->slots[1]);
-    t51 = rt_lit(&Sd227g262_16, " have the same parameter list, but different signatures", 55);
+    t51 = rt_lit(&Sd227g264_20, " have the same parameter list, but different signatures", 55);
     st = rt_str_concat(&t41, 8, (rv[]){t43, t44, t45, t46, t48, t49, t50, t51});
-    if (st) goto L144;
+    if (st) goto L151;
     t41 = rt_temp(t41);
     (A5)[0] = t37;
     (A5)[1] = t38;
@@ -255577,33 +256091,33 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     (A5)[3] = t40;
     (A5)[4] = t41;
     st = cres__M_227_89(&t36, rv_view(self), A5);
-    L144:;
-    if (st) goto L143;
-    M[42] = rt_tmark();
+    L151:;
+    if (st) goto L150;
+    M[44] = rt_tmark();
     (A6)[0] = t36;
     st = rt_bm_push(&t34, t35, (A6)[0]);
-    if (st) goto L143;
-    L143: st = rt_trelease(M[41], st);
+    if (st) goto L150;
+    L150: st = rt_trelease(M[43], st);
+    if (st) goto X149;
+    st = ST_BRK; goto X149;
+    X149:;
+    if (st) goto X148;
+    X148:;
+    } else {
+    }
     if (st) goto X142;
-    st = ST_BRK; goto X142;
     X142:;
     if (st) goto X141;
     X141:;
-    } else {
-    }
-    if (st) goto X135;
-    X135:;
-    if (st) goto X134;
-    X134:;
-    if (st == ST_BRK) { st = ST_OK; goto L132; }
+    if (st == ST_BRK) { st = ST_OK; goto L139; }
     if (st == ST_CONT) st = ST_OK;
     if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
-    if (st) goto X130;
-    goto L133;
-    L132:;
-    X130:;
-    if (st) goto L129;
-    L129: st = rt_trelease(M[39], st);
+    if (st) goto X137;
+    goto L140;
+    L139:;
+    X137:;
+    if (st) goto L136;
+    L136: st = rt_trelease(M[41], st);
     if (st) goto X38;
     X38:;
     st = rt_scope_drop(st, &V[17], 1);
@@ -255657,7 +256171,7 @@ int cres__M_227_231(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__M_227_232(rv* ret, rv self, rv* args) {
+int cres__M_227_234(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2;
     rv A0[2];
@@ -255727,94 +256241,94 @@ int cres__M_227_232(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-static RStr* Sd227g264_0;
-static RStr* Sd227g264_1;
-static RStr* Sd227g264_2;
-static RStr* Sd227g264_3;
-static RStr* Sd227g264_4;
-static RStr* Sd227g264_5;
-static RStr* Sd227g264_6;
-static RStr* Sd227g264_7;
-static RStr* Sd227g264_8;
-static RStr* Sd227g264_9;
-static RStr* Sd227g264_10;
-static RStr* Sd227g264_11;
-static RStr* Sd227g264_12;
-static RStr* Sd227g264_13;
-static RStr* Sd227g264_14;
-static RStr* Sd227g264_15;
-static RStr* Sd227g264_16;
-static RStr* Sd227g264_17;
-static RStr* Sd227g264_18;
-static RStr* Sd227g264_19;
-static RStr* Sd227g264_20;
-static RStr* Sd227g264_21;
-static RStr* Sd227g264_22;
-static RStr* Sd227g264_23;
-static RStr* Sd227g264_24;
-static RStr* Sd227g264_25;
-static RStr* Sd227g264_26;
-static RStr* Sd227g264_27;
-static RStr* Sd227g264_28;
-static RStr* Sd227g264_29;
-static RStr* Sd227g264_30;
-static RStr* Sd227g264_31;
-static RStr* Sd227g264_32;
-static RStr* Sd227g264_33;
-static RStr* Sd227g264_34;
-static RStr* Sd227g264_35;
-static RStr* Sd227g264_36;
-static RStr* Sd227g264_37;
-static RStr* Sd227g264_38;
-static RStr* Sd227g264_39;
-static RStr* Sd227g264_40;
-static RStr* Sd227g264_41;
-static RStr* Sd227g264_42;
-static RStr* Sd227g264_43;
-static RStr* Sd227g264_44;
-static RStr* Sd227g264_45;
-static RStr* Sd227g264_46;
-static RStr* Sd227g264_47;
-static RStr* Sd227g264_48;
-static RStr* Sd227g264_49;
-static RStr* Sd227g264_50;
-static RStr* Sd227g264_51;
-static RStr* Sd227g264_52;
-static RStr* Sd227g264_53;
-static RStr* Sd227g264_54;
-static RStr* Sd227g264_55;
-static RStr* Sd227g264_56;
-static RStr* Sd227g264_57;
-static RStr* Sd227g264_58;
-static RStr* Sd227g264_59;
-static RStr* Sd227g264_60;
-static RStr* Sd227g264_61;
-static RStr* Sd227g264_62;
-static RStr* Sd227g264_63;
-static RStr* Sd227g264_64;
-static RStr* Sd227g264_65;
-static RStr* Sd227g264_66;
-static RStr* Sd227g264_67;
-static RStr* Sd227g264_68;
-static RStr* Sd227g264_69;
-static RStr* Sd227g264_70;
-static RStr* Sd227g264_71;
-static RStr* Sd227g264_72;
-static RStr* Sd227g264_73;
-static RStr* Sd227g264_74;
-static RStr* Sd227g264_75;
-static RStr* Sd227g264_76;
-static RStr* Sd227g264_77;
-static RStr* Sd227g264_78;
-static RStr* Sd227g264_79;
-static RStr* Sd227g264_80;
-static RStr* Sd227g264_81;
-static RStr* Sd227g264_82;
-static RStr* Sd227g264_83;
-static RStr* Sd227g264_84;
-static RStr* Sd227g264_85;
-static RStr* Sd227g264_86;
-int cres__M_227_233(rv* ret, rv self, rv* args) {
+static RStr* Sd227g266_0;
+static RStr* Sd227g266_1;
+static RStr* Sd227g266_2;
+static RStr* Sd227g266_3;
+static RStr* Sd227g266_4;
+static RStr* Sd227g266_5;
+static RStr* Sd227g266_6;
+static RStr* Sd227g266_7;
+static RStr* Sd227g266_8;
+static RStr* Sd227g266_9;
+static RStr* Sd227g266_10;
+static RStr* Sd227g266_11;
+static RStr* Sd227g266_12;
+static RStr* Sd227g266_13;
+static RStr* Sd227g266_14;
+static RStr* Sd227g266_15;
+static RStr* Sd227g266_16;
+static RStr* Sd227g266_17;
+static RStr* Sd227g266_18;
+static RStr* Sd227g266_19;
+static RStr* Sd227g266_20;
+static RStr* Sd227g266_21;
+static RStr* Sd227g266_22;
+static RStr* Sd227g266_23;
+static RStr* Sd227g266_24;
+static RStr* Sd227g266_25;
+static RStr* Sd227g266_26;
+static RStr* Sd227g266_27;
+static RStr* Sd227g266_28;
+static RStr* Sd227g266_29;
+static RStr* Sd227g266_30;
+static RStr* Sd227g266_31;
+static RStr* Sd227g266_32;
+static RStr* Sd227g266_33;
+static RStr* Sd227g266_34;
+static RStr* Sd227g266_35;
+static RStr* Sd227g266_36;
+static RStr* Sd227g266_37;
+static RStr* Sd227g266_38;
+static RStr* Sd227g266_39;
+static RStr* Sd227g266_40;
+static RStr* Sd227g266_41;
+static RStr* Sd227g266_42;
+static RStr* Sd227g266_43;
+static RStr* Sd227g266_44;
+static RStr* Sd227g266_45;
+static RStr* Sd227g266_46;
+static RStr* Sd227g266_47;
+static RStr* Sd227g266_48;
+static RStr* Sd227g266_49;
+static RStr* Sd227g266_50;
+static RStr* Sd227g266_51;
+static RStr* Sd227g266_52;
+static RStr* Sd227g266_53;
+static RStr* Sd227g266_54;
+static RStr* Sd227g266_55;
+static RStr* Sd227g266_56;
+static RStr* Sd227g266_57;
+static RStr* Sd227g266_58;
+static RStr* Sd227g266_59;
+static RStr* Sd227g266_60;
+static RStr* Sd227g266_61;
+static RStr* Sd227g266_62;
+static RStr* Sd227g266_63;
+static RStr* Sd227g266_64;
+static RStr* Sd227g266_65;
+static RStr* Sd227g266_66;
+static RStr* Sd227g266_67;
+static RStr* Sd227g266_68;
+static RStr* Sd227g266_69;
+static RStr* Sd227g266_70;
+static RStr* Sd227g266_71;
+static RStr* Sd227g266_72;
+static RStr* Sd227g266_73;
+static RStr* Sd227g266_74;
+static RStr* Sd227g266_75;
+static RStr* Sd227g266_76;
+static RStr* Sd227g266_77;
+static RStr* Sd227g266_78;
+static RStr* Sd227g266_79;
+static RStr* Sd227g266_80;
+static RStr* Sd227g266_81;
+static RStr* Sd227g266_82;
+static RStr* Sd227g266_83;
+static RStr* Sd227g266_84;
+static RStr* Sd227g266_85;
+static RStr* Sd227g266_86;
+int cres__M_227_235(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35;
     rv A0[5];
@@ -255914,7 +256428,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t2 = rn_box(x4, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_232(&t0, rv_view(self), A0);
+    st = cres__M_227_234(&t0, rv_view(self), A0);
     L19:;
     if (st) goto X18;
     t0 = rt_temp(t0);
@@ -256099,7 +256613,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t2 = rn_box(x4, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_232(&t0, rv_view(self), A0);
+    st = cres__M_227_234(&t0, rv_view(self), A0);
     L55:;
     if (st) goto L54;
     t3 = rt_exchange((&V[9]), t0);
@@ -256144,7 +256658,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t2 = rn_box(n1, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_232(&t0, rv_view(self), A0);
+    st = cres__M_227_234(&t0, rv_view(self), A0);
     L67:;
     if (st) goto X66;
     t0 = rt_temp(t0);
@@ -256317,8 +256831,8 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t12 = rn_box(FI(rv_o(t11), 5), RT_I32);
     t13 = rv_view(V[14]);
     t14 = rn_box(FI(rv_o(t13), 6), RT_I32);
-    t15 = rt_lit(&Sd227g264_0, "R-7.1", 5);
-    t17 = rt_lit(&Sd227g264_1, "A field and a method share the name ", 36);
+    t15 = rt_lit(&Sd227g266_0, "R-7.1", 5);
+    t17 = rt_lit(&Sd227g266_1, "A field and a method share the name ", 36);
     t18 = rv_view(V[14]);
     t19 = rv_view(rv_o(t18)->slots[0]);
     st = rt_arith(&t16, OP_ADD, t17, t19);
@@ -256400,8 +256914,8 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t17 = rn_box(FI(rv_o(t16), 5), RT_I32);
     t18 = rv_view(V[15]);
     t19 = rn_box(FI(rv_o(t18), 6), RT_I32);
-    t20 = rt_lit(&Sd227g264_2, "R-7.1", 5);
-    t22 = rt_lit(&Sd227g264_3, "A field and a method share the name ", 36);
+    t20 = rt_lit(&Sd227g266_2, "R-7.1", 5);
+    t22 = rt_lit(&Sd227g266_3, "A field and a method share the name ", 36);
     t23 = rv_view(V[15]);
     t24 = rv_view(rv_o(t23)->slots[0]);
     st = rt_arith(&t21, OP_ADD, t22, t24);
@@ -256495,8 +257009,8 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t11 = rn_box(x1, RT_I64);
     t12 = rn_box(x9, RT_I32);
     t13 = rn_box(x10, RT_I32);
-    t14 = rt_lit(&Sd227g264_4, "R-7.1", 5);
-    t16 = rt_lit(&Sd227g264_5, "A field and a method share the name ", 36);
+    t14 = rt_lit(&Sd227g266_4, "R-7.1", 5);
+    t16 = rt_lit(&Sd227g266_5, "A field and a method share the name ", 36);
     t17 = rv_view(V[16]);
     t18 = rv_view(rv_o(t17)->slots[0]);
     st = rt_arith(&t15, OP_ADD, t16, t18);
@@ -256582,11 +257096,11 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t12 = rn_box(FI(rv_o(t11), 5), RT_I32);
     t13 = rv_view(V[17]);
     t14 = rn_box(FI(rv_o(t13), 6), RT_I32);
-    t15 = rt_lit(&Sd227g264_6, "R-7.1", 5);
-    t17 = rt_lit(&Sd227g264_7, "Field ", 6);
+    t15 = rt_lit(&Sd227g266_6, "R-7.1", 5);
+    t17 = rt_lit(&Sd227g266_7, "Field ", 6);
     t18 = rv_view(V[17]);
     t19 = rv_view(rv_o(t18)->slots[0]);
-    t20 = rt_lit(&Sd227g264_8, " is already declared", 20);
+    t20 = rt_lit(&Sd227g266_8, " is already declared", 20);
     st = rt_str_concat(&t16, 3, (rv[]){t17, t19, t20});
     if (st) goto L143;
     t16 = rt_temp(t16);
@@ -256686,8 +257200,8 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t14 = rn_box(x1, RT_I64);
     t15 = rn_box(x11, RT_I32);
     t16 = rn_box(x12, RT_I32);
-    t17 = rt_lit(&Sd227g264_9, "R-7.1", 5);
-    t19 = rt_lit(&Sd227g264_10, "A field and a method share the name ", 36);
+    t17 = rt_lit(&Sd227g266_9, "R-7.1", 5);
+    t19 = rt_lit(&Sd227g266_10, "A field and a method share the name ", 36);
     t20 = rv_view(V[18]);
     t21 = rv_view(rv_o(t20)->slots[0]);
     st = rt_arith(&t18, OP_ADD, t19, t21);
@@ -256742,11 +257256,11 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if ((((RN(rv_o(V[2])->slots[0], RT_ENUM) == ((int64_t)0)) && (x4 >= ((int64_t)0ULL))))) {
     M[50] = rt_tmark();
-    t0 = rt_lit(&Sd227g264_11, "cres.collections.Map", 20);
+    t0 = rt_lit(&Sd227g266_11, "cres.collections.Map", 20);
     t0 = rt_promote(t0);
-    t1 = rt_lit(&Sd227g264_12, "cres.collections.Set", 20);
+    t1 = rt_lit(&Sd227g266_12, "cres.collections.Set", 20);
     t1 = rt_promote(t1);
-    t2 = rt_lit(&Sd227g264_13, "cres.text.StringBuilder", 23);
+    t2 = rt_lit(&Sd227g266_13, "cres.text.StringBuilder", 23);
     t2 = rt_promote(t2);
     (A0)[0] = t0;
     (A0)[1] = t1;
@@ -256757,11 +257271,11 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     L168:;
     if (st) goto X167;
     M[51] = rt_tmark();
-    t0 = rt_lit(&Sd227g264_14, "R-13.17", 7);
+    t0 = rt_lit(&Sd227g266_14, "R-13.17", 7);
     t0 = rt_promote(t0);
-    t1 = rt_lit(&Sd227g264_15, "R-13.18", 7);
+    t1 = rt_lit(&Sd227g266_15, "R-13.18", 7);
     t1 = rt_promote(t1);
-    t2 = rt_lit(&Sd227g264_16, "R-13.14", 7);
+    t2 = rt_lit(&Sd227g266_16, "R-13.14", 7);
     t2 = rt_promote(t2);
     (A0)[0] = t0;
     (A0)[1] = t1;
@@ -256828,11 +257342,11 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     st = rt_index(&t13, t11, t12);
     if (st) goto L189;
     t13 = rt_temp(t13);
-    t15 = rt_lit(&Sd227g264_17, "A class derived from ", 21);
+    t15 = rt_lit(&Sd227g266_17, "A class derived from ", 21);
     st = rn_index_ref(&P[0], rv_o(self)->slots[0], x14);
     if (st) goto L189;
     t16 = rv_view(rv_o((*P[0]))->slots[1]);
-    t17 = rt_lit(&Sd227g264_18, " cannot have fields of its own", 30);
+    t17 = rt_lit(&Sd227g266_18, " cannot have fields of its own", 30);
     st = rt_str_concat(&t14, 3, (rv[]){t15, t16, t17});
     if (st) goto L189;
     t14 = rt_temp(t14);
@@ -256895,7 +257409,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (((RN(rv_o(V[2])->slots[0], RT_ENUM) == ((int64_t)0)))) {
     M[57] = rt_tmark();
-    t1 = rt_lit(&Sd227g264_19, "cres.core.Exception", 19);
+    t1 = rt_lit(&Sd227g266_19, "cres.core.Exception", 19);
     (A0)[0] = t1;
     st = cres__M_227_48(&t0, rv_view(self), A0);
     L193:;
@@ -256947,14 +257461,14 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t15 = rn_box(FI(rv_o(t14), 5), RT_I32);
     t16 = rv_view(V[23]);
     t17 = rn_box(FI(rv_o(t16), 6), RT_I32);
-    t18 = rt_lit(&Sd227g264_20, "R-16.10", 7);
-    t20 = rt_lit(&Sd227g264_21, "Field ", 6);
+    t18 = rt_lit(&Sd227g266_20, "R-16.10", 7);
+    t20 = rt_lit(&Sd227g266_21, "Field ", 6);
     t21 = rv_view(V[23]);
     t22 = rv_view(rv_o(t21)->slots[0]);
-    t23 = rt_lit(&Sd227g264_22, " of the exception class ", 24);
+    t23 = rt_lit(&Sd227g266_22, " of the exception class ", 24);
     t24 = rv_view(V[2]);
     t25 = rv_view(rv_o(t24)->slots[1]);
-    t26 = rt_lit(&Sd227g264_23, " is not transferable to another thread (no shared, weak or function values)", 75);
+    t26 = rt_lit(&Sd227g266_23, " is not transferable to another thread (no shared, weak or function values)", 75);
     st = rt_str_concat(&t19, 5, (rv[]){t20, t22, t23, t25, t26});
     if (st) goto L207;
     t19 = rt_temp(t19);
@@ -257026,8 +257540,8 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 5), RT_I32);
     t9 = rv_view(V[24]);
     t10 = rn_box(FI(rv_o(t9), 6), RT_I32);
-    t11 = rt_lit(&Sd227g264_24, "R-8.15", 6);
-    t12 = rt_lit(&Sd227g264_25, "nodiscard is not allowed on a void method", 41);
+    t11 = rt_lit(&Sd227g266_24, "R-8.15", 6);
+    t12 = rt_lit(&Sd227g266_25, "nodiscard is not allowed on a void method", 41);
     (A0)[0] = t6;
     (A0)[1] = t8;
     (A0)[2] = t10;
@@ -257067,7 +257581,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     (A0)[2] = t3;
-    st = cres__M_227_223(&t0, rv_view(self), A0);
+    st = cres__M_227_225(&t0, rv_view(self), A0);
     L219:;
     if (st) goto L218;
     L218:;
@@ -257286,8 +257800,8 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t22 = rn_box(FI(rv_o(t21), 5), RT_I32);
     t23 = rv_view(V[28]);
     t24 = rn_box(FI(rv_o(t23), 6), RT_I32);
-    t25 = rt_lit(&Sd227g264_26, "R-7.16", 6);
-    t27 = rt_lit(&Sd227g264_27, "A static and an instance method share the name ", 47);
+    t25 = rt_lit(&Sd227g266_26, "R-7.16", 6);
+    t27 = rt_lit(&Sd227g266_27, "A static and an instance method share the name ", 47);
     t28 = rv_view(V[28]);
     t29 = rv_view(rv_o(t28)->slots[0]);
     st = rt_arith(&t26, OP_ADD, t27, t29);
@@ -257381,8 +257895,8 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t11 = rn_box(x1, RT_I64);
     t12 = rn_box(x18, RT_I32);
     t13 = rn_box(x19, RT_I32);
-    t14 = rt_lit(&Sd227g264_28, "R-7.16", 6);
-    t16 = rt_lit(&Sd227g264_29, "A static and an instance method share the name ", 47);
+    t14 = rt_lit(&Sd227g266_28, "R-7.16", 6);
+    t16 = rt_lit(&Sd227g266_29, "A static and an instance method share the name ", 47);
     t17 = rv_view(V[29]);
     t18 = rv_view(rv_o(t17)->slots[0]);
     st = rt_arith(&t15, OP_ADD, t16, t18);
@@ -257474,8 +257988,8 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     st = rn_index_ref(&P[3], rv_o(V[2])->slots[9], x20);
     if (st) goto L299;
     t9 = rn_box(FI(rv_o((*P[3])), 1), RT_I32);
-    t10 = rt_lit(&Sd227g264_30, "R-7.16", 6);
-    t11 = rt_lit(&Sd227g264_31, "A constructor with the same parameter types is already declared", 63);
+    t10 = rt_lit(&Sd227g266_30, "R-7.16", 6);
+    t11 = rt_lit(&Sd227g266_31, "A constructor with the same parameter types is already declared", 63);
     (A1)[0] = t7;
     (A1)[1] = t8;
     (A1)[2] = t9;
@@ -257635,7 +258149,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t4 = rn_box(x22, RT_I64);
     (A0)[0] = t3;
     (A0)[1] = t4;
-    st = cres__M_227_232(&t2, rv_view(self), A0);
+    st = cres__M_227_234(&t2, rv_view(self), A0);
     L328:;
     if (st) goto X327;
     t2 = rt_temp(t2);
@@ -257889,7 +258403,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     if (st) goto X354;
     x26 = ((int64_t)(0ULL - 1ULL));
     M[104] = rt_tmark();
-    t3 = rt_lit(&Sd227g264_32, "", 0);
+    t3 = rt_lit(&Sd227g266_32, "", 0);
     t3 = rt_promote(t3);
     V[38] = t3;
     L374:;
@@ -257974,7 +258488,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     x27 = (x27 || FI(rv_o(V[39]), 2));
     M[108] = rt_tmark();
     t22 = rv_view(V[38]);
-    t23 = rt_lit(&Sd227g264_33, "", 0);
+    t23 = rt_lit(&Sd227g266_33, "", 0);
     st = rt_equal(&B[2], t22, t23);
     if (st) goto L391;
     t21 = rv_bool(B[2]);
@@ -258035,7 +258549,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     M[110] = rt_tmark();
     t4 = rv_view(V[37]);
     t5 = rv_view(rv_o(t4)->slots[5]);
-    t6 = rt_lit(&Sd227g264_34, "override", 8);
+    t6 = rt_lit(&Sd227g266_34, "override", 8);
     st = rt_equal(&B[0], t5, t6);
     if (st) goto L396;
     t3 = rv_bool(B[0]);
@@ -258052,7 +258566,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     (A0)[1] = t5;
     (A0)[2] = t6;
     (A0)[3] = t7;
-    st = cres__M_227_229(&t3, rv_view(self), A0);
+    st = cres__M_227_231(&t3, rv_view(self), A0);
     L400:;
     if (st) goto L399;
     st = rt_unpack(t3, 3, A1);
@@ -258073,10 +258587,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 5), RT_I32);
     t9 = rv_view(V[37]);
     t10 = rn_box(FI(rv_o(t9), 6), RT_I32);
-    t11 = rt_lit(&Sd227g264_35, "R-8.15", 6);
+    t11 = rt_lit(&Sd227g266_35, "R-8.15", 6);
     t13 = rv_view(V[37]);
     t14 = rv_view(rv_o(t13)->slots[0]);
-    t15 = rt_lit(&Sd227g264_36, " must retain nodiscard", 22);
+    t15 = rt_lit(&Sd227g266_36, " must retain nodiscard", 22);
     st = rt_arith(&t12, OP_ADD, t14, t15);
     if (st) goto L404;
     t12 = rt_temp(t12);
@@ -258106,10 +258620,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 5), RT_I32);
     t9 = rv_view(V[37]);
     t10 = rn_box(FI(rv_o(t9), 6), RT_I32);
-    t11 = rt_lit(&Sd227g264_37, "R-7.13", 6);
+    t11 = rt_lit(&Sd227g266_37, "R-7.13", 6);
     t13 = rv_view(V[37]);
     t14 = rv_view(rv_o(t13)->slots[0]);
-    t15 = rt_lit(&Sd227g264_38, " is not virtual in the base class", 33);
+    t15 = rt_lit(&Sd227g266_38, " is not virtual in the base class", 33);
     st = rt_arith(&t12, OP_ADD, t14, t15);
     if (st) goto L408;
     t12 = rt_temp(t12);
@@ -258139,10 +258653,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 5), RT_I32);
     t9 = rv_view(V[37]);
     t10 = rn_box(FI(rv_o(t9), 6), RT_I32);
-    t11 = rt_lit(&Sd227g264_39, "R-7.13", 6);
+    t11 = rt_lit(&Sd227g266_39, "R-7.13", 6);
     t13 = rv_view(V[37]);
     t14 = rv_view(rv_o(t13)->slots[0]);
-    t15 = rt_lit(&Sd227g264_40, " overrides an inherited method and requires override", 52);
+    t15 = rt_lit(&Sd227g266_40, " overrides an inherited method and requires override", 52);
     st = rt_arith(&t12, OP_ADD, t14, t15);
     if (st) goto L412;
     t12 = rt_temp(t12);
@@ -258167,7 +258681,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     M[118] = rt_tmark();
     M[119] = rt_tmark();
     t4 = rv_view(V[42]);
-    t5 = rt_lit(&Sd227g264_41, "", 0);
+    t5 = rt_lit(&Sd227g266_41, "", 0);
     st = rt_equal(&B[0], t4, t5);
     if (st) goto L416;
     t3 = rv_bool(B[0]);
@@ -258186,7 +258700,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     if (st) goto X414;
     M[120] = rt_tmark();
     t4 = rv_view(V[43]);
-    t5 = rt_lit(&Sd227g264_42, "", 0);
+    t5 = rt_lit(&Sd227g266_42, "", 0);
     st = rt_equal(&B[0], t4, t5);
     if (st) goto L417;
     t3 = rv_bool(!B[0]);
@@ -258201,10 +258715,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t11 = rn_box(FI(rv_o(t10), 5), RT_I32);
     t12 = rv_view(V[37]);
     t13 = rn_box(FI(rv_o(t12), 6), RT_I32);
-    t14 = rt_lit(&Sd227g264_43, "R-7.13", 6);
+    t14 = rt_lit(&Sd227g266_43, "R-7.13", 6);
     t16 = rv_view(V[37]);
     t17 = rv_view(rv_o(t16)->slots[0]);
-    t18 = rt_lit(&Sd227g264_44, " ", 1);
+    t18 = rt_lit(&Sd227g266_44, " ", 1);
     t19 = rv_view(V[43]);
     st = rt_str_concat(&t15, 3, (rv[]){t17, t18, t19});
     if (st) goto L421;
@@ -258255,10 +258769,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 5), RT_I32);
     t9 = rv_view(V[37]);
     t10 = rn_box(FI(rv_o(t9), 6), RT_I32);
-    t11 = rt_lit(&Sd227g264_45, "R-7.21", 6);
+    t11 = rt_lit(&Sd227g266_45, "R-7.21", 6);
     t13 = rv_view(V[37]);
     t14 = rv_view(rv_o(t13)->slots[0]);
-    t15 = rt_lit(&Sd227g264_46, " is also provided by a mixin and requires override", 50);
+    t15 = rt_lit(&Sd227g266_46, " is also provided by a mixin and requires override", 50);
     st = rt_arith(&t12, OP_ADD, t14, t15);
     if (st) goto L427;
     t12 = rt_temp(t12);
@@ -258288,10 +258802,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 5), RT_I32);
     t9 = rv_view(V[37]);
     t10 = rn_box(FI(rv_o(t9), 6), RT_I32);
-    t11 = rt_lit(&Sd227g264_47, "R-8.15", 6);
+    t11 = rt_lit(&Sd227g266_47, "R-8.15", 6);
     t13 = rv_view(V[37]);
     t14 = rv_view(rv_o(t13)->slots[0]);
-    t15 = rt_lit(&Sd227g264_48, " must retain nodiscard", 22);
+    t15 = rt_lit(&Sd227g266_48, " must retain nodiscard", 22);
     st = rt_arith(&t12, OP_ADD, t14, t15);
     if (st) goto L431;
     t12 = rt_temp(t12);
@@ -258315,7 +258829,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     } else {
     M[127] = rt_tmark();
     t4 = rv_view(V[38]);
-    t5 = rt_lit(&Sd227g264_49, "", 0);
+    t5 = rt_lit(&Sd227g266_49, "", 0);
     st = rt_equal(&B[0], t4, t5);
     if (st) goto L432;
     t3 = rv_bool(!B[0]);
@@ -258330,10 +258844,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t11 = rn_box(FI(rv_o(t10), 5), RT_I32);
     t12 = rv_view(V[37]);
     t13 = rn_box(FI(rv_o(t12), 6), RT_I32);
-    t14 = rt_lit(&Sd227g264_50, "R-7.13", 6);
+    t14 = rt_lit(&Sd227g266_50, "R-7.13", 6);
     t16 = rv_view(V[37]);
     t17 = rv_view(rv_o(t16)->slots[0]);
-    t18 = rt_lit(&Sd227g264_51, " ", 1);
+    t18 = rt_lit(&Sd227g266_51, " ", 1);
     t19 = rv_view(V[38]);
     st = rt_str_concat(&t15, 3, (rv[]){t17, t18, t19});
     if (st) goto L436;
@@ -258372,10 +258886,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 5), RT_I32);
     t9 = rv_view(V[37]);
     t10 = rn_box(FI(rv_o(t9), 6), RT_I32);
-    t11 = rt_lit(&Sd227g264_52, "R-7.13", 6);
+    t11 = rt_lit(&Sd227g266_52, "R-7.13", 6);
     t13 = rv_view(V[37]);
     t14 = rv_view(rv_o(t13)->slots[0]);
-    t15 = rt_lit(&Sd227g264_53, " does not override a method", 27);
+    t15 = rt_lit(&Sd227g266_53, " does not override a method", 27);
     st = rt_arith(&t12, OP_ADD, t14, t15);
     if (st) goto L440;
     t12 = rt_temp(t12);
@@ -258441,7 +258955,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t2 = rn_box(n1, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_232(&t0, rv_view(self), A0);
+    st = cres__M_227_234(&t0, rv_view(self), A0);
     L452:;
     if (st) goto X451;
     t0 = rt_temp(t0);
@@ -258649,7 +259163,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     if (rv_truthy(t10)) {
     t22 = rv_view(V[50]);
     t23 = rv_view(rv_o(t22)->slots[5]);
-    t24 = rt_lit(&Sd227g264_54, "override", 8);
+    t24 = rt_lit(&Sd227g266_54, "override", 8);
     st = rt_equal(&B[1], t23, t24);
     if (st) goto L495;
     t21 = rv_bool(B[1]);
@@ -258689,10 +259203,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     st = rn_index_k(&n8, rv_o(V[2])->slots[6], x30, RT_I32);
     if (st) goto L502;
     t12 = rn_box(n8, RT_I32);
-    t13 = rt_lit(&Sd227g264_55, "R-7.21", 6);
+    t13 = rt_lit(&Sd227g266_55, "R-7.21", 6);
     t15 = rv_view(V[48]);
     t16 = rv_view(rv_o(t15)->slots[0]);
-    t17 = rt_lit(&Sd227g264_56, " is provided by two mixins", 26);
+    t17 = rt_lit(&Sd227g266_56, " is provided by two mixins", 26);
     st = rt_arith(&t14, OP_ADD, t16, t17);
     if (st) goto L502;
     t14 = rt_temp(t14);
@@ -258771,10 +259285,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     st = rn_index_k(&n12, rv_o(V[2])->slots[6], x30, RT_I32);
     if (st) goto L517;
     t24 = rn_box(n12, RT_I32);
-    t25 = rt_lit(&Sd227g264_57, "R-7.21", 6);
+    t25 = rt_lit(&Sd227g266_57, "R-7.21", 6);
     t27 = rv_view(V[48]);
     t28 = rv_view(rv_o(t27)->slots[0]);
-    t29 = rt_lit(&Sd227g264_58, " is provided by a mixin and inherited from the base class", 57);
+    t29 = rt_lit(&Sd227g266_58, " is provided by a mixin and inherited from the base class", 57);
     st = rt_arith(&t26, OP_ADD, t28, t29);
     if (st) goto L517;
     t26 = rt_temp(t26);
@@ -258910,7 +259424,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t2 = rn_box(n1, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_232(&t0, rv_view(self), A0);
+    st = cres__M_227_234(&t0, rv_view(self), A0);
     L532:;
     if (st) goto X531;
     t0 = rt_temp(t0);
@@ -258966,7 +259480,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t2 = rn_box(x4, RT_I64);
     (A0)[0] = t1;
     (A0)[1] = t2;
-    st = cres__M_227_232(&t0, rv_view(self), A0);
+    st = cres__M_227_234(&t0, rv_view(self), A0);
     L541:;
     if (st) goto X540;
     t0 = rt_temp(t0);
@@ -259107,7 +259621,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     (A0)[2] = t3;
     (A0)[3] = t4;
     (A0)[4] = t5;
-    st = cres__M_227_231(&t0, rv_view(self), A0);
+    st = cres__M_227_233(&t0, rv_view(self), A0);
     L564:;
     if (st) goto L563;
     L563:;
@@ -259242,7 +259756,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     (A0)[1] = t6;
     (A0)[2] = t7;
     (A0)[3] = t8;
-    st = cres__M_227_225(&t4, rv_view(self), A0);
+    st = cres__M_227_227(&t4, rv_view(self), A0);
     L593:;
     if (st) goto L592;
     V[60] = t4;
@@ -259273,10 +259787,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t9 = rn_box(FI(rv_o(t8), 5), RT_I32);
     t10 = rv_view(V[60]);
     t11 = rn_box(FI(rv_o(t10), 6), RT_I32);
-    t12 = rt_lit(&Sd227g264_59, "R-7.20", 6);
+    t12 = rt_lit(&Sd227g266_59, "R-7.20", 6);
     t14 = rv_view(V[60]);
     t15 = rv_view(rv_o(t14)->slots[0]);
-    t16 = rt_lit(&Sd227g264_60, " satisfies a requirement of a mixin and must be public", 54);
+    t16 = rt_lit(&Sd227g266_60, " satisfies a requirement of a mixin and must be public", 54);
     st = rt_arith(&t13, OP_ADD, t15, t16);
     if (st) goto L601;
     t13 = rt_temp(t13);
@@ -259313,12 +259827,12 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     st = rn_index_k(&n6, V[54], x39, RT_I32);
     if (st) goto L605;
     t9 = rn_box(n6, RT_I32);
-    t10 = rt_lit(&Sd227g264_61, "R-7.20", 6);
-    t12 = rt_lit(&Sd227g264_62, "The requirement ", 16);
+    t10 = rt_lit(&Sd227g266_61, "R-7.20", 6);
+    t12 = rt_lit(&Sd227g266_62, "The requirement ", 16);
     t13 = rv_view(V[59]);
     t14 = rv_view(rv_o(t13)->slots[0]);
     t14 = rt_temp(rt_promote(t14));
-    t15 = rt_lit(&Sd227g264_63, " of ", 4);
+    t15 = rt_lit(&Sd227g266_63, " of ", 4);
     st = cres__N_247_21(&n7, rv_view(V[0]), x40);
     if (st) goto L605;
     n8 = n7;
@@ -259327,7 +259841,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     if (st) goto L605;
     t17 = rt_temp(t17);
     t18 = rv_view(rv_o(t17)->slots[1]);
-    t19 = rt_lit(&Sd227g264_64, " is not satisfied", 17);
+    t19 = rt_lit(&Sd227g266_64, " is not satisfied", 17);
     st = rt_str_concat(&t11, 5, (rv[]){t12, t14, t15, t18, t19});
     if (st) goto L605;
     t11 = rt_temp(t11);
@@ -259397,7 +259911,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     st = rn_index_ref(&P[0], rv_o(V[2])->slots[8], x42);
     if (st) goto L614;
     t3 = rv_view(rv_o((*P[0]))->slots[5]);
-    t4 = rt_lit(&Sd227g264_65, "abstract", 8);
+    t4 = rt_lit(&Sd227g266_65, "abstract", 8);
     st = rt_equal(&B[0], t3, t4);
     if (st) goto L614;
     t2 = rv_bool(B[0]);
@@ -259440,11 +259954,11 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     st = rn_index_ref(&P[1], rv_o(V[2])->slots[8], x41);
     if (st) goto L620;
     t5 = rn_box(FI(rv_o((*P[1])), 6), RT_I32);
-    t6 = rt_lit(&Sd227g264_66, "R-7.14", 6);
+    t6 = rt_lit(&Sd227g266_66, "R-7.14", 6);
     st = rn_index_ref(&P[2], rv_o(V[2])->slots[8], x41);
     if (st) goto L620;
     t8 = rv_view(rv_o((*P[2]))->slots[0]);
-    t9 = rt_lit(&Sd227g264_67, " is abstract, but its class is not", 34);
+    t9 = rt_lit(&Sd227g266_67, " is abstract, but its class is not", 34);
     st = rt_arith(&t7, OP_ADD, t8, t9);
     if (st) goto L620;
     t7 = rt_temp(t7);
@@ -259468,7 +259982,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     } else {
     if (((x4 >= ((int64_t)0ULL)))) {
     M[179] = rt_tmark();
-    t0 = rt_lit(&Sd227g264_68, "", 0);
+    t0 = rt_lit(&Sd227g266_68, "", 0);
     t0 = rt_promote(t0);
     V[61] = t0;
     L623:;
@@ -259498,7 +260012,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
     t8 = rv_view(V[61]);
-    t9 = rt_lit(&Sd227g264_69, "", 0);
+    t9 = rt_lit(&Sd227g266_69, "", 0);
     st = rt_equal(&B[1], t8, t9);
     if (st) goto L631;
     t7 = rv_bool(B[1]);
@@ -259528,14 +260042,14 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     M[183] = rt_tmark();
     t17 = rv_view(V[62]);
     t18 = rv_view(rv_o(t17)->slots[5]);
-    t19 = rt_lit(&Sd227g264_70, "abstract", 8);
+    t19 = rt_lit(&Sd227g266_70, "abstract", 8);
     st = rt_equal(&B[3], t18, t19);
     if (st) goto L641;
     t16 = rv_bool(B[3]);
     t15 = rv_bool(rv_truthy(t16));
     if (rv_truthy(t15)) {
     t21 = rv_view(V[61]);
-    t22 = rt_lit(&Sd227g264_71, "", 0);
+    t22 = rt_lit(&Sd227g266_71, "", 0);
     st = rt_equal(&B[4], t21, t22);
     if (st) goto L641;
     t20 = rv_bool(B[4]);
@@ -259639,7 +260153,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     if (st) goto X622;
     M[186] = rt_tmark();
     t1 = rv_view(V[61]);
-    t2 = rt_lit(&Sd227g264_72, "", 0);
+    t2 = rt_lit(&Sd227g266_72, "", 0);
     st = rt_equal(&B[0], t1, t2);
     if (st) goto L650;
     t0 = rv_bool(!B[0]);
@@ -259654,9 +260168,9 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 10), RT_I32);
     t9 = rv_view(V[2]);
     t10 = rn_box(FI(rv_o(t9), 11), RT_I32);
-    t11 = rt_lit(&Sd227g264_73, "R-7.14", 6);
+    t11 = rt_lit(&Sd227g266_73, "R-7.14", 6);
     t13 = rv_view(V[61]);
-    t14 = rt_lit(&Sd227g264_74, " is abstract, so the class must be abstract", 43);
+    t14 = rt_lit(&Sd227g266_74, " is abstract, so the class must be abstract", 43);
     st = rt_arith(&t12, OP_ADD, t13, t14);
     if (st) goto L654;
     t12 = rt_temp(t12);
@@ -259752,10 +260266,10 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t5 = rn_box(FI(rv_o(t4), 10), RT_I32);
     t6 = rv_view(V[2]);
     t7 = rn_box(FI(rv_o(t6), 11), RT_I32);
-    t8 = rt_lit(&Sd227g264_75, "R-7.11", 6);
+    t8 = rt_lit(&Sd227g266_75, "R-7.11", 6);
     t10 = rv_view(V[2]);
     t11 = rv_view(rv_o(t10)->slots[1]);
-    t12 = rt_lit(&Sd227g264_76, " must define copy because its base class defines it", 51);
+    t12 = rt_lit(&Sd227g266_76, " must define copy because its base class defines it", 51);
     st = rt_arith(&t9, OP_ADD, t11, t12);
     if (st) goto L669;
     t9 = rt_temp(t9);
@@ -259793,8 +260307,8 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t5 = rn_box(FI(rv_o(t4), 7), RT_I32);
     t6 = rv_view(V[2]);
     t7 = rn_box(FI(rv_o(t6), 8), RT_I32);
-    t8 = rt_lit(&Sd227g264_77, "R-7.10", 6);
-    t9 = rt_lit(&Sd227g264_78, "copy in a subclass requires copy in its base class", 50);
+    t8 = rt_lit(&Sd227g266_77, "R-7.10", 6);
+    t9 = rt_lit(&Sd227g266_78, "copy in a subclass requires copy in its base class", 50);
     (A0)[0] = t3;
     (A0)[1] = t5;
     (A0)[2] = t7;
@@ -259840,11 +260354,11 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 0), RT_I32);
     t9 = rv_view(V[65]);
     t10 = rn_box(FI(rv_o(t9), 1), RT_I32);
-    t11 = rt_lit(&Sd227g264_79, "R-7.6", 5);
+    t11 = rt_lit(&Sd227g266_79, "R-7.6", 5);
     st = rn_index_ref(&P[0], rv_o(self)->slots[0], x44);
     if (st) goto L685;
     t13 = rv_view(rv_o((*P[0]))->slots[1]);
-    t14 = rt_lit(&Sd227g264_80, " has no parameterless constructor. Use : base(\342\200\246)", 50);
+    t14 = rt_lit(&Sd227g266_80, " has no parameterless constructor. Use : base(\342\200\246)", 50);
     st = rt_arith(&t12, OP_ADD, t13, t14);
     if (st) goto L685;
     t12 = rt_temp(t12);
@@ -259891,11 +260405,11 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t5 = rn_box(FI(rv_o(t4), 10), RT_I32);
     t6 = rv_view(V[2]);
     t7 = rn_box(FI(rv_o(t6), 11), RT_I32);
-    t8 = rt_lit(&Sd227g264_81, "R-7.6", 5);
+    t8 = rt_lit(&Sd227g266_81, "R-7.6", 5);
     st = rn_index_ref(&P[0], rv_o(self)->slots[0], x44);
     if (st) goto L689;
     t10 = rv_view(rv_o((*P[0]))->slots[1]);
-    t11 = rt_lit(&Sd227g264_82, " has no parameterless constructor. Declare a constructor with : base(\342\200\246)", 73);
+    t11 = rt_lit(&Sd227g266_82, " has no parameterless constructor. Declare a constructor with : base(\342\200\246)", 73);
     st = rt_arith(&t9, OP_ADD, t10, t11);
     if (st) goto L689;
     t9 = rt_temp(t9);
@@ -259925,17 +260439,17 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     } else {
     n0 = ((x44 >= ((int64_t)0ULL))) != 0;
     if (n0) {
-    st = cres__N_227_234(&n1, rv_view(self), x44);
+    st = cres__N_227_236(&n1, rv_view(self), x44);
     if (st) goto X1;
     n0 = (n1) != 0;
     }
     if ((n0)) {
     M[197] = rt_tmark();
-    t1 = rt_lit(&Sd227g264_83, "The parameterless constructor of ", 33);
+    t1 = rt_lit(&Sd227g266_83, "The parameterless constructor of ", 33);
     st = rn_index_ref(&P[0], rv_o(self)->slots[0], x44);
     if (st) goto L692;
     t2 = rv_view(rv_o((*P[0]))->slots[1]);
-    t3 = rt_lit(&Sd227g264_84, " is private", 11);
+    t3 = rt_lit(&Sd227g266_84, " is private", 11);
     st = rt_str_concat(&t0, 3, (rv[]){t1, t2, t3});
     if (st) goto L692;
     t0 = rt_promote(t0);
@@ -259952,7 +260466,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t5 = rn_box(FI(rv_o(t4), 10), RT_I32);
     t6 = rv_view(V[2]);
     t7 = rn_box(FI(rv_o(t6), 11), RT_I32);
-    t8 = rt_lit(&Sd227g264_85, "R-7.2", 5);
+    t8 = rt_lit(&Sd227g266_85, "R-7.2", 5);
     t9 = rv_view(V[66]);
     (A0)[0] = t3;
     (A0)[1] = t5;
@@ -259992,7 +260506,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     t8 = rn_box(FI(rv_o(t7), 0), RT_I32);
     t9 = rv_view(V[67]);
     t10 = rn_box(FI(rv_o(t9), 1), RT_I32);
-    t11 = rt_lit(&Sd227g264_86, "R-7.2", 5);
+    t11 = rt_lit(&Sd227g266_86, "R-7.2", 5);
     t12 = rv_view(V[66]);
     (A0)[0] = t6;
     (A0)[1] = t8;
@@ -260071,7 +260585,7 @@ int cres__M_227_233(rv* ret, rv self, rv* args) {
     XR: return st;
 }
 
-int cres__N_227_234(int64_t* nret, rv self, int64_t a0) {
+int cres__N_227_236(int64_t* nret, rv self, int64_t a0) {
     int st = ST_OK;
     rv t0, t1;
     rv V[1];
@@ -260132,17 +260646,17 @@ int cres__N_227_234(int64_t* nret, rv self, int64_t a0) {
     return st;
 }
 
-int cres__M_227_234(rv* ret, rv self, rv* args) {
+int cres__M_227_236(rv* ret, rv self, rv* args) {
     int64_t r = 0;
-    int st = cres__N_227_234(&r, self, RN(args[0], RT_I64));
+    int st = cres__N_227_236(&r, self, RN(args[0], RT_I64));
     *ret = st == ST_OK ? rn_box(r, RT_BOOL) : rv_void();
     return st;
 }
 
-static RStr* Sd227g267_0;
-static RStr* Sd227g267_1;
-static RStr* Sd227g267_2;
-int cres__M_227_235(rv* ret, rv self, rv* args) {
+static RStr* Sd227g269_0;
+static RStr* Sd227g269_1;
+static RStr* Sd227g269_2;
+int cres__M_227_237(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13;
     rv A0[5];
@@ -260662,7 +261176,7 @@ int cres__M_227_235(rv* ret, rv self, rv* args) {
     st = rt_bm(&t2, t3, BM_toString, 0, NULL);
     if (st) goto L117;
     t2 = rt_temp(t2);
-    t4 = rt_lit(&Sd227g267_0, ":", 1);
+    t4 = rt_lit(&Sd227g269_0, ":", 1);
     st = rn_index_k(&n3, V[5], x8, RT_I32);
     if (st) goto L117;
     t6 = rn_box(n3, RT_I32);
@@ -260708,11 +261222,11 @@ int cres__M_227_235(rv* ret, rv self, rv* args) {
     st = rn_index_k(&n6, V[5], x8, RT_I32);
     if (st) goto L122;
     t7 = rn_box(n6, RT_I32);
-    t8 = rt_lit(&Sd227g267_1, "R-11.11", 7);
+    t8 = rt_lit(&Sd227g269_1, "R-11.11", 7);
     st = rn_index_ref(&P[2], FC105, x9);
     if (st) goto L122;
     t10 = rv_view(rv_o((*P[2]))->slots[1]);
-    t11 = rt_lit(&Sd227g267_2, " is not exported but appears in the interface of ", 49);
+    t11 = rt_lit(&Sd227g269_2, " is not exported but appears in the interface of ", 49);
     t12 = rv_view(V[2]);
     t13 = rv_view(rv_o(t12)->slots[1]);
     st = rt_str_concat(&t9, 3, (rv[]){t10, t11, t13});
@@ -261036,50 +261550,50 @@ int cres__G_227_LIKE(rv* out) {
 
 static rv cres__SV_227_C_KEYWORDS;
 static int cres__SI_227_C_KEYWORDS = 0;
-static RStr* Sd227g274_0;
-static RStr* Sd227g274_1;
-static RStr* Sd227g274_2;
-static RStr* Sd227g274_3;
-static RStr* Sd227g274_4;
-static RStr* Sd227g274_5;
-static RStr* Sd227g274_6;
-static RStr* Sd227g274_7;
-static RStr* Sd227g274_8;
-static RStr* Sd227g274_9;
-static RStr* Sd227g274_10;
-static RStr* Sd227g274_11;
-static RStr* Sd227g274_12;
-static RStr* Sd227g274_13;
-static RStr* Sd227g274_14;
-static RStr* Sd227g274_15;
-static RStr* Sd227g274_16;
-static RStr* Sd227g274_17;
-static RStr* Sd227g274_18;
-static RStr* Sd227g274_19;
-static RStr* Sd227g274_20;
-static RStr* Sd227g274_21;
-static RStr* Sd227g274_22;
-static RStr* Sd227g274_23;
-static RStr* Sd227g274_24;
-static RStr* Sd227g274_25;
-static RStr* Sd227g274_26;
-static RStr* Sd227g274_27;
-static RStr* Sd227g274_28;
-static RStr* Sd227g274_29;
-static RStr* Sd227g274_30;
-static RStr* Sd227g274_31;
-static RStr* Sd227g274_32;
-static RStr* Sd227g274_33;
-static RStr* Sd227g274_34;
-static RStr* Sd227g274_35;
-static RStr* Sd227g274_36;
-static RStr* Sd227g274_37;
-static RStr* Sd227g274_38;
-static RStr* Sd227g274_39;
-static RStr* Sd227g274_40;
-static RStr* Sd227g274_41;
-static RStr* Sd227g274_42;
-static RStr* Sd227g274_43;
+static RStr* Sd227g276_0;
+static RStr* Sd227g276_1;
+static RStr* Sd227g276_2;
+static RStr* Sd227g276_3;
+static RStr* Sd227g276_4;
+static RStr* Sd227g276_5;
+static RStr* Sd227g276_6;
+static RStr* Sd227g276_7;
+static RStr* Sd227g276_8;
+static RStr* Sd227g276_9;
+static RStr* Sd227g276_10;
+static RStr* Sd227g276_11;
+static RStr* Sd227g276_12;
+static RStr* Sd227g276_13;
+static RStr* Sd227g276_14;
+static RStr* Sd227g276_15;
+static RStr* Sd227g276_16;
+static RStr* Sd227g276_17;
+static RStr* Sd227g276_18;
+static RStr* Sd227g276_19;
+static RStr* Sd227g276_20;
+static RStr* Sd227g276_21;
+static RStr* Sd227g276_22;
+static RStr* Sd227g276_23;
+static RStr* Sd227g276_24;
+static RStr* Sd227g276_25;
+static RStr* Sd227g276_26;
+static RStr* Sd227g276_27;
+static RStr* Sd227g276_28;
+static RStr* Sd227g276_29;
+static RStr* Sd227g276_30;
+static RStr* Sd227g276_31;
+static RStr* Sd227g276_32;
+static RStr* Sd227g276_33;
+static RStr* Sd227g276_34;
+static RStr* Sd227g276_35;
+static RStr* Sd227g276_36;
+static RStr* Sd227g276_37;
+static RStr* Sd227g276_38;
+static RStr* Sd227g276_39;
+static RStr* Sd227g276_40;
+static RStr* Sd227g276_41;
+static RStr* Sd227g276_42;
+static RStr* Sd227g276_43;
 int cres__G_227_C_KEYWORDS(rv* out) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40, t41, t42, t43, t44;
@@ -261088,93 +261602,93 @@ int cres__G_227_C_KEYWORDS(rv* out) {
     if (RT_LDACQ32(&cres__SI_227_C_KEYWORDS)) { *out = rv_view(cres__SV_227_C_KEYWORDS); return ST_OK; }
     if ((st = rt_enter_rel()) != 0) return st;
     M[0] = rt_tmark();
-    t0 = rt_lit(&Sd227g274_0, "auto", 4);
+    t0 = rt_lit(&Sd227g276_0, "auto", 4);
     t0 = rt_promote(t0);
-    t1 = rt_lit(&Sd227g274_1, "break", 5);
+    t1 = rt_lit(&Sd227g276_1, "break", 5);
     t1 = rt_promote(t1);
-    t2 = rt_lit(&Sd227g274_2, "case", 4);
+    t2 = rt_lit(&Sd227g276_2, "case", 4);
     t2 = rt_promote(t2);
-    t3 = rt_lit(&Sd227g274_3, "char", 4);
+    t3 = rt_lit(&Sd227g276_3, "char", 4);
     t3 = rt_promote(t3);
-    t4 = rt_lit(&Sd227g274_4, "const", 5);
+    t4 = rt_lit(&Sd227g276_4, "const", 5);
     t4 = rt_promote(t4);
-    t5 = rt_lit(&Sd227g274_5, "continue", 8);
+    t5 = rt_lit(&Sd227g276_5, "continue", 8);
     t5 = rt_promote(t5);
-    t6 = rt_lit(&Sd227g274_6, "default", 7);
+    t6 = rt_lit(&Sd227g276_6, "default", 7);
     t6 = rt_promote(t6);
-    t7 = rt_lit(&Sd227g274_7, "do", 2);
+    t7 = rt_lit(&Sd227g276_7, "do", 2);
     t7 = rt_promote(t7);
-    t8 = rt_lit(&Sd227g274_8, "double", 6);
+    t8 = rt_lit(&Sd227g276_8, "double", 6);
     t8 = rt_promote(t8);
-    t9 = rt_lit(&Sd227g274_9, "else", 4);
+    t9 = rt_lit(&Sd227g276_9, "else", 4);
     t9 = rt_promote(t9);
-    t10 = rt_lit(&Sd227g274_10, "enum", 4);
+    t10 = rt_lit(&Sd227g276_10, "enum", 4);
     t10 = rt_promote(t10);
-    t11 = rt_lit(&Sd227g274_11, "extern", 6);
+    t11 = rt_lit(&Sd227g276_11, "extern", 6);
     t11 = rt_promote(t11);
-    t12 = rt_lit(&Sd227g274_12, "float", 5);
+    t12 = rt_lit(&Sd227g276_12, "float", 5);
     t12 = rt_promote(t12);
-    t13 = rt_lit(&Sd227g274_13, "for", 3);
+    t13 = rt_lit(&Sd227g276_13, "for", 3);
     t13 = rt_promote(t13);
-    t14 = rt_lit(&Sd227g274_14, "goto", 4);
+    t14 = rt_lit(&Sd227g276_14, "goto", 4);
     t14 = rt_promote(t14);
-    t15 = rt_lit(&Sd227g274_15, "if", 2);
+    t15 = rt_lit(&Sd227g276_15, "if", 2);
     t15 = rt_promote(t15);
-    t16 = rt_lit(&Sd227g274_16, "inline", 6);
+    t16 = rt_lit(&Sd227g276_16, "inline", 6);
     t16 = rt_promote(t16);
-    t17 = rt_lit(&Sd227g274_17, "int", 3);
+    t17 = rt_lit(&Sd227g276_17, "int", 3);
     t17 = rt_promote(t17);
-    t18 = rt_lit(&Sd227g274_18, "long", 4);
+    t18 = rt_lit(&Sd227g276_18, "long", 4);
     t18 = rt_promote(t18);
-    t19 = rt_lit(&Sd227g274_19, "register", 8);
+    t19 = rt_lit(&Sd227g276_19, "register", 8);
     t19 = rt_promote(t19);
-    t20 = rt_lit(&Sd227g274_20, "restrict", 8);
+    t20 = rt_lit(&Sd227g276_20, "restrict", 8);
     t20 = rt_promote(t20);
-    t21 = rt_lit(&Sd227g274_21, "return", 6);
+    t21 = rt_lit(&Sd227g276_21, "return", 6);
     t21 = rt_promote(t21);
-    t22 = rt_lit(&Sd227g274_22, "short", 5);
+    t22 = rt_lit(&Sd227g276_22, "short", 5);
     t22 = rt_promote(t22);
-    t23 = rt_lit(&Sd227g274_23, "signed", 6);
+    t23 = rt_lit(&Sd227g276_23, "signed", 6);
     t23 = rt_promote(t23);
-    t24 = rt_lit(&Sd227g274_24, "sizeof", 6);
+    t24 = rt_lit(&Sd227g276_24, "sizeof", 6);
     t24 = rt_promote(t24);
-    t25 = rt_lit(&Sd227g274_25, "static", 6);
+    t25 = rt_lit(&Sd227g276_25, "static", 6);
     t25 = rt_promote(t25);
-    t26 = rt_lit(&Sd227g274_26, "struct", 6);
+    t26 = rt_lit(&Sd227g276_26, "struct", 6);
     t26 = rt_promote(t26);
-    t27 = rt_lit(&Sd227g274_27, "switch", 6);
+    t27 = rt_lit(&Sd227g276_27, "switch", 6);
     t27 = rt_promote(t27);
-    t28 = rt_lit(&Sd227g274_28, "typedef", 7);
+    t28 = rt_lit(&Sd227g276_28, "typedef", 7);
     t28 = rt_promote(t28);
-    t29 = rt_lit(&Sd227g274_29, "union", 5);
+    t29 = rt_lit(&Sd227g276_29, "union", 5);
     t29 = rt_promote(t29);
-    t30 = rt_lit(&Sd227g274_30, "unsigned", 8);
+    t30 = rt_lit(&Sd227g276_30, "unsigned", 8);
     t30 = rt_promote(t30);
-    t31 = rt_lit(&Sd227g274_31, "void", 4);
+    t31 = rt_lit(&Sd227g276_31, "void", 4);
     t31 = rt_promote(t31);
-    t32 = rt_lit(&Sd227g274_32, "volatile", 8);
+    t32 = rt_lit(&Sd227g276_32, "volatile", 8);
     t32 = rt_promote(t32);
-    t33 = rt_lit(&Sd227g274_33, "while", 5);
+    t33 = rt_lit(&Sd227g276_33, "while", 5);
     t33 = rt_promote(t33);
-    t34 = rt_lit(&Sd227g274_34, "_Alignas", 8);
+    t34 = rt_lit(&Sd227g276_34, "_Alignas", 8);
     t34 = rt_promote(t34);
-    t35 = rt_lit(&Sd227g274_35, "_Alignof", 8);
+    t35 = rt_lit(&Sd227g276_35, "_Alignof", 8);
     t35 = rt_promote(t35);
-    t36 = rt_lit(&Sd227g274_36, "_Atomic", 7);
+    t36 = rt_lit(&Sd227g276_36, "_Atomic", 7);
     t36 = rt_promote(t36);
-    t37 = rt_lit(&Sd227g274_37, "_Bool", 5);
+    t37 = rt_lit(&Sd227g276_37, "_Bool", 5);
     t37 = rt_promote(t37);
-    t38 = rt_lit(&Sd227g274_38, "_Complex", 8);
+    t38 = rt_lit(&Sd227g276_38, "_Complex", 8);
     t38 = rt_promote(t38);
-    t39 = rt_lit(&Sd227g274_39, "_Generic", 8);
+    t39 = rt_lit(&Sd227g276_39, "_Generic", 8);
     t39 = rt_promote(t39);
-    t40 = rt_lit(&Sd227g274_40, "_Imaginary", 10);
+    t40 = rt_lit(&Sd227g276_40, "_Imaginary", 10);
     t40 = rt_promote(t40);
-    t41 = rt_lit(&Sd227g274_41, "_Noreturn", 9);
+    t41 = rt_lit(&Sd227g276_41, "_Noreturn", 9);
     t41 = rt_promote(t41);
-    t42 = rt_lit(&Sd227g274_42, "_Static_assert", 14);
+    t42 = rt_lit(&Sd227g276_42, "_Static_assert", 14);
     t42 = rt_promote(t42);
-    t43 = rt_lit(&Sd227g274_43, "_Thread_local", 13);
+    t43 = rt_lit(&Sd227g276_43, "_Thread_local", 13);
     t43 = rt_promote(t43);
     (A0)[0] = t0;
     (A0)[1] = t1;

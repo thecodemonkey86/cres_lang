@@ -1,28 +1,28 @@
 // Konformitätstest Kapitel 7 – muss abgelehnt werden.
 // Regel: R-7.13, R-7.16
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die zweite zählt auch, wenn die erste sie verdeckt: Über
-// Number erreichte x.f() sonst einen string. Was für Both selbst gilt, ist offen (F-117)).
+// Number erreichte x.f(1) sonst einen string. Gleich werden die beiden erst mit T = i32).
 mixin Number {
-    i32 f() { return 1; }
+    i32 f(i32 x) { return x; }
 }
 
-abstract class Base {
+abstract class Base<T> {
 public:
-    abstract string f();
+    abstract string f(T x);
 }
 
-abstract class Both : Base {
+abstract class Both<T> : Base<T> {
     import Number;
 }
 
-class Good : Base {
+class Good : Both<bool> {
 public:
-    override string f() { return "g"; }
+    override string f(bool x) { return "g"; }
 }
 
-class Wrong : Both {
+class Wrong : Both<i32> {
 public:
-    override string f() { return "w"; } // FEHLER
+    override string f(i32 x) { return "w"; } // FEHLER
 }
 
 i32 main(string[] args) {

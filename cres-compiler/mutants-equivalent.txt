@@ -589,7 +589,7 @@ crescc:unify(i64 param0:+56:bool-flip:0  # BD
 crescc:rankArg:+4:relop:1  # BE
 # BF: Zwei Methoden ohne Rumpf, oder ein Rumpf aus einem Mixin neben dem der Basisklasse: Das zweite ist an der Klasse ein
 # Fehler (R-7.21). Beim ersten meint ein Aufruf dieselbe Methode, es sei denn, nur eine von beiden ist öffentlich; das ist
-# an der Klasse ein Fehler (R-7.20, F-113). Unterscheiden sie sich nur im Ergebnis, ist auch das ein Fehler (R-7.20, F-115), oder es ist offen (F-117).
+# an der Klasse ein Fehler (R-7.20, F-113). Unterscheiden sie sich nur im Ergebnis, ist auch das ein Fehler (R-7.20, F-115 und F-117), oder es ist offen (F-118).
 cresc:methods_with:+32:logic:0  # BF
 crescc:methodsWith:+63:logic:0  # BF
 # BG: expected ist 0, wenn das Ziel einen Fehler hat. Der ist gemeldet und das Programm abgelehnt; offen ist nur, ob ein []

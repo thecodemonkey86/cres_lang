@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch wenn die abstrakte
+// Methode weiter oben steht und nicht public ist, F-117).
+class Foo {
+}
+
+mixin Body {
+    i32 f(Foo x) { return 1; }
+}
+
+abstract class Base<T> {
+protected:
+    abstract i32 f(own T x);
+}
+
+abstract class Middle : Base<Foo> {
+}
+
+abstract class Good : Base<i64> {
+    import Body;
+}
+
+abstract class Wrong : Middle {
+    import Body; // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

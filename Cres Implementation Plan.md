@@ -7435,6 +7435,17 @@ Checked: fixpoint with a new seed. All 3,298 conformance tests in `cresc`, in `c
 
 Checked: fixpoint with a new seed. All 3,318 conformance tests in `cresc`, in `cresi` and natively. `compare.py --cresc` with `diagnose` and `defs` and `combos.py --calls` without a difference. Existing programs give the same C code. `spec_check.py`, `run_tests.py`, `check.py fmt` and `cargo test` without a finding.
 
+**Fifth addendum: F-117 decided and implemented (1.1.2027).** By proposal (a) (design decisions §24ah).
+
+- **Mixin, R-7.20.** Beside an imported method, neither an own nor a second imported one with the same parameter list and a different signature may stand, with or without a body.
+- **Abstract class, R-7.20.** Beside an inherited abstract method, no mixin body with the same parameter list and a different signature may stand.
+- **Table before the code, with an oracle.** 1,274 combinations: requirement, body, `virtual` and `where` on both sides, 13 heads of the second method, five positions in the mixin and three in the class. For each of them the tool asks the previous checkers about four classes that could satisfy both methods. 882 cases become an error, and for each of them no checker accepted a class before. Both checkers yield exactly the prediction, with the same wording.
+- **Found on the way.** In 12 more cases the verdict depends on an empty class in between. That is the new question F-119. F-118 asks about methods that only the type arguments of the base class make equal. In both cases the checkers behave as before.
+- **Tests.** 11 new ones in Chapter 7: `n263` to `n272` and `l86`. `n254` contained the case itself and is adapted.
+- **Mutants of the changed lines.** `cresc`: 7, all found. `crescc`: 20, of which 16 found and 4 that do not compile. In the first run two survived; they led to `n272` and an addition to `n265`.
+
+Checked: fixpoint with a new seed. All 4,341 conformance tests in `cresc`, in `cresi` and natively. `compare.py --cresc` with `diagnose` and `defs` without a difference. Existing programs give the same C code. Models, `spec_check.py`, `run_tests.py`, `check.py fmt` and `cargo test` without a finding.
+
 ### M70. Contracts of the standard library: Chapter 13 in statements, independent expectations, every provision in one place
 
 **M70 planned (31.12.2026).** In the proposal the standard library appears only in passing. By the findings it is the largest area. What holds today (state dd6187ab):

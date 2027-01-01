@@ -1081,6 +1081,16 @@ Decided on 1.1.2027: F-112, F-113, F-115 and F-116 of the rule catalog, each by 
 - Consequence: no program of the compiler, the libraries or the suite is affected.
 - Two more cases in which no class can satisfy both methods are left open by the specification: F-117 in the rule catalog.
 
+## 24ah. Incompatible methods are an error in the mixin already (1.1.2027)
+
+Decided on 1.1.2027: F-117 of the rule catalog, proposal (a).
+
+- [E] F-117, R-7.20, R-7.16: In a mixin, neither an own nor a second imported method with the same parameter list and a different signature may stand beside an imported one, with or without a body. So far this only showed at the class that imports the mixin, and every such class was an error. The error is at the own method, otherwise at the later import.
+- [E] F-117, R-7.20, R-7.13: An abstract class must not import, beside an inherited abstract method, a mixin that brings one with the same parameter list, a different signature and a body. No subclass could override both.
+- A `where` clause alone does not count here. Unlike beside an open requirement (F-115), a method without `where` can replace both. For all 1,274 combinations examined it is checked that the error stands exactly where no class was accepted before, except for the 12 cases of F-119.
+- Consequence: no program of the compiler or the libraries is affected. One test of the suite (`n254`) contained the case itself and is adapted.
+- What came up and the specification leaves open is F-118 and F-119 in the rule catalog.
+
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 
 Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.
