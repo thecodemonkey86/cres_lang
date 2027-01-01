@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.44, R-4.34
+// Aussage: R-4.44/g, R-4.44/m
+// Erwartet: Ausgabe "i32 i64 i32\ni32 1\ni32 i64\ni64"; Exit-Code 0
+// In einem Tupel-Literal nennt eine Zahl T auch dann, wenn das Element daneben nichts nennt: null, [], ein
+// Objekt, dessen Mixins sich nicht einig sind, und ein Tupel mit null.
+class Say {
+public:
+    static string t(i8 x) { return "i8"; }
+    static string t(i32 x) { return "i32"; }
+    static string t(i64 x) { return "i64"; }
+    static string t(f64 x) { return "f64"; }
+    static string t(string x) { return "string"; }
+    static string t(bool x) { return "bool"; }
+}
+
+mixin Source<A> {
+    own A take();
+}
+
+class One {
+    import Source<i32>;
+public:
+    i32 take() { return 1; }
+}
+
+class K {
+public:
+    static T list<T : Copyable>((T, T[]?) x) { return x.0; }
+    static T source<T>((T, Source<T>) x) { return x.1.take(); }
+    static T first<T : Copyable>((T, Source<T>) x) { return x.0; }
+    static T nested<T : Copyable>((T, (T, T[]?)) x) { return x.1.0; }
+}
+
+i32 main(string[] args) {
+    i64 l = 4;
+    print(Say::t(K::list((1, null))) + " " + Say::t(K::list((3000000000, null))) + " " + Say::t(K::list((1, []))));
+    One o = new One();
+    One p = new One();
+    print(Say::t(K::first((1, o))) + " " + K::source((1, p)).toString());
+    print(Say::t(K::nested((1, (2, null)))) + " " + Say::t(K::nested((1, (l, null)))));
+    print(Say::t(K::list((l, null))));
+    return 0;
+}

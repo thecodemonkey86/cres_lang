@@ -107,7 +107,9 @@ TARGETS = {
                   "invoke", "infer_map", "bounds_hold", "instantiate", "best", "check_args", "unify(p",
                   "check_where",
                   # F-57 to F-70: nullable values, where clauses, what an argument names, choices of numbers
-                  "rank_left", "weak_nullable", "where_fails", "named_by", "number_choice", "widest_number"],
+                  "rank_left", "weak_nullable", "where_fails", "named_by", "number_choice", "widest_number",
+                  # F-71 to F-75: numbers in tuple literals, ?? (R-6.18)
+                  "widest_named", "coalesce"],
         # was kopierbar ist (R-7.11)
         "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]},
                  {"file": "cresc/crates/cres-sema/src/defs.rs",
@@ -119,7 +121,9 @@ TARGETS = {
                             "grows", "growing", "transfer_fixed", "transferable_in", "own_fields_transferable",
                             "fields_transferable",
                             # F-69, R-7.16: equal parameter lists
-                            "same_lists", "check_overloads", "override_problem"]}],
+                            "same_lists", "check_overloads", "override_problem",
+                            # F-75, R-7.13: which methods a class has, and what hides what
+                            "methods_with"]}],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
@@ -146,7 +150,9 @@ TARGETS = {
                   "dropUnless", "argsFail", "endsEmpty", "invoke", "plainLambda", "inferMap", "widestNumber",
                   "boundsHold", "instantiate", "mentions", "unify(i64 param0", "better", "best", "checkArgs",
                   "checkWhere",
-                  "rankLeft", "weakNullable", "whereFails", "whereHolds", "namedBy", "numberChoice"],
+                  "rankLeft", "weakNullable", "whereFails", "whereHolds", "namedBy", "numberChoice",
+                  # F-71 to F-75: numbers in tuple literals, ?? (R-6.18)
+                  "widestNamed", "coalesce"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",
@@ -161,7 +167,9 @@ TARGETS = {
                             "growing", "grows", "reached", "flows", "passed", "ownFieldsTransferable",
                             "fieldsTransferable",
                             # F-69, R-7.16: equal parameter lists
-                            "sameLists", "inPlace", "usedParams", "overrideProblem"]},
+                            "sameLists", "inPlace", "usedParams", "overrideProblem",
+                            # F-75, R-7.13: which methods a class has, and what hides what
+                            "methodsWith"]},
                  {"file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres", "funcs": ["valueWritten", "assigns", "ownPart"]}],
     },
 }

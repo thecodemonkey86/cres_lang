@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.18, R-4.40
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Literal null hat links von ?? keinen Typ, auch
+// in Klammern; der Ausdruck wäre immer der Ersatzwert (F-72). Eine Auswahl mit null hat einen).
+class K {
+public:
+    static string f(i64 x) { return "number"; }
+    static string f(string x) { return "text"; }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    i32? q = yes ? 1 : null;
+    var a = (yes ? 1 : null) ?? 2;
+    var b = q ?? 2;
+    i32? c = q ?? null;
+    var d = (null) ?? 2; // FEHLER
+    return 0;
+}

@@ -454,6 +454,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.11 mit R-12.8 | `l69_constants_first_read_in_threads` | – |
 | R-16.14 bis R-16.17 | `a22_nullable_argument_beside_channel`, `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter`, `n35_nullable_element_through_override` |
 | R-16.14 an den Typen von Sender und Kanal (30.12.2026) | – | `n96_nullable_element_of_sender` bis `n98_nullable_element_of_own_sender` |
+| R-16.14 Auflösung nach den Köpfen (R-7.17, §24ae, 1.1.2027) | – | `n118_channel_duty_does_not_drop_a_variant` |
 | R-16.14 Typ-Parameter als Typargument einer Methode (1.1.2027) | – | `n116_type_parameter_becomes_element_of_a_channel` |
 | R-16.9 gewöhnliches Lambda an `spawnWith` (1.1.2027) | – | `n117_plain_lambda_for_spawn_with` |
 | R-16.14 | `l15_capacity_zero` (Laufzeit: `ThreadError`), `l73_channel_with_large_capacity` | – |

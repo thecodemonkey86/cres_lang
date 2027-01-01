@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-5.9, R-7.13, R-7.17
+// Aussage: R-7.17/w
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (K::f verdeckt B::f, obwohl
+// nur mut dazwischen steht; der Aufruf ohne mut meint nicht die geerbte (F-75)).
+class C { }
+
+class B {
+public:
+    static i32 f(C x) { return 1; }
+}
+
+class K : B {
+public:
+    static i32 f(mut C x) { return 2; }
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    i32 n = B::f(c);
+    n = K::f(mut c);
+    n = K::f(c); // FEHLER
+    return 0;
+}

@@ -152,6 +152,42 @@ R-7.24  bound/tx/Teq                       ok 1 T=T
 R-7.24  bound/tx/hash                      type
 R-7.17  static/elsenull/ui8+str            ok 1
 R-7.17  static/condnull/ui8+str            none
+R-6.18  static/elsenone/i32                type
+R-6.18  static/elsenone/i32+str            none
+R-6.18  static/elsenone/T                  type
+R-6.18  static/elseobj/shape               ok 1
+R-6.18  static/elseobjq/shape              type
+R-6.18  static/elseobjq/shapeq             ok 1
+R-6.18  static/elsedrawn/drawn             ok 1
+R-6.18  static/elsedrawn/circle            type
+R-6.18  static/elsewide/i64                type
+R-4.44  bound/tx/Uord                      ok 1 T=T
+R-4.44  bound/tx/Ueq                       ok 1 T=T
+R-4.44  bound/tq/Ueqq                      ok 1 T=T
+R-4.44  bound/tq/Ueq                       type
+R-4.44  body/tx/Ueq                        infer
+R-4.44  body/tv/Uv                         ok 1 T=T
+R-4.44  bound/lit/Ueq                      ok 1 T=i32
+R-4.44  static/p-null/Tpvq                 ok 1 T=i32
+R-4.44  static/p-dual/Tps                  ok 1 T=i32
+R-4.44  static/p-nestl/Tpp2                ok 1 T=i64
+R-4.44  static/p-lamn/Tpf                  ok 1 T=i64
+R-4.44  static/pair/Tpv                    type
+R-4.44  static/f-list,i8/Tfv.T             ok 1 T=i8
+R-4.44  static/f-listn,i8/Tfv.T            ok 1 T=i64
+R-4.44  static/f-pairn/Tfp                 infer
+R-4.44  static/l-null,i8/Tvq.T             ok 1 T=i8
+R-4.44  static/l-nulln/Tvq                 ok 1 T=i64
+R-4.44  static/l-nullfirst/Tvq             infer
+R-7.17  bound/tx/Tq+Ueq                    ok 2 T=T
+R-7.17  bound/tx/T+U                       ok 1 T=T
+R-7.13  above/h-own/circle+own:circle      ok 2
+R-7.13  above/h-own/own:circle+circle      ok 2
+R-7.13  above/h-own/circle+mut:circle      marker
+R-7.13  above/h-lent/circle+own:circle     marker
+R-7.13  above/h-own/circle+own:shape       ok 1
+R-7.13  above/circle/T+Tneed               ok 2 T=Circle
+R-7.13  above/h-own/circle+own:circle+shape ok 2
 """
 
 
@@ -166,7 +202,7 @@ def examples():
 def orders(count=3000):
     rnd = random.Random(690)
     cases = [c for cs in table.all_cases("push").values() for c in cs]
-    for c in rnd.sample([c for c in cases if len(c.variants) > 1 and c.call not in ("hidden", "inherited", "imported", "where", "holds")], count):
+    for c in rnd.sample([c for c in cases if len(c.variants) > 1 and c.call not in ("hidden", "above", "inherited", "imported", "where", "holds")], count):
         kind, *rest = model.judge(c)
         for order in itertools.permutations(range(len(c.variants))):
             k2, *rest2 = model.judge(Case(c.call, c.args, [c.variants[i] for i in order]))
@@ -179,7 +215,7 @@ def orders(count=3000):
 # ---- (d)
 
 QUESTIONS = {                       # reading -> (smallest case, answer today, answer with the reading)
-    "fallback": ("static/elseobj/shape", "ok 1", "type"),
+    "whole": ("static/l-pnulln/Tvp", "ok 1 T=i64", "infer"),
 }
 
 

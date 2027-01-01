@@ -4033,6 +4033,48 @@ impl<'p> Checker<'p> {
         t
     }
 
+    /// R-6.18: `left ?? right`
+    fn coalesce(&mut self, e: &ast::Expr, left: &ast::Expr, right: &ast::Expr, expected: Option<&Ty>) -> Ty {
+        let lt = self.expr(left, expected.map(|t| t.clone().nullable()).as_ref());
+        let inner = if lt.is_error() {
+            Ty::Error
+        } else if lt == Ty::Null {
+            self.err(left.span, "R-6.18", "null on the left of ?? has no type: the result is always the right operand");
+            Ty::Error
+        } else if self.declared_nullable(left, &lt) {
+            Self::strip_null(&lt)
+        } else {
+            let msg = format!("The left operand of ?? must be nullable, got {}", self.show(&lt));
+            self.err(left.span, "R-6.18", msg);
+            lt.clone()
+        };
+        // b wird nur ausgewertet, wenn a null ist (R-6.18).
+        let base = self.flow.clone();
+        // Bei Zahlen ist T der Kontext von b, und b muss sich nach T umwandeln lassen (R-6.18).
+        let numeric = inner.prim().is_some_and(is_numeric);
+        let rt = self.expr(right, Some(if numeric { &inner } else { expected.unwrap_or(&inner) }));
+        self.flow = base.join(&self.flow, "R-6.18", "R-5.15");
+        if numeric && !rt.is_error() {
+            if self.assignable(&rt, &inner) {
+                return inner;
+            }
+            let nullable = inner.clone().nullable();
+            if self.assignable(&rt, &nullable) {
+                return nullable;
+            }
+            let msg = format!("The fallback of ?? has type {}, which is incompatible with {}", self.show(&rt), self.show(&inner));
+            self.err(right.span, "R-6.18", msg);
+            return Ty::Error;
+        }
+        if let Some(j) = self.join(&inner, &rt, right.span) {
+            self.note_arms(e, &j, [(left, &lt), (right, &rt)]);
+            return j;
+        }
+        let msg = format!("The fallback of ?? has type {}, which is incompatible with {}", self.show(&rt), self.show(&inner));
+        self.err(right.span, "R-6.18", msg);
+        Ty::Error
+    }
+
     fn expr_inner(&mut self, e: &ast::Expr, expected: Option<&Ty>) -> Ty {
         let as_arg = std::mem::replace(&mut self.as_argument, false);
         match &e.kind {
@@ -4156,46 +4198,7 @@ impl<'p> Checker<'p> {
                     tt.nullable()
                 }
             }
-            E::Coalesce { left, right } => {
-                let lt = self.expr(left, expected.map(|t| t.clone().nullable()).as_ref());
-                let inner = if lt.is_error() {
-                    Ty::Error
-                } else if self.declared_nullable(left, &lt) {
-                    Self::strip_null(&lt)
-                } else {
-                    let msg = format!("The left operand of ?? must be nullable, got {}", self.show(&lt));
-                    self.err(left.span, "R-6.18", msg);
-                    lt.clone()
-                };
-                // b wird nur ausgewertet, wenn a null ist (R-6.18).
-                let base = self.flow.clone();
-                // Bei Zahlen ist T der Kontext von b, und b muss sich nach T umwandeln lassen (R-6.18).
-                let numeric = inner.prim().is_some_and(is_numeric);
-                let rt = self.expr(right, Some(if numeric { &inner } else { expected.unwrap_or(&inner) }));
-                self.flow = base.join(&self.flow, "R-6.18", "R-5.15");
-                if numeric && !rt.is_error() {
-                    if self.assignable(&rt, &inner) {
-                        return inner;
-                    }
-                    let nullable = inner.clone().nullable();
-                    if self.assignable(&rt, &nullable) {
-                        return nullable;
-                    }
-                    let msg = format!("The fallback of ?? has type {}, which is incompatible with {}", self.show(&rt), self.show(&inner));
-                    self.err(right.span, "R-6.18", msg);
-                    return Ty::Error;
-                }
-                if let Some(j) = self.join(&inner, &rt, right.span) {
-                    self.note_arms(e, &j, [(left, &lt), (right, &rt)]);
-                    return j;
-                }
-                if inner.is_error() || rt.is_error() {
-                    return Ty::Error;
-                }
-                let msg = format!("The fallback of ?? has type {}, which is incompatible with {}", self.show(&rt), self.show(&inner));
-                self.err(right.span, "R-6.18", msg);
-                Ty::Error
-            }
+            E::Coalesce { left, right } => self.coalesce(e, left, right, expected),
             E::Conditional { cond, then, otherwise } => {
                 let (w, f) = self.cond(cond);
                 let base = self.flow.clone();
@@ -6532,7 +6535,7 @@ impl<'p> Checker<'p> {
             if map.contains_key(tp) {
                 continue;
             }
-            let widest = args.iter().zip(&m.params).filter_map(|(x, p)| widest_number(&p.ty, &x.expr, *tp)).max();
+            let widest = args.iter().zip(&m.params).map(|(x, p)| widest_named(&p.ty, &x.expr, *tp)).max();
             let own = match widest {
                 Some(1) => Ty::Prim(P::I32),
                 Some(2) => Ty::Prim(P::I64),
@@ -7883,7 +7886,7 @@ fn number_choice(e: &ast::Expr, left: bool) -> Option<u8> {
 /// Der weiteste Typ unter den Zahlliteralen, die in `e` an den Stellen von `tp` im Parametertyp
 /// stehen, auch in einer Auswahl, in Array- und Tupel-Literalen und als Ergebnis eines Lambdas mit
 /// Ausdrucksrumpf (R-4.44): 0 keines, 1 `i32`, 2 `i64` (eines passt nicht in `i32`), 3 `f64` (ein
-/// Gleitkommaliteral). `None`: Dort steht auch etwas anderes als eine Zahl oder `null`.
+/// Gleitkommaliteral). `None`: Dort steht auch etwas anderes als eine Zahl. `null` nennt nirgends etwas.
 fn widest_number(param: &Ty, e: &ast::Expr, tp: ParamId) -> Option<u8> {
     let e = unparen(e);
     let param = match param.unformed() {
@@ -7894,13 +7897,27 @@ fn widest_number(param: &Ty, e: &ast::Expr, tp: ParamId) -> Option<u8> {
         return widest_number(r, x, tp);
     }
     let parts: Vec<(&Ty, &ast::Expr)> = match (param, &e.kind) {
-        (Ty::Param(x), E::Literal(ast::Literal::Null)) if *x == tp => return Some(0),
+        (_, E::Literal(ast::Literal::Null)) => return Some(0),
         (Ty::Param(x), _) if *x == tp => return number_choice(e, false),
         (Ty::Vector(t) | Ty::Slice(t) | Ty::Array(t, _), E::Array(xs)) => xs.iter().map(|x| (&**t, x)).collect(),
         (Ty::Tuple(ts), E::Tuple(xs)) if ts.len() == xs.len() => ts.iter().zip(xs).collect(),
         _ => return if ty_mentions(param, &[tp]) { None } else { Some(0) },
     };
     parts.into_iter().try_fold(0, |widest, (t, x)| Some(widest_number(t, x, tp)?.max(widest)))
+}
+
+/// Der weiteste Typ unter den Zahlliteralen, mit denen das Argument `e` den Typ-Parameter `tp` nennt
+/// (R-4.44), wie bei `widest_number`. Von einem Tupel-Literal zählt jedes Element für sich: In `(1, x)`
+/// nennt die 1 `T` auch dann, wenn `x` ihn nicht nennt.
+fn widest_named(param: &Ty, e: &ast::Expr, tp: ParamId) -> u8 {
+    let inner = match param.unformed() {
+        Ty::Nullable(x) => x.unformed(),
+        t => t,
+    };
+    match (inner, &unparen(e).kind) {
+        (Ty::Tuple(ts), E::Tuple(xs)) if ts.len() == xs.len() => ts.iter().zip(xs).map(|(t, x)| widest_named(t, x, tp)).max().unwrap_or(0),
+        _ => widest_number(param, e, tp).unwrap_or(0),
+    }
 }
 
 /// Eine Variante, die zu den Argumenten passt: mit ihren Typargumenten, dem Rang je Argument (R-7.17) und
@@ -7952,7 +7969,12 @@ fn unify(p: &Program, param: &Ty, arg: &Ty, tps: &[ParamId], formed: bool, map: 
         }
         _ => {}
     }
-    let arg = arg.unformed();
+    // R-4.44: Ein Wert, der null sein kann, nennt dasselbe wie ohne das ?; ob er passt, zeigt die Übergabe
+    let arg = match (param.unformed(), arg.unformed()) {
+        (Ty::Nullable(_) | Ty::Param(_), a) => a,
+        (_, Ty::Nullable(y)) => y.unformed(),
+        (_, a) => a,
+    };
     match (param.unformed(), arg) {
         (Ty::Param(x), a) if tps.contains(x) => {
             // null nennt keinen Typ (R-4.40)
@@ -7976,10 +7998,12 @@ fn unify(p: &Program, param: &Ty, arg: &Ty, tps: &[ParamId], formed: bool, map: 
         }
         // R-4.44: eine Zahl oder ein String an `Equatable<T>` oder `Comparable<T>`
         (Ty::Named(d, xs), a @ Ty::Prim(_)) if xs.len() == 1 && p.satisfies(a, &Ty::Named(*d, vec![a.clone()])) => unify(p, &xs[0], a, tps, true, map),
-        (Ty::Named(d, xs), a @ Ty::Named(..)) => {
+        (Ty::Named(d, xs), a @ (Ty::Named(..) | Ty::Param(_))) => {
             // Importiert die Klasse das Mixin mit verschiedenen Typargumenten (R-7.20), legt das
-            // Argument einen Typ-Parameter nur an einer Stelle fest, die in allen gleich ist (R-7.28)
-            let all: Vec<Vec<Ty>> = p.with_supertypes(a).into_iter().filter_map(|s| match s {
+            // Argument einen Typ-Parameter nur an einer Stelle fest, die in allen gleich ist (R-7.28).
+            // Ein Wert von einem Typ-Parameter hat die Mixins seiner Schranken (R-7.24)
+            let from = if let Ty::Param(q) = a { p.constraints_of(*q) } else { vec![a.clone()] };
+            let all: Vec<Vec<Ty>> = from.iter().flat_map(|t| p.with_supertypes(t)).filter_map(|s| match s {
                 Ty::Named(e, ys) if e == *d => Some(ys),
                 _ => None,
             }).collect();

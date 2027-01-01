@@ -71,7 +71,7 @@ py -X utf8 ../cres-compiler/combos.py --calls --show static/i8,v32/T.Tv
 | Pfad | Zweck |
 |---|---|
 | `calls/table.py` | Argumente, Parametertypen, Aufrufarten und Fälle der Entscheidungstabelle; ihr Programmtext und ihre Ausgabe |
-| `calls/model.py` | das Modell; an jeder Stelle steht die Aussage, der sie folgt. `READINGS` nennt die offenen Fragen mit der anderen Lesart (F-74; F-57 bis F-70 sind entschieden) |
+| `calls/model.py` | das Modell; an jeder Stelle steht die Aussage, der sie folgt. `READINGS` nennt die offenen Fragen mit der anderen Lesart (F-112; F-57 bis F-75 sind entschieden) |
 | `calls/test_model.py`, `calls/crosscheck.txt` | Prüfung des Modells; 270 Urteile von zwei Lesern, die nur die Kapitel kannten |
 
 ## Textform

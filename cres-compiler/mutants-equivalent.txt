@@ -556,7 +556,7 @@ crescc:namedBy:+21:relop:0  # AW
 # AX: Der erste Eintrag bekommt einen zweiten mit demselben Schlüssel; gelesen wird immer der erste.
 crescc:inferMap:+76:relop:0  # AX
 # AY: Der erzeugte Block beginnt mit der Zerlegung des Parameters; die Rückgabe steht nie an erster Stelle.
-crescc:widestNumber:+17:relop:2  # AY
+crescc:widestNumber:+20:relop:2  # AY
 # AZ: Was rank annimmt, hat gegen einen vollständigen Parametertyp keinen Fehler. Ausnahmen sind Lambdas, die
 #     keepFittingLambdas danach mit demselben Maß prüft, und Argumente, die an jeder Variante falsch sind.
 crescc:keepComplete:+6:bool-flip:0  # AZ
@@ -565,7 +565,7 @@ crescc:keepComplete:+6:bool-flip:0  # AZ
 crescc:rank:+101:logic:2  # BA
 # BB: Nur eines von beiden ist eine Klasse oder ein Mixin: Dann passt das Argument nicht, und der Aufruf ist auch dann
 #     ein Fehler, wenn die Nummern zweier verschiedener Arten zufällig gleich sind.
-crescc:unify(i64 param0:+56:logic:0  # BB
+crescc:unify(i64 param0:+60:logic:0  # BB
 # BC: Unparen entfernt Klammern vor der Prüfung. Übrig bleiben sie nur um eine Zahl hinter einem Minus und um eine Kette
 #     mit ?., und dort steht kein leeres Array-Literal.
 crescc:endsEmpty:+4:relop:0  # BC
@@ -573,7 +573,6 @@ crescc:better:+10:relop:0  # der Zweig gilt nur bei ra != rb
 crescc:checkArgs:+36:relop:0  # P: weak des Fehlertyps gibt es nicht
 crescc:gives:+20:relop:0  # P: ebenso
 crescc:gives:+22:relop:1  # P: ebenso
-crescc:inferMap:+45:relop:0  # P: Ein Lambda mit dem Fehlertyp als Ergebnis nennt keinen Typ
 crescc:inferMap:+49:relop:0  # P: Der Fehlertyp nennt keinen Typ
 crescc:modesHold:+15:relop:2  # P: weak des Fehlertyps gibt es nicht
 crescc:rank:+60:relop:0  # P: Die zweite Bedingung schließt den Fehlertyp aus
@@ -584,10 +583,26 @@ cresc:check_overloads:+16:if-negate:0  # C
 cresc:check_overloads:+18:if-negate:0  # C
 cresc:check_overloads:+18:relop:0  # C
 # BD: Eine Zahl und ein String haben keine Form (R-4.52: shared i64 ist i64); ob shared und weak dazugehören, zählt nicht.
-cresc:unify(p:+35:bool-flip:0  # BD
-crescc:unify(i64 param0:+52:bool-flip:0  # BD
+cresc:unify(p:+40:bool-flip:0  # BD
+crescc:unify(i64 param0:+56:bool-flip:0  # BD
 # BE: 0 heißt, dass die Auswahl nur aus null kommt. Ihr Typ ist dann null, nie der Fehlertyp, und byParts ist falsch.
 crescc:rankArg:+4:relop:1  # BE
+# BF: Zwei Methoden ohne Rumpf, oder ein Rumpf aus einem Mixin neben dem der Basisklasse: Das zweite ist an der Klasse ein
+# Fehler (R-7.21). Beim ersten meint ein Aufruf dieselbe Methode, es sei denn, nur eine von beiden ist öffentlich; was
+# dann gilt, ist offen (F-113).
+cresc:methods_with:+32:logic:0  # BF
+crescc:methodsWith:+63:logic:0  # BF
+# BG: expected ist 0, wenn das Ziel einen Fehler hat. Der ist gemeldet und das Programm abgelehnt; offen ist nur, ob ein []
+#     hinter ?? noch einmal gemeldet wird.
+crescc:coalesce:+4:relop:0  # BG
+crescc:coalesce:+24:relop:0  # BG
+# BH: Program::build baut den Index gleich nach den Membertabellen, und vorher fragt niemand nach Methoden. Der Zweig ohne
+#     Index läuft deshalb nie. Mit Index findet nextMethod dieselben Methoden in derselben Reihenfolge, nur langsamer.
+crescc:methodsWith:+7:relop:0  # BH
+crescc:methodsWith:+17:if-negate:0  # BH
+crescc:methodsWith:+20:bool-flip:0  # BH
+crescc:methodsWith:+21:if-negate:0  # BH
+crescc:methodsWith:+21:relop:0  # BH
 
 # ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
 # V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist

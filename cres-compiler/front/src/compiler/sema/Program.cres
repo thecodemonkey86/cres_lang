@@ -3784,7 +3784,10 @@ public:
                 m.via = ty;
                 i64 k = -1;
                 for (i64 j = 0; j < out.length; j++) {
-                    if (sameSignature(mut T, out[j], m)) {
+                    // R-7.13: Eine statische verdeckt eine geerbte mit gleicher Liste (R-7.16), auch wenn
+                    // sich die Markierungen unterscheiden
+                    bool hides = out[j].isStatic && m.isStatic && sameLists(mut T, out[j], m);
+                    if (hides || sameSignature(mut T, out[j], m)) {
                         k = j;
                         break;
                     }
@@ -3803,7 +3806,7 @@ public:
                     }
                 } else if (k < 0) {
                     out.push(m);
-                } else {
+                } else if (!m.isStatic) {
                     // nodiscard einer erfüllten Anforderung oder überschriebenen Methode gilt weiter (V-8.2)
                     bool nd = out[k].isNodiscard || m.isNodiscard;
                     // eine Mixin-Methode mit Rumpf erfüllt eine Anforderung

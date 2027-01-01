@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 8 – muss akzeptiert werden.
+// Regel: R-8.15, R-7.13
+// Erwartet: keine Fehler. Eine statische Methode überschreibt die geerbte nicht, sie verdeckt sie nur. Deren
+// nodiscard gilt deshalb nicht für sie, ob die Markierungen gleich sind oder nicht (F-75).
+class C { }
+
+class B {
+public:
+    nodiscard static i32 f(C x) { return 1; }
+    nodiscard static i32 g(C x) { return 1; }
+}
+
+class K : B {
+public:
+    static i32 f(C x) { return 2; }
+    static i32 g(own C x) { return 2; }
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    discard K::f(c);
+    discard K::g(c);
+    return 0;
+}

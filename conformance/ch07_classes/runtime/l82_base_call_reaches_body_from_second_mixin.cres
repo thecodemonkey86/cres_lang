@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.15, R-7.20
+// Aussage: 
+// Erwartet: Ausgabe "named 1\nnamed 2"; Exit-Code 0
+// Verlangt ein Mixin die Methode und hat ein anderes einen Rumpf dafür, meint base.f() den Rumpf, in beiden
+// Reihenfolgen der Importe.
+mixin Named {
+    string f(i32 n);
+}
+
+mixin Body {
+    string f(i32 n) { return "named " + n.toString(); }
+}
+
+class First {
+    import Named;
+    import Body;
+}
+
+class Second {
+    import Body;
+    import Named;
+}
+
+class K : First {
+public:
+    string g() { return base.f(1); }
+}
+
+class L : Second {
+public:
+    string g() { return base.f(2); }
+}
+
+i32 main(string[] args) {
+    print(new K().g());
+    print(new L().g());
+    return 0;
+}

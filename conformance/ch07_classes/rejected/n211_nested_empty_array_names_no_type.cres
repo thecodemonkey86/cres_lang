@@ -13,6 +13,6 @@ i32 main(string[] args) {
     (i32[], i32)[]? old = null;
     i64 n = G::typed(([c ? ([], 1) : ([], 2)]));
     n = G::count((old ?? [c ? ([], 1) : ([], 2)]));
-    n = G::count((null ?? [c ? ([], 1) : ([], 2)])); // FEHLER
+    n = G::count(((c ? [([], 3)] : null) ?? [c ? ([], 1) : ([], 2)])); // FEHLER
     return 0;
 }

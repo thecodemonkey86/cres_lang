@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-6.1, R-4.44
+// Aussage: R-4.44/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (v nennt T = i32 wie ohne das ?, aber an T[] passt
+// kein Wert, der null sein kann; der Fehler ist nicht die Ableitung).
+class K {
+public:
+    static i64 count<T>(T[] x) { return x.length; }
+    static i64 maybe<T>(T[]? x) { return x?.length ?? 0; }
+}
+
+i32 main(string[] args) {
+    i32[]? v = args.length == 0 ? [1] : null;
+    i64 n = K::maybe(v);
+    n = K::count(v); // FEHLER
+    return 0;
+}

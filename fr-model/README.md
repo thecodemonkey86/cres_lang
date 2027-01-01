@@ -71,7 +71,7 @@ py -X utf8 ../cres-compiler/combos.py --calls --show static/i8,v32/T.Tv
 | Path | Purpose |
 |---|---|
 | `calls/table.py` | Arguments, parameter types, ways to call and cases of the decision table; their program text and their output |
-| `calls/model.py` | The model; every place names the statement it follows. `READINGS` names the open questions with the other reading (F-74; F-57 to F-70 are decided) |
+| `calls/model.py` | The model; every place names the statement it follows. `READINGS` names the open questions with the other reading (F-112; F-57 to F-75 are decided) |
 | `calls/test_model.py`, `calls/crosscheck.txt` | Check of the model; 270 verdicts of two readers who knew only the chapters |
 
 ## Text form

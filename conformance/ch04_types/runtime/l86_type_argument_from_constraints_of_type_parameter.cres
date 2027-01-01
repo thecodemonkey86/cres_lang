@@ -1,0 +1,76 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.44, R-7.24
+// Aussage: R-4.44/n
+// Erwartet: Ausgabe "true false\n-1 1\ntrue\ntrue\n7\n3"; Exit-Code 0
+// Ein Wert vom Typ-Parameter T nennt an einem Mixin, was die Mixins seiner Schranken sagen (F-73): Comparable<T>, das
+// davon importierte Equatable<T>, eine Schranke mit festem Typ, eine aus einer where-Klausel und eine der Methode.
+mixin Source<A> {
+    own A take();
+}
+
+class Ticket {
+    import Source<i32>;
+    i32 n;
+public:
+    constructor(i32 n) { this.n = n; }
+    i32 take() { return this.n; }
+}
+
+// T steht hier nur im Ergebnis: Allein das erste Argument legt ihn fest.
+class Order<T : Comparable<T>> {
+public:
+    i32 of(T x, T y) { return x.compareTo(y); }
+}
+
+class Same<T : Equatable<T>> {
+public:
+    bool of(T x, T y) { return x.equals(y); }
+}
+
+class G {
+public:
+    static Order<U> order<U : Comparable<U>>(Comparable<U> x) { return new Order<U>(); }
+    static Same<U> same<U : Equatable<U>>(Equatable<U> x) { return new Same<U>(); }
+    static Same<U> maybe<U : Equatable<U>>(Equatable<U>? x) { return new Same<U>(); }
+    static U next<U>(Source<U> x) { return x.take(); }
+}
+
+class K<T : Comparable<T>> {
+public:
+    static bool equal(T x, T y) {
+        Same<T> s = G::same(x);
+        return s.of(x, y);
+    }
+    static i32 compare(T x, T y) {
+        Order<T> o = G::order(x);
+        return o.of(x, y);
+    }
+    static bool nullable(T? x, T y) {
+        Same<T> s = G::maybe(x);
+        return s.of(y, y);
+    }
+}
+
+class L<T> {
+public:
+    bool equal(T x, T y) where T : Equatable<T> {
+        Same<T> s = G::same(x);
+        return s.of(x, y);
+    }
+}
+
+class M {
+public:
+    static i32 next<T : Source<i32>>(T x) { return G::next(x); }
+    static i32 compare<T : Comparable<T>>(T x, T y) { return G::order(x).of(x, y); }
+}
+
+i32 main(string[] args) {
+    print(K<i32>::equal(2, 2).toString() + " " + K<string>::equal("a", "b").toString());
+    print(K<i64>::compare(1, 2).toString() + " " + M::compare(2, 1).toString());
+    print(K<string>::nullable(null, "a").toString());
+    print(new L<string>().equal("a", "a").toString());
+    print(M::next(new Ticket(7)).toString());
+    print(M::next(new Ticket(3)).toString());
+    return 0;
+}

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.18, R-4.40
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch als Argument einer überladenen Methode, F-72).
+class K {
+public:
+    static string f(i64 x) { return "number"; }
+    static string f(string x) { return "text"; }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    i32? q = yes ? 1 : null;
+    print(K::f(q ?? 2));
+    print(K::f(null ?? "a")); // FEHLER
+    return 0;
+}

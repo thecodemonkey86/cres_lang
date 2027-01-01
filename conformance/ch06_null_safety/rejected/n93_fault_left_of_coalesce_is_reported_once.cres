@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-8.16, R-6.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der linke Operand hat schon einen Fehler und
+// keinen Typ; ?? meldet am rechten keinen zweiten).
+i32 main(string[] args) {
+    string? s = missing // FEHLER
+        ?? null;
+    print(s ?? "a");
+    return 0;
+}

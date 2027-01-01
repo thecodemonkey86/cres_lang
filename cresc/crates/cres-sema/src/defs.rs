@@ -2569,7 +2569,10 @@ impl Program {
             for m in self.defs[*d].methods.iter().filter(|m| m.name == name && !(no_mut && m.mut_this)) {
                 let mut m = m.subst(&map);
                 m.via = Some(ty.clone());
-                let same = out.iter().position(|o| same_signature(o, &m));
+                // R-7.13: Eine statische verdeckt eine geerbte mit gleicher Liste (R-7.16), auch wenn
+                // sich die Markierungen unterscheiden
+                let hides = |o: &MethodInfo| o.is_static && m.is_static && same_lists(o, &m);
+                let same = out.iter().position(|o| same_signature(o, &m) || hides(o));
                 // R-7.17: Zwei Methoden dieser Klasse, die erst die Typargumente gleich machen. Die
                 // eine Anforderung erfüllt, tritt hinter die andere zurück (`Map<i64, V>.at`); sonst
                 // bleiben beide, und ein Aufruf ist mehrdeutig
@@ -2579,6 +2582,9 @@ impl Program {
                         (false, true) => {}
                         _ => out.push(m),
                     }
+                    continue;
+                }
+                if m.is_static && same.is_some() {
                     continue;
                 }
                 if let Some(o) = same.map(|k| &mut out[k]) {

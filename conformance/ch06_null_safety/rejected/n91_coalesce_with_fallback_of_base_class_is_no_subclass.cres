@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-4.22, R-6.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (c ?? e ist eine Shape, wenn e eine ist (F-74), und passt nicht an Circle).
+class Shape {
+public:
+    virtual string name() { return "shape"; }
+}
+
+mixin Drawn {
+    string draw();
+}
+
+class Circle : Shape {
+    import Drawn;
+public:
+    override string name() { return "circle"; }
+    string draw() { return "drawn"; }
+}
+
+class M {
+public:
+    static own Circle? circle() { return new Circle(); }
+    static string n(Shape x) { return x.name(); }
+    static string k(Circle x) { return x.name(); }
+}
+
+i32 main(string[] args) {
+    Circle? c = M::circle();
+    Shape e = new Shape();
+    print(M::n(c ?? e));
+    print(M::k(c ?? e)); // FEHLER
+    return 0;
+}

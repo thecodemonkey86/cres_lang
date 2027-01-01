@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44, R-7.24
+// Aussage: R-4.44/n
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Equatable<T> ist kein Comparable<T>, also nennt x für U nichts, F-73).
+mixin Source<A> {
+    own A take();
+}
+
+class W<A> { }
+
+class G {
+public:
+    static W<U> order<U>(Comparable<U> x) { return new W<U>(); }
+    static W<U> same<U>(Equatable<U> x) { return new W<U>(); }
+    static W<U> source<U>(Source<U> x) { return new W<U>(); }
+}
+
+class K<T : Equatable<T>> {
+public:
+    static void m(T x) {
+        W<T> a = G::same(x);
+        var b = G::order(x); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

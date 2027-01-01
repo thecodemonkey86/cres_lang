@@ -6527,7 +6527,9 @@ private:
         i64 lt = expr(left, le);
         i64 inner = types.error();
         if (!types.isError(lt)) {
-            if (declaredNullable(left, lt)) {
+            if (types.kind(lt) == TK::Null) {
+                err(left.line, left.col, "R-6.18", "null on the left of ?? has no type: the result is always the right operand");
+            } else if (declaredNullable(left, lt)) {
                 inner = types.stripNull(lt);
             } else {
                 string msg = "The left operand of ?? must be nullable, got " + show(lt);
@@ -6561,9 +6563,6 @@ private:
         if (j >= 0) {
             noteArms(e, j, left, lt, right, rt);
             return j;
-        }
-        if (types.isError(inner) || types.isError(rt)) {
-            return types.error();
         }
         string msg = "The fallback of ?? has type " + show(rt) + ", which is incompatible with " + show(inner);
         err(right.line, right.col, "R-6.18", msg);
@@ -9606,7 +9605,7 @@ private:
             }
             i32 widest = 0;
             for (i64 i = 0; i < shapes.length; i++) {
-                widest = widest.max(widestNumber(m.params[i].ty, args.kids[i].kids[0], tp));
+                widest = widest.max(widestNamed(m.params[i].ty, args.kids[i].kids[0], tp));
             }
             if (widest > 0) {
                 map.keys.push(tp);
@@ -9680,7 +9679,7 @@ private:
     // auch in einer Auswahl, in Array- und Tupel-Literalen und als Ergebnis eines Lambdas mit
     // Ausdrucksrumpf (R-4.44):
     // 0 keines, 1 i32, 2 i64 (eines passt nicht in i32), 3 f64 (ein Gleitkommaliteral); -1: Dort steht
-    // auch etwas anderes als eine Zahl oder null.
+    // auch etwas anderes als eine Zahl. null nennt nirgends etwas.
     i32 widestNumber(i64 param0, Node e, i64 tp) {
         if (e.kind == "paren") {
             return widestNumber(param0, e.kids[0], tp);
@@ -9688,6 +9687,9 @@ private:
         i64 param = types.unformed(param0);
         if (types.kind(param) == TK::Nullable) {
             param = types.unformed(types.arg(param, 0));
+        }
+        if (e.kind == "null") {
+            return 0;
         }
         TK k = types.kind(param);
         if (k == TK::Func && e.kind == "lambda") {
@@ -9703,7 +9705,7 @@ private:
             }
         }
         if (k == TK::Param && types.idOf(param) == tp) {
-            return e.kind == "null" ? 0 : Checker::numberChoice(e, false);
+            return Checker::numberChoice(e, false);
         }
         bool list = e.kind == "array" && (k == TK::Vector || k == TK::Slice || k == TK::Array);
         if (!list && !(e.kind == "tuple" && k == TK::Tuple && types.nargs(param) == e.kids.length)) {
@@ -9716,6 +9718,27 @@ private:
                 return -1;
             }
             widest = widest.max(one);
+        }
+        return widest;
+    }
+
+    // Der weiteste Typ unter den Zahlliteralen, mit denen das Argument e den Typ-Parameter tp nennt
+    // (R-4.44), wie bei widestNumber; 0: mit keinem. Von einem Tupel-Literal zählt jedes Element für
+    // sich: In (1, x) nennt die 1 T auch dann, wenn x ihn nicht nennt.
+    i32 widestNamed(i64 param0, Node e, i64 tp) {
+        if (e.kind == "paren") {
+            return widestNamed(param0, e.kids[0], tp);
+        }
+        i64 param = types.unformed(param0);
+        if (types.kind(param) == TK::Nullable) {
+            param = types.unformed(types.arg(param, 0));
+        }
+        if (e.kind != "tuple" || types.kind(param) != TK::Tuple || types.nargs(param) != e.kids.length) {
+            return widestNumber(param, e, tp).max(0);
+        }
+        i32 widest = 0;
+        for (i64 i = 0; i < e.kids.length; i++) {
+            widest = widest.max(widestNamed(types.arg(param, i), e.kids[i], tp));
         }
         return widest;
     }
@@ -9989,6 +10012,10 @@ private:
             arg = types.unformed(arg);
             param = types.unformed(param);
         }
+        if (types.kind(param) != TK::Param && types.kind(arg) == TK::Nullable) {
+            // R-4.44: Ein Wert, der null sein kann, nennt dasselbe wie ohne das ?; ob er passt, zeigt die Übergabe
+            arg = types.unformed(types.arg(arg, 0));
+        }
         if (types.kind(param) == TK::Param && Program::indexOfInt(tps, types.idOf(param)) >= 0) {
             // null nennt keinen Typ (R-4.40)
             bool named = !types.isError(arg) && types.kind(arg) != TK::Null;
@@ -10032,13 +10059,17 @@ private:
             }
             return;
         }
-        if (types.kind(param) == TK::Named && types.kind(arg) == TK::Named) {
+        if (types.kind(param) == TK::Named && (types.kind(arg) == TK::Named || types.kind(arg) == TK::Param)) {
             // Importiert die Klasse das Mixin mit verschiedenen Typargumenten (R-7.20), legt das
-            // Argument einen Typ-Parameter nur an einer Stelle fest, die in allen gleich ist (R-7.28)
-            i64[] all = types.idOf(arg) == types.idOf(param) ? [arg] : [];
-            for (i64 s : p.supertypes(mut types, arg)) {
-                if (types.kind(s) == TK::Named && types.idOf(s) == types.idOf(param)) {
-                    all.push(s);
+            // Argument einen Typ-Parameter nur an einer Stelle fest, die in allen gleich ist (R-7.28).
+            // Ein Wert von einem Typ-Parameter hat die Mixins seiner Schranken (R-7.24)
+            i64[] from = types.kind(arg) == TK::Param ? p.constraintsOf(types.idOf(arg)) : [arg];
+            i64[] all = [];
+            for (i64 f : from) {
+                for (i64 s : p.typeAndSupertypes(mut types, f)) {
+                    if (types.kind(s) == TK::Named && types.idOf(s) == types.idOf(param)) {
+                        all.push(s);
+                    }
                 }
             }
             for (i64 i = 0; all.length > 0 && i < types.nargs(param); i++) {

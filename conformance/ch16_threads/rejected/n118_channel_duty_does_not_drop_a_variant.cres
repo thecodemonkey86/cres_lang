@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.14, R-7.17
+// Aussage: R-7.17/v
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Auflösung hängt nur von den Köpfen ab.
+// Mit i32? q ist die generische Variante genau, also ist sie gemeint, obwohl ihr Rumpf einen Channel<T> öffnet und T
+// nicht nullbar sein darf. Mit i64? gewinnt bei Gleichstand die andere (F-71)).
+using cres.sync.Channel;
+using cres.sync.Transferable;
+
+class K {
+public:
+    static i32 f<T : Transferable>(T x) {
+        var c = Channel<T>::open(1);
+        return 1;
+    }
+    static i32 f(i64? x) { return 2; }
+}
+
+i32 main(string[] args) {
+    i32 n = 1;
+    i64? w = 2;
+    i32? q = args.length == 0 ? 3 : null;
+    i32 r = K::f(n);
+    r = K::f(w);
+    r = K::f(q); // FEHLER
+    return 0;
+}

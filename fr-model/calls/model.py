@@ -14,12 +14,12 @@ why none is:
 
 The order of variants and arguments never enters (R-7.17/n, R-4.44/b): every step asks about all of them at once.
 
-F-57 to F-70 were decided on 2027-01-01. Where the text leaves something open, a name in READINGS stands for the other
+F-57 to F-75 were decided on 2027-01-01. Where the text leaves something open, a name in READINGS stands for the other
 reading; test_model.py and the catalog say which cases depend on it.
 """
 
 from calls.table import (BOOL, CLASS_T, INSIDE, COPYABLE, F64, HASH, I32, I64, NEW, STRING, T, VOID, ALL_ARGS, Case, array, cls,
-                         copyable, has_param, nullable, prim, shared, show, slice_of, subst, vector)
+                         copyable, has_param, nullable, prim, same_params, shared, show, slice_of, subst, vector)
 
 SIGNED = {"i8": 8, "i16": 16, "i32": 32, "i64": 64}
 UNSIGNED = {"ui8": 8, "ui16": 16, "ui32": 32, "ui64": 64}
@@ -33,7 +33,7 @@ SUPER = {                                # the classes of the table: direct supe
 CLASSES = {"Shape", "Circle", "Box", "KidBox", "Feed", "Dual"}      # the others are mixins
 
 READINGS = {
-    "fallback": "F-74: the fallback of `a ?? b` has to fit the type of `a`; a base class of it does not",
+    "whole": "F-112: `(l, null)` in an array literal or as the result of a lambda names nothing, for it has no type",
 }
 
 
@@ -96,7 +96,7 @@ def ends(a, left=False):
 
 
 class Conflict(Exception):
-    """no type parameter can be derived, or an argument has no type (R-4.44)"""
+    """no type parameter can be derived (R-4.44)"""
 
 
 class Model:
@@ -222,7 +222,8 @@ class Model:
         return self.common(a[1], a[2]) if form == "cond" else self.fallback(a[1], self.natural(a[1]), a[2])
 
     def fallback(self, a, t, b):
-        """the type of `a ?? b` if a has type t (R-6.18); None: b fits neither that type without the `?` nor with it"""
+        """the type of `a ?? b` if a has type t (R-6.18). None: a is only `null` and has no type (F-72), or b fits neither
+        its type without the `?` nor with it, and is no supertype of it"""
         if a[0] == "null" or t is None:
             return None
         t = t[1] if t[0] == "nullable" else t
@@ -236,8 +237,8 @@ class Model:
             return t
         if self.rank(b, nullable(t)) is not None:
             return nullable(t)
-        # F-74: a base class counts as in `?:`
-        return None if t in NUMBERS or u is None or "fallback" in self.other else u if self.rank_value(t, u) is not None else None
+        # a base class or a mixin counts as in `?:` (F-74); a number never takes the type of the fallback
+        return u if t not in NUMBERS and u is not None and self.rank_value(t, u) is not None else None
 
     def common(self, a, b):
         """the type of a choice between a and b (R-8.9): numbers take the common type, otherwise one side takes the other"""
@@ -279,13 +280,13 @@ class Model:
             if a[0] in ("list", "tuple", "lambda") and q != T:
                 for stage, names in zip((exact, composed, numbers), self.named_in(q, a)):
                     stage += names
-            elif a[0] == "null" or q == T and a[0] != "lambda" and not only_numbers(a) and self.natural(a) is None:
+            elif self.natural(a) is None and not (q == T and only_numbers(a)):
                 pass                                                        # R-4.44/k
             elif q != T:
-                t = self.typed(a)                                           # a number literal too (R-4.44/l)
+                t = self.natural(a)                                         # a number literal too (R-4.44/l)
                 exact += self.match(q, strip(t[1] if t[0] == "nullable" else t))
             elif a[0] == "lambda":
-                functions.append(self.typed(a))                             # R-7.28/f, R-4.44/f
+                functions.append(self.natural(a))                             # R-7.28/f, R-4.44/f
             elif only_numbers(a):
                 numbers += ends(a)
             else:
@@ -319,7 +320,7 @@ class Model:
         of type p that has T inside"""
         if p[0] == "nullable":
             p = p[1]
-        if not has_param(p) or a[0] == "null" or a == ("list", ()):
+        if not has_param(p):
             return [], [], []
         if a[0] == "lambda" and p[0] == "func":                             # R-7.28/e
             if len(p[1]) != len(a[1]):
@@ -327,26 +328,25 @@ class Model:
             exact = [n for x, y in zip(p[1], a[1]) for n in self.match(x, y)]
             if not has_param(p[2]) or a[2] is None:
                 return exact, [], []
-            if not a[3] and only_numbers(a[2]):
-                return exact, [], ends(a[2])
-            return exact, self.match(p[2], self.typed(a[2])), []
+            numbers = None if a[3] else numbers_for(p[2], a[2])
+            return (exact, self.says(p[2], a[2]), []) if numbers is None else (exact, [], numbers)
         if a[0] == "tuple" and p[0] == "tuple" and len(p[1]) == len(a[1]):  # R-4.44/m: element by element (F-62)
             each = [self.named_in(q, x) for q, x in zip(p[1], a[1])]
             return tuple([n for names in each for n in names[k]] for k in range(3))
-        if p == T and only_numbers(a):
-            return [], [], ends(a)
-        leaves = parts_for(p, a) if a[0] == "list" else None
-        if leaves is not None and all(x[0] == "null" or only_numbers(x) for x in leaves):
-            return [], [], [e for x in leaves if x[0] != "null" for e in ends(x)]
-        if p == T and self.natural(a) is None:
-            return [], [], []
-        return [], self.match(p, self.typed(a)), []
+        numbers = numbers_for(p, a)
+        return ([], self.says(p, a), []) if numbers is None else ([], [], numbers)
 
-    def typed(self, a):
+    def says(self, p, a):
+        """the types that a names for T by its own type"""
         t = self.natural(a)
-        if t is None:
-            raise Conflict("an argument has no type without a context")
-        return t
+        if t is not None:
+            return self.match(p, t)
+        p = p[1] if p[0] == "nullable" else p
+        if a[0] == "list" and a[1] and (p[0] in ("vector", "array") or is_slice(p)):
+            return self.says(item_of(p), a[1][0])           # the first element decides (R-4.32)
+        if a[0] == "tuple" and p[0] == "tuple" and len(p[1]) == len(a[1]) and "whole" not in self.other:
+            return [n for q, x in zip(p[1], a[1]) for n in self.says(q, x)]
+        return []
 
     def match(self, p, t):
         """the types that T gets if p with it is to be the type t; [] if t says nothing about T"""
@@ -361,7 +361,9 @@ class Model:
         if p[0] == "class":
             if by_itself(t, cls(p[1], t)):
                 return self.match(p[2][0], t)                               # R-4.44/l (F-60)
-            found = {tuple(self.match(x, y)) for s in (supertypes(t) if t[0] == "class" else []) if s[1] == p[1]
+            # a value of the open type parameter has the mixins of its constraint (F-73)
+            has = self.bound if t == OPEN else supertypes(t) if t[0] == "class" else []
+            found = {tuple(self.match(x, y)) for s in has if s[1] == p[1]
                      for x, y in zip(p[2], s[2])}
             return list(found.pop()) if len(found) == 1 else []         # several imports have to agree (R-7.28/d)
         if p[0] == "tuple" and t[0] == "tuple" and len(p[1]) == len(t[1]):
@@ -416,9 +418,13 @@ class Model:
     def call(self, case):
         """("ok", variant, type for T or None) or (one of the reasons above, text)"""
         args = [ALL_ARGS[n][2] for n in case.args]
+        if case.call in INSIDE:
+            args = [inner(a) for a in args]
         fitting, why = [], []
         self.bound = supertypes(cls("Comparable", OPEN)) if case.call == "bound" else []     # R-7.24 (F-68)
-        ks = [k for k in range(len(case.variants)) if not (case.call == "hidden" and k == 0)]
+        ks = list(range(len(case.variants)))
+        if case.call == "hidden" or case.call == "above" and any(same_params(case.variants[0], v) for v in case.variants[1:]):
+            ks.remove(0)            # `private`, or a static method of the class hides the inherited one (F-75)
         for k in ks:
             params = case.params(k)
             t = None
@@ -427,9 +433,9 @@ class Model:
                 t = I64 if any(has_param(p) for _, p, _ in case.params(k)) else None
             elif case.call in INSIDE:
                 # T stays a type of its own there: only a value of type T fits it (R-7.17)
-                params = [(m, subst(p, {"T": OPEN}), b) for m, p, b in params]
+                params = [(m, subst(p, {"T": OPEN, "U": T}), b) for m, p, b in params]
                 t = T if any(has_param(p) for _, p, _ in case.params(k)) else None
-            elif case.generic(k):
+            if case.generic(k):
                 try:
                     t = self.derive(params, args)
                 except Conflict as e:
@@ -437,7 +443,7 @@ class Model:
                     continue
                 params = [(m, subst(p, {"T": t}), b) for m, p, b in params]
             outer = [p[0] == "nullable" for _, p, _ in case.params(k)]
-            ranks = [self.rank(inner(a) if case.call in INSIDE else a, p, m, o) for (m, p, _), a, o in zip(params, args, outer)]
+            ranks = [self.rank(a, p, m, o) for (m, p, _), a, o in zip(params, args, outer)]
             if None in ranks:
                 i = ranks.index(None)
                 why.append(("type", f"argument {i + 1} does not fit {show(params[i][1])}"))
@@ -513,8 +519,19 @@ def item_of(t):
     return t[2][0] if t[0] == "class" else t[1]
 
 
+def numbers_for(p, a):
+    """the number literals of a, if nothing else stands in it where p has T (R-4.44/d, R-4.44/g); otherwise None"""
+    leaves = parts_for(p, a)
+    return None if leaves is None or not all(map(only_numbers, leaves)) else [e for x in leaves for e in ends(x)]
+
+
 def parts_for(p, a):
-    """the parts of the literal a that stand where p has T; None if the literal does not fit p"""
+    """the parts of the literal a that stand where p has T; `null` names nothing anywhere. None if the literal does not
+    fit p"""
+    if a[0] == "null":
+        return []
+    if p[0] == "nullable":
+        p = p[1]
     if p == T:
         return [a]
     if a[0] == "list" and (p[0] in ("vector", "array") or p[0] == "class" and p[1] == "Slice"):
@@ -558,10 +575,14 @@ def rules(case, outcome):
     # of several arguments the first one that is wrong is named, whichever fault it has
     gift = len(args) > 1 and any(p[0] in ("own", "shared", "weak") for k in range(len(case.variants)) for p in case.params(k))
     marked = MARKED if gift or any(a[0] == "mut" for a in args) else set()
+    if any(a[0] == "else" and not ends(a[1], True) for a in args):
+        own = own | {"R-7.25", "R-7.26"}    # `null ?? 2` is an error, and the type of 2 may violate a constraint besides
+    if any(a[0] in ("list", "tuple") and m.natural(a) is None for a in args):
+        own = own | {"R-4.44"}              # `[1, null]` is an error by itself and may also name another type for T
     return {"none": {"R-7.17", "R-10.18"} | own | marked,
             "ambiguous": {"R-7.17"} | own,
             "infer": {"R-4.44", "R-7.25", "R-7.26"} | own | marked | MISFIT,
-            "type": MISFIT | own | marked | {"R-4.44"} | ({"R-7.26"} if case.call == "where" else set()),
+            "type": MISFIT | own | marked | ({"R-7.26"} if case.call == "where" else set()),
             "bound": {"R-7.25", "R-7.26", "R-4.51"},
             "marker": MARKED | {"R-7.17"},
             "bound or marker": MARKED | {"R-7.17", "R-7.25", "R-7.26", "R-4.51"}}[outcome[0]]

@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.18, R-8.9
+// Aussage: 
+// Erwartet: Ausgabe "circle shape\nshape circle\ndrawn drawn\nshape\ncircle none\ncircle shape"; Exit-Code 0
+// Hat der Ersatzwert den Typ einer Basisklasse oder eines Mixins, hat ?? diesen Typ, wie ?: (F-74): geliehen,
+// verschoben, geteilt und mit einem Ersatzwert, der selbst null sein kann.
+class Shape {
+public:
+    virtual string name() { return "shape"; }
+}
+
+mixin Drawn {
+    string draw();
+}
+
+class Circle : Shape {
+    import Drawn;
+public:
+    override string name() { return "circle"; }
+    string draw() { return "drawn"; }
+}
+
+class Square : Shape {
+public:
+    override string name() { return "square"; }
+}
+
+class M {
+public:
+    static own Circle? circle(bool there) {
+        if (there) {
+            return new Circle();
+        }
+        return null;
+    }
+    static own Shape? shape(bool there) {
+        if (there) {
+            return new Shape();
+        }
+        return null;
+    }
+    static string n(Shape x) { return x.name(); }
+    static string q(Shape? x) { return x?.name() ?? "none"; }
+    static string d(Drawn x) { return x.draw(); }
+}
+
+i32 main(string[] args) {
+    Circle? there = M::circle(true);
+    Circle? gone = M::circle(false);
+    Shape e = new Shape();
+    Circle c = new Circle();
+    Drawn d = new Circle();
+    print(M::n(there ?? e) + " " + M::n(gone ?? e));
+    Shape own1 = M::circle(false) ?? new Shape();
+    Shape own2 = M::circle(true) ?? new Shape();
+    print(own1.name() + " " + own2.name());
+    print(M::d(there ?? d) + " " + M::d(gone ?? d));
+    print(M::n(gone ?? M::shape(true) ?? c));
+    Shape? none = M::shape(false);
+    print(M::q(there ?? none) + " " + M::q(gone ?? none));
+    shared Circle? left = new Circle();
+    shared Circle? empty = null;
+    shared Shape right = new Shape();
+    shared Shape one = left ?? right;
+    shared Shape two = empty ?? right;
+    print(one.name() + " " + two.name());
+    return 0;
+}

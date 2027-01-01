@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.15, R-7.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (K::f ist die geerbte Methode, denn K::f(i32) hat eine andere Parameterliste und verdeckt sie nicht).
+class C { }
+
+class B {
+public:
+    nodiscard static i32 f(C x) { return 1; }
+}
+
+class K : B {
+public:
+    static i32 f(i32 x) { return 2; }
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    discard K::f(1);
+    discard K::f(c); // FEHLER
+    return 0;
+}

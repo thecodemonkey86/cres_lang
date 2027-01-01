@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.13, R-7.16, R-7.17
+// Aussage: R-7.17/w
+// Erwartet: Ausgabe "sub own\nsub shared\nsub mut\nsub order\nsub one\nbase\nbase number\nsub argument\nsub deep"; Exit-Code 0
+// Eine statische Methode verdeckt die geerbte mit gleicher Parameterliste (R-7.16), auch wenn die Markierungen, die
+// Reihenfolge, die Zahl oder die Schranken der Typ-Parameter anders sind (F-75). Andere Listen bleiben daneben stehen.
+class C { }
+
+class B {
+public:
+    static string a(C x) { return "base"; }
+    static string b(C x) { return "base"; }
+    static string c(C x) { return "base"; }
+    static string d<T, U>(T x, U y) { return "base"; }
+    static string e<T>(T x) { return "base"; }
+    static string a(i32 x) { return "base number"; }
+}
+
+class K : B {
+public:
+    static string a(own C x) { return "sub own"; }
+    static string b(shared C x) { return "sub shared"; }
+    static string c(mut C x) { return "sub mut"; }
+    static string d<V, W>(W x, V y) { return "sub order"; }
+    static string e<T : Comparable<T>>(T x) { return "sub one"; }
+}
+
+class A<T> {
+public:
+    static string f(T x) { return "base"; }
+}
+
+class P : A<C> {
+public:
+    static string f(own C x) { return "sub argument"; }
+}
+
+class Q : P { }
+
+class R : Q {
+public:
+    static string f(C x) { return "sub deep"; }
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    shared C s = new C();
+    print(K::a(new C()));
+    print(K::b(s));
+    print(K::c(mut c));
+    print(K::d(1, "a"));
+    print(K::e(1));
+    print(B::a(c));
+    print(K::a(1));
+    print(P::f(new C()));
+    print(R::f(c));
+    return 0;
+}
