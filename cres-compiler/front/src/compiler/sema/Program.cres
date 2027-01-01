@@ -851,7 +851,12 @@ public:
     // where-Schranken (R-7.30) gibt es nicht für jedes Typargument und erfüllt keine Anforderung
     // ohne solche
     static bool fulfils(Types T, MethodInfo c, MethodInfo r) {
-        if (!c.hasBody || c.mutThis != r.mutThis || !Program::sameParams(T, c.params, r.params)) {
+        return c.hasBody && Program::sameHead(T, c, r);
+    }
+
+    // ebenso, auch ohne Rumpf
+    static bool sameHead(Types T, MethodInfo c, MethodInfo r) {
+        if (c.mutThis != r.mutThis || !Program::sameParams(T, c.params, r.params)) {
             return false;
         }
         if (c.wh != null && r.wh == null) {
@@ -4520,6 +4525,37 @@ private:
         return Program::fulfils(T, a, r) && sameBounds(mut T, c, seen) ? c : null;
     }
 
+    // R-7.20: Die Methode der Klasse def, eigen oder sonst geerbt, die dieselbe Signatur hat wie die
+    // Anforderung r des Obertyps inst, mit oder ohne Rumpf; null ohne
+    MethodInfo? beside(mut Types T, i64 def, i64 inst, MethodInfo r) {
+        MethodInfo[] ms = [];
+        for (MethodInfo m : defs[def].methods) {
+            if (m.name == r.name) {
+                MethodInfo x = m.copied();
+                x.via = plainOf(mut T, def);
+                ms.push(x);
+            }
+        }
+        i64 b = defs[def].baseType;
+        if (b >= 0) {
+            for (MethodInfo m : methodsOf(mut T, b, r.name)) {
+                ms.push(m.copied());
+            }
+        }
+        MethodInfo seen = r.copied();
+        seen.via = inst;
+        for (MethodInfo m : ms) {
+            if (m.isStatic || m.tparams.length != r.tparams.length) {
+                continue;
+            }
+            MethodInfo a = alignedTo(mut T, m, r);
+            if (Program::sameHead(T, a, r) && sameBounds(mut T, m, seen)) {
+                return m.copied();
+            }
+        }
+        return null;
+    }
+
     // [t] und alle Obertypen
     i64[] withSupertypes(mut Types T, i64 t) {
         i64[] ts = [];
@@ -4889,7 +4925,9 @@ private:
                     continue;
                 }
                 MethodInfo r = r0.substituted(mut T, map);
-                MethodInfo? c = fulfilling(mut T, def, t, r);
+                // eine abstrakte Klasse darf die Anforderung offen lassen, aber keine gleiche Methode
+                // neben ihr haben, die nicht public ist (F-113)
+                MethodInfo? c = d.isAbstract ? beside(mut T, def, t, r) : fulfilling(mut T, def, t, r);
                 if (c != null && c.access == Access::Public) {
                     continue;
                 }
@@ -4901,6 +4939,9 @@ private:
                 } else if (!d.isAbstract) {
                     out.push(mk(file, reqLines[ri], reqCols[ri], "R-7.20",
                         "The requirement " + r.name + " of " + defs[T.idOf(t)].name + " is not satisfied"));
+                } else if (c != null) {
+                    out.push(mk(file, reqLines[ri], reqCols[ri], "R-7.20",
+                        "The inherited " + c.name + " of " + defs[c.owner].name + " satisfies a requirement of a mixin and must be public"));
                 }
             }
         }

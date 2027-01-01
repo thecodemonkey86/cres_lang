@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ebenso eine geerbte abstrakte; ohne
+// Label ist sie private, F-113).
+mixin Named {
+    i32 f();
+}
+
+abstract class Base {
+    abstract i32 f();
+}
+
+abstract class Shown {
+public:
+    abstract i32 f();
+}
+
+abstract class Open : Shown {
+    import Named;
+}
+
+abstract class Hidden : Base {
+    import Named; // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

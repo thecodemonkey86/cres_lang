@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.44, R-4.40
+// Aussage: R-4.44/m
+// Erwartet: Ausgabe "i64 i64\ni64 i8\ni64 2"; Exit-Code 0
+// Die Elemente von (l, null) nennen T auch in einem Array-Literal und als Ergebnis eines Lambdas (F-112).
+class Say {
+public:
+    static string t(i8 x) { return "i8"; }
+    static string t(i32 x) { return "i32"; }
+    static string t(i64 x) { return "i64"; }
+}
+
+class K {
+public:
+    static T list<T : Copyable>((T, T[]?)[] x) { return x[0].0; }
+    static T made<T : Copyable>(Func<(T, T[]?)> x) { return x().0; }
+    static i32 count<T : Copyable>((T, T[]?)[] x, T y) { return x.length == 2 ? 2 : 0; }
+}
+
+i32 main(string[] args) {
+    i64 l = 4;
+    i8 b = 1;
+    print(Say::t(K::list([(l, null)])) + " " + Say::t(K::list([(l, null), (1, [2])])));
+    print(Say::t(K::made(() => (l, null))) + " " + Say::t(K::made(() => (b, []))));
+    print(Say::t(K::list([(3000000000, null)])) + " " + K::count([(l, null), (1, null)], 5).toString());
+    return 0;
+}

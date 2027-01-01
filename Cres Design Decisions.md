@@ -1061,6 +1061,15 @@ Decided on 1.1.2027: F-71 to F-75 of the rule catalog, proposal (a) in each case
 - Consequence: no verdict changes for the 200,981 cases that the table contains before and after. The decisions only show in forms that it contains since now. No program of the compiler and the libraries depended on one of them; one test of the suite wrote `null ?? […]` and is adapted.
 - What came up and the specification leaves open is F-112 and F-113 in the rule catalog.
 
+## 24ag. Two questions on tuple literals and requirements decided (1.1.2027)
+
+Decided on 1.1.2027: F-112 and F-113 of the rule catalog, each by proposal (a).
+
+- [E] F-112, R-4.44: For a tuple type, the elements of a tuple literal count one by one wherever the literal stands, also in an array literal and as the result of a lambda. Both checkers already behaved like this; now the text says so. Otherwise `f((l, null))` would be allowed and `f([(l, null)])` would not.
+- [E] F-113, R-7.20, R-7.2, R-7.14: In an abstract class no method with the same signature that is not `public` may stand beside a requirement, even if another mixin brings the body. So far it was allowed, and `k.f()` was an error from outside although the requirement counts as a public abstract method. The error is at the method if it is the class's own, and at the import if it is inherited, as in a concrete class. Rejected: letting `k.f()` mean the requirement; then one name with one parameter list would have two meanings.
+- Consequence: a class whose subclass overrode the protected method publicly is now rejected as well. It can override the method publicly itself, or the subclass imports the mixin. No program of the compiler, the libraries or the suite is affected.
+- What applies to a method that differs from the requirement only in the return type, in `mut`, in a marker or in the number or constraints of the type parameters is left open by the specification: F-115 in the rule catalog. Just as open is an abstract method that is not public beside a mixin method with a body without a requirement: F-116.
+
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 
 Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

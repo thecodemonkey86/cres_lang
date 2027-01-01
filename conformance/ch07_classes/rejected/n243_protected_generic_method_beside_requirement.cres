@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Namen der Typ-Parameter zählen dabei
+// nicht, F-113).
+mixin Echo {
+    own U id<U>(own U x);
+}
+
+abstract class Open {
+    import Echo;
+public:
+    abstract own V id<V>(own V x);
+}
+
+abstract class Hidden {
+    import Echo;
+protected:
+    abstract own V id<V>(own V x); // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}
