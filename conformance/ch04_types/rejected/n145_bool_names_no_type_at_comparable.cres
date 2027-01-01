@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44
+// Aussage: R-4.44/l
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (bool passt nicht
+// an Comparable<bool> und nennt deshalb keinen Typ; an Equatable<T> nennt es ihn).
+class K {
+public:
+    static i32 eq<T>(Equatable<T> x) { return 1; }
+    static i32 order<T>(Comparable<T> x) { return 2; }
+}
+
+i32 main(string[] args) {
+    print(K::eq(true).toString());
+    print(K::order(true).toString()); // FEHLER
+    return 0;
+}

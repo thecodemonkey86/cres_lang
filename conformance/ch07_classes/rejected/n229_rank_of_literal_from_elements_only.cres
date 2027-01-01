@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.17
+// Aussage: R-7.17/i, R-7.17/o
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile ([l, n] hat zwar den
+// Typ i64[], aber n wird umgewandelt; an i64[2] hat das Literal denselben Rang).
+class K {
+public:
+    static i32 f(i64[] x) { return 1; }
+    static i32 f(i64[2] x) { return 2; }
+}
+
+i32 main(string[] args) {
+    i64 l = 9;
+    i32 n = 7;
+    print(K::f([l, n, n]).toString());
+    print(K::f([l, n]).toString()); // FEHLER
+    return 0;
+}

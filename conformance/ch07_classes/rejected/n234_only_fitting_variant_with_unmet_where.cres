@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.30
+// Aussage: R-7.17/t
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die andere Variante passt nicht, also wird die
+// unerfüllte where-Klausel gemeldet).
+class Plain {
+}
+
+class Q<T> {
+public:
+    i32 f(i32 x) where T : Copyable { return 1; }
+    i32 f(string x) { return 2; }
+}
+
+i32 main(string[] args) {
+    Q<i32> r = new Q<i32>();
+    print(r.f(1).toString());
+    Q<Plain> q = new Q<Plain>();
+    print(q.f("a").toString());
+    print(q.f(1).toString()); // FEHLER
+    return 0;
+}

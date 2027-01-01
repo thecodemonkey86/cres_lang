@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.41
+// Aussage: R-4.41/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein weak-Verweis
+// entsteht nur aus shared oder weak, auch wenn der Wert null sein kann).
+class C {
+}
+
+class K {
+public:
+    static C? make() { return new C(); }
+    static i32 look(weak C? x) { return 1; }
+}
+
+i32 main(string[] args) {
+    print(K::look(null).toString());
+    C? c = K::make();
+    print(K::look(c).toString()); // FEHLER
+    return 0;
+}

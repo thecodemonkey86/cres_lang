@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.17
+// Aussage: R-7.17/f, R-7.17/i, R-7.17/o
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (b wird an
+// beiden umgewandelt, und i32[] ist nicht spezieller als i64[], weil es sich nicht umwandeln lässt).
+class K {
+public:
+    static i32 f(i32[] x) { return 1; }
+    static i32 f(i64[] x) { return 2; }
+    static i32 g(i32 x) { return 1; }
+    static i32 g(i64 x) { return 2; }
+}
+
+i32 main(string[] args) {
+    i8 b = 5;
+    print(K::g(b).toString());
+    print(K::f([b]).toString()); // FEHLER
+    return 0;
+}

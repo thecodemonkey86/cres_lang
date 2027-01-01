@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 7 – muss akzeptiert werden.
+// Regel: R-7.16, R-7.17
+// Aussage: R-7.16/a, R-7.16/d
+// Erwartet: keine Fehler. Zwei Parameterlisten sind verschieden, wenn ein Typ-Parameter an anderen Stellen steht
+// oder die Form in einem Typ eine andere ist, auch vor einem kopierbaren Typ (F-69).
+class K {
+public:
+    static string f<A, B>(A x, B y) { return "two"; }
+    static string f<A>(A x, A[] y) { return "list"; }
+    static string g(i64[] x) { return "plain"; }
+    static string g(shared i64[] x) { return "shared"; }
+    static string h<A, B>(Func<A, B> x) { return "one"; }
+    static string h<A, B>(Func<A, A, B> x) { return "two"; }
+}
+
+i32 main(string[] args) {
+    print(K::f(1, "a"));
+    print(K::h((i32 a) => a) + K::h((i32 a, i32 b) => a));
+    return 0;
+}

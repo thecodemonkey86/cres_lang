@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-6.18
+// Aussage: R-7.17/p
+// Erwartet: Ausgabe "number 3000000000\nnumber 1\nmixin"; Exit-Code 0
+// (b ? null : 1) ?? (b ? null : 3000000000) hat ohne Zusammenhang keinen Typ: i32? nimmt den Ersatzwert nicht. An i64?
+// passen alle Enden, an ein Mixin passt das Ganze nicht, auch wenn rechts noch ein null steht.
+class K {
+public:
+    static string f(Hashable? x, i32 y) { return "mixin"; }
+    static string f(i64? x, i64 y) { return "number " + (x ?? 0).toString(); }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    print(K::f((yes ? null : 1) ?? (yes ? 3000000000 : null), 1));
+    print(K::f((yes ? 1 : null) ?? (yes ? null : 3000000000), 1));
+    string? s = "a";
+    print(K::f(s, 1));
+    return 0;
+}

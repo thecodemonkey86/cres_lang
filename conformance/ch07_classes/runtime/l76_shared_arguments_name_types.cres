@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.28, R-4.44, R-4.41, R-4.52, R-5.3
+// Aussage: R-7.28/c, R-7.28/h, R-7.28/i
+// Erwartet: Ausgabe "own circle circle\nshared circle circle\nshared circle circle\nheld true\nnull false\nweak true\n2"; Exit-Code 0
+// Ein geliehenes shared P nennt P oder neben einem anderen Argument shared P. An shared T und weak T steht die Form
+// schon am Parameter, auch unter ? (F-61). Ein eigenes Objekt wird geteilt, wenn T für shared P steht (F-66).
+mixin Named {
+    string name();
+}
+
+class Circle {
+    import Named;
+public:
+    string name() { return "circle"; }
+}
+
+class K {
+public:
+    static shared Circle? held(bool yes) { return yes ? new Circle() : null; }
+    static string two<T : Named>(T x, T y) { return x.name() + " " + y.name(); }
+    static string three<T>(T[] x, T y) { return "shared"; }
+    static bool look<T>(weak T? x) { return x != null; }
+    static shared T keep<T>(shared T x) { return x; }
+    static void add<T>(mut T[] x, own T y) { x.push(y); }
+}
+
+i32 main(string[] args) {
+    Circle c = new Circle();
+    shared Circle s = new Circle();
+    print("own " + K::two(c, s));
+    shared Circle[] v = [s];
+    print(K::three(v, s) + " " + v[0].name() + " " + s.name());
+    print(K::three(v, c) + " " + v[0].name() + " " + s.name());
+    shared Circle? h = K::held(true);
+    shared Circle? again = K::keep(h);
+    print("held " + (again != null).toString());
+    print("null " + (K::keep(K::held(false)) != null).toString());
+    print("weak " + K::look(h).toString());
+    K::add(mut v, new Circle());
+    print(v.length.toString());
+    return 0;
+}

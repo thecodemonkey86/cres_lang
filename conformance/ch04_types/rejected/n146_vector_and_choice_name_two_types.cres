@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44
+// Aussage: R-4.44/b, R-4.44/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (beide
+// Argumente zählen auf Stufe 1, v nennt i8 und die Auswahl i32, gleich in welcher Reihenfolge).
+class K {
+public:
+    static i64 count<T>(T[] x, T[] y) { return x.length + y.length; }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    i8[] v = [1];
+    print(K::count(v, [1]).toString());
+    print(K::count(v, yes ? [1] : [2]).toString()); // FEHLER
+    return 0;
+}

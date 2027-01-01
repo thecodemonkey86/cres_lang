@@ -60,7 +60,7 @@ py -X utf8 ../cres-compiler/combos.py --transfer          # Entscheidungstabelle
 
 ## Auflösung und Typableitung (`calls/`)
 
-Welche Variante ein Aufruf meint und welche Typargumente er hat, entscheiden R-7.17, R-4.44, R-7.28 und R-10.18. Das Modell folgt diesen Regeln Satz für Satz: Es leitet `T` je Variante ab, gibt jedem Argument einen Rang, streicht Varianten mit unerfüllter Schranke oder Markierung und sucht die beste. Die Reihenfolge der Varianten und der Argumente kommt darin nicht vor. Die Antwort ist die Variante mit dem Typ für `T` oder ein Grund, warum es keine gibt (`none`, `ambiguous`, `infer`, `type`, `bound`, `marker`).
+Welche Variante ein Aufruf meint und welche Typargumente er hat, entscheiden R-7.17, R-4.44, R-7.28 und R-10.18. Das Modell folgt diesen Regeln Satz für Satz: Es leitet `T` je Variante ab, gibt jedem Argument einen Rang, streicht Varianten ohne gültiges Typargument, mit unerfüllter Schranke, `where`-Klausel oder Markierung und sucht die beste. Die Reihenfolge der Varianten und der Argumente kommt darin nicht vor. Die Antwort ist die Variante mit dem Typ für `T` oder ein Grund, warum es keine gibt (`none`, `ambiguous`, `infer`, `type`, `bound`, `marker`).
 
 ```
 py -X utf8 calls/test_model.py                            # Modell gegen die Gegenlesung, die Beispiele der Kapitel, alle Reihenfolgen und den Katalog
@@ -71,8 +71,8 @@ py -X utf8 ../cres-compiler/combos.py --calls --show static/i8,v32/T.Tv
 | Pfad | Zweck |
 |---|---|
 | `calls/table.py` | Argumente, Parametertypen, Aufrufarten und Fälle der Entscheidungstabelle; ihr Programmtext und ihre Ausgabe |
-| `calls/model.py` | das Modell; an jeder Stelle steht die Aussage, der sie folgt. `READINGS` nennt die offenen Fragen (F-57 bis F-68) mit der anderen Lesart |
-| `calls/test_model.py`, `calls/crosscheck.txt` | Prüfung des Modells; 150 Urteile eines Lesers, der nur die Kapitel kannte |
+| `calls/model.py` | das Modell; an jeder Stelle steht die Aussage, der sie folgt. `READINGS` nennt die offenen Fragen mit der anderen Lesart (F-74; F-57 bis F-70 sind entschieden) |
+| `calls/test_model.py`, `calls/crosscheck.txt` | Prüfung des Modells; 270 Urteile von zwei Lesern, die nur die Kapitel kannten |
 
 ## Textform
 

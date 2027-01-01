@@ -1019,7 +1019,7 @@ Laid down on 31.12.2026. The reference model for M68 showed that both checkers d
 
 ## 24ac. Resolution and inference described more precisely (1.1.2027)
 
-Recorded on 1.1.2027 with the reference model of M69. The sentences only clarify the wording of the rules; where a checker deviated from it, it is corrected. What the specification leaves open is in the rule catalog as F-57 to F-70.
+Recorded on 1.1.2027 with the reference model of M69. The sentences only clarify the wording of the rules; where a checker deviated from it, it is corrected. What the specification leaves open is in the rule catalog as F-57 to F-70 (decided in §24ad).
 
 - [E] R-7.17: An array literal is measured against a vector, an array of matching length or a slice, a tuple literal against a tuple with the same number of elements. The old sentence named both together and left open whether a tuple literal fits a vector.
 - [E] R-7.17: If the markings drop all fitting variants, only these count again, not also those whose type does not fit. Satisfying a marking means, besides R-5.3, also V-9 and R-4.41: an `own` parameter takes no shared value, and a `weak` reference arises only from `shared` or `weak`. For a choice, every branch must be able to.
@@ -1028,6 +1028,25 @@ Recorded on 1.1.2027 with the reference model of M69. The sentences only clarify
 - [E] R-7.17, R-8.9: If a choice fits only through its ends, these still need a common type.
 - [E] R-4.44: Two types on the same stage are an error even if one could be converted into the other. The old reason (“there is no conversion between them”) was wrong, because on a later stage there is one. An argument without a type of its own names none, even if a part of it has one (`(n, null)`); a narrowed variable counts with its narrow type.
 - [E] R-6.18, R-8.9: A fallback that fits neither `T` nor `T?` is an error (laid down on 8.12.2026), even if both sides would fit the type of the target: `Shape c = d ?? new Square();` with `Disc? d`. Both checkers had accepted this with a target type and rejected it without one, so the same argument was valid with one variant and not with two. No program of the suite, the compiler and the libraries depended on it.
+
+## 24ad. Open questions on resolution and inference decided (1.1.2027)
+
+Decided on 1.1.2027: F-57 to F-70 of the rule catalog, proposal (a) in each case. For F-57, F-63 to F-66 and F-68, the text now says what both checkers did already; the others change verdicts.
+
+- [E] F-57, R-4.40: If `S` can be converted to `T`, so can `S?` to `T?`, with the same rank.
+- [E] F-58, R-7.17, R-4.51: A generic variant also drops out if its `T` cannot be derived or is not an allowed type argument, as long as another one fits. With `f<T>(T x)` and `f(Slice<i32>? x)`, `f(v[0..1])` chooses the second; until now this was an error. If no other fits, it stays one (R-4.51).
+- [E] F-59, R-4.44: A choice that only number literals can come from counts like a number literal in the inference, also in a literal and as the result of a lambda. `f(b, yes ? 1 : 2)` with `i8 b` gives `T = i8` like `f(b, 1)`. With an end `null` the choice stays a value of type `i32?`.
+- [E] F-60, R-4.44: For `Equatable<T>` and `Comparable<T>`, numbers and strings name their type, a number literal its default type. They have fitted there since F-48; only `T` could not be inferred.
+- [E] F-61, R-7.28, R-4.44: Two arguments on one stage with different types are an error even if one of them is only borrowed and shared. A shared `P` is compatible with `P` and with `shared P`, however. For `shared T` and `weak T` the form of the parameter absorbs that of the argument, also under `?`: `shared Circle?` names `Circle?` there instead of `shared Circle?`.
+- [E] F-62, R-4.44: Each element of a tuple literal counts like an argument of its own. `f((1, l))` with `i64 l` gives `T = i64` and was an error until now; `f((l, b))` with `i8 b` is one now and was allowed until now. The order of the elements thus matters as little as that of the arguments.
+- [E] F-63 to F-65, R-7.17: A tie means that neither of the two variants is better for any argument. Parameter types that are equal after the insertion decide nothing, and vectors and tuples are not compared by their parts. For literals only the elements count for the rank.
+- [E] F-66, R-7.28, R-4.52, V-9: If `T` stands for `shared P`, an object owned by the caller may go to a parameter `T`; it becomes shared. A borrowed one may not (R-5.3).
+- [E] F-67, R-7.17, R-7.30: A variant whose `where` clause the receiver does not satisfy drops out like one whose own constraint is violated.
+- [E] F-68, R-7.24: A value of the type parameter `T` fits the mixins of its constraints and those they import, with rank 2.
+- [E] F-69, R-7.16, R-7.13, R-7.21: Parameter lists are equal if they differ only in the names, order, number or constraints of the type parameters. `f<T, U>(T x, U y)` beside `f<A, B>(B x, A y)` and `f<T, U>(T x)` beside `f<T>(T x)` are thus errors at the declaration; until now they were allowed, and no call could tell them apart. The same holds for a method and the inherited one and for methods with a body from mixins. A method can override only with as many type parameters in the same order. `f(i64[] x)` beside `f(shared i64[] x)` stays allowed.
+- [E] F-70, R-7.17: `null` on the left of `??` is not an end of the choice, because it is never its value. `f((b ? 1 : null) ?? 2)` thus finds `f(ui8)` even beside `f(string)`.
+- Consequence: of the 121,481 cases of the table that existed before, 914 are newly allowed and 64 newly rejected; 72 mean another variant or another `T`. Newly rejected are tuple literals with two types for `T` (F-62) and choices of number literals in calls that have always been ambiguous with a literal in their place (F-59). Added to these are parameter lists by F-69 and two arguments that name different types on stage 1: with `i8[] v`, `f<T>(T[] x, T[] y)` was allowed as `f(v, yes ? [1] : [2])` until now and an error with the arguments swapped, contrary to R-4.44. A call means another variant mostly if a generic one with `Equatable<T>` comes into question only now (F-60): with `f(i64? x)` and `f<T>(Equatable<T> x)`, `f(1)` chooses the second, because rank 2 is better than rank 3. No program of the suite, the compiler and the libraries depended on any of these places.
+- What turned up anew and is left open by the specification is recorded as F-71 to F-75 in the rule catalog.
 
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 

@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-7.30, R-4.51, R-7.26
+// Aussage: R-7.17/j, R-7.17/t
+// Erwartet: Ausgabe "slice 1\nslice 0\nany\nwide\nnarrow\nwide"; Exit-Code 0
+// Eine Variante scheidet aus, wenn sich ihr Typargument nicht ableiten lässt oder nicht erlaubt ist (F-58) und wenn
+// der Empfänger ihre where-Klausel nicht erfüllt (F-67), solange eine andere passt.
+abstract class Shape {
+public:
+    abstract string name();
+}
+
+class Circle : Shape {
+public:
+    override string name() { return "circle"; }
+}
+
+class K {
+public:
+    static string f<T>(T x) { return "any"; }
+    static string f(Slice<i32>? x) { return "slice " + (x == null ? -1 : x.length).toString(); }
+    static string g<T>(T[] x) { return "vector"; }
+    static string g(Slice<i32> x) { return "slice " + x.length.toString(); }
+}
+
+class Q<T> {
+public:
+    string f(i32 x) where T : Copyable { return "narrow"; }
+    string f(i64 x) { return "wide"; }
+}
+
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    print(K::f(v[0..1]));
+    print(K::g([]));
+    print(K::f("a"));
+    Q<Circle> q = new Q<Circle>();
+    print(q.f(1));
+    Q<i64> r = new Q<i64>();
+    print(r.f(1));
+    i64 l = 9;
+    print(r.f(l));
+    return 0;
+}

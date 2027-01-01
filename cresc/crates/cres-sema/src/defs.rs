@@ -2743,7 +2743,9 @@ impl Program {
     /// Was der Methode `m` fehlt, um `b` zu überschreiben (R-7.13).
     fn override_problem(&self, m: &MethodInfo, b: &MethodInfo) -> Option<&'static str> {
         let am = aligned_to(m, b);
-        if !same_params(&b.params, &am.params) || b.mut_this != m.mut_this {
+        if m.tparams.len() != b.tparams.len() || !same_param_types_of(b, m) {
+            Some("overrides a method with different type parameters")
+        } else if !same_params(&b.params, &am.params) || b.mut_this != m.mut_this {
             Some("overrides a method with different borrowing")
         } else if b.ret != am.ret && !b.ret.ty().is_error() && !am.ret.ty().is_error() {
             Some("overrides a method with a different return type")
@@ -3081,10 +3083,12 @@ impl Program {
                     }
                     break;
                 }
-                if !same_param_types_of(o, m) {
+                if !same_lists(o, m) {
                     continue;
                 }
-                let msg = if !same_signature(o, m) {
+                let msg = if !same_param_types_of(o, m) {
+                    "differs only in its type parameters"
+                } else if !same_signature(o, m) {
                     "differs only in the ownership or borrowing of its parameters"
                 } else if o.ret != aligned_to(m, o).ret {
                     "differs only in return type"
@@ -3253,10 +3257,13 @@ impl Program {
             .collect();
         for m in d.methods.iter().filter(|m| !m.is_static) {
             // eine statische ist schon gemeldet (R-7.16)
-            let base_m = inherited.iter().find(|b| !b.is_static && b.name == m.name && b.tparams.len() == m.tparams.len() && same_param_types(&b.params, &aligned_to(m, b).params));
+            let like_m = |b: &&MethodInfo| !b.is_static && b.name == m.name;
+            let in_place = |b: &MethodInfo| b.tparams.len() == m.tparams.len() && same_param_types_of(b, m);
+            let base_m = inherited.iter().filter(like_m).find(|b| in_place(b)).or_else(|| inherited.iter().filter(like_m).find(|b| same_lists(b, m)));
             // eine Fassung mit Rumpf geht einer Anforderung vor, gleich in welcher Reihenfolge die
-            // Mixins importiert sind (R-7.21)
-            let fits = |b: &&MethodInfo| b.name == m.name && b.tparams.len() == m.tparams.len() && same_param_types_of(b, m);
+            // Mixins importiert sind (R-7.21); eine Anforderung verlangt genau die Typ-Parameter
+            // ihrer Methode (R-7.20)
+            let fits = |b: &&MethodInfo| b.name == m.name && (in_place(b) || b.has_body && same_lists(b, m));
             let mix_m = mixin_methods.iter().filter(fits).find(|b| b.has_body).or_else(|| mixin_methods.iter().find(fits));
             // R-7.21: Die eigene Fassung tritt für jede Mixin-Methode mit Rumpf ein und muss deshalb
             // zu jeder passen wie eine überschreibende Methode (R-7.13, V-8.2)
@@ -3309,7 +3316,7 @@ impl Program {
                 let map = self.subst_map(*md, args);
                 for m in self.defs[*md].methods.clone().into_iter().filter(|m| m.has_body) {
                     let m = m.subst(&map);
-                    let same = |o: &MethodInfo| o.name == m.name && same_param_types_of(o, &m);
+                    let same = |o: &MethodInfo| o.name == m.name && same_lists(o, &m);
                     let conflict = bodies.iter().zip(&body_tys).any(|((o, _), ot)| (o.owner != m.owner || *ot != t) && same(o));
                     let resolved = d.methods.iter().any(|c| same(c) && c.modifier == Some(MethodModifier::Override));
                     if conflict && !resolved {
@@ -3319,7 +3326,7 @@ impl Program {
                     // eine geerbte Methode mit Rumpf ebenso; ein Mixin, das schon die Basisklasse
                     // hat, bringt nichts Neues mit (R-7.20)
                     if let (false, false, Some(b)) = (known, resolved, &d.base) {
-                        if !inherited_tys.contains(&t) && self.methods_of(b, &m.name).iter().any(|c| c.has_body && !c.is_static && same_param_types_of(c, &m)) {
+                        if !inherited_tys.contains(&t) && self.methods_of(b, &m.name).iter().any(|c| c.has_body && !c.is_static && same_lists(c, &m)) {
                             self.error(file, *ispan, "R-7.21", format!("{} is provided by a mixin and inherited from the base class", m.name));
                         }
                     }
@@ -3610,6 +3617,25 @@ pub fn same_param_types_of(a: &MethodInfo, b: &MethodInfo) -> bool {
         return same_param_types(&a.params, &b.params);
     }
     a.params.len() == b.params.len() && same_param_types(&a.params, &aligned_to(b, a).params)
+}
+
+/// Haben `a` und `b` dieselbe Parameterliste (R-7.16)? Namen, Reihenfolge, Zahl und Schranken der
+/// Typ-Parameter zählen dabei nicht: `f<T, U>(T x, U y)` und `f<A, B>(B x, A y)` sind gleich, ebenso
+/// `f<T>(T x)` und `f<T, U>(T x)`.
+pub fn same_lists(a: &MethodInfo, b: &MethodInfo) -> bool {
+    // die Typ-Parameter der Methode, wie sie in ihrer Liste zuerst vorkommen
+    let used = |m: &MethodInfo| {
+        let mut out: Vec<ParamId> = Vec::new();
+        for p in m.params.iter().flat_map(|p| p.ty.params()) {
+            if m.tparams.contains(&p) && !out.contains(&p) {
+                out.push(p);
+            }
+        }
+        out
+    };
+    let (x, y) = (used(a), used(b));
+    let map: HashMap<ParamId, Ty> = y.iter().zip(&x).map(|(&p, &q)| (p, Ty::Param(q))).collect();
+    same_param_types_of(a, b) || x.len() == y.len() && same_param_types(&a.params, &b.subst(&map).params)
 }
 
 #[cfg(test)]

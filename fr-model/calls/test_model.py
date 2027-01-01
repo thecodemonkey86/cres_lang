@@ -2,7 +2,7 @@
 
 Run:  python -X utf8 fr-model/calls/test_model.py
 
-  (a) crosscheck.txt: what an independent reader of the specification expected for 150 cases of the table
+  (a) crosscheck.txt: what two independent readers of the specification expected for 150 and 120 cases of the table
   (b) the examples of R-4.44, R-7.17, R-7.28 and R-10.18, as cases of the table
   (c) no order counts: the variants in another order, and the arguments together with their parameters
   (d) every open question has a case that depends on it, and the smallest of them are the ones in the catalog
@@ -47,7 +47,7 @@ def answer(case, readings=()):
 
 def crosscheck():
     for ln in open(os.path.join(HERE, "crosscheck.txt"), encoding="utf-8"):
-        if ln.startswith("#"):
+        if ln.startswith("#") or not ln.strip():
             continue
         cid, want = ln.rstrip("\n").split(None, 1)
         want, _, other = want.partition("  ! ")
@@ -113,6 +113,45 @@ R-7.28  static/dual/Tsrc                   infer
 R-7.28  static/lam/T                       ok 1 T=Func<i32>
 R-7.28  static/lamvoid/Tfn                 infer
 R-7.28  static/lamin/Tfin                  ok 1 T=i32
+R-4.40  static/i32q/i64q                   ok 1
+R-4.40  static/circleq/shapeq              ok 1
+R-7.17  static/empty/Tv+s32                ok 2
+R-7.17  static/slice/T+s32q                ok 2
+R-7.17  static/slice/T                     bound
+R-4.44  static/i8,cond/T.T                 ok 1 T=i8
+R-4.44  static/i8,condbig/T.T              type
+R-4.44  static/i8,condnull/T.Tq            infer
+R-4.44  static/i32/Teq                     ok 1 T=i32
+R-4.44  static/str/Tord                    ok 1 T=string
+R-4.44  static/bool/Teq                    ok 1 T=bool
+R-4.44  static/bool/Tord                   infer
+R-4.44  static/lit,i8/Teq.T                ok 1 T=i32
+R-4.44  static/list/Tveq                   ok 1 T=i32
+R-4.44  static/shape,h-shared/T.T          infer
+R-7.28  static/h-own,h-shared/T.T          ok 1 T=Circle
+R-7.28  static/h-vecshared,h-shared/Tv.T   ok 1 T=shared Circle
+R-7.28  static/h-sharedq/shared:T          ok 1 T=Circle?
+R-7.28  static/h-sharedq/weak:T            type
+R-7.28  static/h-sharedq/weak:Tq           ok 1 T=Circle
+R-7.28  static/circleq/Tq                  ok 1 T=Circle
+R-4.44  static/pairll/Tpp                  ok 1 T=i64
+R-4.44  static/pairlb/Tpp                  infer
+R-4.44  static/pairbl/Tpp                  infer
+R-4.44  static/pairnull/Tpq                ok 1 T=i64
+R-4.44  static/pairnull,tupq/T.T           ok 1 T=(i64, string?)
+R-7.17  static/lit,lit/T.hash+hash.i32     ambiguous
+R-7.17  static/lit,lit/hash.i32+eq32.i64   ok 1
+R-7.17  static/list/T+Tv                   ambiguous
+R-7.17  static/listn/v64+a64               ambiguous
+R-7.17  static/h-vecshared,h-own/Tv.T      ok 1 T=shared Circle
+R-7.17  static/h-vecshared,h-lent/Tv.T     marker
+R-7.17  where/lit/i32+i64                  ok 2
+R-7.17  holds/lit/i32+i64                  ok 1
+R-7.17  where/lit/i32                      bound
+R-7.24  bound/tx/Teq                       ok 1 T=T
+R-7.24  bound/tx/hash                      type
+R-7.17  static/elsenull/ui8+str            ok 1
+R-7.17  static/condnull/ui8+str            none
 """
 
 
@@ -127,7 +166,7 @@ def examples():
 def orders(count=3000):
     rnd = random.Random(690)
     cases = [c for cs in table.all_cases("push").values() for c in cs]
-    for c in rnd.sample([c for c in cases if len(c.variants) > 1 and c.call not in ("hidden", "inherited", "imported")], count):
+    for c in rnd.sample([c for c in cases if len(c.variants) > 1 and c.call not in ("hidden", "inherited", "imported", "where", "holds")], count):
         kind, *rest = model.judge(c)
         for order in itertools.permutations(range(len(c.variants))):
             k2, *rest2 = model.judge(Case(c.call, c.args, [c.variants[i] for i in order]))
@@ -140,14 +179,7 @@ def orders(count=3000):
 # ---- (d)
 
 QUESTIONS = {                       # reading -> (smallest case, answer today, answer with the reading)
-    "nullable": ("static/i32q/i64q", "ok 1", "type"),
-    "choice": ("static/i64,cond/T.T", "infer", "ok 1 T=i64"),
-    "literal": ("static/listn/v64+a64", "ambiguous", "ok 1"),
-    "mixin": ("static/i32/Teq", "infer", "ok 1 T=i32"),
-    "tie": ("static/lit,lit/T.hash+hash.i32", "ambiguous", "ok 2"),
-    "form": ("static/h-sharedq/shared:T", "ok 1 T=shared Circle?", "ok 1 T=Circle?"),
-    "tuple": ("static/pairll/Tpp", "type", "ok 1 T=i64"),
-    "open": ("bound/tx/eqT", "ok 1 T=T", "type"),
+    "fallback": ("static/elseobj/shape", "ok 1", "type"),
 }
 
 
@@ -158,7 +190,6 @@ def questions():
         for name, text in model.READINGS.items():
             check("d", f"{name}: its question is in {os.path.basename(catalog)}", text.split(":")[0] in asked, True)
     for name, (cid, today, other) in QUESTIONS.items():
-        cid = cid.replace("eqT", "Teq")
         check("d", f"{name}: {cid} today", answer(parse(cid)), today)
         check("d", f"{name}: {cid} with the reading", answer(parse(cid), [name]), other)
         check("d", f"{name}: {cid} depends on it", name in model.depends(parse(cid)), True)
@@ -181,6 +212,10 @@ static/lamn/fn64+str           1 9
 static/lamvoid/fnvoid+str      1 done
 static/i64,lit/T.T             1 9 1
 static/circle/T+str            1
+static/elsenull/ui8+str        1 1
+static/slice/T+s32q            2 [ 1 ]
+static/i8,cond/T.T             1 5 1
+where/lit/i32+i64              2 1
 ctor/str/i64+str               2 s
 """
 

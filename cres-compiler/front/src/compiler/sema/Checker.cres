@@ -3980,8 +3980,12 @@ private:
 
     // Nimmt das Ziel to den Wert from nicht, weil es weak ist und from ein eigenes Objekt (V-6, V-13)?
     bool ownAtWeak(i64 from, i64 to) {
-        bool weakTarget = types.kind(to) == TK::Weak || (types.kind(to) == TK::Nullable && types.kind(types.arg(to, 0)) == TK::Weak);
-        return weakTarget && types.kind(from) != TK::Null && types.kind(from) != TK::Nullable && types.kind(from) != TK::Shared && types.kind(from) != TK::Weak;
+        bool nullable = types.kind(to) == TK::Nullable && types.kind(types.arg(to, 0)) == TK::Weak;
+        if (!nullable && types.kind(to) != TK::Weak) {
+            return false;
+        }
+        i64 f = nullable && types.kind(from) == TK::Nullable ? types.arg(from, 0) : from;
+        return types.kind(f) != TK::Null && types.kind(f) != TK::Nullable && types.kind(f) != TK::Shared && types.kind(f) != TK::Weak;
     }
 
     string mismatchRule(i64 from, i64 to) mut {
@@ -6728,7 +6732,7 @@ private:
                 el = types.arg(exp, 0);
             } else if (types.kind(exp) == TK::Nullable) {
                 i64 x = types.unformed(types.arg(exp, 0));
-                if (types.kind(x) == TK::Vector || types.kind(x) == TK::Array) {
+                if (types.kind(x) == TK::Vector || types.kind(x) == TK::Array || types.kind(x) == TK::Slice) {
                     el = types.arg(x, 0);
                 }
             }
@@ -8334,18 +8338,38 @@ private:
         }
         for (i64 i = 0; i < w.params.length; i++) {
             i64 arg = w.args[i];
-            if (types.isError(arg)) {
+            if (!whereFails(arg, w.cons[i])) {
                 continue;
             }
             if (w.cons[i] < 0) {
-                if (!p.satisfiesNew(types, arg)) {
-                    err(line, col, "R-7.25", show(arg) + " has no accessible parameterless constructor (new()), required by " + m.name);
-                }
-            } else if (!p.satisfies(mut types, arg, w.cons[i])) {
+                err(line, col, "R-7.25", show(arg) + " has no accessible parameterless constructor (new()), required by " + m.name);
+            } else {
                 string why = p.transferBlocker(mut types, arg, w.cons[i]);
                 err(line, col, "R-7.26", show(arg) + " does not satisfy " + show(w.cons[i]) + ", required by " + m.name + why);
             }
         }
+    }
+
+    // Verletzt das Typargument arg des Empfängers die Schranke con (-1: new()) einer where-Klausel?
+    bool whereFails(i64 arg, i64 con) mut {
+        if (types.isError(arg)) {
+            return false;
+        }
+        return con < 0 ? !p.satisfiesNew(types, arg) : !p.satisfies(mut types, arg, con);
+    }
+
+    // Erfüllt der Empfänger die where-Klausel von m (R-7.30)? Ohne Meldung.
+    bool whereHolds(MethodInfo m) mut {
+        ref WhereInfo? w = m.wh;
+        if (w == null) {
+            return true;
+        }
+        for (i64 i = 0; i < w.params.length; i++) {
+            if (whereFails(w.args[i], w.cons[i])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     i64 staticCall(Node callee, Node args, i32 line, i32 col) mut {
@@ -8637,7 +8661,14 @@ private:
                 }
             }
         }
-        return new ArgShape(0, probeArg(x));
+        (i64 t, i64 errors) = remembered(x, -1, Checker::PLAIN);
+        string whole = Checker::unparenKind(x);
+        if (errors > 0 && (whole == "cond" || whole == "coalesce")) {
+            // eine Auswahl, die ohne Zusammenhang ein Fehler ist ((b ? null : 1) ?? 3000000000):
+            // dann zählen die Enden (rankArg)
+            return new ArgShape(0, types.error());
+        }
+        return new ArgShape(0, t);
     }
 
     // Text eines Zahlliterals ohne Vorzeichen und Klammern
@@ -8647,11 +8678,17 @@ private:
 
     // Rang des Arguments e mit der Form a (R-7.17); -1: passt nicht. Ein Vektor- oder Tupelliteral
     // zählt nach seinen Elementen, denn es passt sich an den Parameter an; bei ?:, ?? und Klammern
-    // zählen die Enden, wenn der Typ des Ganzen ohne Zusammenhang nicht passt (b ? 0 : 1). Es gilt
-    // jeweils der schlechteste Rang.
+    // zählen die Enden, wenn das Ganze ohne Zusammenhang keinen Typ hat oder dieser nicht passt
+    // (b ? 0 : 1). Es gilt jeweils der schlechteste Rang.
     i32 rankArg(Node e, ArgShape a, i64 pty) mut {
         bool literal = e.kind == "array" || e.kind == "tuple";
-        if (!literal) {
+        bool choice = e.kind == "paren" || e.kind == "cond" || e.kind == "coalesce";
+        bool byParts = literal || choice && a.kind == 0 && types.isError(a.ty);
+        if (byParts && types.kind(types.core(pty)) == TK::Named && Checker::numberChoice(e, true) >= 0) {
+            // Ein Mixin nimmt jede Zahl mit ihrem Standardtyp; an ihm bleibt ein Fehler in ?? einer, auch neben null
+            return -1;
+        }
+        if (!byParts) {
             i32 r = rank(a, pty);
             if (r >= 0) {
                 return r;
@@ -8667,7 +8704,7 @@ private:
             return 0;
         }
         i64 n = e.kids.length;
-        bool fits = e.kind == "paren" || e.kind == "cond" || e.kind == "coalesce";
+        bool fits = choice;
         if (e.kind == "array") {
             bool sized = k == TK::Array && (types.size(pt) < 0 || types.size(pt) == n);
             fits = k == TK::Vector || k == TK::Slice || sized;
@@ -8682,14 +8719,43 @@ private:
         for (i64 i = e.kind == "cond" ? 1 : 0; i < n; i++) {
             ref Node x = e.kids[i];
             i64 t = !literal ? pty : types.arg(pt, e.kind == "tuple" ? i : 0);
-            ArgShape s = shapeOf(x);
-            i32 r = rankArg(x, s, t);
+            i32 r = 0;
+            if (e.kind == "coalesce" && i == 0) {
+                r = rankLeft(x, t);
+            } else {
+                ArgShape s = shapeOf(x);
+                r = rankArg(x, s, t);
+            }
             if (r < 0) {
                 return -1;
             }
             worst = worst.max(r);
         }
         return worst;
+    }
+
+    // Rang der linken Seite von ?? (R-7.17): null zählt dort nicht, denn es ist nie der Wert des
+    // Ganzen. Das ? eines Werts stört nicht: Passt er ohne es, passt schon der Typ des Ganzen.
+    i32 rankLeft(Node e, i64 pty) mut {
+        if (e.kind == "paren") {
+            return rankLeft(e.kids[0], pty);
+        }
+        if (e.kind == "null") {
+            return 0;
+        }
+        if (e.kind != "cond" && e.kind != "coalesce") {
+            ArgShape s = shapeOf(e);
+            return rankArg(e, s, pty);
+        }
+        i64 first = e.kind == "cond" ? 1 : 0;
+        i32 a = rankLeft(e.kids[first], pty);
+        i32 b = rankLeft(e.kids[first + 1], pty);
+        return a < 0 || b < 0 ? -1 : a.max(b);
+    }
+
+    // Ist t ein Verweis weak (P?), der selbst nie null ist?
+    bool weakNullable(i64 t) {
+        return types.kind(t) == TK::Weak && types.kind(types.unformed(t)) == TK::Nullable;
     }
 
     // R-7.17: Lassen die Markierungen der Parameter von m diese Argumente zu? mut steht am Argument
@@ -8891,6 +8957,10 @@ private:
             nullable = true;
         }
         i32 r = 0;
+        if (weakNullable(pty) && (a.kind == 3 || a.kind == 0 && types.kind(a.ty) == TK::Nullable)) {
+            // R-7.28: In weak T mit T = P? hat ein Wert, der null sein kann, keinen Platz
+            return -1;
+        }
         if (a.kind == 3) {
             if (nullable || types.isError(pty)) {
                 return 0;
@@ -9074,7 +9144,7 @@ private:
                 rl.r.push(r);
             }
             if (fits) {
-                rl.boundsOk = boundsHold(m0, args, shapes);
+                rl.boundsOk = boundsHold(m0, args, shapes) && whereHolds(m);
                 viable.push(m);
                 ranks.push(rl);
             }
@@ -9086,7 +9156,8 @@ private:
                 ranks = [];
             }
             // R-7.17: Unter denen, die passen, scheidet eine Variante aus, deren Typargumente ihre Schranken
-            // nicht erfüllen, solange eine andere bleibt; bleibt keine, meldet die Prüfung unten die Schranke.
+            // nicht erfüllen oder nicht erlaubt sind oder deren where-Klausel der Empfänger nicht erfüllt,
+            // solange eine andere bleibt; bleibt keine, meldet die Prüfung unten, was fehlt.
             bool[] bounds = [];
             for (RankList rl : ranks) {
                 bounds.push(rl.boundsOk);
@@ -9437,21 +9508,26 @@ private:
     //
     // 0. Argumente, deren Typ genau gelten muss, weil T im Parametertyp unter einem anderen Typ
     //    steht (Box<T>, T[], Funktionstypen), und die Parametertypen eines Lambdas: Aus
-    //    f<T>(T n, Box<T> b) mit i8 und Box<i64> wird T = i64.
-    // 1. Array- und Tupel-Literale an solchen Stellen ([x, 1]; Typ nach R-4.32) und das Ergebnis eines
-    //    Lambdas (R-10.3), wenn für T etwas anderes als eine Zahl darin steht.
+    //    f<T>(T n, Box<T> b) mit i8 und Box<i64> wird T = i64. An Equatable<T> und Comparable<T>
+    //    nennen auch Zahlen und Strings ihren Typ, ein Literal seinen Standardtyp.
+    // 1. Array- und Tupel-Literale an solchen Stellen ([x, 1]; Typ nach R-4.32, ein Tupel-Literal
+    //    Element für Element) und das Ergebnis eines Lambdas (R-10.3), wenn für T etwas anderes als
+    //    eine Zahl darin steht.
     // 2. Argumente mit festem Typ zu T oder T?.
     // 3. Davon die nur geliehenen vom Typ shared P. Übernimmt der Parameter den Wert, gehört shared
     //    zum Typ (id<R>(own R a) mit shared P: R = shared P); leiht er ihn, genügt P.
     // 4. Lambdas zu T mit ihrem ganzen Funktionstyp (R-10.4).
-    // 5. Zahlliterale, auch in Array- und Tupel-Literalen und als Ergebnis eines Lambdas, alle
-    //    zusammen (widestNumber).
+    // 5. Zahlliterale, auch in einer Auswahl, in Array- und Tupel-Literalen und als Ergebnis eines
+    //    Lambdas, alle zusammen (widestNumber).
     //
-    // Nennt ein Schritt verschiedene Typen, ist T nicht ableitbar (f<T>(T a, T b) mit i8 und i64); im
-    // Schritt 0 passt dann ein Argument nicht. Was erst ein späterer Schritt nennt, wird umgewandelt
-    // oder passt sich an.
+    // Ein Argument, das erst mit einem Zusammenhang einen Typ hat ((n, null)), nennt keinen. Nur wenn
+    // kein anderes T nennt, steht sein unfertiger Typ da, damit die Prüfung es meldet.
+    //
+    // Nennt ein Schritt verschiedene Typen, ist T nicht ableitbar (f<T>(T a, T b) mit i8 und i64). Was
+    // erst ein späterer Schritt nennt, wird umgewandelt oder passt sich an.
     Subst inferMap(MethodInfo m, Node args, ArgShape[] shapes) mut {
         Subst map = new Subst();
+        Subst unfinished = new Subst();
         // Zahl der Einträge aus einem früheren Schritt; 2 und 3 zählen als einer
         i64 before = 0;
         for (i32 step = 0; step < 5; step++) {
@@ -9480,6 +9556,20 @@ private:
                 i64 at = -1;
                 if (typed) {
                     at = shapes[i].ty;
+                    i64 declared = m.params[i].ty;
+                    if (types.kind(declared) == TK::Nullable) {
+                        declared = types.arg(declared, 0);
+                    }
+                    bool formed = types.kind(declared) == TK::Shared || types.kind(declared) == TK::Weak;
+                    if (loose && formed && types.kind(at) == TK::Nullable) {
+                        // R-7.28: shared T und weak T nehmen die Form des Arguments auf, auch unter ?
+                        i64 bare = types.unformed(types.arg(at, 0));
+                        at = types.nullable(bare);
+                    }
+                } else if (!loose && shapes[i].kind == 1) {
+                    at = types.ofPrim(Num::defaultInt(shapes[i].neg, shapes[i].mag));
+                } else if (!loose && shapes[i].kind == 2) {
+                    at = types.ofPrim("f64");
                 } else if (given || lambda && shapes[i].lret >= 0) {
                     i64 result = given ? types.error() : shapes[i].lret;
                     at = lambdaType(shapes[i], result);
@@ -9487,23 +9577,23 @@ private:
                 if (at < 0) {
                     continue;
                 }
+                Subst named = new Subst();
                 if (step == 0) {
-                    unify(m.params[i].ty, at, m.tparams, true, mut map);
-                    continue;
+                    unify(m.params[i].ty, at, m.tparams, true, mut named);
+                } else {
+                    namedBy(m.params[i].ty, at, x, m.tparams, !lent || !loose, mut named);
                 }
-                Subst probe = new Subst();
-                unify(m.params[i].ty, at, m.tparams, !lent || !loose, mut probe);
-                for (i64 q = 0; q < probe.keys.length; q++) {
-                    if (literal && widestNumber(m.params[i].ty, x, probe.keys[q]) >= 0) {
-                        // nur Zahlen in dem Literal: Schritt 5
+                for (i64 q = 0; q < named.keys.length; q++) {
+                    if (types.unfinished(named.vals[q])) {
+                        unfinished.keys.push(named.keys[q]);
+                        unfinished.vals.push(named.vals[q]);
                         continue;
                     }
-                    i64 at0 = Program::indexOfInt(map.keys, probe.keys[q]);
+                    i64 at0 = Program::indexOfInt(map.keys, named.keys[q]);
                     if (at0 < 0) {
-                        map.keys.push(probe.keys[q]);
-                        map.vals.push(probe.vals[q]);
-                    } else if (at0 >= before && map.vals[at0] != probe.vals[q]
-                        && !(lent && types.unformed(map.vals[at0]) == types.unformed(probe.vals[q]))) {
+                        map.keys.push(named.keys[q]);
+                        map.vals.push(named.vals[q]);
+                    } else if (at0 >= before && map.vals[at0] != named.vals[q] && !(lent && map.vals[at0] == types.wrap(TK::Shared, named.vals[q]))) {
                         // zwei feste Typen für denselben Typ-Parameter: nicht ableitbar (R-4.44)
                         map.vals[at0] = types.simple(TK::Void);
                     }
@@ -9521,13 +9611,74 @@ private:
             if (widest > 0) {
                 map.keys.push(tp);
                 map.vals.push(types.ofPrim(widest == 3 ? "f64" : (widest == 2 ? "i64" : "i32")));
+                continue;
+            }
+            i64 open = Program::indexOfInt(unfinished.keys, tp);
+            if (open >= 0) {
+                map.keys.push(tp);
+                map.vals.push(unfinished.vals[open]);
             }
         }
         return map;
     }
 
+    // Was das Argument e vom Typ at an einem Parameter vom Typ param nennt (R-4.44), ohne die
+    // Typ-Parameter, für die nur Zahlen darin stehen. Ein Tupel-Literal nennt es Element für Element;
+    // ein Typ-Parameter kann in named dann mehrfach stehen.
+    void namedBy(i64 param, i64 at, Node e, i64[] tps, bool formed, mut Subst named) mut {
+        if (e.kind == "paren") {
+            namedBy(param, at, e.kids[0], tps, formed, mut named);
+            return;
+        }
+        i64 inner = types.unformed(param);
+        if (types.kind(inner) == TK::Nullable) {
+            inner = types.unformed(types.arg(inner, 0));
+        }
+        i64 whole = types.unformed(at);
+        if (e.kind == "tuple" && types.kind(inner) == TK::Tuple && types.kind(whole) == TK::Tuple && types.nargs(inner) == e.kids.length) {
+            for (i64 i = 0; i < e.kids.length; i++) {
+                i64 part = types.arg(inner, i);
+                i64 value = types.arg(whole, i);
+                namedBy(part, value, e.kids[i], tps, true, mut named);
+            }
+            return;
+        }
+        Subst probe = new Subst();
+        unify(param, at, tps, formed, mut probe);
+        for (i64 q = 0; q < probe.keys.length; q++) {
+            if (widestNumber(param, e, probe.keys[q]) < 0) {
+                named.keys.push(probe.keys[q]);
+                named.vals.push(probe.vals[q]);
+            }
+        }
+    }
+
+    // Der weiteste Typ unter den Zahlliteralen, aus denen e auch über ?: und ?? nur kommen kann
+    // (R-4.44), wie bei widestNumber. left: e steht links von ??, und null zählt nicht.
+    static i32 numberChoice(Node e, bool left) {
+        if (e.kind == "paren") {
+            return Checker::numberChoice(e.kids[0], left);
+        }
+        if (e.kind == "cond" || e.kind == "coalesce") {
+            i64 first = e.kind == "cond" ? 1 : 0;
+            i32 a = Checker::numberChoice(e.kids[first], left || e.kind == "coalesce");
+            i32 b = Checker::numberChoice(e.kids[first + 1], left);
+            return a < 0 || b < 0 ? -1 : a.max(b);
+        }
+        if (e.kind == "null" && left) {
+            return 0;
+        }
+        i32 number = Checker::literalKind(e);
+        if (number == 1) {
+            (bool neg, ui64 mag) = Checker::literalInfo(e);
+            return Num::defaultInt(neg, mag) == "i64" ? 2 : 1;
+        }
+        return number == 2 ? 3 : -1;
+    }
+
     // Der weiteste Typ unter den Zahlliteralen, die in e an den Stellen von tp im Parametertyp stehen,
-    // auch in Array- und Tupel-Literalen und als Ergebnis eines Lambdas mit Ausdrucksrumpf (R-4.44):
+    // auch in einer Auswahl, in Array- und Tupel-Literalen und als Ergebnis eines Lambdas mit
+    // Ausdrucksrumpf (R-4.44):
     // 0 keines, 1 i32, 2 i64 (eines passt nicht in i32), 3 f64 (ein Gleitkommaliteral); -1: Dort steht
     // auch etwas anderes als eine Zahl oder null.
     i32 widestNumber(i64 param0, Node e, i64 tp) {
@@ -9552,12 +9703,7 @@ private:
             }
         }
         if (k == TK::Param && types.idOf(param) == tp) {
-            i32 number = Checker::literalKind(e);
-            if (number == 1) {
-                (bool neg, ui64 mag) = Checker::literalInfo(e);
-                return Num::defaultInt(neg, mag) == "i64" ? 2 : 1;
-            }
-            return number == 2 ? 3 : (e.kind == "null" ? 0 : -1);
+            return e.kind == "null" ? 0 : Checker::numberChoice(e, false);
         }
         bool list = e.kind == "array" && (k == TK::Vector || k == TK::Slice || k == TK::Array);
         if (!list && !(e.kind == "tuple" && k == TK::Tuple && types.nargs(param) == e.kids.length)) {
@@ -9574,7 +9720,8 @@ private:
         return widest;
     }
 
-    // Erfüllen die abgeleiteten Typargumente von m ihre Schranken (R-7.25, R-7.26)? Ohne Meldung.
+    // Erfüllen die abgeleiteten Typargumente von m ihre Schranken (R-7.25, R-7.26), und ist keines
+    // eine Slice (R-4.51)? Ohne Meldung.
     bool boundsHold(MethodInfo m, Node args, ArgShape[] shapes) mut {
         if (m.tparams.length == 0) {
             return true;
@@ -9588,6 +9735,10 @@ private:
             i64 arg = map.vals[idx];
             if (types.isError(arg)) {
                 continue;
+            }
+            i64 whole = types.core(arg);
+            if (types.isSlice(arg) || types.kind(whole) == TK::Func && types.isSlice(types.arg(whole, types.nargs(whole) - 1))) {
+                return false;
             }
             if (p.paramNeedsNew(tp) && !p.satisfiesNew(types, arg)) {
                 return false;
@@ -9868,6 +10019,16 @@ private:
                 var argArg4 = types.arg(arg, i);
                 var paramArg5 = types.arg(param, i);
                 unify(paramArg5, argArg4, tps, true, mut map);
+            }
+            return;
+        }
+        if (types.kind(param) == TK::Named && types.kind(arg) == TK::Prim && types.nargs(param) == 1) {
+            // R-4.44: eine Zahl oder ein String an Equatable<T> oder Comparable<T>
+            i64 mixinId = types.idOf(param);
+            i64 wanted = types.named(mixinId, [arg]);
+            if (p.satisfies(mut types, arg, wanted)) {
+                i64 inner = types.arg(param, 0);
+                unify(inner, arg, tps, true, mut map);
             }
             return;
         }

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-4.44
+// Aussage: R-4.44/i, R-7.28/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (s nennt Circle und e
+// nennt Shape, auch wenn s nur geliehen ist).
+abstract class Shape {
+public:
+    abstract string name();
+}
+
+class Circle : Shape {
+public:
+    override string name() { return "circle"; }
+}
+
+class K {
+public:
+    static i32 f<T>(T x, T y) { return 1; }
+    static i32 pass(shared Circle s, Circle c, Shape e) {
+        i32 n = K::f(s, c);
+        return n + K::f(s, e); // FEHLER
+    }
+}
+
+i32 main(string[] args) { return 0; }

@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-4.40, R-4.22, R-4.6
+// Aussage: R-7.17/e, R-7.17/f, R-7.17/u
+// Erwartet: Ausgabe "7 circle 2\nnarrow narrow\ncircle? circle? shape?\n0"; Exit-Code 0
+// S? passt an T?, wenn S an T passt, mit demselben Rang (F-57). Unter zwei nullbaren Typen ist der speziellere besser,
+// auch für null.
+abstract class Shape {
+public:
+    abstract string name();
+}
+
+class Circle : Shape {
+public:
+    override string name() { return "circle"; }
+}
+
+class K {
+public:
+    static i32? none() { return null; }
+    static i32? seven() { return 7; }
+    static i8? small() { return 1; }
+    static Circle? circle() { return new Circle(); }
+    static Shape? shape() { return new Circle(); }
+    static i32[]? list() { return [1, 2]; }
+    static i64 wide(i64? x) { return x ?? 0; }
+    static string named(Shape? x) { return x == null ? "none" : x.name(); }
+    static i64 count(Slice<i32>? x) { return x == null ? 0 : x.length; }
+    static string n(i32? x) { return "narrow"; }
+    static string n(i64? x) { return "wide"; }
+    static string o(Shape? x) { return "shape?"; }
+    static string o(Circle? x) { return "circle?"; }
+}
+
+i32 main(string[] args) {
+    i32? q = K::seven();
+    Circle? c = K::circle();
+    i32[]? v = K::list();
+    print(K::wide(q).toString() + " " + K::named(c) + " " + K::count(v).toString());
+    i8? b = K::small();
+    print(K::n(b) + " " + K::n(q));
+    Shape? s = K::shape();
+    print(K::o(c) + " " + K::o(null) + " " + K::o(s));
+    i32? z = K::none();
+    print(K::wide(z).toString());
+    return 0;
+}

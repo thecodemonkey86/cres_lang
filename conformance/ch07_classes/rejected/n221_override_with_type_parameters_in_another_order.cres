@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.13
+// Aussage: R-7.16/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Liste ist
+// gleich, aber überschreiben kann nur eine Methode mit denselben Typ-Parametern in derselben Reihenfolge).
+class P {
+public:
+    virtual i32 f<T, U>(T x, U y) { return 1; }
+    virtual i32 g<T, U>(T x, U y) { return 1; }
+}
+
+class K : P {
+public:
+    override i32 f<A, B>(A x, B y) { return 2; }
+    override i32 g<A, B>(B x, A y) { return 2; } // FEHLER
+}
+
+i32 main(string[] args) { return 0; }

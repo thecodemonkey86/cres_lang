@@ -105,7 +105,9 @@ TARGETS = {
                   # M69: which variant a call means and with which type arguments (R-4.44, R-7.17, R-7.28, R-10.18)
                   "rank", "rank_arg", "modes_hold", "gives", "keep_fitting_lambdas", "drop_unless", "args_fail",
                   "invoke", "infer_map", "bounds_hold", "instantiate", "best", "check_args", "unify(p",
-                  "check_where"],
+                  "check_where",
+                  # F-57 to F-70: nullable values, where clauses, what an argument names, choices of numbers
+                  "rank_left", "weak_nullable", "where_fails", "named_by", "number_choice", "widest_number"],
         # was kopierbar ist (R-7.11)
         "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]},
                  {"file": "cresc/crates/cres-sema/src/defs.rs",
@@ -115,7 +117,9 @@ TARGETS = {
                             "can_satisfy", "transfer_reason", "settled", "types_under", "no_fit", "unify", "unify_all",
                             "bind", "allowed", "opened", "given", "unknown", "room", "deeper", "cut", "solid", "flows",
                             "grows", "growing", "transfer_fixed", "transferable_in", "own_fields_transferable",
-                            "fields_transferable"]}],
+                            "fields_transferable",
+                            # F-69, R-7.16: equal parameter lists
+                            "same_lists", "check_overloads", "override_problem"]}],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
@@ -141,7 +145,8 @@ TARGETS = {
                   "rank", "rankArg", "modesHold", "gives", "keepFittingLambdas", "keepComplete", "keepOnly",
                   "dropUnless", "argsFail", "endsEmpty", "invoke", "plainLambda", "inferMap", "widestNumber",
                   "boundsHold", "instantiate", "mentions", "unify(i64 param0", "better", "best", "checkArgs",
-                  "checkWhere"],
+                  "checkWhere",
+                  "rankLeft", "weakNullable", "whereFails", "whereHolds", "namedBy", "numberChoice"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",
@@ -154,7 +159,9 @@ TARGETS = {
                             "transferFixed", "typesUnder", "noFit", "bare", "unify", "unifyAll", "bind", "allowed",
                             "opened", "within", "given", "unknown", "room", "countParts", "deeper", "cut", "solid",
                             "growing", "grows", "reached", "flows", "passed", "ownFieldsTransferable",
-                            "fieldsTransferable"]},
+                            "fieldsTransferable",
+                            # F-69, R-7.16: equal parameter lists
+                            "sameLists", "inPlace", "usedParams", "overrideProblem"]},
                  {"file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres", "funcs": ["valueWritten", "assigns", "ownPart"]}],
     },
 }

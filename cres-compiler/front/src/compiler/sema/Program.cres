@@ -944,6 +944,9 @@ public:
     // Was der Methode m fehlt, um b zu überschreiben (R-7.13); "" heißt nichts
     string overrideProblem(mut Types T, MethodInfo m, MethodInfo b) {
         MethodInfo am = alignedTo(mut T, m, b);
+        if (!inPlace(mut T, b, m)) {
+            return "overrides a method with different type parameters";
+        }
         if (!Program::sameParams(T, b.params, am.params) || b.mutThis != m.mutThis) {
             return "overrides a method with different borrowing";
         }
@@ -982,6 +985,45 @@ public:
         }
         MethodInfo x = alignedTo(mut T, b, a);
         return sameParamTypes(T, a.params, x.params);
+    }
+
+    // ebenso, und die Typ-Parameter stehen in derselben Zahl und Reihenfolge da (R-7.13)
+    bool inPlace(mut Types T, MethodInfo a, MethodInfo b) {
+        return a.tparams.length == b.tparams.length && sameParamTypesOf(mut T, a, b);
+    }
+
+    // Haben a und b dieselbe Parameterliste (R-7.16)? Namen, Reihenfolge, Zahl und Schranken der
+    // Typ-Parameter zählen dabei nicht: f<T, U>(T x, U y) und f<A, B>(B x, A y) sind gleich, ebenso
+    // f<T>(T x) und f<T, U>(T x)
+    bool sameLists(mut Types T, MethodInfo a, MethodInfo b) {
+        if (sameParamTypesOf(mut T, a, b)) {
+            return true;
+        }
+        i64[] x = Program::usedParams(T, a);
+        i64[] y = Program::usedParams(T, b);
+        if (x.length != y.length) {
+            return false;
+        }
+        Subst names = new Subst();
+        for (i64 i = 0; i < y.length; i++) {
+            names.keys.push(y[i]);
+            names.vals.push(T.param(x[i]));
+        }
+        MethodInfo z = b.substituted(mut T, names);
+        return sameParamTypes(T, a.params, z.params);
+    }
+
+    // die Typ-Parameter der Methode, wie sie in ihrer Parameterliste zuerst vorkommen
+    static i64[] usedParams(Types T, MethodInfo m) {
+        i64[] out = [];
+        for (PInfo p : m.params) {
+            for (i64 t : T.params(p.ty)) {
+                if (m.tparams.contains(t) && !out.contains(t)) {
+                    out.push(t);
+                }
+            }
+        }
+        return out;
     }
 
     void collectNamed(Types T, i64 t, mut i64[] out) {
@@ -4426,11 +4468,13 @@ private:
                     }
                     break;
                 }
-                if (!sameParamTypesOf(mut T, o, m)) {
+                if (!sameLists(mut T, o, m)) {
                     continue;
                 }
                 string msg = "is declared more than once";
-                if (!sameSignature(mut T, o, m)) {
+                if (!sameParamTypesOf(mut T, o, m)) {
+                    msg = "differs only in its type parameters";
+                } else if (!sameSignature(mut T, o, m)) {
                     msg = "differs only in the ownership or borrowing of its parameters";
                 } else if (!o.ret.same(alignedTo(mut T, m, o).ret)) {
                     msg = "differs only in return type";
@@ -4685,17 +4729,20 @@ private:
             i64 bi = -1;
             for (i64 k = 0; k < inherited.length; k++) {
                 // eine statische ist schon gemeldet (R-7.16)
-                if (inherited[k].isStatic || inherited[k].name != m.name || inherited[k].tparams.length != m.tparams.length) {
+                if (inherited[k].isStatic || inherited[k].name != m.name) {
                     continue;
                 }
-                MethodInfo ak = alignedTo(mut T, m, inherited[k]);
-                if (sameParamTypes(T, inherited[k].params, ak.params)) {
+                if (inPlace(mut T, inherited[k], m)) {
                     bi = k;
                     break;
                 }
+                if (bi < 0 && sameLists(mut T, inherited[k], m)) {
+                    bi = k;
+                }
             }
             // eine Fassung mit Rumpf geht einer Anforderung vor, gleich in welcher Reihenfolge die
-            // Mixins importiert sind (R-7.21)
+            // Mixins importiert sind (R-7.21); eine Anforderung verlangt genau die Typ-Parameter ihrer
+            // Methode (R-7.20)
             i64 xi = -1;
             // R-7.21: Die eigene Fassung tritt für jede Mixin-Methode mit Rumpf ein und muss deshalb zu
             // jeder passen wie eine überschreibende Methode (R-7.13, V-8.2)
@@ -4703,7 +4750,7 @@ private:
             bool mixinNodiscard = false;
             for (i64 k = 0; k < mixinMethods.length; k++) {
                 ref MethodInfo mx = mixinMethods[k];
-                if (mx.name == m.name && mx.tparams.length == m.tparams.length && sameParamTypesOf(mut T, mx, m)) {
+                if (mx.name == m.name && (inPlace(mut T, mx, m) || mx.hasBody && sameLists(mut T, mx, m))) {
                     if (xi < 0 || (mx.hasBody && !mixinMethods[xi].hasBody)) {
                         xi = k;
                     }
@@ -4766,7 +4813,7 @@ private:
                     bool known = false;
                     for (i64 oi = 0; oi < bodies.length; oi++) {
                         ref MethodInfo o = bodies[oi];
-                        if (o.name == m.name && sameParamTypesOf(mut T, o, m)) {
+                        if (o.name == m.name && sameLists(mut T, o, m)) {
                             if (o.owner != m.owner || bodyTys[oi] != t) {
                                 conflict = true;
                             } else {
@@ -4776,7 +4823,7 @@ private:
                     }
                     bool resolved = false;
                     for (MethodInfo c : d.methods) {
-                        if (c.name == m.name && sameParamTypesOf(mut T, c, m) && c.modifier == "override") {
+                        if (c.name == m.name && sameLists(mut T, c, m) && c.modifier == "override") {
                             resolved = true;
                         }
                     }
@@ -4787,7 +4834,7 @@ private:
                     // bringt nichts Neues mit (R-7.20)
                     if (!known && !resolved && b >= 0 && !hasTy(inheritedTys, t)) {
                         for (MethodInfo c : methodsOf(mut T, b, m.name)) {
-                            if (c.hasBody && !c.isStatic && sameParamTypesOf(mut T, c, m)) {
+                            if (c.hasBody && !c.isStatic && sameLists(mut T, c, m)) {
                                 out.push(mk(file, d.importLines[ii], d.importCols[ii], "R-7.21", m.name + " is provided by a mixin and inherited from the base class"));
                                 break;
                             }

@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.44, R-4.22
+// Aussage: R-4.44/c, R-4.44/l
+// Erwartet: Ausgabe "i32 i32 i64 f64 string bool\ni32 i8\ni64\ntrue false"; Exit-Code 0
+// Zahlen und Strings nennen an Equatable<T> und Comparable<T> ihren Typ, ein Zahlliteral seinen Standardtyp, und
+// zwar auf Stufe 1: Das zweite Argument wird danach umgewandelt (F-60).
+class Say {
+public:
+    static string t(i8 x) { return "i8"; }
+    static string t(i32 x) { return "i32"; }
+    static string t(i64 x) { return "i64"; }
+    static string t(f64 x) { return "f64"; }
+    static string t(string x) { return "string"; }
+    static string t(bool x) { return "bool"; }
+}
+
+class K {
+public:
+    static T eq<T>(Equatable<T> x, own T y) { return y; }
+    static T order<T>(Comparable<T> x, own T y) { return y; }
+    static bool equal<T>(Equatable<T> x, T y) { return x.equals(y); }
+}
+
+i32 main(string[] args) {
+    i32 n = 7;
+    i8 b = 5;
+    i64 l = 9;
+    string s = "s";
+    string a = Say::t(K::eq(n, 1)) + " " + Say::t(K::eq(1, b)) + " " + Say::t(K::eq(3000000000, 1));
+    print(a + " " + Say::t(K::eq(1.5, 1)) + " " + Say::t(K::order(s, "a")) + " " + Say::t(K::eq(true, false)));
+    print(Say::t(K::order(n, b)) + " " + Say::t(K::order(b, 1)));
+    print(Say::t(K::order(l, n)));
+    print(K::equal(7, n).toString() + " " + K::equal(s, "a").toString());
+    return 0;
+}

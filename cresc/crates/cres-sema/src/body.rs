@@ -2264,8 +2264,12 @@ impl<'p> Checker<'p> {
 
     /// Nimmt das Ziel `to` den Wert `from` nicht, weil es `weak` ist und `from` ein eigenes Objekt (V-6, V-13)?
     fn own_at_weak(from: &Ty, to: &Ty) -> bool {
-        let weak_target = matches!(to, Ty::Formed(Form::Weak, _)) || matches!(to, Ty::Nullable(x) if matches!(**x, Ty::Formed(Form::Weak, _)));
-        weak_target && !matches!(from, Ty::Null | Ty::Nullable(_) | Ty::Formed(..))
+        let nullable = matches!(to, Ty::Nullable(x) if matches!(**x, Ty::Formed(Form::Weak, _)));
+        let from = match from {
+            Ty::Nullable(x) if nullable => x,
+            t => t,
+        };
+        (nullable || matches!(to, Ty::Formed(Form::Weak, _))) && !matches!(from, Ty::Null | Ty::Nullable(_) | Ty::Formed(..))
     }
 
     fn mismatch_rule(&self, from: &Ty, to: &Ty) -> &'static str {
@@ -4338,7 +4342,7 @@ impl<'p> Checker<'p> {
         let el = match &exp {
             Some(Ty::Vector(t)) | Some(Ty::Array(t, _)) | Some(Ty::Slice(t)) => Some((**t).clone()),
             Some(Ty::Nullable(x)) => match x.unformed() {
-                Ty::Vector(t) | Ty::Array(t, _) => Some((**t).clone()),
+                Ty::Vector(t) | Ty::Array(t, _) | Ty::Slice(t) => Some((**t).clone()),
                 _ => None,
             },
             _ => None,
@@ -5827,7 +5831,12 @@ impl<'p> Checker<'p> {
             _ => match literal_info(e) {
                 Some((false, v)) => ArgShape::Int(v, int_decimal(number_text(e)).unwrap_or_default()),
                 Some((true, _)) => ArgShape::Float(number_text(e).to_string()),
-                None => ArgShape::Ty(self.probe_arg(e)),
+                // eine Auswahl, die ohne Zusammenhang ein Fehler ist (`(b ? null : 1) ?? 3000000000`):
+                // dann zählen die Enden (`rank_arg`)
+                None => match self.remembered(e, None, Context::Plain) {
+                    (_, errors) if errors > 0 && matches!(unparen(e).kind, E::Conditional { .. } | E::Coalesce { .. }) => ArgShape::Ty(Ty::Error),
+                    (t, _) => ArgShape::Ty(t),
+                },
             },
         }
     }
@@ -5867,11 +5876,17 @@ impl<'p> Checker<'p> {
 
     /// Rang des Arguments `e` mit der Form `a` (R-7.17). Ein Vektor- oder Tupelliteral zählt nach
     /// seinen Elementen, denn es passt sich an den Parameter an; bei `?:`, `??` und Klammern zählen
-    /// die Enden, wenn der Typ des Ganzen ohne Zusammenhang nicht passt (`b ? 0 : 1`). Es gilt jeweils
-    /// der schlechteste Rang.
+    /// die Enden, wenn das Ganze ohne Zusammenhang keinen Typ hat oder dieser nicht passt
+    /// (`b ? 0 : 1`). Es gilt jeweils der schlechteste Rang.
     fn rank_arg(&mut self, e: &ast::Expr, a: &ArgShape, p: &Ty) -> Option<u8> {
         let literal = matches!(e.kind, E::Array(_) | E::Tuple(_));
-        if let Some(r) = self.rank(a, p).filter(|_| !literal) {
+        let choice = matches!(e.kind, E::Paren(_) | E::Conditional { .. } | E::Coalesce { .. });
+        let by_parts = literal || choice && matches!(a, ArgShape::Ty(t) if t.is_error());
+        // Ein Mixin nimmt jede Zahl mit ihrem Standardtyp; an ihm bleibt ein Fehler in `??` einer, auch neben `null`
+        if by_parts && matches!(p.core(), Ty::Named(..)) && number_choice(e, true).is_some() {
+            return None;
+        }
+        if let Some(r) = self.rank(a, p).filter(|_| !by_parts) {
             return Some(r);
         }
         let (pt, nullable) = match p.unformed() {
@@ -5882,7 +5897,10 @@ impl<'p> Checker<'p> {
             (_, Ty::Error) => return Some(0),
             (E::Paren(x), _) => vec![(x, p.clone())],
             (E::Conditional { then, otherwise, .. }, _) => vec![(then, p.clone()), (otherwise, p.clone())],
-            (E::Coalesce { left, right }, _) => vec![(left, p.clone()), (right, p.clone())],
+            (E::Coalesce { left, right }, _) => {
+                let s = self.shape_of(right);
+                return Some(self.rank_left(left, p)?.max(self.rank_arg(right, &s, p)?));
+            }
             (E::Array(xs), Ty::Vector(t) | Ty::Slice(t)) => xs.iter().map(|x| (x, (**t).clone())).collect(),
             (E::Array(xs), Ty::Array(t, n)) if n.is_none_or(|n| n == xs.len() as u64) => xs.iter().map(|x| (x, (**t).clone())).collect(),
             (E::Tuple(xs), Ty::Tuple(ts)) if xs.len() == ts.len() => xs.iter().zip(ts.iter().cloned()).collect(),
@@ -5894,6 +5912,19 @@ impl<'p> Checker<'p> {
             worst = worst.max(self.rank_arg(x, &s, &t)?);
         }
         Some(worst)
+    }
+
+    /// Rang der linken Seite von `??` (R-7.17): `null` zählt dort nicht, denn es ist nie der Wert des
+    /// Ganzen. Das `?` eines Werts stört nicht: Passt er ohne es, passt schon der Typ des Ganzen.
+    fn rank_left(&mut self, e: &ast::Expr, p: &Ty) -> Option<u8> {
+        match &unparen(e).kind {
+            E::Literal(ast::Literal::Null) => Some(0),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => Some(self.rank_left(a, p)?.max(self.rank_left(b, p)?)),
+            _ => {
+                let s = self.shape_of(e);
+                self.rank_arg(e, &s, p)
+            }
+        }
     }
 
     /// R-7.17: Lassen die Markierungen der Parameter von `m` diese Argumente zu? `mut` steht am
@@ -6007,6 +6038,9 @@ impl<'p> Checker<'p> {
             other => (other.clone(), false),
         };
         let r = match a {
+            // R-7.28: In `weak T` mit `T = P?` hat ein Wert, der `null` sein kann, keinen Platz
+            ArgShape::Null if Self::weak_nullable(p) => return None,
+            ArgShape::Ty(t) if matches!(t, Ty::Nullable(_)) && Self::weak_nullable(p) => return None,
             ArgShape::Null => return if nullable || p.is_error() { Some(0) } else { None },
             // auch der Typ ohne Kontext passt nur, wenn der Wert in ihm liegt (R-4.7)
             ArgShape::Int(v, text) => match pt.prim() {
@@ -6075,6 +6109,11 @@ impl<'p> Checker<'p> {
         Some(if nullable && !arg_nullable { r.max(3) } else { r })
     }
 
+    /// Ist `t` ein Verweis `weak (P?)`, der selbst nie `null` ist?
+    fn weak_nullable(t: &Ty) -> bool {
+        matches!(t, Ty::Formed(Form::Weak, x) if matches!(x.unformed(), Ty::Nullable(_)))
+    }
+
     /// Wählt unter den Varianten aus und prüft die Argumente (R-7.17, R-4.44).
     fn invoke(&mut self, cands: Vec<MethodInfo>, args: &[ast::Arg], span: Span, recv: Receiver, name: &str) -> (Ty, CallFacts) {
         // R-7.17: Zur Wahl stehen die sichtbaren Varianten; ist keine sichtbar, meldet die Wahl R-7.2
@@ -6118,7 +6157,8 @@ impl<'p> Checker<'p> {
             let Some(m) = m else { continue };
             let ranks: Option<Vec<u8>> = args.iter().zip(&shapes).zip(&m.params).map(|((x, a), p)| self.rank_arg(&x.expr, a, &p.ty)).collect();
             if let Some(r) = ranks {
-                viable.push((m, r, self.bounds_hold(m0, args, &shapes)));
+                let allowed = self.bounds_hold(m0, args, &shapes) && (0..m.wparams.len()).all(|i| !self.where_fails(&m, i));
+                viable.push((m, r, allowed));
             }
         }
         if viable.len() > 1 {
@@ -6132,7 +6172,8 @@ impl<'p> Checker<'p> {
                 viable.clear();
             }
             // R-7.17: Unter denen, die passen, scheidet eine Variante aus, deren Typargumente ihre Schranken
-            // nicht erfüllen, solange eine andere bleibt; bleibt keine, meldet die Prüfung unten die Schranke.
+            // nicht erfüllen oder nicht erlaubt sind oder deren where-Klausel der Empfänger nicht erfüllt,
+            // solange eine andere bleibt; bleibt keine, meldet die Prüfung unten, was fehlt.
             self.drop_unless(&mut viable, |_, v| v.2);
             // ebenso eine, deren Markierungen (mut, own, shared, weak) das Argument nicht erfüllen kann
             self.drop_unless(&mut viable, |c, v| c.modes_hold(&v.0, args, &shapes));
@@ -6400,15 +6441,20 @@ impl<'p> Checker<'p> {
     ///
     /// 0. Argumente, deren Typ genau gelten muss, weil `T` im Parametertyp unter einem anderen Typ
     ///    steht (`Box<T>`, `T[]`, Funktionstypen), und die Parametertypen eines Lambdas: Aus
-    ///    `f<T>(T n, Box<T> b)` mit `i8` und `Box<i64>` wird `T = i64`.
-    /// 1. Array- und Tupel-Literale an solchen Stellen (`[x, 1]`; Typ nach R-4.32) und das Ergebnis
-    ///    eines Lambdas (R-10.3), wenn für `T` etwas anderes als eine Zahl darin steht.
+    ///    `f<T>(T n, Box<T> b)` mit `i8` und `Box<i64>` wird `T = i64`. An `Equatable<T>` und
+    ///    `Comparable<T>` nennen auch Zahlen und Strings ihren Typ, ein Literal seinen Standardtyp.
+    /// 1. Array- und Tupel-Literale an solchen Stellen (`[x, 1]`; Typ nach R-4.32, ein Tupel-Literal
+    ///    Element für Element) und das Ergebnis eines Lambdas (R-10.3), wenn für `T` etwas anderes
+    ///    als eine Zahl darin steht.
     /// 2. Argumente mit festem Typ zu `T` oder `T?`.
     /// 3. Davon die nur geliehenen vom Typ `shared P`. Übernimmt der Parameter den Wert, gehört
     ///    `shared` zum Typ (`id<R>(own R a)` mit `shared P`: `R = shared P`); leiht er ihn, genügt `P`.
     /// 4. Lambdas zu `T` mit ihrem ganzen Funktionstyp (R-10.4).
-    /// 5. Zahlliterale, auch in Array- und Tupel-Literalen und als Ergebnis eines Lambdas, alle
-    ///    zusammen (`widest_number`).
+    /// 5. Zahlliterale, auch in einer Auswahl, in Array- und Tupel-Literalen und als Ergebnis eines
+    ///    Lambdas, alle zusammen (`widest_number`).
+    ///
+    /// Ein Argument, das erst mit einem Zusammenhang einen Typ hat (`(n, null)`), nennt keinen. Nur
+    /// wenn kein anderes `T` nennt, steht sein unfertiger Typ da, damit die Prüfung es meldet.
     ///
     /// Nennt ein Schritt verschiedene Typen, ist `T` nicht ableitbar (`f<T>(T a, T b)` mit `i8` und
     /// `i64`); im Schritt 0 passt dann ein Argument nicht. Was erst ein späterer Schritt nennt, wird
@@ -6417,11 +6463,16 @@ impl<'p> Checker<'p> {
         let mut map: HashMap<ParamId, Ty> = HashMap::new();
         // in einem früheren Schritt festgelegt; 2 und 3 zählen als einer
         let mut before: Vec<ParamId> = Vec::new();
+        let mut unfinished: HashMap<ParamId, Ty> = HashMap::new();
         for step in 0..5 {
             if step != 3 {
                 before = map.keys().copied().collect();
             }
             for ((x, a), p) in args.iter().zip(shapes).zip(&m.params) {
+                let declared = match &p.ty {
+                    Ty::Nullable(x) => x,
+                    t => t,
+                };
                 let loose = match p.ty.unformed() {
                     Ty::Nullable(x) => matches!(x.unformed(), Ty::Param(_)),
                     t => matches!(t, Ty::Param(_)),
@@ -6442,21 +6493,26 @@ impl<'p> Checker<'p> {
                     continue;
                 }
                 let at = match a {
+                    // R-7.28: `shared T` und `weak T` nehmen die Form des Arguments auf, auch unter `?`
+                    ArgShape::Ty(Ty::Nullable(t)) if loose && matches!(declared, Ty::Formed(..)) => t.unformed().clone().nullable(),
                     ArgShape::Ty(t) => t.clone(),
+                    ArgShape::Int(v, _) if !loose => Ty::Prim(default_int(*v)),
+                    ArgShape::Float(_) if !loose => Ty::Prim(P::F64),
                     ArgShape::Lambda(ps, _) if given => lambda_type(ps, &Ty::Error),
                     ArgShape::Lambda(ps, Some(r)) => lambda_type(ps, r),
                     // Zahlliterale folgen unten, null nennt keinen Typ (R-4.40)
                     _ => continue,
                 };
-                if step == 0 {
-                    unify(self.p, &p.ty, &at, &m.tparams, true, &mut map);
-                    continue;
-                }
-                let mut probe: HashMap<ParamId, Ty> = HashMap::new();
-                unify(self.p, &p.ty, &at, &m.tparams, !lent || !loose, &mut probe);
-                for (k, v) in probe {
-                    // nur Zahlen in dem Literal: Schritt 5
-                    if literal && widest_number(&p.ty, &x.expr, k).is_some() {
+                let named = if step == 0 {
+                    let mut named: HashMap<ParamId, Ty> = HashMap::new();
+                    unify(self.p, &p.ty, &at, &m.tparams, true, &mut named);
+                    named.into_iter().collect()
+                } else {
+                    self.named_by(&p.ty, &at, &x.expr, &m.tparams, !lent || !loose)
+                };
+                for (k, v) in named {
+                    if v.unfinished() {
+                        unfinished.entry(k).or_insert(v);
                         continue;
                     }
                     match map.get(&k) {
@@ -6464,7 +6520,7 @@ impl<'p> Checker<'p> {
                             map.insert(k, v);
                         }
                         // zwei feste Typen für denselben Typ-Parameter: nicht ableitbar (R-4.44)
-                        Some(old) if !before.contains(&k) && *old != v && !(lent && old.unformed() == v.unformed()) => {
+                        Some(old) if !before.contains(&k) && *old != v && !(lent && *old == Ty::Formed(Form::Shared, Box::new(v.clone()))) => {
                             map.insert(k, Ty::Void);
                         }
                         _ => {}
@@ -6478,17 +6534,39 @@ impl<'p> Checker<'p> {
             }
             let widest = args.iter().zip(&m.params).filter_map(|(x, p)| widest_number(&p.ty, &x.expr, *tp)).max();
             let own = match widest {
-                Some(1) => P::I32,
-                Some(2) => P::I64,
-                Some(3) => P::F64,
-                _ => continue,
+                Some(1) => Ty::Prim(P::I32),
+                Some(2) => Ty::Prim(P::I64),
+                Some(3) => Ty::Prim(P::F64),
+                _ => match unfinished.remove(tp) {
+                    Some(t) => t,
+                    None => continue,
+                },
             };
-            map.insert(*tp, Ty::Prim(own));
+            map.insert(*tp, own);
         }
         map
     }
 
-    /// Erfüllen die abgeleiteten Typargumente von `m` ihre Schranken (R-7.25, R-7.26)? Ohne Meldung.
+    /// Was das Argument `e` vom Typ `at` an einem Parameter vom Typ `param` nennt (R-4.44), ohne die
+    /// Typ-Parameter, für die nur Zahlen darin stehen. Ein Tupel-Literal nennt es Element für Element.
+    fn named_by(&self, param: &Ty, at: &Ty, e: &ast::Expr, tps: &[ParamId], formed: bool) -> Vec<(ParamId, Ty)> {
+        let e = unparen(e);
+        let inner = match param.unformed() {
+            Ty::Nullable(x) => x.unformed(),
+            t => t,
+        };
+        if let (Ty::Tuple(ps), Ty::Tuple(ts), E::Tuple(xs)) = (inner, at.unformed(), &e.kind) {
+            if ps.len() == xs.len() {
+                return ps.iter().zip(ts).zip(xs).flat_map(|((p, t), x)| self.named_by(p, t, x, tps, true)).collect();
+            }
+        }
+        let mut named: HashMap<ParamId, Ty> = HashMap::new();
+        unify(self.p, param, at, tps, formed, &mut named);
+        named.into_iter().filter(|(k, _)| widest_number(param, e, *k).is_none()).collect()
+    }
+
+    /// Erfüllen die abgeleiteten Typargumente von `m` ihre Schranken (R-7.25, R-7.26), und ist keines
+    /// eine Slice (R-4.51)? Ohne Meldung.
     fn bounds_hold(&self, m: &MethodInfo, args: &[ast::Arg], shapes: &[ArgShape]) -> bool {
         if m.tparams.is_empty() {
             return true;
@@ -6498,6 +6576,9 @@ impl<'p> Checker<'p> {
             let Some(arg) = map.get(tp) else { continue };
             if arg.is_error() {
                 continue;
+            }
+            if arg.is_slice() || matches!(arg.core(), Ty::Func(_, r) if r.is_slice()) {
+                return false;
             }
             if self.p.param_needs_new(*tp) && !self.p.satisfies_new(arg) {
                 return false;
@@ -7186,25 +7267,31 @@ impl<'p> Checker<'p> {
     /// where-Schranken der gewählten Methode gegen die Typargumente des Empfängers (R-7.30, R-7.26)
     fn check_where(&mut self, m: &MethodInfo, span: Span) {
         for (i, wp) in m.wparams.iter().enumerate() {
-            let arg = m.wargs.get(i).cloned().unwrap_or(Ty::Param(*wp));
-            if arg.is_error() {
+            if !self.where_fails(m, i) {
                 continue;
             }
+            let arg = m.wargs.get(i).cloned().unwrap_or(Ty::Param(*wp));
             match &m.wcons[i] {
                 None => {
-                    if !self.p.satisfies_new(&arg) {
-                        let msg = format!("{} has no accessible parameterless constructor (new()), required by {}", self.show(&arg), m.name);
-                        self.err(span, "R-7.25", msg);
-                    }
+                    let msg = format!("{} has no accessible parameterless constructor (new()), required by {}", self.show(&arg), m.name);
+                    self.err(span, "R-7.25", msg);
                 }
                 Some(c) => {
-                    if !self.p.satisfies(&arg, c) {
-                        let msg = format!("{} does not satisfy {}, required by {}{}", self.show(&arg), self.show(c), m.name, self.p.transfer_blocker(&arg, c));
-                        self.err(span, "R-7.26", msg);
-                    }
+                    let msg = format!("{} does not satisfy {}, required by {}{}", self.show(&arg), self.show(c), m.name, self.p.transfer_blocker(&arg, c));
+                    self.err(span, "R-7.26", msg);
                 }
             }
         }
+    }
+
+    /// Verletzt der Empfänger die `i`-te Schranke aus der where-Klausel von `m`?
+    fn where_fails(&self, m: &MethodInfo, i: usize) -> bool {
+        let arg = m.wargs.get(i).cloned().unwrap_or(Ty::Param(m.wparams[i]));
+        !arg.is_error()
+            && match &m.wcons[i] {
+                None => !self.p.satisfies_new(&arg),
+                Some(c) => !self.p.satisfies(&arg, c),
+            }
     }
 
     fn builtin_constraints(&mut self, t: &Ty, name: &str, span: Span) {
@@ -7782,9 +7869,20 @@ fn lambda_expr(e: &ast::Expr) -> Option<&ast::Expr> {
     }
 }
 
+/// Der weiteste Typ unter den Zahlliteralen, aus denen `e` auch über `?:` und `??` nur kommen kann
+/// (R-4.44), wie bei `widest_number`. `left`: `e` steht links von `??`, und `null` zählt nicht.
+fn number_choice(e: &ast::Expr, left: bool) -> Option<u8> {
+    match &unparen(e).kind {
+        E::Conditional { then: a, otherwise: b, .. } => Some(number_choice(a, left)?.max(number_choice(b, left)?)),
+        E::Coalesce { left: a, right: b } => Some(number_choice(a, true)?.max(number_choice(b, left)?)),
+        E::Literal(ast::Literal::Null) if left => Some(0),
+        _ => literal_info(e).map(|(float, v)| if float { 3 } else if default_int(v) == P::I64 { 2 } else { 1 }),
+    }
+}
+
 /// Der weiteste Typ unter den Zahlliteralen, die in `e` an den Stellen von `tp` im Parametertyp
-/// stehen, auch in Array- und Tupel-Literalen und als Ergebnis eines Lambdas mit Ausdrucksrumpf
-/// (R-4.44): 0 keines, 1 `i32`, 2 `i64` (eines passt nicht in `i32`), 3 `f64` (ein
+/// stehen, auch in einer Auswahl, in Array- und Tupel-Literalen und als Ergebnis eines Lambdas mit
+/// Ausdrucksrumpf (R-4.44): 0 keines, 1 `i32`, 2 `i64` (eines passt nicht in `i32`), 3 `f64` (ein
 /// Gleitkommaliteral). `None`: Dort steht auch etwas anderes als eine Zahl oder `null`.
 fn widest_number(param: &Ty, e: &ast::Expr, tp: ParamId) -> Option<u8> {
     let e = unparen(e);
@@ -7797,9 +7895,7 @@ fn widest_number(param: &Ty, e: &ast::Expr, tp: ParamId) -> Option<u8> {
     }
     let parts: Vec<(&Ty, &ast::Expr)> = match (param, &e.kind) {
         (Ty::Param(x), E::Literal(ast::Literal::Null)) if *x == tp => return Some(0),
-        (Ty::Param(x), _) if *x == tp => {
-            return literal_info(e).map(|(float, v)| if float { 3 } else if default_int(v) == P::I64 { 2 } else { 1 });
-        }
+        (Ty::Param(x), _) if *x == tp => return number_choice(e, false),
         (Ty::Vector(t) | Ty::Slice(t) | Ty::Array(t, _), E::Array(xs)) => xs.iter().map(|x| (&**t, x)).collect(),
         (Ty::Tuple(ts), E::Tuple(xs)) if ts.len() == xs.len() => ts.iter().zip(xs).collect(),
         _ => return if ty_mentions(param, &[tp]) { None } else { Some(0) },
@@ -7878,6 +7974,8 @@ fn unify(p: &Program, param: &Ty, arg: &Ty, tps: &[ParamId], formed: bool, map: 
             }
             unify(p, xr, yr, tps, true, map);
         }
+        // R-4.44: eine Zahl oder ein String an `Equatable<T>` oder `Comparable<T>`
+        (Ty::Named(d, xs), a @ Ty::Prim(_)) if xs.len() == 1 && p.satisfies(a, &Ty::Named(*d, vec![a.clone()])) => unify(p, &xs[0], a, tps, true, map),
         (Ty::Named(d, xs), a @ Ty::Named(..)) => {
             // Importiert die Klasse das Mixin mit verschiedenen Typargumenten (R-7.20), legt das
             // Argument einen Typ-Parameter nur an einer Stelle fest, die in allen gleich ist (R-7.28)

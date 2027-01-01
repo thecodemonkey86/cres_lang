@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.44, R-4.35
+// Aussage: R-4.44/b, R-4.44/k, R-4.44/m
+// Erwartet: Ausgabe "i64 i64 i8\n1 9\n9 2\ni64\n9 true\n9 true"; Exit-Code 0
+// Jedes Element eines Tupel-Literals zählt wie ein eigenes Argument, in jeder Reihenfolge (F-62). Ein Tupel-Literal
+// mit null nennt als Ganzes keinen Typ; dann nennt ihn das andere Argument.
+class Say {
+public:
+    static string t(i8 x) { return "i8"; }
+    static string t(i32 x) { return "i32"; }
+    static string t(i64 x) { return "i64"; }
+    static string t(f64 x) { return "f64"; }
+    static string t(string x) { return "string"; }
+    static string t(bool x) { return "bool"; }
+}
+
+class K {
+public:
+    static T second<T : Copyable>((T, T) x) { return x.1; }
+    static T deep<T : Copyable>((T, (T, string)) x) { return x.0; }
+    static T head<T : Copyable>((T, string?) x) { return x.0; }
+    static T last<T>(T x, own T y) { return y; }
+}
+
+i32 main(string[] args) {
+    i64 l = 9;
+    i8 b = 5;
+    print(Say::t(K::second((1, l))) + " " + Say::t(K::second((l, 1))) + " " + Say::t(K::deep((1, (b, "a")))));
+    (i64, i64) t = (1, l);
+    print(t.0.toString() + " " + K::second((1, l)).toString());
+    print(l.toString() + " " + K::second((l, 2)).toString());
+    print(Say::t(K::head((l, null))));
+    (i64, string?) p = (9, null);
+    (i64, string?) q = K::last((l, null), p);
+    print(q.0.toString() + " " + (q.1 == null).toString());
+    (i64, string?) r = K::last(p, (l, null));
+    print(r.0.toString() + " " + (r.1 == null).toString());
+    return 0;
+}

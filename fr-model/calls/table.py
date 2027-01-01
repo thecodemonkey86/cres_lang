@@ -49,12 +49,13 @@ TYPES = {
     "circle": CIRCLE, "shape": SHAPE, "shapeq": nullable(SHAPE), "drawn": DRAWN,
     "eq32": cls("Equatable", I32), "eq64": cls("Equatable", I64), "cmp32": cls("Comparable", I32), "hash": HASH,
     "v32": vector(I32), "v64": vector(I64), "v32q": nullable(vector(I32)), "a32": array(I32, 2), "a64": array(I64, 2), "s32": slice_of(I32),
-    "s64": slice_of(I64), "vshape": vector(SHAPE), "p32": tup(I32, STRING), "p64": tup(I64, STRING),
+    "s64": slice_of(I64), "s32q": nullable(slice_of(I32)), "vshape": vector(SHAPE), "p32": tup(I32, STRING), "p64": tup(I64, STRING),
     "fn32": func(I32), "fn64": func(I64), "fnstr": func(STRING), "fnvoid": func(VOID), "fnin": func(I32, I32),
     "box32": cls("Box", I32), "src32": cls("Source", I32),
     "T": T, "Tq": nullable(T), "Tv": vector(T), "Ta": array(T, 2), "Ts": slice_of(T), "Tbox": cls("Box", T),
-    "Tp": tup(T, STRING), "Tpp": tup(T, T), "Tpq": tup(T, nullable(STRING)),
-    "Tfn": func(T), "Tfin": func(T, I32), "Tfio": func(I32, T), "Teq": cls("Equatable", T),
+    "Tp": tup(T, STRING), "Tpp": tup(T, T), "Tpq": tup(T, nullable(STRING)), "Tpv": tup(T, vector(T)),
+    "Tfn": func(T), "Tfin": func(T, I32), "Tfio": func(I32, T), "Teq": cls("Equatable", T), "Teqq": nullable(cls("Equatable", T)),
+    "Tord": cls("Comparable", T), "Tveq": vector(cls("Equatable", T)),
     "Tsrc": cls("Source", T), "Tneed": T, "Tcmp": T, "Tnew": T,
 }
 BOUNDS = {"Tneed": [NEED], "Tcmp": [cls("Comparable", T)], "Tnew": [NEW]}
@@ -85,6 +86,7 @@ ARGS = {
     "i64": ([LET64], "l", N64, 9),
     "ui8": (["ui8 u = 6;"], "u", var(UI8), 6),
     "f64": (["f64 d = 4.5;"], "d", var(F64), 4.5),
+    "bool": ([], "yes", var(BOOL), "true"),
     "str": (['string s = "s";'], "s", var(STRING), "s"),
     "i32q": (["i32? q = Make::some();"], "q", var(nullable(I32)), 8),
     "circle": (["Circle c = new Circle();"], "c", var(CIRCLE), DISC),
@@ -107,6 +109,8 @@ ARGS = {
     "pairlb": ([LET64, LET8], "(l, b)", ("tuple", (N64, N8)), (9, 5)),
     "pairbl": ([LET8, LET64], "(b, l)", ("tuple", (N8, N64)), (5, 9)),
     "pairnull": ([LET64], "(l, null)", ("tuple", (N64, ("null",))), (9, None)),
+    "pairlist": ([LET64], "(1, [l])", ("tuple", (ONE, ("list", (N64,)))), (1, [9])),
+    "pairempty": ([LET64], "(l, [])", ("tuple", (N64, ("list", ()))), (9, [])),
     "cond": ([], "yes ? 1 : 2", ("cond", ONE, TWO), 1),
     "condbig": ([], "yes ? 1 : 300", ("cond", ONE, ("int", 300)), 1),
     "condf": ([], "yes ? 1 : 2.5", ("cond", ONE, HALF), 1),
@@ -118,7 +122,13 @@ ARGS = {
     "condlist": ([], "yes ? [1] : [2, 3]", ("cond", ("list", (ONE,)), ("list", (TWO, ("int", 3)))), [1]),
     "else": (["i32? q = Make::none();"], "q ?? 1", ("else", var(nullable(I32)), ONE), 1),
     "else8": (["i8? q = Make::none8();"], "q ?? 1", ("else", var(nullable(I8)), ONE), 1),
+    "elsenull": ([], "(yes ? 1 : null) ?? 2", ("else", ("cond", ONE, ("null",)), TWO), 1),
+    "elsebig": ([], "(yes ? null : 1) ?? 3000000000", ("else", ("cond", ("null",), ONE), BIG), 3000000000),
+    "elsewide": (["i8? q = Make::none8();", LET64], "q ?? l", ("else", var(nullable(I8)), N64), 9),
+    "elseobj": (["Circle? c = Make::circle();", "Shape e = new Shape();"], "c ?? e",
+                ("else", var(nullable(CIRCLE)), var(SHAPE)), DISC),
     "lam": ([], "() => 1", lam(ONE), ("fn", 1)),
+    "lamcond": ([], "() => yes ? 1 : 2", lam(("cond", ONE, TWO)), ("fn", 1)),
     "lamf": ([], "() => 2.5", lam(HALF), ("fn", 2.5)),
     "lamn": ([LET64], "() => l", lam(N64), ("fn", 9)),
     "lamblock": ([], "() => { return 1; }", lam(ONE, block=True), ("fn", 1)),
@@ -129,7 +139,9 @@ ARGS = {
     "v32": (["i32[] v = [1, 2];"], "v", var(vector(I32)), [1, 2]),
     "a32": (["i32[2] v = [1, 2];"], "v", var(array(I32, 2)), [1, 2]),
     "vcircle": (["Circle[] v = [new Circle()];"], "v", var(vector(CIRCLE)), [DISC]),
+    "slice": (["i32[] w = [1, 2];"], "w[0..1]", var(slice_of(I32), "temp"), [1]),
     "tup": (['(i32, string) t = (1, "a");'], "t", var(tup(I32, STRING)), (1, "a")),
+    "tupq": (["(i64, string?) t = (9, null);"], "t", var(tup(I64, nullable(STRING))), (9, None)),
     "fn": (["Func<i32> g = own () => 4;"], "g", var(func(I32)), ("fn", 4)),
     "box": (["Box<i32> x = new Box<i32>();"], "x", var(cls("Box", I32)), ("obj", "Box")),
     "kidbox": (["KidBox x = new KidBox();"], "x", var(cls("KidBox")), ("obj", "KidBox")),
@@ -187,7 +199,10 @@ CALLS = {
     "body": "static methods of `K<T>`, called in the body of K; T is the type parameter of the class",
     "bound": "the same with `K<T : Comparable<T>>`",
     "given": "static methods of `K<T>`, called as `K<i64>::f(…)`; T is the type parameter of the class",
+    "where": "instance methods of `K<Shape>`; the first variant has `where T : Copyable`, which Shape does not satisfy",
+    "holds": "the same with `K<i64>`, which satisfies it",
 }
+WHERE = ("where", "holds")
 CLASS_T = ("body", "bound", "given")          # T belongs to the class there: the method is not generic
 
 
@@ -264,7 +279,7 @@ def held():
                 yield Case("static", ["h-" + a], [[p], [q]])
 
 
-INFER = ["T", "Tq", "Tv", "Ts", "Ta", "Tbox", "Tp", "Tpp", "Tpq", "Tfn", "Tfin", "Tfio", "Teq", "Tsrc"]
+INFER = ["T", "Tq", "Tv", "Ts", "Ta", "Tbox", "Tp", "Tpp", "Tpq", "Tpv", "Tfn", "Tfin", "Tfio", "Teq", "Teqq", "Tord", "Tveq", "Tsrc"]
 
 
 def infer(alone):
@@ -273,6 +288,18 @@ def infer(alone):
     fits = [(a, p) for a in ARGS for p in INFER if alone(a, p)]
     for (a, p), (b, q) in itertools.product(fits, repeat=2):
         yield Case("static", [a, b], [[p, q]])
+
+
+FORM_ARGS = ["own", "lent", "shared", "sharedq", "weak", "vecshared", "choice"]
+FORM_PARAMS = ["T", "Tq", "own:T", "own:Tq", "shared:T", "shared:Tq", "weak:T", "weak:Tq", "Tv"]
+
+
+def forms():
+    """one generic variant with two parameters: what `shared` and `weak` at the argument and at the parameter say about T"""
+    args = ["h-" + a for a in FORM_ARGS] + ["circleq", "shape", "null"]
+    for a, b in itertools.product(args, repeat=2):
+        for p, q in itertools.product(FORM_PARAMS, repeat=2):
+            yield Case("static", [a, b], [[p, q]])
 
 
 NUMBER_ARGS = ["i8", "i32", "i64", "lit", "big", "litf", "null", "i32q", "cond"]
@@ -317,7 +344,7 @@ def three(rnd, count):
 
 def other_calls(rnd, count):
     """every other way to call, with two variants"""
-    ways = [c for c in CALLS if c not in ("static",) + CLASS_T]
+    ways = [c for c in CALLS if c not in ("static",) + CLASS_T + WHERE]
 
     def make():
         call = rnd.choice(ways)
@@ -340,6 +367,17 @@ def class_t():
             for p in types:
                 yield Case(call, [a], [[p]])
             for p, q in itertools.combinations(types, 2):
+                yield Case(call, [a], [[p], [q]])
+
+
+def where_clause():
+    """a `where` clause that the type argument of the receiver violates or satisfies (R-7.17/t)"""
+    for args, types in ((NUMBER_ARGS, NUMBER_TYPES), (OBJECT_ARGS, OBJECT_TYPES)):
+        types = [t for t in types if t not in GENERIC]
+        for call, a in itertools.product(WHERE, args):
+            for p in types:
+                yield Case(call, [a], [[p]])
+            for p, q in itertools.permutations(types, 2):
                 yield Case(call, [a], [[p], [q]])
 
 
@@ -591,7 +629,8 @@ class Program:
         if c.call in ("ctor", "base"):
             body = [f'text = "{k + 1}";'] + [b.replace("r.text", "text") for b in (collect(ps, self.texts, False) if self.targets else [])]
             return [f"    {title('constructor', '')}({parameters(ps)}) {{"] + ["        " + b for b in body] + ["    }"]
-        return [f"    {'static ' if static else ''}own {result} {title('f', head)}({parameters(ps)}) {{"] \
+        where = " where T : Copyable" if c.call in WHERE and k == 0 else ""
+        return [f"    {'static ' if static else ''}own {result} {title('f', head)}({parameters(ps)}){where} {{"] \
             + ["        " + b for b in body] + ["    }"]
 
     def family(self, c, order, copies):
@@ -619,7 +658,7 @@ class Program:
             others = [ln for k in order if k for ln in lines[k]]
             self.classes += [f"class {name} {{"] + lines[0] + ["public:"] + others + ["}"]
         else:
-            head = {"bound": "<T : Comparable<T>>"}.get(c.call, "<T>") if c.call in CLASS_T else ""
+            head = {"bound": "<T : Comparable<T>>"}.get(c.call, "<T>") if c.call in CLASS_T + WHERE else ""
             self.classes += [f"class {name}{head} {{", "public:"] + rest + (["// body"] if c.call in INSIDE else []) + ["}"]
         return name
 
@@ -633,24 +672,16 @@ class Program:
                 copies = (target,)
         name = self.family(c, order, copies)
         n = len(self.asks)
-        setup, exprs = [], []
-        for i, a in enumerate(c.args):
-            lines, e, _, _ = ALL_ARGS[a]
-            for ln in lines:
-                if i and ln in setup:
-                    continue
-                setup.append(ln)
-            exprs.append(e)
-        if len(c.args) == 2 and c.args[0] != c.args[1]:
-            setup, exprs = apart(c.args)
+        setup, exprs = apart(c.args)
         args = ", ".join(exprs)
-        made = "new " + name + "()"
+        owner = name + {"where": "<Shape>", "holds": "<i64>"}.get(c.call, "")
+        made = f"new {owner}()"
         call = {"static": f"{name}::f({args})", "hidden": f"{name}::f({args})", "ctor": f"new {name}({args})",
                 "given": f"{name}<i64>::f({args})", "body": f"f({args})", "bound": f"f({args})"}.get(c.call, f"k.f({args})")
         if c.call == "asmixin":
             setup = setup + [f"M{name} k = {made};"]
-        elif c.call in ("method", "mixin", "inherited", "imported"):
-            setup = setup + [f"{name} k = {made};"]
+        elif c.call in ("method", "mixin", "inherited", "imported") + WHERE:
+            setup = setup + [f"{owner} k = {made};"]
         if any(a.startswith("h-lent") for a in c.args):
             setup = ["Circle[] circles = [new Circle()];"] + [s.replace("Make::circles", "circles") for s in setup]
         self.at.append((n, c.id, reverse))
@@ -732,7 +763,7 @@ def apart(names):
     setup, exprs = [], []
     for i, a in enumerate(names):
         lines, e, _, _ = ALL_ARGS[a]
-        own = [re.match(r"(?:ref )?[\w<>\[\]?]+(?: \w+)? (\w+) = |\([^)]*\) (\w+) = ", ln) for ln in lines]
+        own = [re.match(r"(?:ref )?[\w<>\[\]?]+(?: [\w<>\[\]?]+)? (\w+) = |\([^)]*\) (\w+) = ", ln) for ln in lines]
         own = [next(g for g in m.groups() if g) for m in own if m]
         for x in own if i else []:
             name = rf"\b{x}\b(?!\")"           # not the text "s"
@@ -752,7 +783,7 @@ def copyable(t):
 
 # ---- all cases, and what a run takes
 
-FAMILIES = ("one", "held", "infer", "class", "two", "three", "calls")
+FAMILIES = ("one", "held", "infer", "forms", "class", "where", "two", "three", "calls")
 
 
 def all_cases(part="all"):
@@ -765,7 +796,7 @@ def all_cases(part="all"):
         if (a, p) not in known:
             known[a, p] = a in ("null", "empty", "condnull") or model.judge(Case("static", [a], [[p]]))[0] == "ok"
         return known[a, p]
-    more = {"one": one, "held": held, "infer": lambda: infer(alone), "class": class_t, "two": lambda: two(rnd, 6000),
+    more = {"one": one, "held": held, "infer": lambda: infer(alone), "forms": forms, "class": class_t, "where": where_clause, "two": lambda: two(rnd, 6000),
             "three": lambda: three(rnd, 6000), "calls": lambda: other_calls(rnd, 6000)}
     out, seen = {}, set()
     for name in FAMILIES:

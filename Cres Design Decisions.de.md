@@ -1019,7 +1019,7 @@ Festgelegt am 31.12.2026. Das Referenzmodell zu M68 zeigte, dass beide Prüfer d
 
 ## 24ac. Auflösung und Ableitung genauer beschrieben (1.1.2027)
 
-Festgehalten am 1.1.2027 mit dem Referenzmodell zu M69. Die Sätze klären nur den Wortlaut der Regeln; wo ein Prüfer davon abwich, ist er korrigiert. Was die Spezifikation offen lässt, steht als F-57 bis F-70 im Regelkatalog.
+Festgehalten am 1.1.2027 mit dem Referenzmodell zu M69. Die Sätze klären nur den Wortlaut der Regeln; wo ein Prüfer davon abwich, ist er korrigiert. Was die Spezifikation offen lässt, steht als F-57 bis F-70 im Regelkatalog (entschieden in §24ad).
 
 - [E] R-7.17: Ein Array-Literal misst sich an einem Vektor, einem Array passender Länge oder einer Slice, ein Tupel-Literal an einem Tupel mit gleich vielen Elementen. Der alte Satz nannte beide zusammen und ließ offen, ob ein Tupel-Literal zu einem Vektor passt.
 - [E] R-7.17: Scheiden durch die Markierungen alle passenden Varianten aus, zählen nur diese wieder mit, nicht auch solche, deren Typ nicht passt. Eine Markierung zu erfüllen heißt außer R-5.3 auch V-9 und R-4.41: Ein `own`-Parameter nimmt keinen geteilten Wert, und ein `weak`-Verweis entsteht nur aus `shared` oder `weak`. Bei einer Auswahl muss es jeder Zweig können.
@@ -1028,6 +1028,25 @@ Festgehalten am 1.1.2027 mit dem Referenzmodell zu M69. Die Sätze klären nur d
 - [E] R-7.17, R-8.9: Passt eine Auswahl nur über ihre Enden, brauchen diese weiter einen gemeinsamen Typ.
 - [E] R-4.44: Zwei Typen auf derselben Stufe sind auch dann ein Fehler, wenn sich der eine in den anderen umwandeln ließe. Die alte Begründung („zwischen ihnen wird nicht umgewandelt“) stimmte nicht, denn auf einer späteren Stufe wird umgewandelt. Ein Argument ohne eigenen Typ nennt keinen, auch wenn ein Teil von ihm einen hat (`(n, null)`); eine verengte Variable zählt mit ihrem engen Typ.
 - [E] R-6.18, R-8.9: Ein Ersatzwert, der weder zu `T` noch zu `T?` passt, ist ein Fehler (so festgelegt am 8.12.2026), auch wenn beide Seiten zum Typ des Ziels passten: `Shape c = d ?? new Square();` mit `Disc? d`. Beide Prüfer hatten das mit einem Zieltyp angenommen und ohne abgelehnt, sodass dasselbe Argument bei einer Variante galt und bei zweien nicht. Kein Programm der Suite, des Compilers und der Bibliotheken hing daran.
+
+## 24ad. Offene Fragen zu Auflösung und Ableitung entschieden (1.1.2027)
+
+Entschieden am 1.1.2027: F-57 bis F-70 des Regelkatalogs, jeweils Vorschlag (a). Bei F-57, F-63 bis F-66 und F-68 steht jetzt im Text, was beide Prüfer schon taten; die übrigen ändern Urteile.
+
+- [E] F-57, R-4.40: Lässt sich `S` in `T` umwandeln, dann auch `S?` in `T?`, mit demselben Rang.
+- [E] F-58, R-7.17, R-4.51: Eine generische Variante scheidet auch dann aus, wenn sich ihr `T` nicht ableiten lässt oder kein erlaubtes Typargument ist, solange eine andere passt. Mit `f<T>(T x)` und `f(Slice<i32>? x)` wählt `f(v[0..1])` die zweite; bisher war das ein Fehler. Passt keine andere, bleibt es einer (R-4.51).
+- [E] F-59, R-4.44: Eine Auswahl, die nur aus Zahlliteralen kommen kann, zählt beim Ableiten wie ein Zahlliteral, auch in einem Literal und als Ergebnis eines Lambdas. `f(b, yes ? 1 : 2)` mit `i8 b` ergibt `T = i8` wie `f(b, 1)`. Mit einem Ende `null` bleibt die Auswahl ein Wert vom Typ `i32?`.
+- [E] F-60, R-4.44: Zahlen und Strings nennen an `Equatable<T>` und `Comparable<T>` ihren Typ, ein Zahlliteral seinen Standardtyp. Sie passen dort seit F-48; nur ableiten ließ sich `T` nicht.
+- [E] F-61, R-7.28, R-4.44: Zwei Argumente auf einer Stufe mit verschiedenen Typen sind auch dann ein Fehler, wenn eines nur geliehen und geteilt ist. Ein geteiltes `P` verträgt sich aber mit `P` und mit `shared P`. An `shared T` und `weak T` nimmt die Form des Parameters die des Arguments auf, auch unter `?`: `shared Circle?` nennt dort `Circle?` statt `shared Circle?`.
+- [E] F-62, R-4.44: Jedes Element eines Tupel-Literals zählt wie ein eigenes Argument. `f((1, l))` mit `i64 l` ergibt `T = i64` und war bisher ein Fehler; `f((l, b))` mit `i8 b` ist jetzt einer und war bisher erlaubt. Die Reihenfolge der Elemente zählt damit so wenig wie die der Argumente.
+- [E] F-63 bis F-65, R-7.17: Gleichstand heißt, dass keine der beiden Varianten bei einem Argument besser ist. Nach dem Einsetzen gleiche Parametertypen entscheiden nichts, und Vektoren und Tupel werden nicht nach ihren Teilen verglichen. Bei Literalen zählen für den Rang nur die Elemente.
+- [E] F-66, R-7.28, R-4.52, V-9: Steht `T` für `shared P`, darf ein eigenes Objekt an einen Parameter `T`; es wird dabei geteilt. Ein geliehenes darf es nicht (R-5.3).
+- [E] F-67, R-7.17, R-7.30: Eine Variante, deren `where`-Klausel der Empfänger nicht erfüllt, scheidet aus wie eine, deren eigene Schranke verletzt ist.
+- [E] F-68, R-7.24: Ein Wert vom Typ-Parameter `T` passt an die Mixins seiner Schranken und an die, die sie importieren, mit Rang 2.
+- [E] F-69, R-7.16, R-7.13, R-7.21: Parameterlisten sind gleich, wenn sie sich nur in Namen, Reihenfolge, Zahl oder Schranken der Typ-Parameter unterscheiden. `f<T, U>(T x, U y)` neben `f<A, B>(B x, A y)` und `f<T, U>(T x)` neben `f<T>(T x)` sind damit Fehler an der Deklaration; bisher waren sie erlaubt, und kein Aufruf konnte sie unterscheiden. Dasselbe gilt für eine Methode und die geerbte und für Methoden mit Rumpf aus Mixins. Überschreiben kann eine Methode nur mit gleich vielen Typ-Parametern in derselben Reihenfolge. `f(i64[] x)` neben `f(shared i64[] x)` bleibt erlaubt.
+- [E] F-70, R-7.17: `null` links von `??` ist kein Ende der Auswahl, denn es ist nie ihr Wert. `f((b ? 1 : null) ?? 2)` findet damit `f(ui8)` auch neben `f(string)`.
+- Folge: Von den 121.481 Fällen der Tabelle, die es schon vorher gab, sind 914 neu erlaubt und 64 neu abgelehnt; 72 meinen eine andere Variante oder ein anderes `T`. Neu abgelehnt werden Tupel-Literale mit zwei Typen für `T` (F-62) und Auswahlen aus Zahlliteralen in Aufrufen, die mit einem Literal an ihrer Stelle schon immer mehrdeutig waren (F-59). Dazu kommen Parameterlisten nach F-69 und zwei Argumente, die auf Stufe 1 verschiedene Typen nennen: `f<T>(T[] x, T[] y)` war mit `i8[] v` als `f(v, yes ? [1] : [2])` bisher erlaubt und mit vertauschten Argumenten ein Fehler, entgegen R-4.44. Eine andere Variante meint ein Aufruf vor allem, wenn eine generische an `Equatable<T>` erst jetzt in Frage kommt (F-60): Mit `f(i64? x)` und `f<T>(Equatable<T> x)` wählt `f(1)` die zweite, denn Rang 2 ist besser als Rang 3. Kein Programm der Suite, des Compilers und der Bibliotheken hing an einer dieser Stellen.
+- Was dabei neu auffiel und die Spezifikation offen lässt, steht als F-71 bis F-75 im Regelkatalog.
 
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 

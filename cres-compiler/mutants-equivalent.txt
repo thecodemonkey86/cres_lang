@@ -535,7 +535,7 @@ crescc:canSatisfy:+19:relop:0  # AQ
 # ---- M69: Auflösung und Typableitung ----
 # AR: Eine einzige Variante bleibt in jedem dieser Schritte stehen: dropUnless lässt immer eine übrig, und
 #     keepFittingLambdas vergleicht nur Varianten miteinander.
-cresc:invoke:+45:relop:0  # AR
+cresc:invoke:+46:relop:0  # AR
 crescc:invoke:+81:relop:0  # AR
 # AS: expr setzt asArgument selbst zurück, bevor es einen Teilausdruck prüft; danach liest die Angabe niemand mehr.
 cresc:check_args:+15:bool-flip:0  # AS
@@ -547,14 +547,14 @@ crescc:checkArgs:+39:logic:0  # AT
 crescc:checkArgs:+39:logic:1  # AT
 crescc:checkArgs:+39:relop:1  # F (b)
 # AU: Im Schritt 0 steht T immer unter einem anderen Typ, und dort gehören shared und weak in beiden Fassungen dazu.
-cresc:infer_map:+36:bool-flip:0  # AU
-crescc:inferMap:+38:bool-flip:0  # AU
+cresc:infer_map:+46:bool-flip:0  # AU
+crescc:inferMap:+54:bool-flip:0  # AU
 # AV: Einen Schritt 5 hat kein Argument (turn ist höchstens 4).
-crescc:inferMap:+4:relop:0  # AV
+crescc:inferMap:+5:relop:0  # AV
 # AW: 0 heißt, dass an den Stellen von T keine Zahl steht, nur null oder nichts; dann nennt das Literal T auch nicht.
-crescc:inferMap:+44:relop:0  # AW
+crescc:namedBy:+21:relop:0  # AW
 # AX: Der erste Eintrag bekommt einen zweiten mit demselben Schlüssel; gelesen wird immer der erste.
-crescc:inferMap:+61:relop:0  # AX
+crescc:inferMap:+76:relop:0  # AX
 # AY: Der erzeugte Block beginnt mit der Zerlegung des Parameters; die Rückgabe steht nie an erster Stelle.
 crescc:widestNumber:+17:relop:2  # AY
 # AZ: Was rank annimmt, hat gegen einen vollständigen Parametertyp keinen Fehler. Ausnahmen sind Lambdas, die
@@ -562,10 +562,10 @@ crescc:widestNumber:+17:relop:2  # AY
 crescc:keepComplete:+6:bool-flip:0  # AZ
 # BA: Ein Array an einer Slice: Rang 0 oder 2 ändert nie die Wahl. Außer der Slice nimmt es nur sein eigener Typ,
 #     der spezieller ist, und ein nullbarer Typ mit Rang 3.
-crescc:rank:+97:logic:2  # BA
+crescc:rank:+101:logic:2  # BA
 # BB: Nur eines von beiden ist eine Klasse oder ein Mixin: Dann passt das Argument nicht, und der Aufruf ist auch dann
 #     ein Fehler, wenn die Nummern zweier verschiedener Arten zufällig gleich sind.
-crescc:unify(i64 param0:+46:logic:0  # BB
+crescc:unify(i64 param0:+56:logic:0  # BB
 # BC: Unparen entfernt Klammern vor der Prüfung. Übrig bleiben sie nur um eine Zahl hinter einem Minus und um eine Kette
 #     mit ?., und dort steht kein leeres Array-Literal.
 crescc:endsEmpty:+4:relop:0  # BC
@@ -573,12 +573,21 @@ crescc:better:+10:relop:0  # der Zweig gilt nur bei ra != rb
 crescc:checkArgs:+36:relop:0  # P: weak des Fehlertyps gibt es nicht
 crescc:gives:+20:relop:0  # P: ebenso
 crescc:gives:+22:relop:1  # P: ebenso
-crescc:inferMap:+30:relop:0  # P: Ein Lambda mit dem Fehlertyp als Ergebnis nennt keinen Typ
-crescc:inferMap:+34:relop:0  # P: Der Fehlertyp nennt keinen Typ
+crescc:inferMap:+45:relop:0  # P: Ein Lambda mit dem Fehlertyp als Ergebnis nennt keinen Typ
+crescc:inferMap:+49:relop:0  # P: Der Fehlertyp nennt keinen Typ
 crescc:modesHold:+15:relop:2  # P: weak des Fehlertyps gibt es nicht
-crescc:rank:+56:relop:0  # P: Die zweite Bedingung schließt den Fehlertyp aus
-crescc:rank:+79:relop:0  # P: weak des Fehlertyps gibt es nicht
-crescc:rank:+79:relop:1  # P: ebenso
+crescc:rank:+60:relop:0  # P: Die zweite Bedingung schließt den Fehlertyp aus
+crescc:rank:+83:relop:0  # P: weak des Fehlertyps gibt es nicht
+crescc:rank:+83:relop:1  # P: ebenso
+crescc:checkWhere:+10:relop:0  # P: Typ 0 ist der Fehlertyp und nie eine Schranke
+cresc:check_overloads:+16:if-negate:0  # C
+cresc:check_overloads:+18:if-negate:0  # C
+cresc:check_overloads:+18:relop:0  # C
+# BD: Eine Zahl und ein String haben keine Form (R-4.52: shared i64 ist i64); ob shared und weak dazugehören, zählt nicht.
+cresc:unify(p:+35:bool-flip:0  # BD
+crescc:unify(i64 param0:+52:bool-flip:0  # BD
+# BE: 0 heißt, dass die Auswahl nur aus null kommt. Ihr Typ ist dann null, nie der Fehlertyp, und byParts ist falsch.
+crescc:rankArg:+4:relop:1  # BE
 
 # ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
 # V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist

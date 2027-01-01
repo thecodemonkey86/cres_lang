@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.32, R-4.51, R-4.40
+// Aussage: R-4.51/b
+// Erwartet: Ausgabe "0 2 -1\n3000000001"; Exit-Code 0
+// Auch ein Parameter vom Typ Slice<T>? gibt einem Array-Literal seinen Elementtyp.
+class K {
+public:
+    static i64 count(Slice<i32>? x) {
+        if (x == null) { return -1; }
+        return x.length;
+    }
+    static i64 sum(Slice<i64>? x) {
+        i64 s = 0;
+        if (x != null) {
+            for (i64 e : x) { s += e; }
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    print(K::count([]).toString() + " " + K::count([1, 2]).toString() + " " + K::count(null).toString());
+    print(K::sum([1, 3000000000]).toString());
+    return 0;
+}

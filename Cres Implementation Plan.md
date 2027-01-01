@@ -7356,6 +7356,20 @@ Also checked: Fixpoint with a new seed. All 3,232 conformance tests in `cresc`, 
 
 Deviations from the draft: (1) Three variants, and two arguments with several variants, are samples with a fixed seed, not all pairs. (2) The questions F-57 to F-70 are collected and not decided; a decision then changes model, table and checkers. (3) The new block of the generator takes its random numbers from a stream of its own, so that old seeds give the same programs.
 
+**Addendum: F-57 to F-70 decided and implemented (1.1.2027).** The user decided all 14 questions by proposal (a) (design decisions §24ad). The model, both checkers and the rules in both languages follow.
+
+- **Rules.** R-4.40, R-4.44, R-7.13, R-7.16, R-7.17, R-7.21, R-7.24 and R-7.28 are extended. Seven new statements: R-4.44/l, R-4.44/m, R-7.16/h, R-7.17/t, R-7.17/u, R-7.28/h and R-7.28/i.
+- **Model and table.** The other readings for F-57 to F-70 are removed from the model. The table has new arguments (choices with `null`, empty and mixed tuple literals, slices), new parameter types and calls through a receiver that satisfies a `where` clause or not: 210,430 cases instead of 133,792. The checkers before the change deviate in 11,426 of them.
+- **Effect.** Of the 121,481 old cases of the table, 914 are newly allowed and 64 newly rejected, 72 have another target. `crescc`, `cresi`, the five libraries outside the repository and all 1,479 existing programs of the suite that compile give the same C code as before.
+- **Side findings.** (1) A parameter `Slice<T>?` took no array literal (R-4.32). (2) `(n, null)` as an argument kept another argument from naming `T`. (3) An own `Circle?` at `weak Circle?` got the rule R-4.22 instead of R-4.41. (4) If two arguments named different types on stage 1, the first one counted; depending on the order, the call was allowed or an error by R-4.31. (5) A mutant found one more fault in the new code: with the variants `f(Hashable? x, i32 y)` and `f(i64? x, i64 y)`, `f((b ? null : 1) ?? (b ? null : 3000000000), 1)` was an error by R-4.7 although the second one fits. Both checkers made all five alike, and all are fixed. Because of (4), `n139` now expects R-4.44.
+- **Cross-reading.** A second reader judged 120 cases by the new text alone, 70 of them with a changed answer. All verdicts and targets agree with the model. In seven cases the reader named another reason; R-4.44 and R-7.17 have been worded more precisely in these places since.
+- **Order.** The exception in measurement (3) no longer applies: the elements of a tuple literal, too, count the same in every order.
+- **Tests.** 38 new ones.
+- **New questions.** F-71 to F-75. The checkers behave there as before.
+- **Mutants.** `cresc`: 801, of which 763 were found and 38 are justified as equivalent. `crescc`: 2,265, of which 55 do not compile, 2,089 were found and 121 are justified. None survives. Seven of the new tests (`a13`, `n235` to `n237`, `l79`, `l80`, `l85`) come from surviving mutants.
+
+Checked: fixpoint with a new seed. All 3,270 conformance tests in `cresc`, in `cresi` and natively. `combos.py --calls` in both checkers and in `cresc`, `cresi` and natively in both modes, and all other tables (the main table with `--pairwise`): 0 deviations. `compare.py --cresc` in all stages and `compare_c.py` with and without `--interp` without a difference, 311 random programs of the profiles `default` and `forms` without a finding. Model tests, `spec_check.py`, `run_tests.py` and `cargo test` without a finding. The runtimes of the table, the other tables, `compare_c.py` and the random programs ran before correction (5); after it, the table in both checkers, the test suite in all three runtimes, `compare.py` and the comparison of the C code ran once more.
+
 ### M70. Contracts of the standard library: Chapter 13 in statements, independent expectations, every provision in one place
 
 **M70 planned (31.12.2026).** In the proposal the standard library appears only in passing. By the findings it is the largest area. What holds today (state dd6187ab):

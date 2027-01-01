@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44
+// Aussage: R-4.44/e, R-4.44/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Auswahl
+// kann auch null sein; sie ist ein Wert vom Typ i32? und nennt i32, b nennt i8).
+class K {
+public:
+    static i32 both<T>(T x, T? y) { return 1; }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    i8 b = 5;
+    print(K::both(b, yes ? 1 : 2).toString());
+    print(K::both(b, yes ? 1 : null).toString()); // FEHLER
+    return 0;
+}

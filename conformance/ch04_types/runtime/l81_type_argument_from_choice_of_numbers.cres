@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.44, R-4.7
+// Aussage: R-4.44/g, R-4.44/h
+// Erwartet: Ausgabe "i8 i8 i8 i8\ni32 i64 f64\ni8 i64\n1 2 300"; Exit-Code 0
+// Eine Auswahl, die nur aus Zahlliteralen kommen kann, zählt beim Ableiten wie ein Zahlliteral (F-59), auch in
+// einem Array-Literal und als Ergebnis eines Lambdas; null links von ?? zählt nicht.
+class Say {
+public:
+    static string t(i8 x) { return "i8"; }
+    static string t(i32 x) { return "i32"; }
+    static string t(i64 x) { return "i64"; }
+    static string t(f64 x) { return "f64"; }
+    static string t(string x) { return "string"; }
+    static string t(bool x) { return "bool"; }
+}
+
+class K {
+public:
+    static T pick<T : Copyable>(T x, T y) { return y; }
+    static T only<T : Copyable>(T x) { return x; }
+    static T first<T : Copyable>(T x, T[] y) { return y[0]; }
+    static T call<T>(T x, Func<T> f) { return f(); }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    i8 b = 5;
+    i64 l = 9;
+    string a = Say::t(K::pick(b, yes ? 1 : 2)) + " " + Say::t(K::pick((yes ? 1 : 2), b));
+    print(a + " " + Say::t(K::pick(b, (yes ? 1 : null) ?? 2)) + " " + Say::t(K::pick(b, yes ? 1 : (yes ? 2 : 3))));
+    print(Say::t(K::only(yes ? 1 : 2)) + " " + Say::t(K::only(yes ? 1 : 3000000000)) + " " + Say::t(K::only(yes ? 1 : 2.5)));
+    print(Say::t(K::first(b, [yes ? 1 : 2, 3])) + " " + Say::t(K::call(l, () => yes ? 1 : 2)));
+    print(K::pick(b, yes ? 1 : 2).toString() + " " + K::pick(b, yes ? 2 : 1).toString() + " " + K::pick(l, yes ? 300 : 1).toString());
+    return 0;
+}

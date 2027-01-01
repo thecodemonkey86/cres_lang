@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.24, R-7.17, R-4.42
+// Aussage: R-7.17/r
+// Erwartet: Ausgabe "true false\n0\nopen\nmixin"; Exit-Code 0
+// Ein Wert vom Typ-Parameter T passt an die Mixins seiner Schranken und an die, die sie importieren, mit Rang 2
+// (F-68): Ein Parameter vom Typ T ist besser.
+class R<T : Comparable<T>> {
+    static bool same(Equatable<T> x, T y) { return x.equals(y); }
+    static i32 order(Comparable<T> x, T y) { return x.compareTo(y); }
+    static string pick(Equatable<T> x) { return "mixin"; }
+    static string pick(T x) { return "open"; }
+    static string only(Comparable<T> x) { return "mixin"; }
+    static string only(string x) { return "text"; }
+public:
+    static void show(T x, T y) {
+        print(R<T>::same(x, x).toString() + " " + R<T>::same(x, y).toString());
+        print(R<T>::order(x, x).toString());
+        print(R<T>::pick(x));
+        print(R<T>::only(x));
+    }
+}
+
+i32 main(string[] args) {
+    R<i32>::show(1, 2);
+    return 0;
+}

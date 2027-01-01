@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.44, R-7.28
+// Aussage: R-4.44/m, R-7.28/a
+// Erwartet: Ausgabe "circle 1\ncircle 2"; Exit-Code 0
+// Unter einem Tupeltyp steht T genau für den Typ des Elements, auch in einem Tupel-Literal: shared Circle nennt dort
+// shared Circle. Mit T = Circle wäre die Schranke Copyable nicht erfüllt.
+class Circle {
+    i32 n;
+public:
+    constructor(i32 n) { this.n = n; }
+    string name() { return "circle " + n.toString(); }
+}
+
+class K {
+public:
+    static T one<T : Copyable>((T, i32) x) { return x.0; }
+    static T both<T : Copyable>((T, T) x) { return x.1; }
+}
+
+i32 main(string[] args) {
+    shared Circle s = new Circle(1);
+    shared Circle t = new Circle(2);
+    print(K::one((s, 1)).name());
+    print(K::both((s, t)).name());
+    return 0;
+}

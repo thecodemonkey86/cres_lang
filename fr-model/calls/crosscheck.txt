@@ -1,7 +1,8 @@
 # Independent cross-check of the decision table (M69), 2027-01-01.
 # Another context got only chapters 4, 5, 6, 7, 8, 10 and 13 and wrote down what each of 150 cases of
 # `combos.py --calls` means: `ok`, the variant and T, or why the call is rejected (model.py explains the words).
-# It did not see the model, a checker, a test or an output. No verdict and no target differs from the model.
+# It did not see the model, a checker, a test or an output. No verdict and no target differs from the model,
+# and the decisions on F-57 to F-70 of the same day change none of these cases.
 # Behind `!`: what the model says where only the reason has another name, and why.
 #
 # call/arguments/variants                              expectation of the reader
@@ -155,3 +156,127 @@ static/vcircle,box/Tv.Tbox                           infer
 static/lit,big/i32.f64+i64q.i32                      ok 1
 static/i32q/cmp32                                    type
 static/i32q/i32                                      type
+
+# Second cross-check after the decisions on F-57 to F-70 (section 24ad), 2027-01-01: another context got the same
+# chapters in their new wording and 120 cases, 70 of them with an answer that the decisions changed. No verdict and no
+# target differs; the seven places behind `!` led to a clearer wording of R-4.44 and R-7.17.
+static/i64,cond/T.Tq+eq32.eq32+Tq.T                  ambiguous
+static/else/Ta+Teq                                   ok 2 T=i32
+static/cond,i64/T.T                                  ok 1 T=i64
+static/lit,lamin1/Teq.Tq                             type
+static/lit,null/T.shape+T.circle+T.shapeq            ok 3 T=i32
+static/f64/Tq+Teq                                    ok 2 T=f64
+static/condbig,feed/Teqq.Tsrc                        ok 1 T=i32
+static/i8,pair/Teq.Tpq                               ok 1 T=i8
+static/fn/Tpq+Tcmp                                   bound
+static/condnull,cond/T.T                             ok 1 T=i32?
+static/i64,condbig/Teqq.Teq                          infer
+static/i8/Teq                                        ok 1 T=i8
+where/i32/i64q                                       bound
+static/lamcond,kidbox/T.T                            type
+static/h-sharedmut/own:fn32+own:Tq                   marker
+static/i32/Teq                                       ok 1 T=i32
+static/list/v32+Tnew                                 ok 1
+static/pairlb/hash+Tpp                               infer  ! none: several variants and none fits; the text said only "what is missing" and now names it
+static/null,h-shared/weak:T.Tv                       infer
+static/ui8,cond/T.T                                  ok 1 T=ui8
+static/pairll/Tpp+Tpq                                ok 1 T=i64
+static/ui8/Tpp+Teq                                   ok 2 T=ui8
+static/h-sharedq/shared:T                            ok 1 T=Circle?
+static/empty,pairbl/Tq.Tq                            type
+static/else,lamcond/Teqq.Tq                          type
+static/f64/vshape+Teq                                ok 2 T=f64
+static/pairll,cond/Tq.Tq                             type
+static/condlist,vcircle/T.Tq                         infer
+static/cond,i8/T.T+i64q.hash                         ok 1 T=i8
+static/i32q,cond/i64.i64+T.Tq                        ok 2 T=i32?
+static/vcircle,condnull/Tv.Teq                       type  ! infer: the reader let an `i32?` name nothing at `Equatable<T>`; the text now says that it names `i32`
+static/i8,big/Tq.i64+T.i64q                          ambiguous
+static/condnull,f64/Tfio.Teqq                        type
+static/pairlb/Tpp                                    infer
+static/cond,listbig/T.Ta                             ok 1 T=i64
+static/str/Teq+Tnew                                  ok 1 T=string
+static/pair,condbig/Tp.Teq                           ok 1 T=i32
+static/big,cond/T.Tq+i64q.i32q                       ambiguous
+holds/lit/hash+eq32                                  ambiguous
+static/str/Teq+Tneed                                 ok 1 T=string
+static/listn/v32+v64                                 ok 2
+holds/litf/i32                                       type
+holds/lit/i64+i32                                    ok 2
+static/condn/Tq+Teq                                  ok 2 T=i64
+static/lamcond,lamblock/Tq.Tfn                       type
+static/i8,cond/T.T+hash.i64q                         ok 1 T=i8
+static/lamin,i32/Tq.Teq                              type
+static/i8/i32q+Teq                                   ok 2 T=i8
+static/condn/Teq+Tneed                               ok 1 T=i64
+static/listf,cond/Ta.Tq                              ok 1 T=f64
+static/else8/i64q+Teq                                ok 2 T=i8
+static/cond/Tpp+Tpv                                  infer  ! none: as above: none of several variants fits
+static/ui8/Tq+Teq                                    ok 2 T=ui8
+static/h-vec/own:v32+own:T                           ok 1
+static/pairn,i32/Tp.Tord                             ok 1 T=i32
+static/litf/Teq+Tneed                                ok 1 T=f64
+static/condf,condbig/Teqq.Tq                         ok 1 T=f64
+static/i8/Teq+Tneed                                  ok 1 T=i8
+static/lit,condnull/Teq.Tq                           ok 1 T=i32
+static/h-mut/drawn+fn32                              marker
+static/cond/Tpq+Teq                                  ok 2 T=i32
+static/cond,i32q/hash.hash+T.T                       ok 2 T=i32?
+static/condlist,condnull/T.Teqq                      type
+static/i8/Tfio+Teq                                   ok 2 T=i8
+static/condnull,vcircle/Tord.Ts                      type  ! infer: as above: `i32?` names `i32` at `Comparable<T>`
+static/lamin1,f64/Tfin.Teqq                          infer
+holds/null/i32+eq32                                  none
+static/condn,pairll/Teq.Tpp                          ok 1 T=i64
+static/litf/Tq+Teq                                   ok 2 T=f64
+static/big/drawn+Teq                                 ok 2 T=i64
+static/condn/Teq+Tsrc                                ok 1 T=i64
+static/pairll/vshape+Teqq+Tcmp                       ok 3 T=(i32, i64)
+static/pair,condbig/T.Teq                            type
+static/i32,kidbox/Tord.T                             type
+static/h-sharedq/weak:T+Tq                           ok 2 T=Circle
+static/str/Tq+Teq                                    ok 2 T=string
+static/str/Teq                                       ok 1 T=string
+static/pairlb/src32+Tpp                              infer  ! none: as above: none of several variants fits
+static/else8/Teq+Tsrc                                ok 1 T=i8
+static/lamin1,condbig/Tfin.Teqq                      ok 1 T=i32
+static/litf,cond/hash.i32+T.Tq                       ambiguous
+static/str/Teq+Tsrc                                  ok 1 T=string
+static/lam/cmp32+p32                                 none
+static/ui8/s32+Teq                                   ok 2 T=ui8
+static/cond,i8/i32q.i32q+f64.i64q+T.T                ok 3 T=i8
+static/pairlb/Tpp+Tsrc                               infer  ! none: as above: none of several variants fits
+static/pairlb/Tq+Tpp                                 ok 1 T=(i64, i8)
+static/ui8/Teq+Tnew                                  ok 1 T=ui8
+static/neg/Teq+Tsrc                                  ok 1 T=i32
+static/h-sharedq/shared:drawn+shared:T               ok 2 T=Circle?
+static/neg,kidbox/Teqq.Tbox                          ok 1 T=i32
+static/cond,i64/Tq.T+eq32.eq32+T.Tq                  ambiguous
+static/pairnull,tupq/Tpq.Tq                          type
+static/pairlb/Tpp+Tfn                                infer  ! none: as above: none of several variants fits
+static/lit/Teq+Tneed                                 ok 1 T=i32
+static/condf/v64+Teq                                 ok 2 T=f64
+static/pairll,else8/Tpp.T                            ok 1 T=i64
+static/neg/Teq+Tnew                                  ok 1 T=i32
+static/i8,cond/i32q.i32q+i64q.f64+T.T                ok 3 T=i8
+static/null,circleq/hash.Tq+Tq.circle+i32q.Tq        ok 3 T=Circle
+static/i32q,cond/T.T+f64.f64                         ok 1 T=i32?
+static/neg/Tq+Teq                                    ok 2 T=i32
+static/h-sharedq/shared:i32+weak:T                   none
+static/i8,condnull/Teq.Teqq                          infer
+holds/lit/eq32+i64q                                  ok 1
+static/else/Teq                                      ok 1 T=i32
+static/condf,i64/Teqq.T                              type
+static/i64,cond/f64.i64q+Tq.Tq                       ok 2 T=i64
+static/ui8,cond/Tq.T                                 ok 1 T=ui8
+static/ui8/Teq+Tsrc                                  ok 1 T=ui8
+static/vcircle,condf/Ts.Tord                         infer
+static/str/Tpp+Teq                                   ok 2 T=string
+where/i32q/f64+i32q                                  ok 2
+static/h-sharedq/weak:T+own:Tq                       ok 2 T=shared Circle
+static/condbig,f64/T.Tq                              ok 1 T=f64
+where/null/hash+i32                                  none
+static/i8,cond/T.Tq                                  ok 1 T=i8
+static/lamin1,i32q/T.Teqq                            type
+static/pairlb/Tpp+Tneed                              bound
+static/condf/Teq+Tsrc                                ok 1 T=f64

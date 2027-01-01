@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44
+// Aussage: R-4.44/i, R-4.44/m
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Jedes Element des
+// Tupel-Literals zählt für sich: l nennt i64, b nennt i8. Eine Zahl neben l passt sich an).
+class K {
+public:
+    static i32 second<T>((T, T) x) { return 1; }
+}
+
+i32 main(string[] args) {
+    i64 l = 9;
+    i8 b = 5;
+    print(K::second((1, l)).toString());
+    print(K::second((l, b)).toString()); // FEHLER
+    return 0;
+}

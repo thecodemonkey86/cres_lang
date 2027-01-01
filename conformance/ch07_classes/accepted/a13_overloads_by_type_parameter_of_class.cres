@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 7 – muss akzeptiert werden.
+// Regel: R-7.16, R-7.13
+// Aussage: R-7.16/a
+// Erwartet: keine Fehler. Nur die Typ-Parameter der Methode selbst sind austauschbar (F-69): C gehört zur Klasse, und
+// (C, T) ist eine andere Parameterliste als (T, C).
+class K<C> {
+public:
+    i32 f<T>(C x, T y, bool z) { return 1; }
+    i32 f<T>(T x, C y, bool z) { return 2; }
+}
+
+class P<C> {
+public:
+    virtual i32 g<T>(C x, T y) { return 1; }
+}
+
+class Q<C> : P<C> {
+public:
+    i32 g<T>(T x, C y) { return 2; }
+}
+
+i32 main(string[] args) {
+    K<string> k = new K<string>();
+    print(k.f("a", 1, true).toString() + k.f(1, "a", true).toString());
+    return 0;
+}

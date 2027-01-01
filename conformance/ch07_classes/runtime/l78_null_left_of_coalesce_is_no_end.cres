@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-6.18
+// Aussage: R-7.17/p
+// Erwartet: Ausgabe "number 1\nnumber 2\nnumber 3\ntext"; Exit-Code 0
+// null links von ?? ist nie der Wert des Ganzen und zählt deshalb nicht als Ende der Auswahl (F-70).
+class K {
+public:
+    static string n(ui64 x) { return "number " + x.toString(); }
+    static string n(string x) { return "text"; }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    print(K::n((yes ? 1 : null) ?? 2));
+    print(K::n((yes ? null : 1) ?? 2));
+    print(K::n((yes ? null : (yes ? null : 1)) ?? (yes ? 3 : 4)));
+    print(K::n((yes ? "a" : null) ?? "b"));
+    return 0;
+}
