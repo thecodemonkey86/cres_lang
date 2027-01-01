@@ -7446,6 +7446,17 @@ Checked: fixpoint with a new seed. All 3,318 conformance tests in `cresc`, in `c
 
 Checked: fixpoint with a new seed. All 4,341 conformance tests in `cresc`, in `cresi` and natively. `compare.py --cresc` with `diagnose` and `defs` without a difference. Existing programs give the same C code. Models, `spec_check.py`, `run_tests.py`, `check.py fmt` and `cargo test` without a finding.
 
+**Sixth addendum: F-118 and F-119 decided and implemented (1.1.2027).** Both by proposal (a) (design decisions §24ai).
+
+- **F-118, R-7.14.** If only the type arguments of the base class make two inherited methods equal that must not stand side by side, this is an error at the head of the abstract class that supplies them.
+- **F-119, R-7.22.** A public abstract method beside an equal mixin body without `virtual` may and must be overridden by the subclass, also across empty classes in between. Its version also replaces the body.
+- **Tables before the code, with an oracle.** F-118: 2,082 pairs from eleven kinds of methods, six heads and three positions; 902 become an error. By the previous checkers no subclass could satisfy 872 of them, and for the other 30 the visibility does not fit (F-113, F-116). In addition 330 cases in which a class in between already overrides: rule and oracle agree in all of them. F-119: in the table of the fifth addendum the deviation in the 12 cases is gone, and only classes behind a class in between change their verdict.
+- **Found while implementing.** The table showed 408 deviations in `crescc`: the type of the base class stood there without type arguments, so the substitution had no effect. An unknown type argument gave a follow-up message. Both are repaired; `n278` belongs to the second.
+- **Tests.** 15 new ones in Chapter 7: `n273` to `n285`, `l87` and `l88`.
+- **Mutants of the changed functions.** `cresc`: 29, all found. `crescc`: 48, of which 46 found and 2 equivalent (reasons P and BN). In the first run 4 and 7 survived; they led to `n284`, `n285`, additions to `n277` and `l87` and two simpler conditions. The two entries for reason BF go with the old condition; the mutants of the new one are found.
+
+Checked: fixpoint with a new seed. All 4,356 conformance tests in `cresc`, in `cresi` and natively. `compare.py --cresc` with `diagnose` and `defs` without a difference. Existing programs give the same C code. Models, `spec_check.py`, `run_tests.py`, `check.py fmt` and `cargo test` without a finding.
+
 ### M70. Contracts of the standard library: Chapter 13 in statements, independent expectations, every provision in one place
 
 **M70 planned (31.12.2026).** In the proposal the standard library appears only in passing. By the findings it is the largest area. What holds today (state dd6187ab):

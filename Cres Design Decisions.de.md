@@ -1091,6 +1091,15 @@ Entschieden am 1.1.2027: F-117 des Regelkatalogs, Vorschlag (a).
 - Folge: Kein Programm des Compilers und der Bibliotheken ist betroffen. Ein Test der Suite (`n254`) enthielt den Fall selbst und ist angepasst.
 - Was dabei neu auffiel und die Spezifikation offen lässt, steht als F-118 und F-119 im Regelkatalog.
 
+## 24ai. Typargumente machen geerbte Methoden gleich; abstrakte Methode neben einem Mixin-Rumpf (1.1.2027)
+
+Entschieden am 1.1.2027: F-118 und F-119 des Regelkatalogs, jeweils Vorschlag (a).
+
+- [E] F-118, R-7.14: Machen erst die Typargumente der Basisklasse zwei geerbte Methoden gleich, die nach R-7.20 nicht nebeneinander stehen dürfen, ist das an der abstrakten Klasse ein Fehler, die sie einsetzt, auch wenn kein Mixin beteiligt ist. Er steht am Kopf der Klasse. Bisher fiel das erst an der ersten konkreten Unterklasse auf, und die konnte es nicht beheben. Die generische Basisklasse selbst bleibt erlaubt, denn mit anderen Typargumenten ist sie brauchbar.
+- [E] F-119, R-7.22: Erbt eine Klasse eine öffentliche abstrakte Methode und daneben eine gleiche Mixin-Methode mit Rumpf, darf und muss die Unterklasse überschreiben, auch wenn die Mixin-Methode nicht `virtual` ist und gleich wie weit oben die abstrakte steht. Bisher lehnten beide Prüfer das ab, sobald eine leere abstrakte Klasse dazwischen stand.
+- Geprüft ist das an 2.082 Paaren von Methoden, die erst ein Typargument gleich macht, und an 330 Fällen, in denen eine Zwischenklasse schon eine oder beide überschreibt. Der Fehler steht genau dort, wo bisher keine Unterklasse angenommen wurde, und zusätzlich bei den Paaren, in denen die Sichtbarkeit nach F-113 und F-116 nicht passt.
+- Folge: Kein Programm des Compilers, der Bibliotheken und der Suite ist betroffen.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

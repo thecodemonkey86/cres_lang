@@ -130,6 +130,8 @@ TARGETS = {
                             "fulfilling", "fulfils", "same_head", "same_as", "is_open", "check_abstract",
                             # F-117, R-7.20: methods of a mixin that no class can satisfy together
                             "check_imports",
+                            # F-118, R-7.14: the same, if only the type arguments of the base class make them equal
+                            "check_type_args", "at_odds",
                             # R-7.13: a method overrides every inherited one with its parameter list
                             "alike", "overridden"]}],
     },
@@ -185,6 +187,8 @@ TARGETS = {
                             "fulfilling", "fulfils", "sameHead", "sameAs", "isOpen", "abstractFindings",
                             # F-117, R-7.20: methods of a mixin that no class can satisfy together
                             "importFindings", "clashing",
+                            # F-118, R-7.14: the same, if only the type arguments of the base class make them equal
+                            "typeArgFindings", "atOdds",
                             # R-7.13: a method overrides every inherited one with its parameter list
                             "alike", "addAlike", "overridden"]},
                  {"file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres", "funcs": ["valueWritten", "assigns", "ownPart"]}],

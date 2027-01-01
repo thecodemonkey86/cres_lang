@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.14, R-7.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (erst dasselbe Typargument für T und U macht die
+// Listen gleich, auch wenn es selbst ein Typ-Parameter ist; zwei Paare melden einen Fehler, und eine Unterklasse meldet
+// ihn nicht noch einmal, F-118).
+abstract class Base<T, U> {
+public:
+    abstract i32 f(T x);
+    abstract i32 f(U x) mut;
+    abstract i32 g(T x);
+    abstract i64 g(U x);
+}
+
+abstract class Good<X, Y> : Base<Y, X> {
+}
+
+abstract class Wrong<X> : Base<X, X> { // FEHLER
+}
+
+abstract class Below : Wrong<i32> {
+}
+
+i32 main(string[] args) {
+    return 0;
+}

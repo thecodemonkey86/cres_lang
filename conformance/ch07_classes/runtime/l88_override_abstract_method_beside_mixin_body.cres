@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.22, R-7.13, R-7.14, R-7.15
+// Erwartet: Ausgabe "2 2 2 2 1\n2 2 2\n12 12 12 12 1\n12 12 12\n7 7 1"; Exit-Code 0
+// Eine öffentliche abstrakte Methode neben einer gleichen Mixin-Methode ohne virtual (F-119): Die Unterklasse
+// überschreibt sie, auch wenn leere Klassen dazwischen stehen, und ihre Fassung gilt auf jedem Weg, auch für die
+// Methode des Mixins. Nur N::f() meint noch dessen Rumpf.
+mixin N {
+    i32 f() { return 1; }
+    i32 viaMixin() { return f(); }
+}
+
+abstract class Base {
+public:
+    abstract i32 f();
+    i32 viaBase() { return f(); }
+}
+
+abstract class Between : Base {
+}
+
+abstract class Both : Between {
+    import N;
+public:
+    i32 viaSelf() { return f(); }
+    i32 viaName() { return N::f(); }
+}
+
+abstract class Below : Both {
+}
+
+class First : Below {
+public:
+    override i32 f() { return 2; }
+}
+
+class Second : First {
+public:
+    override i32 f() { return base.f() + 10; }
+}
+
+class Calls {
+public:
+    static i32 self(Both x) { return x.f(); }
+    static i32 mixed(N x) { return x.f(); }
+    static i32 root(Base x) { return x.f(); }
+    static string all(Both x) {
+        return $"{x.f()} {x.viaMixin()} {x.viaBase()} {x.viaSelf()} {x.viaName()}";
+    }
+}
+
+// dasselbe mit Typargumenten und einem Rumpf ohne leere Klasse dazwischen
+mixin Gen<T> {
+    i64 g(T x) { return 1; }
+    i64 viaGen(T x) { return g(x); }
+}
+
+abstract class GenBase<T> {
+public:
+    abstract i64 g(T x);
+}
+
+abstract class GenBetween<T> : GenBase<T> {
+}
+
+abstract class GenBoth<T> : GenBetween<T> {
+    import Gen<T>;
+public:
+    i64 body(T x) { return Gen<T>::g(x); }
+}
+
+class GenLast : GenBoth<string> {
+public:
+    override i64 g(string x) { return x.length; }
+}
+
+i32 main(string[] args) {
+    First a = new First();
+    print(Calls::all(a));
+    print($"{Calls::self(a)} {Calls::mixed(a)} {Calls::root(a)}");
+    Second b = new Second();
+    print(Calls::all(b));
+    print($"{Calls::self(b)} {Calls::mixed(b)} {Calls::root(b)}");
+    GenLast c = new GenLast();
+    string s = "seven77";
+    print($"{c.g(s)} {c.viaGen(s)} {c.body(s)}");
+    return 0;
+}

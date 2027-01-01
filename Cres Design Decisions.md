@@ -1091,6 +1091,15 @@ Decided on 1.1.2027: F-117 of the rule catalog, proposal (a).
 - Consequence: no program of the compiler or the libraries is affected. One test of the suite (`n254`) contained the case itself and is adapted.
 - What came up and the specification leaves open is F-118 and F-119 in the rule catalog.
 
+## 24ai. Type arguments make inherited methods equal; an abstract method beside a mixin body (1.1.2027)
+
+Decided on 1.1.2027: F-118 and F-119 of the rule catalog, proposal (a) each.
+
+- [E] F-118, R-7.14: If only the type arguments of the base class make two inherited methods equal that by R-7.20 must not stand side by side, this is an error at the abstract class that supplies them, even if no mixin takes part. It is at the head of the class. So far this only showed at the first concrete subclass, and that one could not repair it. The generic base class itself stays allowed, because it is usable with other type arguments.
+- [E] F-119, R-7.22: If a class inherits a public abstract method and beside it an equal mixin method with a body, the subclass may and must override, even if the mixin method is not `virtual` and however far up the abstract one stands. So far both checkers rejected this as soon as an empty abstract class stood in between.
+- This is checked on 2,082 pairs of methods that only a type argument makes equal, and on 330 cases in which a class in between already overrides one or both. The error stands exactly where no subclass was accepted before, and in addition for the pairs whose visibility does not fit by F-113 and F-116.
+- Consequence: no program of the compiler, the libraries or the suite is affected.
+
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 
 Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

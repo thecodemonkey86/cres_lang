@@ -7446,6 +7446,17 @@ Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.318 Konformitätstests in `cresc
 
 Geprüft: Fixpunkt mit neuem Startpunkt. Alle 4.341 Konformitätstests in `cresc`, in `cresi` und nativ. `compare.py --cresc` mit `diagnose` und `defs` ohne Unterschied. Vorhandene Programme ergeben denselben C-Code. Modelle, `spec_check.py`, `run_tests.py`, `check.py fmt` und `cargo test` ohne Befund.
 
+**Sechster Nachtrag: F-118 und F-119 entschieden und umgesetzt (1.1.2027).** Beide nach Vorschlag (a) (Entwurfsentscheidungen §24ai).
+
+- **F-118, R-7.14.** Machen erst die Typargumente der Basisklasse zwei geerbte Methoden gleich, die nicht nebeneinander stehen dürfen, ist das ein Fehler am Kopf der abstrakten Klasse, die sie einsetzt.
+- **F-119, R-7.22.** Eine öffentliche abstrakte Methode neben einem gleichen Mixin-Rumpf ohne `virtual` darf und muss die Unterklasse überschreiben, auch über leere Zwischenklassen hinweg. Ihre Fassung ersetzt auch den Rumpf.
+- **Tabellen vor dem Code, mit Orakel.** F-118: 2.082 Paare aus elf Arten von Methoden, sechs Köpfen und drei Lagen; 902 werden zum Fehler. 872 davon konnte nach den bisherigen Prüfern keine Unterklasse erfüllen, bei den 30 übrigen passt die Sichtbarkeit nicht (F-113, F-116). Dazu 330 Fälle, in denen eine Zwischenklasse schon überschreibt: Regel und Orakel stimmen in allen überein. F-119: In der Tabelle aus dem fünften Nachtrag ist die Abweichung in den 12 Fällen verschwunden, und nur Klassen hinter einer Zwischenklasse ändern ihr Urteil.
+- **Beim Umsetzen gefunden.** Die Tabelle zeigte 408 Abweichungen in `crescc`: Der Typ der Basisklasse stand dort ohne Typargumente, das Einsetzen blieb wirkungslos. Ein unbekanntes Typargument ergab eine Folgemeldung. Beides ist behoben, zum zweiten gehört `n278`.
+- **Tests.** 15 neue in Kapitel 7: `n273` bis `n285`, `l87` und `l88`.
+- **Mutanten der geänderten Funktionen.** `cresc`: 29, alle gefunden. `crescc`: 48, davon 46 gefunden und 2 gleichwertig (Gründe P und BN). Im ersten Lauf überlebten 4 und 7; daraus wurden `n284`, `n285`, Ergänzungen an `n277` und `l87` und zwei einfachere Bedingungen. Die beiden Einträge zu Grund BF entfallen mit der alten Bedingung; die Mutanten der neuen werden gefunden.
+
+Geprüft: Fixpunkt mit neuem Startpunkt. Alle 4.356 Konformitätstests in `cresc`, in `cresi` und nativ. `compare.py --cresc` mit `diagnose` und `defs` ohne Unterschied. Vorhandene Programme ergeben denselben C-Code. Modelle, `spec_check.py`, `run_tests.py`, `check.py fmt` und `cargo test` ohne Befund.
+
 ### M70. Verträge der Standardbibliothek: Kapitel 13 in Aussagen, unabhängige Erwartungen, jede Festlegung an einer Stelle
 
 **M70 geplant (31.12.2026).** Im Vorschlag kommt die Standardbibliothek nur am Rand vor. Nach den Befunden ist sie das größte Gebiet. Was heute gilt (Stand dd6187ab):

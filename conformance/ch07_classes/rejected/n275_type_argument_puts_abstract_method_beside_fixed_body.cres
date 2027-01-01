@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.14, R-7.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (dieselbe Signatur, aber den Rumpf ohne virtual darf
+// keine Unterklasse überschreiben, die abstrakte Methode muss sie überschreiben; mit virtual ginge beides, F-118).
+abstract class Base<T> {
+public:
+    abstract i32 f(T x);
+    i32 f(i32 x) { return x; }
+}
+
+abstract class Open<T> {
+public:
+    abstract i32 f(T x);
+    virtual i32 f(i32 x) { return x; }
+}
+
+abstract class Good : Open<i32> {
+}
+
+abstract class Wrong : Base<i32> { // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

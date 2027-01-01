@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-11.8, R-7.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein unbekanntes Typargument ist einmal gemeldet; ob
+// es zwei Methoden gleich macht, weiß niemand, F-118).
+abstract class Base<T> {
+public:
+    abstract i32 f(T x);
+    abstract string f(i32 x);
+}
+
+abstract class Wrong : Base<Missing> { // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

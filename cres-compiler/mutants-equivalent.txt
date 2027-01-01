@@ -409,6 +409,7 @@ crescc:shares:+2:relop:1  # P
 crescc:shares:+5:relop:1  # P
 crescc:pathInto:+62:relop:0  # P: Die eigene Klasse hat nie den Fehlertyp
 crescc:staticName:+8:relop:0  # P: ebenso
+crescc:typeArgFindings:+3:relop:1  # P: Eine Basisklasse hat nie den Fehlertyp
 crescc:staticName:+4:logic:0  # B: unresolved steht nur an einem Namen. Ein anderer Name ist schon nachgeschlagen und kein Feld; das zweite
 #   Nachschlagen findet wieder nichts
 crescc:staticName:+9:return-flip:0  # B: nicht erreichbar; unresolved setzt pathInto nur mit einer eigenen Klasse
@@ -587,11 +588,6 @@ cresc:unify(p:+40:bool-flip:0  # BD
 crescc:unify(i64 param0:+56:bool-flip:0  # BD
 # BE: 0 heißt, dass die Auswahl nur aus null kommt. Ihr Typ ist dann null, nie der Fehlertyp, und byParts ist falsch.
 crescc:rankArg:+4:relop:1  # BE
-# BF: Zwei Methoden ohne Rumpf, oder ein Rumpf aus einem Mixin neben dem der Basisklasse: Das zweite ist an der Klasse ein
-# Fehler (R-7.21). Beim ersten meint ein Aufruf dieselbe Methode, es sei denn, nur eine von beiden ist öffentlich; das ist
-# an der Klasse ein Fehler (R-7.20, F-113). Unterscheiden sie sich nur im Ergebnis, ist auch das ein Fehler (R-7.20, F-115 und F-117), oder es ist offen (F-118).
-cresc:methods_with:+32:logic:0  # BF
-crescc:methodsWith:+63:logic:0  # BF
 # BG: expected ist 0, wenn das Ziel einen Fehler hat. Der ist gemeldet und das Programm abgelehnt; offen ist nur, ob ein []
 #     hinter ?? noch einmal gemeldet wird.
 crescc:coalesce:+4:relop:0  # BG
@@ -615,6 +611,8 @@ crescc:abstractFindings:+35:relop:0  # BL
 # BM: Die Liste vermeidet nur eine zweite Meldung zur selben geerbten Methode. Der Mutant lässt auch die zu einer anderen
 #     weg, aber erst, wenn an der Klasse schon eine steht: Das Programm bleibt abgelehnt.
 crescc:abstractFindings:+40:logic:0  # BM
+# BN: Der zusätzliche Durchlauf beginnt innen hinter dem Ende der Liste und tut nichts.
+crescc:typeArgFindings:+29:relop:0  # BN
 
 # ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
 # V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist

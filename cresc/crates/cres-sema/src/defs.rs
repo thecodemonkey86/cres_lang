@@ -2590,8 +2590,11 @@ impl Program {
                 if let Some(o) = same.map(|k| &mut out[k]) {
                     // nodiscard einer erfüllten Anforderung oder überschriebenen Methode gilt weiter (V-8.2)
                     let nodiscard = o.nodiscard || m.nodiscard;
-                    // eine Mixin-Methode mit Rumpf erfüllt eine Anforderung
-                    if !o.has_body && m.has_body && self.defs[o.owner].kind == DefKind::Mixin {
+                    // Eine Mixin-Methode mit Rumpf erfüllt eine Anforderung, tritt aber hinter eine
+                    // abstrakte Methode einer Basisklasse zurück, gleich wie weit oben die steht (R-7.20,
+                    // F-119)
+                    let of_mixin = self.defs[o.owner].kind == DefKind::Mixin;
+                    if of_mixin && o.has_body != m.has_body && (m.has_body || self.defs[m.owner].kind == DefKind::Class) {
                         *o = m;
                     }
                     o.nodiscard = nodiscard;
@@ -2889,6 +2892,69 @@ impl Program {
                 }
             }
         }
+    }
+
+    /// R-7.14: Erst die Typargumente der Basisklasse können zwei geerbte Methoden gleich machen. Was
+    /// nebeneinander nicht stehen darf (R-7.20), ist dann an der abstrakten Klasse ein Fehler, die sie
+    /// einsetzt (F-118): an ihrem Kopf, denn sie hat dazu weder eine eigene Methode noch einen Import.
+    fn check_type_args(&mut self, def: DefId) {
+        let d = self.defs[def].clone();
+        let Some(Ty::Named(bd, bargs)) = &d.base else { return };
+        // ein unbekanntes Typargument ist schon gemeldet
+        if bargs.is_empty() || bargs.iter().any(has_error) {
+            return;
+        }
+        let map = self.subst_map(*bd, bargs);
+        let plain = Ty::Named(*bd, self.defs[*bd].tparams.iter().map(|&p| Ty::Param(p)).collect());
+        // jede geerbte Methode aus Sicht der Basisklasse und aus Sicht dieser Klasse
+        let mut all: Vec<(MethodInfo, MethodInfo)> = Vec::new();
+        for t in self.with_supertypes(&plain) {
+            let Ty::Named(td, _) = &t else { continue };
+            for i in self.defs[*td].methods.iter().filter(|m| !m.is_static).map(|m| m.ast.2) {
+                all.extend(self.method_at(&t, i).zip(self.method_at(&t.subst(&map), i)));
+            }
+        }
+        for (k, (x0, x)) in all.iter().enumerate() {
+            for (y0, y) in &all[k + 1..] {
+                if x.name != y.name || same_lists(x0, y0) || !same_lists(x, y) {
+                    continue;
+                }
+                // neben einer eigenen gilt R-7.13
+                if d.methods.iter().any(|m| m.name == x.name && (m.is_static || same_lists(m, x))) {
+                    continue;
+                }
+                if let Some(why) = self.at_odds(def, x, y).or_else(|| self.at_odds(def, y, x)) {
+                    self.error(d.file, d.span, "R-7.14", format!("With the type arguments of {}, {why}", self.defs[*bd].name));
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Warum darf die Methode `r` ohne Rumpf in der abstrakten Klasse `def` nicht neben `o` mit
+    /// derselben Parameterliste stehen (R-7.20)?
+    fn at_odds(&self, def: DefId, r: &MethodInfo, o: &MethodInfo) -> Option<String> {
+        let of_mixin = |m: &MethodInfo| self.defs[m.owner].kind == DefKind::Mixin;
+        let name = |m: &MethodInfo| format!("{} of {}", m.name, self.defs[m.owner].name);
+        let hidden = |m: &MethodInfo, by: &MethodInfo| {
+            (m.access != Access::Public).then(|| format!("{} has the same signature as {} and must be public", name(m), name(by)))
+        };
+        if r.has_body {
+            return None;
+        }
+        // die Sichtbarkeit zählt hier nicht zur Signatur
+        let fits = self.override_problem(&MethodInfo { access: r.access, ..o.clone() }, r).is_none();
+        if fits && of_mixin(r) && o.access != Access::Public {
+            return hidden(o, r);
+        }
+        if !self.is_open(def, r) {
+            return None;
+        }
+        // hinter einer abstrakten Methode steht der Rumpf eines Mixins zurück (F-119)
+        if fits && !of_mixin(r) && of_mixin(o) {
+            return hidden(r, o);
+        }
+        (!fits || !o.overridable()).then(|| format!("{} and {} have the same parameter list, and no subclass can satisfy both", name(r), name(o)))
     }
 
     /// Erfüllt in der Klasse `def` nichts die Anforderung `r` (mit `via`)?
@@ -3523,6 +3589,7 @@ impl Program {
         let statics = |name: &str| d.methods.iter().any(|m| m.is_static && m.name == name);
         if d.is_abstract {
             self.check_abstract(def, &fresh, before);
+            self.check_type_args(def);
             reqs.clear();
         }
         for (t, ispan) in reqs {

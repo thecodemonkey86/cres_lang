@@ -3814,8 +3814,10 @@ public:
                 } else if (!m.isStatic) {
                     // nodiscard einer erfüllten Anforderung oder überschriebenen Methode gilt weiter (V-8.2)
                     bool nd = out[k].isNodiscard || m.isNodiscard;
-                    // eine Mixin-Methode mit Rumpf erfüllt eine Anforderung
-                    if (!out[k].hasBody && m.hasBody && defs[out[k].owner].kind == DefKind::Mixin) {
+                    // Eine Mixin-Methode mit Rumpf erfüllt eine Anforderung, tritt aber hinter eine abstrakte
+                    // Methode einer Basisklasse zurück, gleich wie weit oben die steht (R-7.20, F-119)
+                    bool ofMixin = defs[out[k].owner].kind == DefKind::Mixin;
+                    if (ofMixin && out[k].hasBody != m.hasBody && (m.hasBody || defs[m.owner].kind == DefKind::Class)) {
                         out[k] = m;
                     }
                     out[k].isNodiscard = nd;
@@ -4634,6 +4636,97 @@ private:
         return (keeps, fixed, problem);
     }
 
+    // R-7.14: Erst die Typargumente der Basisklasse können zwei geerbte Methoden gleich machen. Was
+    // nebeneinander nicht stehen darf (R-7.20), ist dann an der abstrakten Klasse ein Fehler, die sie
+    // einsetzt (F-118): an ihrem Kopf, denn sie hat dazu weder eine eigene Methode noch einen Import
+    void typeArgFindings(mut Types T, i64 def, mut Diag[] out) {
+        ref TypeDef d = defs[def];
+        // ein unbekanntes Typargument ist schon gemeldet
+        if (d.baseType < 0 || T.args(d.baseType).length == 0 || T.hasError(d.baseType)) {
+            return;
+        }
+        i64 bd = T.idOf(d.baseType);
+        Subst map = substMap(bd, T.args(d.baseType));
+        // jede geerbte Methode aus Sicht der Basisklasse und aus Sicht dieser Klasse
+        MethodInfo[] before = [];
+        MethodInfo[] after = [];
+        i64 plain = plainOf(mut T, bd);
+        for (i64 t : withSupertypes(mut T, plain)) {
+            if (T.kind(t) != TK::Named) {
+                continue;
+            }
+            // plainOf nennt keine Typargumente, in die etwas einzusetzen wäre
+            i64 u = t == plain ? d.baseType : T.subst(t, map);
+            Subst general = substMap(T.idOf(t), T.args(t));
+            Subst special = substMap(T.idOf(u), T.args(u));
+            for (MethodInfo m : defs[T.idOf(t)].methods) {
+                if (!m.isStatic) {
+                    before.push(m.substituted(mut T, general));
+                    MethodInfo x = m.substituted(mut T, special);
+                    x.via = u;
+                    after.push(x);
+                }
+            }
+        }
+        for (i64 k = 0; k < after.length; k++) {
+            for (i64 j = k + 1; j < after.length; j++) {
+                ref MethodInfo x = after[k];
+                ref MethodInfo y = after[j];
+                if (x.name != y.name || sameLists(mut T, before[k], before[j]) || !sameLists(mut T, x, y)) {
+                    continue;
+                }
+                // neben einer eigenen gilt R-7.13
+                bool ours = false;
+                for (MethodInfo m : d.methods) {
+                    ours = ours || (m.name == x.name && (m.isStatic || sameLists(mut T, m, x)));
+                }
+                if (ours) {
+                    continue;
+                }
+                string why = atOdds(mut T, def, x, y);
+                if (why == "") {
+                    why = atOdds(mut T, def, y, x);
+                }
+                if (why != "") {
+                    out.push(mk(d.file, d.line, d.col, "R-7.14", "With the type arguments of " + defs[bd].name + ", " + why));
+                    return;
+                }
+            }
+        }
+    }
+
+    // Warum darf die Methode r ohne Rumpf in der abstrakten Klasse def nicht neben o mit derselben
+    // Parameterliste stehen (R-7.20)? "" heißt: sie darf
+    string atOdds(mut Types T, i64 def, MethodInfo r, MethodInfo o) {
+        if (r.hasBody) {
+            return "";
+        }
+        // die Sichtbarkeit zählt hier nicht zur Signatur
+        MethodInfo c = o.copied();
+        c.access = r.access;
+        bool fits = overrideProblem(mut T, c, r) == "";
+        bool required = defs[r.owner].kind == DefKind::Mixin;
+        if (fits && required && o.access != Access::Public) {
+            return hiddenBeside(o, r);
+        }
+        if (!isOpen(mut T, def, r)) {
+            return "";
+        }
+        // hinter einer abstrakten Methode steht der Rumpf eines Mixins zurück (F-119)
+        if (fits && !required && defs[o.owner].kind == DefKind::Mixin) {
+            return r.access != Access::Public ? hiddenBeside(r, o) : "";
+        }
+        if (fits && o.overridable()) {
+            return "";
+        }
+        return r.name + " of " + defs[r.owner].name + " and " + o.name + " of " + defs[o.owner].name
+            + " have the same parameter list, and no subclass can satisfy both";
+    }
+
+    string hiddenBeside(MethodInfo m, MethodInfo by) {
+        return m.name + " of " + defs[m.owner].name + " has the same signature as " + by.name + " of " + defs[by.owner].name + " and must be public";
+    }
+
     // Erfüllt in der Klasse def nichts die Anforderung r (mit via)?
     bool isOpen(mut Types T, i64 def, MethodInfo r) {
         return fulfilling(mut T, def, r.via, r) == null;
@@ -5110,6 +5203,7 @@ private:
         }
         if (d.isAbstract) {
             abstractFindings(mut T, def, freshTys, freshAt, mut out);
+            typeArgFindings(mut T, def, mut out);
             reqTys = [];
         }
         for (i64 ri = 0; ri < reqTys.length; ri++) {

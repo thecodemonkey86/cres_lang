@@ -1,0 +1,136 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.14, R-7.13, R-7.20
+// Erwartet: Ausgabe "3 3 3\n13 23\n5 5\n1\n9 9\n8 8\n4 s4"; Exit-Code 0
+// Erst die Typargumente der Basisklasse machen zwei geerbte Methoden gleich (F-118). Erlaubt ist das, wo eine Methode
+// beiden genügt: zwei abstrakte mit gleicher Signatur, eine abstrakte neben einer mit virtual (auch wenn die nicht
+// öffentlich ist) oder neben einer Anforderung, und wo schon eine Zwischenklasse beide überschrieben hat. Die
+// Unterklasse überschreibt beide mit einer Methode.
+abstract class Base<T> {
+public:
+    abstract i32 f(T x);
+    abstract i32 f(i32 x);
+    i32 first(T x) { return f(x); }
+    i32 second(i32 x) { return f(x); }
+}
+
+abstract class Both : Base<i32> {
+}
+
+class Last : Both {
+public:
+    override i32 f(i32 x) { return x + 1; }
+}
+
+// eine abstrakte neben einer mit virtual
+abstract class Open<T> {
+public:
+    abstract i32 f(T x);
+    virtual i32 f(i32 x) { return x; }
+    i32 first(T x) { return f(x); }
+    i32 second(i32 x) { return f(x); }
+}
+
+abstract class OpenBoth : Open<i32> {
+}
+
+class OpenLast : OpenBoth {
+public:
+    override i32 f(i32 x) { return x + 11; }
+}
+
+// eine Anforderung neben einer öffentlichen abstrakten
+mixin Need<T> {
+    i32 f(T x);
+    i32 viaNeed(T x) { return f(x); }
+}
+
+abstract class Mixed<T> {
+    import Need<T>;
+public:
+    abstract i32 f(i32 x);
+}
+
+abstract class MixedBoth : Mixed<i32> {
+}
+
+class MixedLast : MixedBoth {
+public:
+    override i32 f(i32 x) { return x + 3; }
+}
+
+// eine Anforderung neben dem Rumpf, der sie erfüllt
+abstract class Filled<T> {
+    import Need<T>;
+public:
+    i32 f(i32 x) { return 1; }
+}
+
+abstract class FilledBoth : Filled<i32> {
+}
+
+class FilledLast : FilledBoth {
+}
+
+// die Klasse mit dem Typargument überschreibt selbst
+abstract class Own : Base<i32> {
+public:
+    override i32 f(i32 x) { return 9; }
+}
+
+class OwnLast : Own {
+}
+
+// eine öffentliche abstrakte neben einer mit virtual, die nicht öffentlich ist
+abstract class Guarded<T> {
+public:
+    abstract i32 f(T x);
+    i32 second(i32 x) { return f(x); }
+protected:
+    virtual i32 f(i32 x) { return 0; }
+}
+
+abstract class GuardedBoth : Guarded<i32> {
+}
+
+class GuardedLast : GuardedBoth {
+public:
+    override i32 f(i32 x) { return x + 6; }
+}
+
+// verschiedener Rückgabetyp, aber schon überschrieben: Offen ist keine der beiden mehr
+abstract class Far<T> {
+public:
+    abstract i32 f(T x);
+    abstract string f(i32 x);
+}
+
+abstract class Near<T> : Far<T> {
+public:
+    override i32 f(T x) { return 4; }
+    override string f(i32 x) { return "s" + x.toString(); }
+    i32 first(T x) { return f(x); }
+    string second(i32 x) { return f(x); }
+}
+
+abstract class NearBoth : Near<i32> {
+}
+
+class NearLast : NearBoth {
+}
+
+i32 main(string[] args) {
+    Last a = new Last();
+    print($"{a.f(2)} {a.first(2)} {a.second(2)}");
+    OpenLast c = new OpenLast();
+    print($"{c.first(2)} {c.second(12)}");
+    MixedLast d = new MixedLast();
+    print($"{d.f(2)} {d.viaNeed(2)}");
+    print($"{new FilledLast().viaNeed(2)}");
+    OwnLast e = new OwnLast();
+    print($"{e.first(2)} {e.second(2)}");
+    GuardedLast h = new GuardedLast();
+    print($"{h.f(2)} {h.second(2)}");
+    NearLast g = new NearLast();
+    print($"{g.first(4)} {g.second(4)}");
+    return 0;
+}
