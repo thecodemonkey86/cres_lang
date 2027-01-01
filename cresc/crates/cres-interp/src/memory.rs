@@ -1,14 +1,12 @@
 //! Speichermangel (R-12.10): Das Programm endet mit `OutOfMemoryError` und Exit-Code 2, ohne
 //! Aufräumen und ohne Stacktrace. Was ein Programm mit einer einzigen Zahl verlangt (die Breite von
-//! `Fmt::padLeft`), prüft `filler` und beendet nur diesen Lauf; scheitert irgendeine andere
-//! Anforderung, endet der Prozess in `Memory`.
+//! `Fmt::padLeft`), prüft `filler`; dann enden vorher noch die Prozesse, die das Programm gestartet
+//! hat. Scheitert irgendeine andere Anforderung, endet der Prozess sofort in `Memory`.
 use crate::world::World;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-pub(crate) const NAME: &str = "OutOfMemoryError";
-pub(crate) const MESSAGE: &str = "Not enough memory";
 const LINE: &str = "OutOfMemoryError: Not enough memory\n";
 
 thread_local! {
@@ -71,7 +69,7 @@ pub(crate) fn filler(c: char, n: usize) -> String {
     s
 }
 
-/// Führt `main` aus; Exit-Code 2 bei Speichermangel.
+/// Führt `main` aus; bei Speichermangel endet der Prozess.
 pub(crate) fn ended_by(w: &'static World, main: impl FnOnce() -> i32) -> i32 {
     // SAFETY: Das Layout ist nicht leer. Ein Vorrat reicht dem Prozess für alle Läufe.
     let spare = unsafe { System.alloc(SPARE_LAYOUT) };
@@ -83,19 +81,14 @@ pub(crate) fn ended_by(w: &'static World, main: impl FnOnce() -> i32) -> i32 {
         if !e.is::<OutOfMemory>() {
             std::panic::resume_unwind(e);
         }
-        end_process(w);
-        w.st().console.write_stderr(LINE);
-        w.cancel.store(true, Ordering::Relaxed);
-        2
+        end_process(w)
     })
 }
 
-/// Beendet den Prozess, wenn das Programm allein darin läuft (nicht unter `cresc test`).
-pub(crate) fn end_process(w: &'static World) {
+/// Beendet den Prozess und vorher die, die das Programm gestartet hat.
+pub(crate) fn end_process(w: &'static World) -> ! {
     let st = w.st();
-    if matches!(st.console, crate::console::Console::Stdio) {
-        st.procs.kill_all();
-        st.console.write_stderr(LINE);
-        std::process::exit(2);
-    }
+    st.procs.kill_all();
+    st.console.write_stderr(LINE);
+    std::process::exit(2);
 }

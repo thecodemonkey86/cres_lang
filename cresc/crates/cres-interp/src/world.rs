@@ -16,7 +16,6 @@ use crate::console::Console;
 use crate::literals::FileLiterals;
 use crate::save_file::SaveFile;
 use crate::value::{Obj, Value};
-use crate::Outcome;
 use std::cell::UnsafeCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -145,8 +144,8 @@ pub(crate) struct State {
     pub halted: HashSet<i64>,
     /// ein Thread achtet auf das Programmende (`watch`)
     pub watching: bool,
-    /// nimmt das Ergebnis des Programms entgegen
-    pub outcome: Sender<(Outcome, bool)>,
+    /// nimmt den Exit-Code des Programms entgegen
+    pub outcome: Sender<i32>,
     /// der erste Programmfehler (R-16.6)
     pub first_fatal: Option<FirstFatal>,
     /// Die Standardausgabe ließ sich nicht schreiben, und das ist gemeldet: Was das Programm beim
@@ -176,14 +175,14 @@ pub(crate) struct SendBox<T>(pub T);
 unsafe impl<T> Send for SendBox<T> {}
 
 impl World {
-    pub fn new(console: Console, literals: Vec<FileLiterals>, outcome: Sender<(Outcome, bool)>) -> &'static World {
+    pub fn new(literals: Vec<FileLiterals>, outcome: Sender<i32>) -> &'static World {
         Box::leak(Box::new(World {
             gil: Mutex::new(Gil { next: 0, serving: 0, generation: 0, queue: VecDeque::new() }),
             changed: Condvar::new(),
             active: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
             st: UnsafeCell::new(State {
-                console, save_files: HashMap::new(), text_readers: HashMap::new(), file_readers: HashMap::new(), file_writers: HashMap::new(), natives: None, literals,
+                console: Console, save_files: HashMap::new(), text_readers: HashMap::new(), file_readers: HashMap::new(), file_writers: HashMap::new(), natives: None, literals,
                 threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), selects: HashMap::new(), locks: HashMap::new(), atomics: HashMap::new(), procs: Default::default(), net: Default::default(), next_id: 1, alive: 1,
                 waiting: HashMap::new(), external: HashSet::new(), halted: HashSet::new(), watching: false, outcome, first_fatal: None, output_lost: false, sync_used: false,
             }),
@@ -361,17 +360,11 @@ impl World {
         }
     }
 
-    /// Ende des Programms: liefert sein Ergebnis und ob keiner seiner Threads mehr etwas ausführt.
-    /// Die Sperre bleibt gehalten, damit kein Thread weiterläuft, der jetzt noch aus einem Aufruf
-    /// zurückkehrt.
+    /// Ende des Programms: liefert seinen Exit-Code. Die Sperre bleibt gehalten, damit kein Thread
+    /// weiterläuft, der jetzt noch aus einem Aufruf zurückkehrt.
     pub fn end(&'static self, exit: i32) {
         let st = self.st();
         st.procs.kill_all();
-        let alone = st.alive <= 1 && st.external.is_empty() && st.halted.is_empty();
-        if alone {
-            st.literals = Vec::new();
-        }
-        let (stdout, stderr) = std::mem::replace(&mut st.console, Console::Stdio).into_output();
-        let _ = st.outcome.send((Outcome { stdout, stderr, exit }, alone));
+        let _ = st.outcome.send(exit);
     }
 }

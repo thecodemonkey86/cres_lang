@@ -181,15 +181,13 @@ impl Interp {
                     Ok(Err(Flow::Fatal(_))) => None,
                     Ok(Err(_)) => Some(Ok(Value::Void)),
                     Err(e) => {
-                        let (name, msg) = if e.is::<memory::OutOfMemory>() {
+                        if e.is::<memory::OutOfMemory>() {
                             memory::end_process(w);
-                            (memory::NAME, memory::MESSAGE.to_string())
-                        } else {
-                            ("InternalError", e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())
-                        };
+                        }
+                        let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
                         let st = w.st();
                         if st.first_fatal.is_none() {
-                            st.first_fatal = Some(world::FirstFatal { tid: id, name, msg, trace: Vec::new() });
+                            st.first_fatal = Some(world::FirstFatal { tid: id, name: "InternalError", msg, trace: Vec::new() });
                         }
                         w.cancel.store(true, Ordering::Relaxed);
                         None
@@ -304,10 +302,7 @@ impl Interp {
     /// Eingabe mit mehreren Threads: Die Sperre ist während des Lesens abgegeben; danach eine
     /// Abbruchstelle (R-16.6).
     fn read_threads<T>(&mut self, read: impl FnOnce(&mut console::Console) -> T) -> R<T> {
-        if !matches!(self.w.st().console, console::Console::Stdio) {
-            return Ok(read(&mut self.w.st().console));
-        }
-        let got = self.outside(|| read(&mut console::Console::Stdio));
+        let got = self.outside(|| read(&mut console::Console));
         self.cancel_point()?;
         Ok(got)
     }

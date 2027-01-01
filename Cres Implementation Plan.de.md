@@ -7399,9 +7399,18 @@ Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.290 Konformitätstests in `cresc
 - **Ursache in den Testläufern.** `Höchstdauer` hat keinen Lauf begrenzt. `crescc test` und `cresc test` warteten auf das Ende des Programms und verglichen erst danach die Dauer; ein hängendes Programm hielt den Testlauf also auch mit dieser Zeile auf. Jetzt beenden beide das Programm und melden `still running after N s` mit dem, was es bis dahin ausgegeben hat. `cresc test` führt solche Tests dafür in einem eigenen Prozess aus. R-14.5 sagt das ausdrücklich.
 - **Tests.** 26 Netz- und TLS-Tests, die auf eine Gegenseite warten, haben jetzt `// Höchstdauer: 60 s`; die übrigen dieser Art hatten die Zeile schon. In `crescc test` laufen sie damit auch einzeln nach den übrigen. Fünf weitere warten auf niemanden und bleiben, wie sie sind. Neu in `check.py cli` und `native`: ein Programm, das auf eine Verbindung wartet, eines, das endlos rechnet, und eines, das rechtzeitig endet; dazu lädt ein Client, der der Stelle des Servers vertraut, `cryptnet.dll` nicht. Mit der alten Laufzeit schlägt das in `cresc` und `cresi` fehl, und der alte Testläufer wartet auf die beiden ersten Programme ohne Ende.
 - **Mutanten.** Keine der geänderten Funktionen steht in der Liste der geprüften Prüffunktionen.
-- **Neue Frage.** F-114: Soll auch ein Test ohne `Höchstdauer` eine Grenze haben?
+- **Neue Frage.** F-114: Soll auch ein Test ohne `Höchstdauer` eine Grenze haben? (Entschieden, siehe den nächsten Nachtrag.)
 
 Geprüft: Fixpunkt mit neuem Startpunkt unter Windows und Linux. Alle 3.290 Konformitätstests nativ, in `cresi` und in `cresc`, alle drei zugleich auf einem ausgelasteten Rechner. Die 34 Netz- und TLS-Tests dazu in sechs Wurzeln zugleich, und unter Linux nativ und in `cresi`. 2.052 weitere Läufe von sechs TLS-Programmen ohne Fehler: Der längste Handshake eines Clients dauerte 74 ms, das System wurde nie gefragt. `check.py cli` und `native`, `cargo test`, `spec_check.py` und `run_tests.py` ohne Befund. Nicht geprüft: `cresc` unter Linux, und ob `cryptnet.dll` auch auf dem Windows Server der CI ungeladen bleibt.
+
+**Nachtrag: F-114 entschieden und umgesetzt (1.1.2027).** Der Nutzer hat Vorschlag (a) gewählt (Entwurfsentscheidungen §24af): Ein Laufzeittest ohne `Höchstdauer` darf 600 s je Lauf dauern.
+
+- **Erwartung.** Ein Programm, das ohne diese Zeile ewig wartet, ist nach 600 s nicht bestanden, in `crescc test`, `crescc test --interp` und `cresc test`. Kein Test der Suite ändert sein Urteil.
+- **Umsetzung.** Beide Testläufer setzen die Vorgabe beim Lesen des Kopfs. `cresc test` führte Laufzeittests bisher im eigenen Prozess aus, und dort lässt sich ein Programm nicht beenden. Jetzt startet es für jeden Lauf `cresc run`. Geprüft wird das Programm dabei nur einmal, im neuen Prozess; eine Datei meldet, wann es beginnt, und erst dann zählt die Zeit. Der zweite Ausgabeweg des Interpreters, den nur `cresc test` benutzte, ist entfernt.
+- **Nachbarfälle.** Ein Programm, das auf einen Prozess wartet, den es selbst gestartet hat, endet in allen drei Läufen ebenfalls an der Grenze, auch wenn dieser Prozess die Ausgabe noch offen hält. Eine Zeile `Höchstdauer` geht vor.
+- **Tests.** In `check.py cli` und `native` hat das wartende Programm keine Zeile `Höchstdauer` mehr. Damit das nicht 600 s dauert, setzt `CRES_TEST_LIMIT` dort 15 s. Die echte Vorgabe lief einmal in allen drei Testläufern.
+
+Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.290 Konformitätstests nativ, in `cresi` und in `cresc`. Ein Programm, das ewig wartet, endet in allen drei Testläufern nach 600 s. `check.py cli` und `native`, `cargo test`, `spec_check.py` und `run_tests.py` ohne Befund. Nicht geprüft: diese Änderung unter Linux.
 
 ### M70. Verträge der Standardbibliothek: Kapitel 13 in Aussagen, unabhängige Erwartungen, jede Festlegung an einer Stelle
 

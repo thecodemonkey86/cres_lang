@@ -7399,9 +7399,18 @@ Checked: fixpoint with a new seed. All 3,290 conformance tests in `cresc`, in `c
 - **Cause in the test runners.** `Höchstdauer` did not limit any run. `crescc test` and `cresc test` waited for the end of the program and compared the duration only afterwards, so a hanging program held up the test run even with this line. Now both stop the program and report `still running after N s` with what it has printed until then. `cresc test` runs such tests in a process of their own for this. R-14.5 says so explicitly.
 - **Tests.** 26 network and TLS tests that wait for a peer now have `// Höchstdauer: 60 s`; the others of this kind had the line already. In `crescc test` this also makes them run one at a time after the others. Five more wait for nobody and stay as they are. New in `check.py cli` and `native`: a program that waits for a connection, one that computes without end and one that ends in time; also, a client that trusts the authority of the server does not load `cryptnet.dll`. With the old runtime this fails in `cresc` and `cresi`, and the old test runner waits for the first two programs without end.
 - **Mutants.** None of the changed functions is in the list of the checking functions under test.
-- **New question.** F-114: should a test without `Höchstdauer` have a limit too?
+- **New question.** F-114: should a test without `Höchstdauer` have a limit too? (Decided, see the next addendum.)
 
 Checked: fixpoint with a new seed under Windows and Linux. All 3,290 conformance tests natively, in `cresi` and in `cresc`, all three at once on a computer under full load. Also the 34 network and TLS tests in six roots at once, and under Linux natively and in `cresi`. 2,052 more runs of six TLS programs without an error: the longest handshake of a client took 74 ms, and the system was never asked. `check.py cli` and `native`, `cargo test`, `spec_check.py` and `run_tests.py` without a finding. Not checked: `cresc` under Linux, and whether `cryptnet.dll` stays unloaded on the Windows Server of the CI too.
+
+**Addendum: F-114 decided and implemented (1.1.2027).** The user chose proposal (a) (design decisions §24af): a runtime test without `Höchstdauer` may take 600 s per run.
+
+- **Expectation.** A program that waits forever without this line fails after 600 s, in `crescc test`, `crescc test --interp` and `cresc test`. No test of the suite changes its verdict.
+- **Implementation.** Both test runners set the default when they read the header. Until now `cresc test` ran runtime tests in its own process, and a program cannot be stopped there. Now it starts `cresc run` for every run. The program is checked only once for this, in the new process; a file reports when it begins, and only then does the time count. The second way out for the output of the interpreter, which only `cresc test` used, is removed.
+- **Neighbouring cases.** A program that waits for a process it has started itself also ends at the limit in all three runs, even if that process still holds the output open. A line `Höchstdauer` takes precedence.
+- **Tests.** In `check.py cli` and `native` the waiting program no longer has a line `Höchstdauer`. So that this does not take 600 s, `CRES_TEST_LIMIT` sets 15 s there. The real default ran once in all three test runners.
+
+Checked: fixpoint with a new seed. All 3,290 conformance tests natively, in `cresi` and in `cresc`. A program that waits forever ends after 600 s in all three test runners. `check.py cli` and `native`, `cargo test`, `spec_check.py` and `run_tests.py` without a finding. Not checked: this change under Linux.
 
 ### M70. Contracts of the standard library: Chapter 13 in statements, independent expectations, every provision in one place
 

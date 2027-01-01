@@ -165,12 +165,15 @@ fn command(args: &[String]) -> Result<ExitCode, ExitCode> {
             let mut release = false;
             let mut check = false;
             let mut input = None;
+            let mut started = None;
             let mut prog_args = Vec::new();
             let mut rest = args[1..].iter();
             while let Some(a) = rest.next() {
                 match a.as_str() {
                     "--release" => release = true,
                     "--check-invariants" | "--pruefen" => check = true,
+                    // nur für `cresc test` (`execute_process`)
+                    "--started" if input.is_none() => started = rest.next().map(PathBuf::from),
                     "--" => {
                         prog_args.extend(rest.by_ref().cloned());
                     }
@@ -182,7 +185,7 @@ fn command(args: &[String]) -> Result<ExitCode, ExitCode> {
                 }
             }
             let Some(input) = input else { return Err(wrong("missing argument PATH")) };
-            match conftest::execute_stdio(&input, release, check, prog_args) {
+            match conftest::execute_stdio(&input, release, check, prog_args, started.as_deref()) {
                 Some(result) => finish(result),
                 None => ExitCode::from(1),
             }

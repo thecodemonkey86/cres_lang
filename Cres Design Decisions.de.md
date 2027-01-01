@@ -1061,6 +1061,13 @@ Entschieden am 1.1.2027: F-71 bis F-75 des Regelkatalogs, jeweils Vorschlag (a).
 - Folge: An den 200.981 Fällen, die die Tabelle vorher und nachher enthält, ändert sich kein Urteil. Die Entscheidungen zeigen sich nur an Formen, die erst jetzt darin stehen. Kein Programm des Compilers und der Bibliotheken hing an einer davon; ein Test der Suite schrieb `null ?? […]` und ist angepasst.
 - Was dabei neu auffiel und die Spezifikation offen lässt, steht als F-112 und F-113 im Regelkatalog.
 
+## 24af. Auch ohne `Höchstdauer` hat ein Laufzeittest eine Grenze (1.1.2027)
+
+Entschieden am 1.1.2027: F-114 des Regelkatalogs, Vorschlag (a).
+
+- [E] F-114, R-14.5, V-14.4: Ein Laufzeittest ohne `Höchstdauer` darf je Lauf 600 s dauern. Danach beendet der Testläufer das Programm und nennt den Test. Bisher gab es ohne diese Zeile keine Grenze, und ein Programm, das hing, hielt den ganzen Testlauf auf, ohne dass jemand erfuhr, welches. Die Zeile fehlt immer dort, wo niemand mit einem Hänger rechnet. Verworfen: jedem Test, der warten kann, eine Zeile zu geben; das hängt davon ab, dass jemand daran denkt.
+- Folge: `cresc test` führt jeden Laufzeittest in einem eigenen Prozess aus, denn nur einen Prozess kann es beenden. Kein Test der Suite dauert so lange; an keinem ändert sich das Urteil.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

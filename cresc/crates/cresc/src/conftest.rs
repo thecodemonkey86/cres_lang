@@ -12,8 +12,10 @@
 use cres_sema::Diag;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Laufzeittests ausführen (ab Meilenstein M4); `CRESC_NUR_PRUEFEN=1` schaltet das ab.
@@ -109,8 +111,13 @@ struct Header {
     expect: [Option<Expect>; 2],
     args: Vec<String>,
     input: String,
-    /// Höchstdauer eines Laufs in Sekunden
+    /// Höchstdauer eines Laufs in Sekunden, `None` ohne diese Zeile
     limit: Option<u64>,
+}
+
+/// Grenze für einen Lauf ohne `Höchstdauer` (R-14.5, F-114) in Sekunden; `CRES_TEST_LIMIT` setzt eine andere
+fn default_limit() -> u64 {
+    std::env::var("CRES_TEST_LIMIT").ok().and_then(|v| v.trim().parse().ok()).filter(|n| (1..=i32::MAX as u64).contains(n)).unwrap_or(600)
 }
 
 /// Regelnummer `R-n.m` am Anfang des Texts, dahinter das Ende, ein Komma oder Leerraum
@@ -424,11 +431,19 @@ pub fn run(root: &Path, verbose: bool) -> ExitCode {
     }
 }
 
-/// Prüft ein Programm, gibt die Meldungen aus und führt es aus; `None` bei Fehlern der Prüfung
-pub fn execute_stdio(input: &Path, release: bool, check: bool, args: Vec<String>) -> Option<i32> {
+/// Prüft ein Programm, gibt die Meldungen aus und führt es aus; `None` bei Fehlern der Prüfung.
+/// Für `cresc test` entsteht vor dem Start die Datei `started`: Das Programm ließ sich bauen, und ab
+/// jetzt zählt die Höchstdauer. Darin steht, ob es C-Funktionen hat.
+pub fn execute_stdio(input: &Path, release: bool, check: bool, args: Vec<String>, started: Option<&Path>) -> Option<i32> {
     match checked_program(input, release) {
         Ok(program) => {
             crate::report(input, program.diags.clone());
+            if let Some(f) = started {
+                if let Err(e) = fs::write(f, if has_natives(&program) { NATIVES } else { "" }) {
+                    println!("could not write {}: {e}", f.display());
+                    return None;
+                }
+            }
             // Das Programm lebt bis zum Ende des Prozesses; der Interpreter verweist in seinen Text.
             Some(cres_interp::run_stdio(Box::leak(program), release, check, args))
         }
@@ -438,6 +453,9 @@ pub fn execute_stdio(input: &Path, release: bool, check: bool, args: Vec<String>
         }
     }
 }
+
+/// Inhalt der Datei `started` bei einem Programm mit C-Funktionen
+const NATIVES: &str = "natives";
 
 fn checked_program(input: &Path, release: bool) -> Result<Box<cres_sema::defs::Program>, Vec<Diag>> {
     let program = cres_sema::analyze(input, &std_dir(), release);
@@ -461,51 +479,103 @@ fn has_natives(p: &cres_sema::defs::Program) -> bool {
     p.defs.iter().any(|d| d.ext.is_some())
 }
 
-/// Führt ein Programm in einem eigenen Prozess aus. Mit C-Anbindung gehen Ausgaben von C an die
-/// Standardausgabe des Prozesses und lassen sich nur so mit denen von Cres zusammen erfassen. Mit
-/// einer Höchstdauer (V-14.4) lässt sich nur ein Prozess beenden, der auf etwas wartet, was nie
-/// kommt; läuft er nach `limit` noch, wird er beendet, und der zweite Wert ist `false`.
-fn execute_process(input: &Path, release: bool, args: &[String], stdin: &str, limit: Option<Duration>) -> Result<(cres_interp::Outcome, bool), String> {
-    use std::io::{Read, Write};
-    use std::process::{Command, Stdio};
-    fn read(mut s: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
-        std::thread::spawn(move || {
-            let mut all = Vec::new();
-            let _ = s.read_to_end(&mut all);
-            all
-        })
+/// Ein Lauf eines Laufzeittests
+struct Run {
+    /// Das Programm ließ sich bauen; sonst stehen die Meldungen in `stdout`
+    built: bool,
+    /// Es endete vor der Höchstdauer; sonst steht in `stdout` und `stderr`, was es bis dahin schrieb
+    ended: bool,
+    took: Duration,
+    stdout: String,
+    stderr: String,
+    exit: i32,
+}
+
+/// Was ein Prozess auf einem Strom ausgegeben hat, während es ein Thread liest
+struct Gathered {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    reader: std::thread::JoinHandle<()>,
+}
+
+impl Gathered {
+    fn from(mut stream: impl Read + Send + 'static) -> Self {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let all = bytes.clone();
+        let reader = std::thread::spawn(move || {
+            let mut part = [0u8; 16384];
+            while let Ok(n @ 1..) = stream.read(&mut part) {
+                all.lock().unwrap().extend_from_slice(&part[..n]);
+            }
+        });
+        Gathered { bytes, reader }
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut cmd = Command::new(exe);
+
+    fn text(&self, natives: bool) -> String {
+        let text = String::from_utf8_lossy(&self.bytes.lock().unwrap()).into_owned();
+        // Unter Windows schreibt C am Zeilenende CR LF
+        if natives { text.replace("\r\n", "\n") } else { text }
+    }
+}
+
+/// Führt ein Programm in einem eigenen Prozess aus, in dem Ordner `dir`. Nur so lässt sich eines
+/// beenden, das auf etwas wartet, was nie kommt (V-14.4), und nur so lassen sich die Ausgaben von
+/// C-Code erfassen, die an die Standardausgabe des Prozesses gehen. Läuft es `limit` Sekunden nach
+/// seinem Start noch, oder hält bis dahin ein Prozess seine Ausgabe offen, den es gestartet hat, wird
+/// es beendet. Das Prüfen des Programms zählt nicht dazu.
+fn execute_process(input: &Path, release: bool, args: &[String], stdin: &str, limit: u64, dir: &Path) -> std::io::Result<Run> {
+    let started = dir.with_extension("started");
+    let _ = fs::remove_file(&started);
+    let mut cmd = Command::new(std::env::current_exe()?);
     cmd.arg("run");
     if release {
         cmd.arg("--release");
     }
-    cmd.arg("--check-invariants").arg(input).arg("--").args(args);
-    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    cmd.arg("--check-invariants").arg("--started").arg(&started).arg(input).arg("--").args(args);
+    let mut child = cmd.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     // alle drei Ströme zugleich, sonst kann das Programm an einer vollen Pipe hängen bleiben
-    let (to, output, errors) = (child.stdin.take(), child.stdout.take().map(read), child.stderr.take().map(read));
+    let (mut to, out, err) = (child.stdin.take().expect("stdin"), child.stdout.take().expect("stdout"), child.stderr.take().expect("stderr"));
     let given = stdin.as_bytes().to_vec();
-    let feeder = std::thread::spawn(move || to.map(|mut s| s.write_all(&given)));
-    let started = Instant::now();
-    let mut ended = true;
-    let status = loop {
-        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
-            break s;
+    std::thread::spawn(move || to.write_all(&given));
+    let (out, err) = (Gathered::from(out), Gathered::from(err));
+    let read = || out.reader.is_finished() && err.reader.is_finished();
+    let limit = Duration::from_secs(limit);
+    let (mut since, mut status, mut took) = (None::<Instant>, None, Duration::ZERO);
+    let ended = loop {
+        if since.is_none() && started.exists() {
+            since = Some(Instant::now());
         }
-        if limit.is_some_and(|n| started.elapsed() > n) {
-            ended = false;
-            let _ = child.kill();
-            break child.wait().map_err(|e| e.to_string())?;
+        if status.is_none() {
+            status = child.try_wait()?;
+            took = since.map_or(Duration::ZERO, |s| s.elapsed());
+        }
+        if status.is_some() && read() {
+            break true;
+        }
+        if since.is_some_and(|s| s.elapsed() > limit) {
+            break false;
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    let _ = feeder.join();
-    let text = |s: Option<std::thread::JoinHandle<Vec<u8>>>| {
-        let all = s.and_then(|t| t.join().ok()).unwrap_or_default();
-        String::from_utf8_lossy(&all).replace("\r\n", "\n")
-    };
-    Ok((cres_interp::Outcome { stdout: text(output), stderr: text(errors), exit: status.code().unwrap_or(-1) }, ended))
+    if !ended {
+        let _ = child.kill();
+        status = Some(child.wait()?);
+        // Der Rest der Ausgabe kommt sofort, oder ein anderer Prozess hält sie noch offen
+        let killed = Instant::now();
+        while !read() && killed.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let note = fs::read_to_string(&started);
+    let _ = fs::remove_file(&started);
+    let natives = note.as_ref().is_ok_and(|n| n == NATIVES);
+    Ok(Run {
+        built: note.is_ok(),
+        ended,
+        took,
+        stdout: out.text(natives),
+        stderr: err.text(natives),
+        exit: status.and_then(|s| s.code()).unwrap_or(-1),
+    })
 }
 
 /// Erwartung eines Laufzeittests für einen Modus (R-14.5).
@@ -592,63 +662,44 @@ fn parse_expect(spec: &str) -> Result<Expect, String> {
 
 /// Führt einen Laufzeittest in beiden Modi aus (R-14.7).
 fn run_runtime(u: &Unit, h: &Header) -> Outcome {
-    let (exp, args, input, limit) = (&h.expect, &h.args, &h.input, h.limit);
+    let limit = h.limit.unwrap_or_else(default_limit);
     // Kapitel 16: Ein Test mit Threads muss bei jedem Lauf dasselbe liefern; er läuft dreimal je Modus.
     let threads = u.files.iter().any(|f| fs::read_to_string(f).is_ok_and(|s| s.contains("cres.sync")));
     let rounds = if threads { 3 } else { 1 };
-    for (mode, e) in exp.iter().enumerate().flat_map(|x| std::iter::repeat(x).take(rounds)) {
+    for (mode, e) in h.expect.iter().enumerate().flat_map(|x| std::iter::repeat(x).take(rounds)) {
         let Some(e) = e else { continue };
         let name = if mode == 0 { "debug" } else { "release" };
-        // V-14.3: jeder Lauf in einem frischen, leeren Arbeitsverzeichnis, das danach gelöscht wird
         let path = canonical(&u.path);
+        if e.build_error {
+            // Das Programm startet dabei nicht, wie in `crescc test`
+            match checked_program(&path, mode == 1) {
+                Ok(_) => return Outcome::Fail(format!("{name}: expected a build error")),
+                Err(_) => continue,
+            }
+        }
+        // V-14.3: jeder Lauf in einem frischen, leeren Arbeitsverzeichnis, das danach gelöscht wird
         let work = std::env::temp_dir().join(format!("cresc-test-{}-{}", std::process::id(), name));
         let _ = fs::remove_dir_all(&work);
-        let previous = std::env::current_dir().ok();
-        let ran = fs::create_dir_all(&work).and_then(|_| std::env::set_current_dir(&work));
-        let mut took = Duration::ZERO;
-        let mut ended = true;
-        let checking = Instant::now();
-        let result = match ran {
-            Ok(()) => match checked_program(&path, mode == 1) {
-                Ok(p) => {
-                    // Der eigene Prozess prüft das Programm noch einmal; das zählt nicht zur Dauer (V-14.4)
-                    let check = checking.elapsed();
-                    let started = Instant::now();
-                    if has_natives(&p) || limit.is_some() {
-                        let r = execute_process(&path, mode == 1, args, input, limit.map(|n| Duration::from_secs(n) + check));
-                        took = started.elapsed().saturating_sub(check);
-                        r.map(|(o, e)| {
-                            ended = e;
-                            o
-                        })
-                        .map_err(|e| vec![Diag::error(&path, Default::default(), "Intern", format!("cannot start cresc: {e}"))])
-                    } else {
-                        Ok(cres_interp::run(p, cres_interp::Options { release: mode == 1, check: true, args: args.clone(), input: input.clone() }))
-                    }
-                }
-                Err(d) => Err(d),
-            },
-            Err(e) => return Outcome::Fail(format!("{name}: working directory {}: {e}", work.display())),
-        };
-        if let Some(prev) = previous {
-            let _ = std::env::set_current_dir(prev);
+        if let Err(e) = fs::create_dir_all(&work) {
+            return Outcome::Fail(format!("{name}: working directory {}: {e}", work.display()));
         }
+        let ran = execute_process(&path, mode == 1, &h.args, &h.input, limit, &work);
         let _ = fs::remove_dir_all(&work);
-        let o = match result {
-            Ok(_) if e.build_error => return Outcome::Fail(format!("{name}: expected a build error")),
+        let o = match ran {
             Ok(o) => o,
-            Err(_) if e.build_error => continue,
-            Err(diags) => return Outcome::Fail(format!("{name}: compilation failed: {}", diags.first().map(|d| d.to_string()).unwrap_or_default())),
+            Err(e) => return Outcome::Fail(format!("{name}: cannot start cresc: {e}")),
         };
-        let mut problems = Vec::new();
-        if let (Some(n), false) = (limit, ended) {
-            let first = o.stderr.lines().next().unwrap_or("");
-            return Outcome::Fail(format!("{name}: still running after {n} s, stopped; stdout so far {:?}; stderr: {first:?}", o.stdout));
+        let first = |text: &str| text.lines().next().unwrap_or("").to_string();
+        if !o.built {
+            let said = if o.stdout.is_empty() { &o.stderr } else { &o.stdout };
+            return Outcome::Fail(format!("{name}: compilation failed: {}", first(said)));
         }
-        if let Some(n) = limit {
-            if took.as_secs_f64() > n as f64 {
-                problems.push(format!("took {:.1} s, more than {n} s", took.as_secs_f64()));
-            }
+        if !o.ended {
+            return Outcome::Fail(format!("{name}: still running after {limit} s, stopped; stdout so far {:?}; stderr: {:?}", o.stdout, first(&o.stderr)));
+        }
+        let mut problems = Vec::new();
+        if o.took > Duration::from_secs(limit) {
+            problems.push(format!("took {:.1} s, more than {limit} s", o.took.as_secs_f64()));
         }
         if let Some(s) = &e.stdout {
             let got = o.stdout.strip_suffix('\n').unwrap_or(&o.stdout);
@@ -670,7 +721,7 @@ fn run_runtime(u: &Unit, h: &Header) -> Outcome {
             return Outcome::Open(format!("{name}: requires standard library built-ins that are not available yet"));
         }
         if !problems.is_empty() {
-            return Outcome::Fail(format!("{name}: {}; stderr: {:?}", problems.join("; "), o.stderr.lines().next().unwrap_or("")));
+            return Outcome::Fail(format!("{name}: {}; stderr: {:?}", problems.join("; "), first(&o.stderr)));
         }
     }
     Outcome::Pass

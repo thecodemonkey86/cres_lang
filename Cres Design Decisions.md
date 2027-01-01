@@ -1061,6 +1061,13 @@ Decided on 1.1.2027: F-71 to F-75 of the rule catalog, proposal (a) in each case
 - Consequence: no verdict changes for the 200,981 cases that the table contains before and after. The decisions only show in forms that it contains since now. No program of the compiler and the libraries depended on one of them; one test of the suite wrote `null ?? […]` and is adapted.
 - What came up and the specification leaves open is F-112 and F-113 in the rule catalog.
 
+## 24af. A runtime test has a limit without `Höchstdauer` too (1.1.2027)
+
+Decided on 1.1.2027: F-114 of the rule catalog, proposal (a).
+
+- [E] F-114, R-14.5, V-14.4: A runtime test without `Höchstdauer` may take 600 s per run. After that the test runner stops the program and names the test. Until now there was no limit without this line, and a program that hung held up the whole test run without anybody learning which one. The line is always missing where nobody expects a hang. Rejected: giving a line to every test that can wait; this depends on somebody thinking of it.
+- Consequence: `cresc test` runs every runtime test in a process of its own, because a process is all it can stop. No test of the suite takes that long; the verdict changes for none.
+
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 
 Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

@@ -456,13 +456,15 @@ ONLY_RUNS = "stands only in the header of a runtime test"
 
 
 # a limit ends a program that waits for a connection that never comes, and one that computes for ever (V-14.4); each name
-# has the message expected, None for a test that passes. The first has 10 s: its output is part of the message, and on a
-# busy computer a program can need more than two seconds to start.
+# has the message expected, None for a test that passes. The first has no limit of its own: for it DEFAULT applies instead of
+# 600 s (R-14.5). That is not less, because its output is part of the message, and on a busy computer a program can need more
+# than a few seconds to start.
+DEFAULT = {"CRES_TEST_LIMIT": "15"}
 LIMIT = "// Konformitätstest Kapitel 8 – Laufzeit.\n// Regel: R-8.1\n// Erwartet: Ausgabe \"%s\"; Exit-Code 0\n"
 LIMITS = {
-    "runtime/l74_waits_for_ever.cres": (LIMIT % "waiting" + "// Höchstdauer: 10 s\nusing cres.net.TcpListener;\n\n"
+    "runtime/l74_waits_for_ever.cres": (LIMIT % "waiting" + "using cres.net.TcpListener;\n\n"
         "i32 main(string[] args) {\n    TcpListener l = TcpListener::bind(\"127.0.0.1\", 0);\n    print(\"waiting\");\n"
-        "    discard l.accept();\n    return 0;\n}\n", 'still running after 10 s, stopped; stdout so far "waiting\\n"'),
+        "    discard l.accept();\n    return 0;\n}\n", 'still running after 15 s, stopped; stdout so far "waiting\\n"'),
     "runtime/l75_computes_for_ever.cres": (LIMIT % "0" + "// Höchstdauer: 2 s\ni32 main(string[] args) {\n    i64 n = 0;\n"
         "    while (args.length == 0) {\n        n = (n + 1) % 7;\n    }\n    print(n.toString());\n    return 0;\n}\n",
         "still running after 2 s, stopped"),
@@ -612,7 +614,7 @@ def check_test_headers(programs, work):
     for name, program in programs:
         if name == "cresi":
             continue
-        code, out, err = call([program, "test"] + (["--interp"] if name == "crescc" else []) + [tree])
+        code, out, err = call([program, "test"] + (["--interp"] if name == "crescc" else []) + [tree], env=DEFAULT)
         need(code == 1, f"{name} test over malformed tests", (code, out, err))
         lines = (out + err).splitlines()
         for test, (_, message) in {**cases, **others}.items():
@@ -706,7 +708,7 @@ def check_native_tests(crescc, work, env):
     tests = {**MODES, **LIMITS}
     for name, (text, _) in tests.items():
         write(tree / "conformance/ch08_statements" / name, text)
-    code, out, err = call([crescc, "test", tree], env=env)
+    code, out, err = call([crescc, "test", tree], env={**env, **DEFAULT})
     for name, (_, message) in tests.items():
         need((message in out + err) if message else Path(name).stem not in out + err, f"crescc test, {name}", (code, out, err))
     need(code == 1, "crescc test over an expected build error that does not come", (code, out, err))

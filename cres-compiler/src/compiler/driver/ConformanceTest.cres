@@ -100,8 +100,14 @@ public:
     Expect[] expect = [new Expect(), new Expect()];
     string[] args = [];
     string input = "";
-    // V-14.4: Höchstdauer eines Laufs in Sekunden, 0 ohne Grenze
-    i64 limit = 0;
+    // V-14.4: Höchstdauer eines Laufs in Sekunden
+    i64 limit = Header::defaultLimit();
+
+    // Ohne die Zeile sind es 600 (R-14.5, F-114); CRES_TEST_LIMIT setzt eine andere Grenze
+    static i64 defaultLimit() {
+        i64 n = i64::tryParse((Env::get("CRES_TEST_LIMIT") ?? "").trim()) ?? 0;
+        return n >= 1 && n <= i32::MAX ? n : 600;
+    }
 }
 
 class Marker {
@@ -934,13 +940,10 @@ private:
 
     // ================================================================ Laufzeittests
 
-    // Führt ein Programm aus wie Process::run. Mit limit (V-14.4) wird es nach so vielen Sekunden
-    // beendet: Ein Programm, das auf etwas wartet, was nie kommt, hielte sonst den ganzen Testlauf auf.
-    // Das Ergebnis enthält dann, was es bis dahin ausgegeben hat, und der zweite Wert ist false.
+    // Führt ein Programm aus wie Process::run, beendet es aber nach limit Sekunden (V-14.4): Eines,
+    // das auf etwas wartet, was nie kommt, hielte sonst den ganzen Testlauf auf. Das Ergebnis enthält
+    // dann, was es bis dahin ausgegeben hat, und der zweite Wert ist false.
     static (ProcessResult, bool) runWithin(string exe, string[] args, string input, string dir, i64 limit) {
-        if (limit == 0) {
-            return (Process::run(exe, args, input, dir), true);
-        }
         Child child = Process::start(exe, args, dir);
         ProcessWriter? to = child.takeInput();
         ProcessReader? output = child.takeOutput();
@@ -1068,7 +1071,7 @@ private:
                         + "; stderr: " + quote(said.length > 0 ? said[0] : ""));
                 }
                 string problems = "";
-                if (h.limit > 0 && took > h.limit * 1000000000) {
+                if (took > h.limit * 1000000000) {
                     problems = problems + "; took " + (took / 1000000000).toString() + "." + (took / 100000000 % 10).toString() + " s, more than " + h.limit.toString() + " s";
                 }
                 string? want = e.stdout;

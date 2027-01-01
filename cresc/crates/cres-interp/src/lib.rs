@@ -30,7 +30,6 @@ mod sync;
 pub mod value;
 mod world;
 
-use console::Console;
 use literals::{FileLiterals, PreparedLiteral};
 use cres_sema::body::unescape;
 use cres_sema::defs::{AstRef, DefKind, MethodInfo, PInfo, Program, Ret};
@@ -55,44 +54,33 @@ const MAX_SPARE_SCOPE_CAPACITY: usize = 64;
 const MAX_SPARE_NAME_CAPACITY: usize = 128;
 const INLINE_ARGS: usize = 4;
 
-pub struct Options {
-    pub release: bool,
-    /// Prüfmodus: Invarianten I-1, I-2, I-4, I-5 aus Kapitel 5, Abschnitt 6.2, und Lecks
-    pub check: bool,
-    pub args: Vec<String>,
-    pub input: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Outcome {
-    pub stdout: String,
-    pub stderr: String,
-    pub exit: i32,
-}
-
-/// Führt `main` des Programms aus (in einem eigenen Thread mit großem Stack) und gibt das Programm
-/// danach frei: `cresc test` führt in einem Prozess Tausende aus, und jedes enthält die ganze
-/// Standardbibliothek.
-pub fn run(program: Box<Program>, opts: Options) -> Outcome {
-    let raw = Box::into_raw(program);
-    // SAFETY: raw lebt, bis es unten freigegeben wird.
-    let p: &'static Program = unsafe { &*raw };
-    let (outcome, alone) = run_with_console(p, opts.release, opts.check, opts.args, Console::captured(opts.input));
-    if alone {
-        // SAFETY: Der Thread von main ist zu Ende, und kein anderer Thread des Programms führt noch
-        // etwas aus; außer ihnen verweist nichts auf das Programm.
-        drop(unsafe { Box::from_raw(raw) });
-    }
-    outcome
-}
-
-/// Runs the program with live standard input and output.
+/// Führt `main` des Programms aus, in einem eigenen Thread mit großem Stack, und gibt den Exit-Code zurück.
 pub fn run_stdio(p: &'static Program, release: bool, check: bool, args: Vec<String>) -> i32 {
-    let (outcome, _) = run_with_console(p, release, check, args, Console::Stdio);
-    if !outcome.stderr.is_empty() {
-        eprint!("{}", outcome.stderr);
-    }
-    outcome.exit
+    // Das Ergebnis liefert der Thread, der das Programm beendet: nach einem Programmfehler auch ein
+    // anderer als der von main (R-16.6)
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .stack_size(2 << 30)
+        .spawn(move || {
+            let outcome = tx.clone();
+            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                let w = world::World::new(literals::prepare(p), outcome);
+                w.acquire();
+                let mut it = Interp::new(p, release, w, 0);
+                // Prüfmodus: Invarianten I-1, I-2, I-4, I-5 aus Kapitel 5, Abschnitt 6.2, und Lecks
+                it.check = check;
+                let exit = memory::ended_by(w, || it.main(&args));
+                drop(it);
+                w.end(exit);
+            }));
+            if let Err(e) = run {
+                let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                eprint!("Internal interpreter error: {msg}");
+                let _ = tx.send(3);
+            }
+        })
+        .expect("thread for the interpreter");
+    rx.recv().expect("result of the interpreter")
 }
 
 /// Wurzel eines gebundenen Borrows für die Sperre eines `shared`-Objekts: Nach einem Ergebnis
@@ -106,34 +94,6 @@ fn borrow_base(e: &ast::Expr) -> Option<&ast::Expr> {
         },
         _ => Some(e),
     }
-}
-
-/// Der zweite Wert sagt, ob mit dem Programm alle seine Threads geendet haben. Nach einem
-/// Programmfehler kann einer zurückbleiben, der in Eingabe oder C-Code steckt (R-16.6).
-fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<String>, console: Console) -> (Outcome, bool) {
-    // Das Ergebnis liefert der Thread, der das Programm beendet: nach einem Programmfehler auch ein
-    // anderer als der von main (R-16.6)
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::Builder::new()
-        .stack_size(2 << 30)
-        .spawn(move || {
-            let outcome = tx.clone();
-            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-                let w = world::World::new(console, literals::prepare(p), outcome);
-                w.acquire();
-                let mut it = Interp::new(p, release, w, 0);
-                it.check = check;
-                let exit = memory::ended_by(w, || it.main(&args));
-                drop(it);
-                w.end(exit);
-            }));
-            if let Err(e) = run {
-                let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-                let _ = tx.send((Outcome { stdout: String::new(), stderr: format!("Internal interpreter error: {msg}"), exit: 3 }, false));
-            }
-        })
-        .expect("thread for the interpreter");
-    rx.recv().expect("result of the interpreter")
 }
 
 /// Dezimalziffern nach Unicode 16.0 (Kategorie Nd, R-13.12): Anfänge der Läufe von je zehn Ziffern
