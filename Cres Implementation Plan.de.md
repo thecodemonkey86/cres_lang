@@ -7412,6 +7412,17 @@ Geprüft: Fixpunkt mit neuem Startpunkt unter Windows und Linux. Alle 3.290 Konf
 
 Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.290 Konformitätstests nativ, in `cresi` und in `cresc`. Ein Programm, das ewig wartet, endet in allen drei Testläufern nach 600 s. `check.py cli` und `native`, `cargo test`, `spec_check.py` und `run_tests.py` ohne Befund. Nicht geprüft: diese Änderung unter Linux.
 
+**Dritter Nachtrag: F-112 und F-113 entschieden und umgesetzt (1.1.2027).** Beide nach Vorschlag (a) (Entwurfsentscheidungen §24ag).
+
+- **F-112, nur Text.** R-4.44 sagt jetzt, dass die Elemente von `(l, null)` auch in einem Array-Literal und als Ergebnis eines Lambdas einzeln zählen. Beide Prüfer und die Tabelle verhielten sich schon so. Das Modell hat damit keine offene Lesart mehr.
+- **F-113, R-7.20.** In einer abstrakten Klasse ist eine nicht öffentliche Methode neben der gleichen Anforderung eines Mixins ein Fehler, bei einer eigenen Methode dort, bei einer geerbten am Import. Das gilt auch, wenn ein zweites Mixin den Rumpf mitbringt. Die erste Fassung der Prüfung sah nur offene Anforderungen; der Laufzeittest zu den erlaubten Nachbarn zeigte die Lücke, bevor etwas eingecheckt war.
+- **Gegenbeispiel und Kontrollen.** `abstract class K : Base { import Named; }` mit einer privaten `f` in `Base` wird abgelehnt. Erlaubt bleiben eine öffentliche abstrakte Methode, ein öffentliches `override` über einer geschützten Methode und eine Methode mit anderen Parametern.
+- **Tests.** Acht neue: `n239` bis `n244` und `l83` in Kapitel 7, `l88` in Kapitel 4.
+- **Neue Fragen.** F-115 (Methode, die sich von der Anforderung nur im Rückgabetyp, in `mut`, in einer Markierung oder in Zahl oder Schranken der Typ-Parameter unterscheidet) und F-116 (nicht öffentliche abstrakte Methode neben einer Mixin-Methode mit Rumpf). Beide betreffen nur abstrakte Klassen, und die Prüfer verhalten sich dort wie vorher.
+- **Mutanten.** `fulfilling`, `beside`, `fulfils` und `same_head`/`sameHead` stehen jetzt in den Listen. Mit `methods_with`/`methodsWith` zusammen: in `cresc` 32, davon 31 gefunden und einer gleichwertig; in `crescc` 61, davon 2 ohne Bau, 51 gefunden und 8 gleichwertig, zwei davon neu begründet (BL, BM).
+
+Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.298 Konformitätstests in `cresc`, in `cresi` und nativ. `compare.py --cresc` mit `diagnose` und `defs` ohne Unterschied, `combos.py --calls` in beiden Prüfern ohne Abweichung. Vorhandene Programme ergeben denselben C-Code. Modelltests, `spec_check.py`, `run_tests.py`, `check.py fmt` und `cargo test` ohne Befund.
+
 ### M70. Verträge der Standardbibliothek: Kapitel 13 in Aussagen, unabhängige Erwartungen, jede Festlegung an einer Stelle
 
 **M70 geplant (31.12.2026).** Im Vorschlag kommt die Standardbibliothek nur am Rand vor. Nach den Befunden ist sie das größte Gebiet. Was heute gilt (Stand dd6187ab):

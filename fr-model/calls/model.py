@@ -14,8 +14,8 @@ why none is:
 
 The order of variants and arguments never enters (R-7.17/n, R-4.44/b): every step asks about all of them at once.
 
-F-57 to F-75 were decided on 2027-01-01. Where the text leaves something open, a name in READINGS stands for the other
-reading; test_model.py and the catalog say which cases depend on it.
+F-57 to F-75 and F-112 were decided on 2027-01-01. Where the text leaves something open, a name in READINGS stands for
+the other reading; test_model.py and the catalog say which cases depend on it.
 """
 
 from calls.table import (BOOL, CLASS_T, INSIDE, COPYABLE, F64, HASH, I32, I64, NEW, STRING, T, VOID, ALL_ARGS, Case, array, cls,
@@ -32,9 +32,7 @@ SUPER = {                                # the classes of the table: direct supe
 }
 CLASSES = {"Shape", "Circle", "Box", "KidBox", "Feed", "Dual"}      # the others are mixins
 
-READINGS = {
-    "whole": "F-112: `(l, null)` in an array literal or as the result of a lambda names nothing, for it has no type",
-}
+READINGS = {}                            # name -> "F-…: what the other reading says"; none at present
 
 
 def widens(t, u):
@@ -344,7 +342,7 @@ class Model:
         p = p[1] if p[0] == "nullable" else p
         if a[0] == "list" and a[1] and (p[0] in ("vector", "array") or is_slice(p)):
             return self.says(item_of(p), a[1][0])           # the first element decides (R-4.32)
-        if a[0] == "tuple" and p[0] == "tuple" and len(p[1]) == len(a[1]) and "whole" not in self.other:
+        if a[0] == "tuple" and p[0] == "tuple" and len(p[1]) == len(a[1]):
             return [n for q, x in zip(p[1], a[1]) for n in self.says(q, x)]
         return []
 

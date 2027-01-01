@@ -7412,6 +7412,17 @@ Checked: fixpoint with a new seed under Windows and Linux. All 3,290 conformance
 
 Checked: fixpoint with a new seed. All 3,290 conformance tests natively, in `cresi` and in `cresc`. A program that waits forever ends after 600 s in all three test runners. `check.py cli` and `native`, `cargo test`, `spec_check.py` and `run_tests.py` without a finding. Not checked: this change under Linux.
 
+**Third addendum: F-112 and F-113 decided and implemented (1.1.2027).** Both by proposal (a) (design decisions §24ag).
+
+- **F-112, text only.** R-4.44 now says that the elements of `(l, null)` also count one by one in an array literal and as the result of a lambda. Both checkers and the table already behaved like this. The model has no open reading any more.
+- **F-113, R-7.20.** In an abstract class, a method that is not public beside the same requirement of a mixin is an error, at the method if it is the class's own, at the import if it is inherited. This also holds if a second mixin brings the body. The first version of the check only looked at open requirements; the runtime test of the allowed neighbours showed the gap before anything was committed.
+- **Counterexample and controls.** `abstract class K : Base { import Named; }` with a private `f` in `Base` is rejected. Still allowed are a public abstract method, a public `override` of a protected method and a method with other parameters.
+- **Tests.** Eight new ones: `n239` to `n244` and `l83` in Chapter 7, `l88` in Chapter 4.
+- **New questions.** F-115 (a method that differs from the requirement only in the return type, in `mut`, in a marker or in the number or constraints of the type parameters) and F-116 (an abstract method that is not public beside a mixin method with a body). Both only concern abstract classes, and the checkers behave there as before.
+- **Mutants.** `fulfilling`, `beside`, `fulfils` and `same_head`/`sameHead` are now in the lists. Together with `methods_with`/`methodsWith`: 32 in `cresc`, of which 31 were killed and one is equivalent; 61 in `crescc`, of which 2 did not build, 51 were killed and 8 are equivalent, two of them with a new reason (BL, BM).
+
+Checked: fixpoint with a new seed. All 3,298 conformance tests in `cresc`, in `cresi` and natively. `compare.py --cresc` with `diagnose` and `defs` without a difference, `combos.py --calls` in both checkers without a deviation. Existing programs give the same C code. Model tests, `spec_check.py`, `run_tests.py`, `check.py fmt` and `cargo test` without a finding.
+
 ### M70. Contracts of the standard library: Chapter 13 in statements, independent expectations, every provision in one place
 
 **M70 planned (31.12.2026).** In the proposal the standard library appears only in passing. By the findings it is the largest area. What holds today (state dd6187ab):

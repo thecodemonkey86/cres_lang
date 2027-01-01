@@ -123,7 +123,9 @@ TARGETS = {
                             # F-69, R-7.16: equal parameter lists
                             "same_lists", "check_overloads", "override_problem",
                             # F-75, R-7.13: which methods a class has, and what hides what
-                            "methods_with"]}],
+                            "methods_with",
+                            # F-113, R-7.20: what satisfies a requirement, and what may not stand beside it
+                            "fulfilling", "beside", "fulfils", "same_head"]}],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
@@ -169,7 +171,9 @@ TARGETS = {
                             # F-69, R-7.16: equal parameter lists
                             "sameLists", "inPlace", "usedParams", "overrideProblem",
                             # F-75, R-7.13: which methods a class has, and what hides what
-                            "methodsWith"]},
+                            "methodsWith",
+                            # F-113, R-7.20: what satisfies a requirement, and what may not stand beside it
+                            "fulfilling", "beside", "fulfils", "sameHead"]},
                  {"file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres", "funcs": ["valueWritten", "assigns", "ownPart"]}],
     },
 }

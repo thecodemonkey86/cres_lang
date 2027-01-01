@@ -2773,6 +2773,18 @@ impl Program {
         self.method_at(&via, member).filter(|c| fulfils(&aligned_to(c, r), r) && self.same_bounds(c, &seen))
     }
 
+    /// R-7.20: Die Methode der Klasse `def`, eigen oder sonst geerbt, die dieselbe Signatur hat wie
+    /// die Anforderung `r` des Obertyps `inst`, mit oder ohne Rumpf.
+    fn beside(&self, def: DefId, inst: &Ty, r: &MethodInfo) -> Option<MethodInfo> {
+        let d = &self.defs[def];
+        let own = d.methods.iter().filter(|m| m.name == r.name).map(|m| MethodInfo { via: Some(Ty::Named(def, Vec::new())), ..m.clone() });
+        let inherited = d.base.iter().flat_map(|b| self.methods_of(b, &r.name));
+        let seen = MethodInfo { via: Some(inst.clone()), ..r.clone() };
+        own.chain(inherited).find(|c| {
+            !c.is_static && c.tparams.len() == r.tparams.len() && same_head(&aligned_to(c, r), r) && self.same_bounds(c, &seen)
+        })
+    }
+
     pub fn field_of(&self, t: &Ty, name: &str) -> Option<(FieldInfo, DefId)> {
         let mut types = vec![t.clone()];
         types.extend(self.supertypes(t));
@@ -3371,7 +3383,10 @@ impl Program {
                 if statics(&r.name) {
                     continue;
                 }
-                match self.fulfilling(def, &t, &r) {
+                // eine abstrakte Klasse darf die Anforderung offen lassen, aber keine gleiche Methode
+                // neben ihr haben, die nicht public ist (F-113)
+                let c = if d.is_abstract { self.beside(def, &t, &r) } else { self.fulfilling(def, &t, &r) };
+                match c {
                     Some(c) if c.access == Access::Public => {}
                     // über das Mixin ruft sie jeder, seine Methoden sind public (R-7.18)
                     Some(c) if c.owner == def => {
@@ -3379,7 +3394,9 @@ impl Program {
                             self.error(file, c.span, "R-7.20", format!("{} satisfies a requirement of a mixin and must be public", c.name));
                         }
                     }
-                    _ if d.is_abstract => {}
+                    Some(c) if d.is_abstract => self.error(file, ispan, "R-7.20", format!(
+                        "The inherited {} of {} satisfies a requirement of a mixin and must be public", c.name, self.defs[c.owner].name)),
+                    None if d.is_abstract => {}
                     _ => self.error(file, ispan, "R-7.20", format!(
                         "The requirement {} of {} is not satisfied", r.name, self.defs[*md].name)),
                 }
@@ -3573,8 +3590,12 @@ fn same_but_form(a: &Ty, b: &Ty) -> bool {
 /// where-Schranken (R-7.30) gibt es nicht für jedes Typargument und erfüllt keine Anforderung ohne
 /// solche.
 fn fulfils(c: &MethodInfo, r: &MethodInfo) -> bool {
-    c.has_body
-        && c.mut_this == r.mut_this
+    c.has_body && same_head(c, r)
+}
+
+/// ebenso, auch ohne Rumpf
+fn same_head(c: &MethodInfo, r: &MethodInfo) -> bool {
+    c.mut_this == r.mut_this
         && same_params(&c.params, &r.params)
         && (c.wparams.is_empty() || !r.wparams.is_empty())
         && (c.ret == r.ret || c.ret.ty().is_error())

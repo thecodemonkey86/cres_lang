@@ -138,6 +138,8 @@ R-4.44  static/pairll/Tpp                  ok 1 T=i64
 R-4.44  static/pairlb/Tpp                  infer
 R-4.44  static/pairbl/Tpp                  infer
 R-4.44  static/pairnull/Tpq                ok 1 T=i64
+R-4.44  static/l-pnulln/Tvp                ok 1 T=i64
+R-4.44  static/f-pnulln/Tfpv               ok 1 T=i64
 R-4.44  static/pairnull,tupq/T.T           ok 1 T=(i64, string?)
 R-7.17  static/lit,lit/T.hash+hash.i32     ambiguous
 R-7.17  static/lit,lit/hash.i32+eq32.i64   ok 1
@@ -214,9 +216,7 @@ def orders(count=3000):
 
 # ---- (d)
 
-QUESTIONS = {                       # reading -> (smallest case, answer today, answer with the reading)
-    "whole": ("static/l-pnulln/Tvp", "ok 1 T=i64", "infer"),
-}
+QUESTIONS = {}                      # reading -> (smallest case, answer today, answer with the reading)
 
 
 def questions():

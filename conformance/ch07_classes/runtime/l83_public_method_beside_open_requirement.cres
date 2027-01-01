@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.20, R-7.14
+// Aussage: 
+// Erwartet: Ausgabe "1 1\n2 2\n3 3\n4 40"; Exit-Code 0
+// Neben einer offenen Anforderung darf eine öffentliche abstrakte Methode stehen, eine öffentliche, die eine geschützte
+// überschreibt, und eine nicht öffentliche mit anderen Parametern. Der Rumpf aus einem zweiten Mixin erfüllt sie.
+mixin Named {
+    i32 f();
+}
+
+mixin Body {
+    i32 f() { return 3; }
+}
+
+abstract class Open {
+    import Named;
+public:
+    abstract i32 f();
+}
+
+class One : Open {
+public:
+    override i32 f() { return 1; }
+}
+
+class Low {
+protected:
+    virtual i32 f() { return 1; }
+}
+
+abstract class Raised : Low {
+    import Named;
+public:
+    override i32 f() { return base.f() + 1; }
+}
+
+class Two : Raised {
+}
+
+abstract class Given {
+    import Named;
+    import Body;
+}
+
+class Three : Given {
+}
+
+abstract class Other {
+    import Named;
+protected:
+    abstract i32 f(i32 n);
+public:
+    i32 g() { return f(10); }
+}
+
+class Four : Other {
+public:
+    override i32 f() { return 4; }
+    override i32 f(i32 n) { return 4 * n; }
+}
+
+class U {
+public:
+    static string named(Named x) { return x.f().toString(); }
+    static string open(Open x) { return x.f().toString() + " " + U::named(x); }
+    static string raised(Raised x) { return x.f().toString() + " " + U::named(x); }
+    static string given(Given x) { return x.f().toString() + " " + U::named(x); }
+    static string other(Other x) { return x.f().toString() + " " + x.g().toString(); }
+}
+
+i32 main(string[] args) {
+    print(U::open(new One()));
+    print(U::raised(new Two()));
+    print(U::given(new Three()));
+    print(U::other(new Four()));
+    return 0;
+}
