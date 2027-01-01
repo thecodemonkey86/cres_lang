@@ -20,8 +20,8 @@ abstract class Given {
 }
 
 abstract class Hidden : Base {
-    import Body;
     import Named; // FEHLER
+    import Body;
 }
 
 i32 main(string[] args) {

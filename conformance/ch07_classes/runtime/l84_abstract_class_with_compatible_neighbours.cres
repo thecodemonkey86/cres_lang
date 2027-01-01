@@ -1,0 +1,108 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.20, R-7.14, R-7.21
+// Erwartet: Ausgabe "1 x2\n3 3\n4 4\n5 5\n6 6\n7 3"; Exit-Code 0
+// Was neben einer offenen Anforderung stehen darf (F-115), und eine nicht öffentliche abstrakte Methode neben einer
+// Mixin-Methode, wenn die Klasse beide selbst überschreibt (F-116).
+mixin Named {
+    i32 f();
+}
+
+mixin Text {
+    string f(i32 n);
+}
+
+mixin Body {
+    i32 f() { return 4; }
+}
+
+abstract class Two {
+    import Named;
+    import Text;
+}
+
+class Both : Two {
+public:
+    override i32 f() { return 1; }
+    override string f(i32 n) { return "x" + n.toString(); }
+}
+
+class Source {
+public:
+    virtual i32 f() { return 3; }
+}
+
+abstract class Inherits : Source {
+    import Named;
+}
+
+class Plain : Inherits {
+}
+
+abstract class Mixed {
+    import Body;
+    import Named;
+}
+
+class Gets : Mixed {
+}
+
+abstract class Low {
+protected:
+    abstract i32 f();
+public:
+    i32 g() { return f(); }
+}
+
+abstract class Raised : Low {
+    import Body;
+public:
+    override i32 f() { return Body::f() + 1; }
+}
+
+class Top : Raised {
+}
+
+abstract class Shown {
+public:
+    abstract i32 f();
+}
+
+abstract class Kept : Shown {
+    import Body;
+}
+
+class Last : Kept {
+public:
+    override i32 f() { return 6; }
+}
+
+abstract class Changed<T> {
+    import Named;
+public:
+    abstract i32 f(T x) mut;
+}
+
+class Uses : Changed<i32> {
+public:
+    override i32 f() { return 7; }
+    override i32 f(i32 x) mut { return x; }
+}
+
+class U {
+public:
+    static i32 named(Named x) { return x.f(); }
+    static i32 body(Body x) { return x.f(); }
+}
+
+i32 main(string[] args) {
+    Both b = new Both();
+    Text t = b;
+    print(U::named(new Both()).toString() + " " + t.f(2));
+    print(new Plain().f().toString() + " " + U::named(new Plain()).toString());
+    print(new Gets().f().toString() + " " + U::named(new Gets()).toString());
+    print(U::body(new Top()).toString() + " " + new Top().g().toString());
+    print(U::body(new Last()).toString() + " " + new Last().f().toString());
+    Uses u = new Uses();
+    print(U::named(new Uses()).toString() + " " + u.f(3).toString());
+    return 0;
+}

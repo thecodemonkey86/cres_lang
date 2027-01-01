@@ -124,8 +124,10 @@ TARGETS = {
                             "same_lists", "check_overloads", "override_problem",
                             # F-75, R-7.13: which methods a class has, and what hides what
                             "methods_with",
-                            # F-113, R-7.20: what satisfies a requirement, and what may not stand beside it
-                            "fulfilling", "beside", "fulfils", "same_head"]}],
+                            # F-113, F-115, F-116, R-7.20: what satisfies a requirement, and what may not stand beside it
+                            "fulfilling", "fulfils", "same_head", "same_as", "is_open", "check_abstract",
+                            # R-7.13: a method overrides every inherited one with its parameter list
+                            "alike", "overridden"]}],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
@@ -172,8 +174,10 @@ TARGETS = {
                             "sameLists", "inPlace", "usedParams", "overrideProblem",
                             # F-75, R-7.13: which methods a class has, and what hides what
                             "methodsWith",
-                            # F-113, R-7.20: what satisfies a requirement, and what may not stand beside it
-                            "fulfilling", "beside", "fulfils", "sameHead"]},
+                            # F-113, F-115, F-116, R-7.20: what satisfies a requirement, and what may not stand beside it
+                            "fulfilling", "fulfils", "sameHead", "sameAs", "isOpen", "abstractFindings",
+                            # R-7.13: a method overrides every inherited one with its parameter list
+                            "alike", "addAlike", "overridden"]},
                  {"file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres", "funcs": ["valueWritten", "assigns", "ownPart"]}],
     },
 }

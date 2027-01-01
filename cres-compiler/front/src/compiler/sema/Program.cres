@@ -4525,35 +4525,178 @@ private:
         return Program::fulfils(T, a, r) && sameBounds(mut T, c, seen) ? c : null;
     }
 
-    // R-7.20: Die Methode der Klasse def, eigen oder sonst geerbt, die dieselbe Signatur hat wie die
-    // Anforderung r des Obertyps inst, mit oder ohne Rumpf; null ohne
-    MethodInfo? beside(mut Types T, i64 def, i64 inst, MethodInfo r) {
-        MethodInfo[] ms = [];
-        for (MethodInfo m : defs[def].methods) {
-            if (m.name == r.name) {
-                MethodInfo x = m.copied();
-                x.via = plainOf(mut T, def);
-                ms.push(x);
+    // Hat die Methode c genau die Signatur der Anforderung r samt den Schranken, auch ohne Rumpf? Beide
+    // mit dem Typ, aus dessen Sicht sie dastehen (via)
+    bool sameAs(mut Types T, MethodInfo c, MethodInfo r) {
+        if (c.tparams.length != r.tparams.length) {
+            return false;
+        }
+        MethodInfo a = alignedTo(mut T, c, r);
+        return Program::sameHead(T, a, r) && sameBounds(mut T, c, r);
+    }
+
+    // Die Methoden des Typs t mit Namen und Parameterliste (R-7.16) von m, auch verdeckte und
+    // überschriebene; keine statischen
+    void addAlike(mut Types T, i64 t, MethodInfo m, mut MethodInfo[] out) {
+        if (T.kind(t) != TK::Named) {
+            return;
+        }
+        Subst map = substMap(T.idOf(t), T.args(t));
+        for (MethodInfo x0 : defs[T.idOf(t)].methods) {
+            if (!x0.isStatic && x0.name == m.name) {
+                MethodInfo x = x0.substituted(mut T, map);
+                x.via = t;
+                if (sameLists(mut T, x, m)) {
+                    out.push(x);
+                }
             }
         }
-        i64 b = defs[def].baseType;
+    }
+
+    // ebenso von allen Typen ts
+    MethodInfo[] alike(mut Types T, i64[] ts, MethodInfo m) {
+        MethodInfo[] out = [];
+        for (i64 t : ts) {
+            addAlike(mut T, t, m, mut out);
+        }
+        return out;
+    }
+
+    // R-7.13: Geerbt sein können mehrere Methoden mit der Parameterliste von m: zwei, die erst die
+    // Typargumente gleich machen, oder eine abstrakte und die eines Mixins. m überschreibt alle und muss
+    // zu jeder passen. ts sind die Obertypen, visible die nicht verdeckten geerbten Methoden. Ergebnis:
+    // Trägt eine nodiscard, ist eine nicht überschreibbar, und was fehlt m ("" heißt nichts)?
+    (bool, bool, string) overridden(mut Types T, i64[] ts, MethodInfo[] visible, MethodInfo m) {
+        bool keeps = false;
+        bool fixed = false;
+        string problem = "";
+        for (MethodInfo x : alike(mut T, ts, m)) {
+            keeps = keeps || x.isNodiscard;
+            if (!x.overridable()) {
+                // die eines Mixins nur, wenn sie nicht verdeckt ist
+                fixed = fixed || defs[x.owner].kind == DefKind::Class;
+                for (MethodInfo y : visible) {
+                    fixed = fixed || (y.via == x.via && y.member == x.member);
+                }
+            }
+            if (problem == "") {
+                problem = overrideProblem(mut T, m, x);
+            }
+        }
+        return (keeps, fixed, problem);
+    }
+
+    // Erfüllt in der Klasse def nichts die Anforderung r (mit via)?
+    bool isOpen(mut Types T, i64 def, MethodInfo r) {
+        return fulfilling(mut T, def, r.via, r) == null;
+    }
+
+    // R-7.20: Eine abstrakte Klasse darf Anforderungen offen lassen. Neben einer Anforderung darf aber
+    // keine Methode mit derselben Parameterliste stehen, die nicht public ist (F-113) oder, solange die
+    // Anforderung offen ist, eine andere Signatur hat (F-115): eigen, geerbt oder aus einem anderen
+    // Mixin. Neben einer Mixin-Methode mit Rumpf darf keine geerbte abstrakte mit derselben Signatur
+    // stehen, die nicht public ist (F-116). freshTys sind die Mixins, die erst diese Klasse mitbringt,
+    // mit der Nummer des Imports in freshAt
+    void abstractFindings(mut Types T, i64 def, i64[] freshTys, i64[] freshAt, mut Diag[] out) {
+        ref TypeDef d = defs[def];
+        i64 file = d.file;
+        i64 self = plainOf(mut T, def);
+        i64 b = d.baseType;
+        // die Mixins, die vor dem gerade betrachteten da sind, und dieses selbst
+        i64[] mixins = [];
         if (b >= 0) {
-            for (MethodInfo m : methodsOf(mut T, b, r.name)) {
-                ms.push(m.copied());
+            for (i64 t : withSupertypes(mut T, b)) {
+                if (T.kind(t) == TK::Named && defs[T.idOf(t)].kind == DefKind::Mixin) {
+                    mixins.push(t);
+                }
             }
         }
-        MethodInfo seen = r.copied();
-        seen.via = inst;
-        for (MethodInfo m : ms) {
-            if (m.isStatic || m.tparams.length != r.tparams.length) {
-                continue;
-            }
-            MethodInfo a = alignedTo(mut T, m, r);
-            if (Program::sameHead(T, a, r) && sameBounds(mut T, m, seen)) {
-                return m.copied();
+        // die geerbten Methoden, an denen schon ein Import gescheitert ist
+        i64[] toldOwners = [];
+        i64[] toldMembers = [];
+        for (i64 k = 0; k < freshTys.length; k++) {
+            i64 t = freshTys[k];
+            i32 il = d.importLines[freshAt[k]];
+            i32 ic = d.importCols[freshAt[k]];
+            mixins.push(t);
+            string from = defs[T.idOf(t)].name;
+            Subst map = substMap(T.idOf(t), T.args(t));
+            for (MethodInfo m0 : defs[T.idOf(t)].methods) {
+                MethodInfo m = m0.substituted(mut T, map);
+                m.via = t;
+                // eine statische mit dem Namen ist schon gemeldet (R-7.16)
+                bool isTold = false;
+                for (MethodInfo x : d.methods) {
+                    isTold = isTold || (x.isStatic && x.name == m.name);
+                }
+                MethodInfo[] ours = [];
+                addAlike(mut T, self, m, mut ours);
+                MethodInfo[] inherited = [];
+                if (b >= 0) {
+                    for (MethodInfo x : methodsOf(mut T, b, m.name)) {
+                        if (!x.isStatic && sameLists(mut T, x, m)) {
+                            inherited.push(x.copied());
+                            for (i64 i = 0; i < toldOwners.length; i++) {
+                                isTold = isTold || (toldOwners[i] == x.owner && toldMembers[i] == x.member);
+                            }
+                        }
+                    }
+                }
+                // neben einer eigenen gilt für einen Rumpf R-7.21
+                if (isTold || (m.hasBody && ours.length > 0)) {
+                    continue;
+                }
+                // was nicht neben m stehen darf: eine eigene oder geerbte, und warum
+                MethodInfo? c = null;
+                string why = "";
+                if (m.hasBody) {
+                    for (MethodInfo x : inherited) {
+                        if (c == null && !x.hasBody && x.access != Access::Public && sameAs(mut T, x, m)) {
+                            c = x.copied();
+                            why = " has the same signature as " + m.name + " of " + from + " and must be public";
+                        }
+                    }
+                } else {
+                    bool met = false;
+                    for (i64 i = 0; i < ours.length + inherited.length && !met; i++) {
+                        MethodInfo x = (i < ours.length ? ours[i] : inherited[i - ours.length]).copied();
+                        if (sameAs(mut T, x, m)) {
+                            met = true;
+                            if (x.access != Access::Public) {
+                                // über das Mixin ruft sie jeder, seine Methoden sind public (R-7.18)
+                                c = x;
+                                why = " satisfies a requirement of a mixin and must be public";
+                            }
+                        }
+                    }
+                    if (met && c == null) {
+                        continue;
+                    }
+                    if (!met && ours.length + inherited.length > 0 && isOpen(mut T, def, m)) {
+                        c = (ours.length > 0 ? ours[0] : inherited[0]).copied();
+                        why = " has the same parameter list as the requirement " + m.name + " of " + from + ", but a different signature";
+                    }
+                }
+                if (c != null) {
+                    if (c.owner != def) {
+                        toldOwners.push(c.owner);
+                        toldMembers.push(c.member);
+                        out.push(mk(file, il, ic, "R-7.20", "The inherited " + c.name + " of " + defs[c.owner].name + why));
+                    } else if (!Program::told(out, c.line, c.col)) {
+                        out.push(mk(file, c.line, c.col, "R-7.20", c.name + why));
+                    }
+                    continue;
+                }
+                // zwei Mixins: Der Fehler steht am Import, der das zweite mitbringt
+                for (MethodInfo o : alike(mut T, mixins, m)) {
+                    if ((!m.hasBody && !sameAs(mut T, o, m) && isOpen(mut T, def, m)) || (!o.hasBody && !sameAs(mut T, m, o) && isOpen(mut T, def, o))) {
+                        out.push(mk(file, il, ic, "R-7.20",
+                            m.name + " of " + from + " and " + o.name + " of " + defs[o.owner].name + " have the same parameter list, but different signatures"));
+                        break;
+                    }
+                }
             }
         }
-        return null;
     }
 
     // [t] und alle Obertypen
@@ -4803,20 +4946,17 @@ private:
             }
             bool isOverride = m.modifier == "override";
             if (bi >= 0) {
-                ref MethodInfo bm = inherited[bi];
-                if ((bm.isNodiscard || mixinNodiscard) && !m.isNodiscard) {
+                (bool keeps, bool fixed, string problem) = overridden(mut T, inheritedTys, inherited, m);
+                if ((keeps || mixinNodiscard) && !m.isNodiscard) {
                     out.push(mk(file, m.line, m.col, "R-8.15", m.name + " must retain nodiscard"));
-                } else if (!bm.overridable()) {
+                } else if (fixed) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " is not virtual in the base class"));
                 } else if (!isOverride) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides an inherited method and requires override"));
                 } else {
-                    string problem = overrideProblem(mut T, m, bm);
-                    if (problem == "") {
-                        problem = misfit;
-                    }
-                    if (problem != "") {
-                        out.push(mk(file, m.line, m.col, "R-7.13", m.name + " " + problem));
+                    string why = problem == "" ? misfit : problem;
+                    if (why != "") {
+                        out.push(mk(file, m.line, m.col, "R-7.13", m.name + " " + why));
                     }
                 }
             } else if (xi >= 0) {
@@ -4914,6 +5054,10 @@ private:
                 statics.push(m.name);
             }
         }
+        if (d.isAbstract) {
+            abstractFindings(mut T, def, freshTys, freshAt, mut out);
+            reqTys = [];
+        }
         for (i64 ri = 0; ri < reqTys.length; ri++) {
             i64 t = reqTys[ri];
             if (T.kind(t) != TK::Named) {
@@ -4925,9 +5069,7 @@ private:
                     continue;
                 }
                 MethodInfo r = r0.substituted(mut T, map);
-                // eine abstrakte Klasse darf die Anforderung offen lassen, aber keine gleiche Methode
-                // neben ihr haben, die nicht public ist (F-113)
-                MethodInfo? c = d.isAbstract ? beside(mut T, def, t, r) : fulfilling(mut T, def, t, r);
+                MethodInfo? c = fulfilling(mut T, def, t, r);
                 if (c != null && c.access == Access::Public) {
                     continue;
                 }
@@ -4936,12 +5078,9 @@ private:
                     if (!Program::told(out, c.line, c.col)) {
                         out.push(mk(file, c.line, c.col, "R-7.20", c.name + " satisfies a requirement of a mixin and must be public"));
                     }
-                } else if (!d.isAbstract) {
+                } else {
                     out.push(mk(file, reqLines[ri], reqCols[ri], "R-7.20",
                         "The requirement " + r.name + " of " + defs[T.idOf(t)].name + " is not satisfied"));
-                } else if (c != null) {
-                    out.push(mk(file, reqLines[ri], reqCols[ri], "R-7.20",
-                        "The inherited " + c.name + " of " + defs[c.owner].name + " satisfies a requirement of a mixin and must be public"));
                 }
             }
         }

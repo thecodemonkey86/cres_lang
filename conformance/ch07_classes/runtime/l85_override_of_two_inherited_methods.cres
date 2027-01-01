@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.13, R-7.16, R-7.17, R-7.21
+// Erwartet: Ausgabe "1 2\n3 3\n4 2 4\n3 4"; Exit-Code 0
+// Mit T = i32 sind beide Methoden f gleich, und die eine eigene überschreibt beide: Über die Basisklasse erreicht sie
+// jeder Aufruf, auch aus generischem Code. Mit T = bool sind es zwei.
+// Neben einer Mixin-Methode, die schon die Basisklasse ersetzt hat, zählt deren Fassung, auch wenn das Mixin eine zweite
+// Methode mit dem Namen mitbringt.
+class Base<T> {
+public:
+    virtual i32 f(T x) { return 1; }
+    virtual i32 f(i32 x) { return 2; }
+    i32 number() { return f(7); }
+}
+
+class One : Base<i32> {
+public:
+    override i32 f(i32 x) { return 3; }
+}
+
+class Two : Base<bool> {
+public:
+    override i32 f(bool x) { return 4; }
+}
+
+mixin Body {
+    i32 f() { return 1; }
+    i32 f(i32 n) { return n; }
+}
+
+class Replaced {
+    import Body;
+public:
+    override i32 f() { return 2; }
+}
+
+class Last : Replaced {
+public:
+    override i32 f() { return 3; }
+}
+
+class Calls<T> {
+public:
+    static i32 typed(Base<T> b, T x) { return b.f(x); }
+}
+
+i32 main(string[] args) {
+    Base<bool> b = new Base<bool>();
+    print(Calls<bool>::typed(b, true).toString() + " " + b.number().toString());
+    One o = new One();
+    print(Calls<i32>::typed(o, 1).toString() + " " + o.number().toString());
+    Two t = new Two();
+    print(Calls<bool>::typed(t, true).toString() + " " + t.number().toString() + " " + t.f(false).toString());
+    Replaced r = new Last();
+    print(r.f().toString() + " " + r.f(4).toString());
+    return 0;
+}

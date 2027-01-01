@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ebenso ein Rumpf aus einem Mixin, der
+// den Parameter in anderer Besitzform nimmt, gleich in welcher Reihenfolge, F-115).
+class Foo {
+}
+
+mixin Taker {
+    i32 f(Foo x);
+}
+
+mixin Reads {
+    i32 f(Foo x) { return 1; }
+}
+
+mixin Keeps {
+    i32 f(own Foo x) { return 1; }
+}
+
+abstract class Good {
+    import Reads;
+    import Taker;
+}
+
+abstract class Wrong {
+    import Keeps;
+    import Taker; // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -7423,6 +7423,18 @@ Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.290 Konformitätstests nativ, in
 
 Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.298 Konformitätstests in `cresc`, in `cresi` und nativ. `compare.py --cresc` mit `diagnose` und `defs` ohne Unterschied, `combos.py --calls` in beiden Prüfern ohne Abweichung. Vorhandene Programme ergeben denselben C-Code. Modelltests, `spec_check.py`, `run_tests.py`, `check.py fmt` und `cargo test` ohne Befund.
 
+**Vierter Nachtrag: F-115 und F-116 entschieden und umgesetzt (1.1.2027).** Beide nach Vorschlag (a) (Entwurfsentscheidungen §24ag).
+
+- **F-115, R-7.20.** In einer abstrakten Klasse ist eine Methode mit gleicher Parameterliste und anderer Signatur neben einer offenen Anforderung ein Fehler: eigen, geerbt oder aus einem zweiten Mixin.
+- **F-116, R-7.20.** Eine geerbte abstrakte Methode, die nicht `public` ist, darf nicht neben der gleichen Methode eines Mixins stehen, es sei denn, die Klasse überschreibt beide.
+- **Tabelle vor dem Code.** 640 Klassen: Anforderung oder Rumpf im Mixin, 16 Arten von Gegenstücken, 10 Arten von Unterschieden, abstrakt und konkret. Die Erwartung stand vorher fest: 133 Fälle ändern ihr Urteil, 507 nicht. Beide Prüfer ergeben genau das, mit gleichem Wortlaut.
+- **Nebenfund, ein Fehler in beiden Prüfern (R-7.13).** Eine eigene Methode überschreibt alle geerbten mit ihrer Parameterliste, verglichen wurde nur mit der ersten. Mit `virtual string f(T x)` und `virtual i32 f(i32 x)` in `B<T>` war `class S : B<i32>` mit `override string f(i32 x)` erlaubt, und ein Aufruf lieferte einen `string` als `i32`. Ebenso hing es von der Reihenfolge ab, ob eine nicht überschreibbare zweite Methode auffiel. Eine zweite Tabelle mit 1.728 Klassen zeigt 330 zu Unrecht angenommene Fälle vorher und keinen nachher.
+- **Tests.** 20 neue in Kapitel 7: `n245` bis `n262`, `l84` und `l85`.
+- **Neue Frage.** F-117: zwei weitere Fälle, in denen keine Klasse beiden Methoden genügen kann (abstrakte Methode der Basisklasse neben einem Rumpf mit anderer Signatur; Mixins, die andere importieren). Die Prüfer verhalten sich dort wie vorher.
+- **Mutanten der geänderten Funktionen.** `cresc`: 46, alle gefunden. `crescc`: 97, davon 90 gefunden, 4 nicht übersetzbar, 3 gleichwertig mit Begründung. Im ersten Lauf überlebten 19; daraus wurden sechs der neuen Tests und drei Ergänzungen.
+
+Geprüft: Fixpunkt mit neuem Startpunkt. Alle 3.318 Konformitätstests in `cresc`, in `cresi` und nativ. `compare.py --cresc` mit `diagnose` und `defs` sowie `combos.py --calls` ohne Unterschied. Vorhandene Programme ergeben denselben C-Code. `spec_check.py`, `run_tests.py`, `check.py fmt` und `cargo test` ohne Befund.
+
 ### M70. Verträge der Standardbibliothek: Kapitel 13 in Aussagen, unabhängige Erwartungen, jede Festlegung an einer Stelle
 
 **M70 geplant (31.12.2026).** Im Vorschlag kommt die Standardbibliothek nur am Rand vor. Nach den Befunden ist sie das größte Gebiet. Was heute gilt (Stand dd6187ab):

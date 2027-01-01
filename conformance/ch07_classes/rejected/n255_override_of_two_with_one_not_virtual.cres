@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.13, R-7.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine der beiden ist nicht virtual; die Reihenfolge, in der sie
+// dastehen, zählt nicht).
+class Base<T> {
+public:
+    virtual i32 f(T x) { return 1; }
+    i32 f(i32 x) { return 2; }
+}
+
+class Good : Base<bool> {
+public:
+    override i32 f(bool x) { return 3; }
+}
+
+class Wrong : Base<i32> {
+public:
+    override i32 f(i32 x) { return 3; } // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

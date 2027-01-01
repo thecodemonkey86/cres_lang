@@ -7423,6 +7423,18 @@ Checked: fixpoint with a new seed. All 3,290 conformance tests natively, in `cre
 
 Checked: fixpoint with a new seed. All 3,298 conformance tests in `cresc`, in `cresi` and natively. `compare.py --cresc` with `diagnose` and `defs` without a difference, `combos.py --calls` in both checkers without a deviation. Existing programs give the same C code. Model tests, `spec_check.py`, `run_tests.py`, `check.py fmt` and `cargo test` without a finding.
 
+**Fourth addendum: F-115 and F-116 decided and implemented (1.1.2027).** Both by proposal (a) (design decisions §24ag).
+
+- **F-115, R-7.20.** In an abstract class, a method with the same parameter list and a different signature beside an open requirement is an error: own, inherited or from a second mixin.
+- **F-116, R-7.20.** An inherited abstract method that is not `public` must not stand beside the same method of a mixin, unless the class overrides both.
+- **Table before the code.** 640 classes: requirement or body in the mixin, 16 kinds of counterpart, 10 kinds of difference, abstract and concrete. The expectation was fixed beforehand: 133 cases change their verdict, 507 do not. Both checkers yield exactly that, with the same wording.
+- **Found on the way, an error in both checkers (R-7.13).** An own method overrides all inherited ones with its parameter list, but it was compared only with the first. With `virtual string f(T x)` and `virtual i32 f(i32 x)` in `B<T>`, `class S : B<i32>` with `override string f(i32 x)` was allowed, and a call yielded a `string` as an `i32`. It also depended on the order whether a second method that cannot be overridden was noticed. A second table with 1,728 classes shows 330 wrongly accepted cases before and none after.
+- **Tests.** 20 new ones in Chapter 7: `n245` to `n262`, `l84` and `l85`.
+- **New question.** F-117: two more cases in which no class can satisfy both methods (an abstract method of the base class beside a body with a different signature; mixins that import others). The checkers behave there as before.
+- **Mutants of the changed functions.** `cresc`: 46, all found. `crescc`: 97, of which 90 found, 4 that do not compile, 3 equivalent with a reason. In the first run 19 survived; they led to six of the new tests and three additions.
+
+Checked: fixpoint with a new seed. All 3,318 conformance tests in `cresc`, in `cresi` and natively. `compare.py --cresc` with `diagnose` and `defs` and `combos.py --calls` without a difference. Existing programs give the same C code. `spec_check.py`, `run_tests.py`, `check.py fmt` and `cargo test` without a finding.
+
 ### M70. Contracts of the standard library: Chapter 13 in statements, independent expectations, every provision in one place
 
 **M70 planned (31.12.2026).** In the proposal the standard library appears only in passing. By the findings it is the largest area. What holds today (state dd6187ab):

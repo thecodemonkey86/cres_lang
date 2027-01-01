@@ -1068,14 +1068,18 @@ Decided on 1.1.2027: F-114 of the rule catalog, proposal (a).
 - [E] F-114, R-14.5, V-14.4: A runtime test without `Höchstdauer` may take 600 s per run. After that the test runner stops the program and names the test. Until now there was no limit without this line, and a program that hung held up the whole test run without anybody learning which one. The line is always missing where nobody expects a hang. Rejected: giving a line to every test that can wait; this depends on somebody thinking of it.
 - Consequence: `cresc test` runs every runtime test in a process of its own, because a process is all it can stop. No test of the suite takes that long; the verdict changes for none.
 
-## 24ag. Two questions on tuple literals and requirements decided (1.1.2027)
+## 24ag. Four questions on tuple literals and requirements decided (1.1.2027)
 
-Decided on 1.1.2027: F-112 and F-113 of the rule catalog, each by proposal (a).
+Decided on 1.1.2027: F-112, F-113, F-115 and F-116 of the rule catalog, each by proposal (a).
 
 - [E] F-112, R-4.44: For a tuple type, the elements of a tuple literal count one by one wherever the literal stands, also in an array literal and as the result of a lambda. Both checkers already behaved like this; now the text says so. Otherwise `f((l, null))` would be allowed and `f([(l, null)])` would not.
 - [E] F-113, R-7.20, R-7.2, R-7.14: In an abstract class no method with the same signature that is not `public` may stand beside a requirement, even if another mixin brings the body. So far it was allowed, and `k.f()` was an error from outside although the requirement counts as a public abstract method. The error is at the method if it is the class's own, and at the import if it is inherited, as in a concrete class. Rejected: letting `k.f()` mean the requirement; then one name with one parameter list would have two meanings.
 - Consequence: a class whose subclass overrode the protected method publicly is now rejected as well. It can override the method publicly itself, or the subclass imports the mixin. No program of the compiler, the libraries or the suite is affected.
-- What applies to a method that differs from the requirement only in the return type, in `mut`, in a marker or in the number or constraints of the type parameters is left open by the specification: F-115 in the rule catalog. Just as open is an abstract method that is not public beside a mixin method with a body without a requirement: F-116.
+- [E] F-115, R-7.20, R-7.16: In an abstract class no method with the same parameter list and a different signature may stand beside an open requirement, be it own, inherited or from another mixin. So far this only showed at the first concrete subclass, which could not repair it. A `where` method belongs here: it satisfies no requirement (R-7.30), and no subclass can override it.
+- [E] F-116, R-7.20, R-7.18: Beside a mixin method with a body no inherited abstract method with the same signature may stand that is not `public`. Otherwise `g.f()` would mean the invisible method from outside, although all mixin methods are public.
+- Found on the way, R-7.13: an own method overrides all inherited ones with its parameter list and must fit each of them. Both checkers compared only with the first. An accepted program could thus yield a `string` where an `i32` stood. The rule was clear; the text now names the case explicitly.
+- Consequence: no program of the compiler, the libraries or the suite is affected.
+- Two more cases in which no class can satisfy both methods are left open by the specification: F-117 in the rule catalog.
 
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 

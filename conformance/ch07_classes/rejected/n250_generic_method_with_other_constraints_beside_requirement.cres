@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (bei generischen Methoden zählen auch die
+// Schranken, F-115).
+mixin Echo {
+    i32 f<T : Copyable>(T x);
+}
+
+abstract class Good {
+    import Echo;
+public:
+    abstract i32 f<U : Copyable>(U x);
+}
+
+abstract class Wrong {
+    import Echo;
+public:
+    abstract i32 f<U>(U x); // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

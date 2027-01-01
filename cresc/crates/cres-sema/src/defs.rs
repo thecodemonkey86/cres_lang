@@ -2773,16 +2773,121 @@ impl Program {
         self.method_at(&via, member).filter(|c| fulfils(&aligned_to(c, r), r) && self.same_bounds(c, &seen))
     }
 
-    /// R-7.20: Die Methode der Klasse `def`, eigen oder sonst geerbt, die dieselbe Signatur hat wie
-    /// die Anforderung `r` des Obertyps `inst`, mit oder ohne Rumpf.
-    fn beside(&self, def: DefId, inst: &Ty, r: &MethodInfo) -> Option<MethodInfo> {
-        let d = &self.defs[def];
-        let own = d.methods.iter().filter(|m| m.name == r.name).map(|m| MethodInfo { via: Some(Ty::Named(def, Vec::new())), ..m.clone() });
-        let inherited = d.base.iter().flat_map(|b| self.methods_of(b, &r.name));
-        let seen = MethodInfo { via: Some(inst.clone()), ..r.clone() };
-        own.chain(inherited).find(|c| {
-            !c.is_static && c.tparams.len() == r.tparams.len() && same_head(&aligned_to(c, r), r) && self.same_bounds(c, &seen)
-        })
+    /// Hat die Methode `c` genau die Signatur der Anforderung `r` samt den Schranken, auch ohne Rumpf?
+    /// Beide mit dem Typ, aus dessen Sicht sie dastehen (`via`).
+    fn same_as(&self, c: &MethodInfo, r: &MethodInfo) -> bool {
+        c.tparams.len() == r.tparams.len() && same_head(&aligned_to(c, r), r) && self.same_bounds(c, r)
+    }
+
+    /// Die Methoden der Typen `ts` mit Namen und Parameterliste (R-7.16) von `m`, auch verdeckte und
+    /// überschriebene; keine statischen.
+    fn alike(&self, ts: &[Ty], m: &MethodInfo) -> Vec<MethodInfo> {
+        let mut out = Vec::new();
+        for t in ts {
+            let Ty::Named(d, args) = t else { continue };
+            let map = self.subst_map(*d, args);
+            for x in self.defs[*d].methods.iter().filter(|x| !x.is_static && x.name == m.name) {
+                let x = MethodInfo { via: Some(t.clone()), ..x.subst(&map) };
+                if same_lists(&x, m) {
+                    out.push(x);
+                }
+            }
+        }
+        out
+    }
+
+    /// R-7.13: Geerbt sein können mehrere Methoden mit der Parameterliste von `m`: zwei, die erst die
+    /// Typargumente gleich machen, oder eine abstrakte und die eines Mixins. `m` überschreibt alle und
+    /// muss zu jeder passen. `ts` sind die Obertypen, `visible` die nicht verdeckten geerbten Methoden.
+    /// Ergebnis: Trägt eine `nodiscard`, ist eine nicht überschreibbar, und was fehlt `m`?
+    fn overridden(&self, ts: &[Ty], visible: &[MethodInfo], m: &MethodInfo) -> (bool, bool, Option<&'static str>) {
+        let over = self.alike(ts, m);
+        // die eines Mixins nur, wenn sie nicht verdeckt ist
+        let fixed = |b: &MethodInfo| !b.overridable() && (self.defs[b.owner].kind == DefKind::Class || visible.iter().any(|x| x.via == b.via && x.ast.2 == b.ast.2));
+        (over.iter().any(|b| b.nodiscard), over.iter().any(fixed), over.iter().find_map(|b| self.override_problem(m, b)))
+    }
+
+    /// R-7.20: Eine abstrakte Klasse darf Anforderungen offen lassen. Neben einer Anforderung darf aber
+    /// keine Methode mit derselben Parameterliste stehen, die nicht `public` ist (F-113) oder, solange
+    /// die Anforderung offen ist, eine andere Signatur hat (F-115): eigen, geerbt oder aus einem
+    /// anderen Mixin. Neben einer Mixin-Methode mit Rumpf darf keine geerbte abstrakte mit derselben
+    /// Signatur stehen, die nicht `public` ist (F-116). `fresh` sind die Mixins, die erst diese Klasse
+    /// mitbringt.
+    fn check_abstract(&mut self, def: DefId, fresh: &[(Ty, DefId, Span)], before: usize) {
+        let d = self.defs[def].clone();
+        let file = d.file;
+        // die Mixins, die vor dem gerade betrachteten da sind, und dieses selbst
+        let mut mixins: Vec<Ty> = d.base.as_ref().map(|b| self.with_supertypes(b)).unwrap_or_default();
+        mixins.retain(|t| matches!(t, Ty::Named(i, _) if self.defs[*i].kind == DefKind::Mixin));
+        // die geerbten Methoden, an denen schon ein Import gescheitert ist
+        let mut told: Vec<(DefId, usize)> = Vec::new();
+        for (t, md, ispan) in fresh {
+            mixins.push(t.clone());
+            let mixin = self.defs[*md].name.clone();
+            let methods: Vec<MethodInfo> = self.defs[*md].methods.iter().map(|m| m.ast.2).filter_map(|i| self.method_at(t, i)).collect();
+            for m in methods {
+                // eine statische mit dem Namen ist schon gemeldet (R-7.16)
+                if d.methods.iter().any(|x| x.is_static && x.name == m.name) {
+                    continue;
+                }
+                let own = self.alike(&[Ty::Named(def, d.tparams.iter().map(|&p| Ty::Param(p)).collect())], &m);
+                let inherited: Vec<MethodInfo> = d.base.iter().flat_map(|b| self.methods_of(b, &m.name)).filter(|x| !x.is_static && same_lists(x, &m)).collect();
+                if inherited.iter().any(|c| told.contains(&(c.owner, c.ast.2))) {
+                    continue;
+                }
+                if m.has_body {
+                    // neben einer eigenen gilt R-7.21
+                    if !own.is_empty() {
+                        continue;
+                    }
+                    if let Some(c) = inherited.iter().find(|c| !c.has_body && c.access != Access::Public && self.same_as(c, &m)) {
+                        self.error(file, *ispan, "R-7.20", format!("The inherited {} of {} has the same signature as {} of {mixin} and must be public",
+                            c.name, self.defs[c.owner].name, m.name));
+                        told.push((c.owner, c.ast.2));
+                        continue;
+                    }
+                } else if let Some(c) = own.iter().chain(&inherited).find(|c| self.same_as(c, &m)) {
+                    // über das Mixin ruft sie jeder, seine Methoden sind public (R-7.18)
+                    if c.access == Access::Public {
+                        continue;
+                    }
+                    if c.owner != def {
+                        told.push((c.owner, c.ast.2));
+                        self.error(file, *ispan, "R-7.20", format!("The inherited {} of {} satisfies a requirement of a mixin and must be public",
+                            c.name, self.defs[c.owner].name));
+                    } else if !self.diags[before..].iter().any(|x| x.span == c.span) {
+                        self.error(file, c.span, "R-7.20", format!("{} satisfies a requirement of a mixin and must be public", c.name));
+                    }
+                    continue;
+                } else if self.is_open(def, &m) {
+                    if let Some(c) = own.first() {
+                        if !self.diags[before..].iter().any(|x| x.span == c.span) {
+                            self.error(file, c.span, "R-7.20", format!("{} has the same parameter list as the requirement {} of {mixin}, but a different signature", c.name, m.name));
+                        }
+                        continue;
+                    }
+                    if let Some(c) = inherited.first() {
+                        told.push((c.owner, c.ast.2));
+                        self.error(file, *ispan, "R-7.20", format!("The inherited {} of {} has the same parameter list as the requirement {} of {mixin}, but a different signature",
+                            c.name, self.defs[c.owner].name, m.name));
+                        continue;
+                    }
+                }
+                // zwei Mixins: Der Fehler steht am Import, der das zweite mitbringt
+                let clash = self.alike(&mixins, &m).into_iter().find(|o| {
+                    !m.has_body && !self.same_as(o, &m) && self.is_open(def, &m) || !o.has_body && !self.same_as(&m, o) && self.is_open(def, o)
+                });
+                if let Some(o) = clash {
+                    self.error(file, *ispan, "R-7.20", format!("{} of {mixin} and {} of {} have the same parameter list, but different signatures",
+                        m.name, o.name, self.defs[o.owner].name));
+                }
+            }
+        }
+    }
+
+    /// Erfüllt in der Klasse `def` nichts die Anforderung `r` (mit `via`)?
+    fn is_open(&self, def: DefId, r: &MethodInfo) -> bool {
+        r.via.as_ref().is_some_and(|t| self.fulfilling(def, t, r).is_none())
     }
 
     pub fn field_of(&self, t: &Ty, name: &str) -> Option<(FieldInfo, DefId)> {
@@ -3290,14 +3395,15 @@ impl Program {
             let mixin_nodiscard = replaced().any(|b| b.nodiscard);
             let is_override = m.modifier == Some(MethodModifier::Override);
             match base_m {
-                Some(b) => {
-                    if (b.nodiscard || mixin_nodiscard) && !m.nodiscard {
+                Some(_) => {
+                    let (nodiscard, fixed, problem) = self.overridden(&inherited_tys, &inherited, m);
+                    if (nodiscard || mixin_nodiscard) && !m.nodiscard {
                         self.error(file, m.span, "R-8.15", format!("{} must retain nodiscard", m.name));
-                    } else if !b.overridable() {
+                    } else if fixed {
                         self.error(file, m.span, "R-7.13", format!("{} is not virtual in the base class", m.name));
                     } else if !is_override {
                         self.error(file, m.span, "R-7.13", format!("{} overrides an inherited method and requires override", m.name));
-                    } else if let Some(why) = self.override_problem(m, b).or(misfit) {
+                    } else if let Some(why) = problem.or(misfit) {
                         self.error(file, m.span, "R-7.13", format!("{} {why}", m.name));
                     }
                 }
@@ -3375,6 +3481,10 @@ impl Program {
         }
         // eine statische Methode mit dem Namen ist schon gemeldet (R-7.16)
         let statics = |name: &str| d.methods.iter().any(|m| m.is_static && m.name == name);
+        if d.is_abstract {
+            self.check_abstract(def, &fresh, before);
+            reqs.clear();
+        }
         for (t, ispan) in reqs {
             let Ty::Named(md, args) = &t else { continue };
             let map = self.subst_map(*md, args);
@@ -3383,10 +3493,7 @@ impl Program {
                 if statics(&r.name) {
                     continue;
                 }
-                // eine abstrakte Klasse darf die Anforderung offen lassen, aber keine gleiche Methode
-                // neben ihr haben, die nicht public ist (F-113)
-                let c = if d.is_abstract { self.beside(def, &t, &r) } else { self.fulfilling(def, &t, &r) };
-                match c {
+                match self.fulfilling(def, &t, &r) {
                     Some(c) if c.access == Access::Public => {}
                     // über das Mixin ruft sie jeder, seine Methoden sind public (R-7.18)
                     Some(c) if c.owner == def => {
@@ -3394,9 +3501,6 @@ impl Program {
                             self.error(file, c.span, "R-7.20", format!("{} satisfies a requirement of a mixin and must be public", c.name));
                         }
                     }
-                    Some(c) if d.is_abstract => self.error(file, ispan, "R-7.20", format!(
-                        "The inherited {} of {} satisfies a requirement of a mixin and must be public", c.name, self.defs[c.owner].name)),
-                    None if d.is_abstract => {}
                     _ => self.error(file, ispan, "R-7.20", format!(
                         "The requirement {} of {} is not satisfied", r.name, self.defs[*md].name)),
                 }

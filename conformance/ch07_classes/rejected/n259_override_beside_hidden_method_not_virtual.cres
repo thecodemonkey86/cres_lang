@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.13, R-7.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Methode, die die Anforderung erfüllt, tritt bei Aufrufen
+// zurück; überschreiben lässt sie sich trotzdem nur mit virtual).
+mixin Named {
+    string find(i32 position);
+}
+
+class Base<K> {
+    import Named;
+public:
+    string find(i32 position) { return "p"; }
+    virtual string find(K key) { return "k"; }
+}
+
+class Good : Base<bool> {
+public:
+    override string find(bool key) { return "g"; }
+}
+
+class Wrong : Base<i32> {
+public:
+    override string find(i32 key) { return "w"; } // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

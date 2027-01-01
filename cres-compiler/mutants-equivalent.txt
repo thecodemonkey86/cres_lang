@@ -589,7 +589,7 @@ crescc:unify(i64 param0:+56:bool-flip:0  # BD
 crescc:rankArg:+4:relop:1  # BE
 # BF: Zwei Methoden ohne Rumpf, oder ein Rumpf aus einem Mixin neben dem der Basisklasse: Das zweite ist an der Klasse ein
 # Fehler (R-7.21). Beim ersten meint ein Aufruf dieselbe Methode, es sei denn, nur eine von beiden ist öffentlich; das ist
-# an der Klasse ein Fehler (R-7.20, F-113). Unterscheiden sie sich nur im Ergebnis, ist offen, was gilt (F-115).
+# an der Klasse ein Fehler (R-7.20, F-113). Unterscheiden sie sich nur im Ergebnis, ist auch das ein Fehler (R-7.20, F-115), oder es ist offen (F-117).
 cresc:methods_with:+32:logic:0  # BF
 crescc:methodsWith:+63:logic:0  # BF
 # BG: expected ist 0, wenn das Ziel einen Fehler hat. Der ist gemeldet und das Programm abgelehnt; offen ist nur, ob ein []
@@ -604,11 +604,11 @@ crescc:methodsWith:+20:bool-flip:0  # BH
 crescc:methodsWith:+21:if-negate:0  # BH
 crescc:methodsWith:+21:relop:0  # BH
 # BL: 0 ist der Fehlertyp. Eine Basisklasse dieses Typs ist schon gemeldet, und Methoden hat er nicht.
-crescc:beside:+10:relop:0  # BL
-# BM: Mehr findet der Mutant nur zweierlei: eine statische Methode, die an derselben Stelle schon ein Fehler ist (R-7.16),
-#     und eine, die sich von der Anforderung nur in der Zahl ihrer unbenutzten Typ-Parameter unterscheidet; was dann gilt,
-#     ist offen (F-115).
-crescc:beside:+18:logic:0  # BM
+crescc:abstractFindings:+7:relop:0  # BL
+crescc:abstractFindings:+35:relop:0  # BL
+# BM: Die Liste vermeidet nur eine zweite Meldung zur selben geerbten Methode. Der Mutant lässt auch die zu einer anderen
+#     weg, aber erst, wenn an der Klasse schon eine steht: Das Programm bleibt abgelehnt.
+crescc:abstractFindings:+40:logic:0  # BM
 
 # ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
 # V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist

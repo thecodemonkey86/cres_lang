@@ -1,6 +1,5 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.20, R-7.14
-// Aussage: 
 // Erwartet: Ausgabe "1 1\n2 2\n3 3\n4 40"; Exit-Code 0
 // Neben einer offenen Anforderung darf eine öffentliche abstrakte Methode stehen, eine öffentliche, die eine geschützte
 // überschreibt, und eine nicht öffentliche mit anderen Parametern. Der Rumpf aus einem zweiten Mixin erfüllt sie.

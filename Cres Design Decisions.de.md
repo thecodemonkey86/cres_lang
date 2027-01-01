@@ -1068,14 +1068,18 @@ Entschieden am 1.1.2027: F-114 des Regelkatalogs, Vorschlag (a).
 - [E] F-114, R-14.5, V-14.4: Ein Laufzeittest ohne `Höchstdauer` darf je Lauf 600 s dauern. Danach beendet der Testläufer das Programm und nennt den Test. Bisher gab es ohne diese Zeile keine Grenze, und ein Programm, das hing, hielt den ganzen Testlauf auf, ohne dass jemand erfuhr, welches. Die Zeile fehlt immer dort, wo niemand mit einem Hänger rechnet. Verworfen: jedem Test, der warten kann, eine Zeile zu geben; das hängt davon ab, dass jemand daran denkt.
 - Folge: `cresc test` führt jeden Laufzeittest in einem eigenen Prozess aus, denn nur einen Prozess kann es beenden. Kein Test der Suite dauert so lange; an keinem ändert sich das Urteil.
 
-## 24ag. Zwei Fragen zu Tupel-Literalen und Anforderungen entschieden (1.1.2027)
+## 24ag. Vier Fragen zu Tupel-Literalen und Anforderungen entschieden (1.1.2027)
 
-Entschieden am 1.1.2027: F-112 und F-113 des Regelkatalogs, jeweils Vorschlag (a).
+Entschieden am 1.1.2027: F-112, F-113, F-115 und F-116 des Regelkatalogs, jeweils Vorschlag (a).
 
 - [E] F-112, R-4.44: Die Elemente eines Tupel-Literals zählen an einem Tupeltyp einzeln, wo immer das Literal steht, auch in einem Array-Literal und als Ergebnis eines Lambdas. So verhielten sich beide Prüfer schon; jetzt steht es im Text. Anders wäre `f((l, null))` erlaubt und `f([(l, null)])` nicht.
 - [E] F-113, R-7.20, R-7.2, R-7.14: Neben einer Anforderung darf in einer abstrakten Klasse keine Methode mit derselben Signatur stehen, die nicht `public` ist, auch wenn ein anderes Mixin den Rumpf mitbringt. Bisher war das erlaubt, und `k.f()` war von außen ein Fehler, obwohl die Anforderung als öffentliche abstrakte Methode gilt. Der Fehler steht an der eigenen Methode, bei einer geerbten am Import, wie in einer konkreten Klasse. Verworfen: `k.f()` die Anforderung meinen zu lassen; dann hätte ein Name mit einer Parameterliste zwei Bedeutungen.
 - Folge: Abgelehnt wird jetzt auch eine Klasse, deren Unterklasse die geschützte Methode öffentlich überschrieb. Sie kann die Methode selbst öffentlich überschreiben, oder die Unterklasse importiert das Mixin. Kein Programm des Compilers, der Bibliotheken und der Suite ist betroffen.
-- Was mit einer Methode gilt, die sich von der Anforderung nur im Rückgabetyp, in `mut`, in einer Markierung oder in Zahl oder Schranken der Typ-Parameter unterscheidet, lässt die Spezifikation offen: F-115 im Regelkatalog. Ebenso offen ist eine nicht öffentliche abstrakte Methode neben einer Mixin-Methode mit Rumpf ohne Anforderung: F-116.
+- [E] F-115, R-7.20, R-7.16: Neben einer offenen Anforderung darf in einer abstrakten Klasse keine Methode mit derselben Parameterliste und anderer Signatur stehen, ob eigen, geerbt oder aus einem anderen Mixin. Bisher fiel das erst an der ersten konkreten Unterklasse auf, und die konnte es nicht beheben. Eine `where`-Methode gehört dazu: Sie erfüllt keine Anforderung (R-7.30), und keine Unterklasse kann sie überschreiben.
+- [E] F-116, R-7.20, R-7.18: Neben einer Mixin-Methode mit Rumpf darf keine geerbte abstrakte Methode mit derselben Signatur stehen, die nicht `public` ist. `g.f()` meinte sonst von außen die unsichtbare Methode, obwohl alle Mixin-Methoden öffentlich sind.
+- Dabei gefunden, R-7.13: Eine eigene Methode überschreibt alle geerbten mit ihrer Parameterliste und muss zu jeder passen. Beide Prüfer verglichen nur mit der ersten. Ein angenommenes Programm konnte so einen `string` liefern, wo ein `i32` stand. Die Regel war klar, der Text nennt den Fall jetzt ausdrücklich.
+- Folge: Kein Programm des Compilers, der Bibliotheken und der Suite ist betroffen.
+- Zwei weitere Fälle, in denen keine Klasse beiden Methoden genügen kann, lässt die Spezifikation offen: F-117 im Regelkatalog.
 
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 

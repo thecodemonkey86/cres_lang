@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Anforderung kann auch die Basisklasse offen
+// gelassen haben, F-115).
+mixin Named {
+    string f();
+}
+
+mixin Text {
+    string f() { return ""; }
+}
+
+mixin Number {
+    i32 f() { return 1; }
+}
+
+abstract class Base {
+    import Named;
+}
+
+abstract class Good : Base {
+    import Text;
+}
+
+abstract class Wrong : Base {
+    import Number; // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

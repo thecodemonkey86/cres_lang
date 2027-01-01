@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.13, R-7.22
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Mixin-Methode, die schon die Basisklasse hat, lässt sich
+// nur mit virtual überschreiben).
+mixin Body {
+    i32 f() { return 1; }
+    virtual i32 g() { return 2; }
+}
+
+class Base {
+    import Body;
+}
+
+class Good : Base {
+public:
+    override i32 g() { return 3; }
+}
+
+class Wrong : Base {
+public:
+    override i32 f() { return 3; } // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}
