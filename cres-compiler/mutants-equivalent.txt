@@ -242,7 +242,6 @@ cgen:argLevel:+9:logic:0  # V1: jedes Argument mit Typ zählt als Funktionswert 
 cgen:sharedPlace:+26:return-flip:0  # V1: jeder Platz zählt als erreichbar; argLevel sagt öfter Stufe 2
 cgen:strViewLevel:+2:relop:0  # C5
 cgen:mayBeCell:+1:relop:1  # C5
-cgen:mayBeCell:+1:logic:1  # V1: rt_open und rt_open_slot lassen einen Wert ohne Zelle, wie er ist; ein Vektor mit Elementen shared T ist nie kompakt
 cgen:opened:+4:drop-call:0  # C9
 cgen:keepRoot:+1:logic:0  # V10; ein statisches Feld ist nie ein Verweis (V23)
 cgen:keepRoot:+1:if-negate:0  # V9 für eine Variable, V10 für ein Feld (auch als this.k: R-5.17 schließt das Ersetzen im Lambda aus, geprobt), V23 für ein statisches Feld
