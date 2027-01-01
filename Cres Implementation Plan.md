@@ -7227,7 +7227,7 @@ Not in M68: proofs (M71); the runtime of threads (profile `threads` since M60); 
 - **Tests.** 22 new ones: eleven accepted and ten rejected in Chapter 16 (`a41` to `a51`, `n101` to `n110`), one in Chapter 15 (`a04_parcel_transferable`). Nine of them came from surviving mutants. For example, no test checked that a `Thread` and a `Parcel` with any content are transferable and a `Scope` is not, and none the limits for growing types.
 - **Mutants.** `mutate_checker.py` reads headers with a tuple result and includes the functions for R-16.7. The programs of the table run first.
 - **Procedure.** Section 4 also applies to corrections. `AGENTS.md` names procedure, commands and pitfalls; `CLAUDE.md` includes it. `reviews/findings.json` has 52 entries: CRES-015 to CRES-065 and the finding of the model.
-- **CI.** Model, table and random comparison run in the part `combos` of the job `fuzz`, at night completely and with 3,000 programs per kind.
+- **CI.** With every push, model, table and random comparison run in the part `combos` of the job `fuzz`, at night completely and with 3,000 programs per kind in a part of their own, `transfer`. The mutants of `crescc` run at night in two halves, `checker-mutants-crescc-1` and `-2`. Both came only after the first nightly run, see (6) and (7).
 
 **F-56 decided (31.12.2026).** Does the constraint `Transferable` count when other types are in question? Both checkers did not treat this uniformly: with `class Kid<U : Transferable> : Base<U?, U?>`, `Base<T, T?>` was allowed and `Base<T?, T>` was not. The numbers below are those of the state 4980f86a before. The user then decided that `Transferable` excludes nothing anywhere (Design Decisions §24ab), and both checkers are adapted. The old behaviour was not unsafe, because there is no value with a violated constraint.
 
@@ -7245,8 +7245,8 @@ Measurement on 31.12.2026 (Windows, 24 cores):
 | (3) Look back | CRES-051 to CRES-054 at eac5363d, CRES-052, CRES-053, CRES-065 at 75769adf | reached: the push part of the table shows all of them, with 5,113 deviations at the older and 1,496 at the newer state. The cases with growing types were left out there, because both old checkers crash on them |
 | (4) Cross-check | 120 of 120 | reached |
 | (5) Mutants | at least 90 % | reached: `cresc` 482 found and 31 equivalent of 513, `crescc` 1,331 found and 95 equivalent of the 1,426 that compile, none left; the reasons are in `mutants-equivalent.txt` |
-| (6) Duration | at night 10 and 75 min, 3 min more per push | locally 336 s and 858 s with 20 processes; a push needs about 75 s for table and random programs with four processes. The times in the CI follow after the first run |
-| (7) CI | green | follows after the first run |
+| (6) Duration | at night 10 and 75 min, 3 min more per push | per push reached: 2:46 and 2:19 min. At night missed at first: `cresc` 11:52 min and `crescc` 125 min, because the estimate from the local times (336 s and 858 s with 20 processes) was too tight. So `crescc` runs in two halves, an estimated 55 to 70 min each. The times after that follow with the next nightly run |
+| (7) CI | green | with every push reached: 57 of 57 jobs for 4980f86a and for 3042ffae, on Linux and Windows. In the nightly run of 4980f86a only 55 of 57: `combos` and the mutants of `crescc` ended at their time limit. There was no finding there either. In `combos`, table and random comparison were done (28 min), and older tables were missing; of `crescc` only the 95 listed mutants were left without a verdict. Since then, table and random comparison have the part `transfer` at night |
 
 Also checked: all 3,186 conformance tests pass in `cresc` and in `cresi`, the 379 of Chapters 15 and 16 natively, too. `compare.py --cresc`, `spec_check.py`, `run_tests.py` and both model tests have no finding. The other native tests, `compare_c.py`, `fuzz_lang.py` and the mutants of the code generation did not run locally, because no compiler has changed.
 

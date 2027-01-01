@@ -344,10 +344,14 @@ jobs:
           # which takes 5 to 15 minutes after the bootstrap, and then checks every one of them
           # (mutate_batch.py): its own limit (--limit below) ends 25 minutes before that of the job
           - { part: checker-mutants-cresc, night: true, limit: 60 }
-          - { part: checker-mutants-crescc, night: true, limit: 150 }
+          # two halves since M68: all of them together took 125 minutes
+          - { part: checker-mutants-crescc-1, night: true, limit: 150 }
+          - { part: checker-mutants-crescc-2, night: true, limit: 150 }
           - { part: codegen-mutants-cresi, night: true, limit: 120 }
           - { part: codegen-mutants-native, night: true, limit: 240 }
           - { part: codegen-mutants-steps, night: true, limit: 120 }
+          # all cases and 3000 random programs per kind take about 30 minutes: too long beside the other tables
+          - { part: transfer, night: true, limit: 60 }
           - { part: faults-1, night: true }
           - { part: faults-2, night: true }
           - { part: faults-3, night: true }
@@ -368,7 +372,7 @@ jobs:
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
         # the parts that compare with it; the mutants of the checkers and of the steps do not
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || startsWith(matrix.part, 'variants-cresc-') || matrix.part == 'combos' || matrix.part == 'operands' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'forms' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || ((matrix.part == 'codegen-mutants-cresi' || matrix.part == 'codegen-mutants-native' || startsWith(matrix.part, 'faults-')) && github.event_name != 'push' && github.event_name != 'pull_request')
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || startsWith(matrix.part, 'variants-cresc-') || matrix.part == 'combos' || matrix.part == 'operands' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'forms' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || ((matrix.part == 'transfer' || matrix.part == 'codegen-mutants-cresi' || matrix.part == 'codegen-mutants-native' || startsWith(matrix.part, 'faults-')) && github.event_name != 'push' && github.event_name != 'pull_request')
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -421,15 +425,15 @@ jobs:
         run: ./cresc/target/debug/cresc test "cres-compiler/build/variants/${PART#variants-cresc-}"
       - name: Values for another thread, decision table against the reference model (R-16.7; cresc, crescc)
         # how a class belongs to the checked type x type argument in its head x constraint x field x checked
-        # type x use: verdict, rule and named class (M68). At night all 165480 cases, with a push every case
-        # of the four inner dimensions and every pair with the others
-        if: matrix.part == 'combos'
+        # type x use: verdict, rule and named class (M68). At night all 165480 cases in a part of their own,
+        # with a push every case of the four inner dimensions and every pair with the others
+        if: matrix.part == ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'transfer' || 'combos')
         run: python3 -X utf8 cres-compiler/combos.py --transfer --jobs 4 --part "$PART"
         env:
           PART: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'push' }}
       - name: Values for another thread, random programs against the reference model (R-16.7; cresc, crescc)
         # closed types, generic code and type arguments that grow without end (M68)
-        if: matrix.part == 'combos'
+        if: matrix.part == ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'transfer' || 'combos')
         run: python3 -X utf8 fr-model/transfer/compare.py --jobs 4 --count "$COUNT" --first "$((FUZZ_SEED * 3000))"
         env:
           COUNT: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '3000' || '200' }}
@@ -609,9 +613,11 @@ jobs:
       - name: Mutants of the checker in cresc, all of them (M55)
         if: matrix.part == 'checker-mutants-cresc' && github.event_name != 'push' && github.event_name != 'pull_request'
         run: python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --fresh --jobs 4 --limit 2100
-      - name: Mutants of the checker of crescc, all of them (M55)
-        if: matrix.part == 'checker-mutants-crescc' && github.event_name != 'push' && github.event_name != 'pull_request'
-        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --fresh --jobs 4 --limit 7500
+      - name: Mutants of the checker of crescc, every second one in each of two parts (M55, M68)
+        if: startsWith(matrix.part, 'checker-mutants-crescc-') && github.event_name != 'push' && github.event_name != 'pull_request'
+        env:
+          PART: ${{ matrix.part }}
+        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --part "$(( ${PART##*-} - 1 ))/2" --fresh --jobs 4 --limit 7500
       # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi, placert-cgen
       # natively): both targets of a program share the build and every check of a program
       - name: Mutants of the code generator of cresi, all of them (M58, M59)
