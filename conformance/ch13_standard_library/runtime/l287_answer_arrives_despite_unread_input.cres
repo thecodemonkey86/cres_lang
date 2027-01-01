@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.74
 // Erwartet: Ausgabe "written true\narrived 100000"; Exit-Code 0
+// Höchstdauer: 60 s
 // Der Server antwortet und gibt die Verbindung frei, ohne die Anfrage gelesen zu haben. Was er
 // geschrieben hat, kommt trotzdem ganz an.
 using cres.net.TcpListener;

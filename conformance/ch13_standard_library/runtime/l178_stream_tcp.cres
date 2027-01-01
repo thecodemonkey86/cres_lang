@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.137, R-13.75, R-13.76, R-16.7
 // Erwartet: Ausgabe "zeile\n97 98\n70000\n70008\nfalse\nNetException The connection is closed for writing true\n2 hi 0 true\n0\n1"; Exit-Code 0
+// Höchstdauer: 60 s
 using cres.net.TcpListener;
 using cres.net.TcpStream;
 using cres.net.TcpReader;

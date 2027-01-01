@@ -2,6 +2,7 @@
 // Regel: R-13.142, R-13.80, R-13.84
 // Aussage: R-13.142/g
 // Erwartet: Ausgabe "TimeoutException true\ntimeouts 2\nerste zeile\nTimeoutException line\nzweite\ndrei! 1\nserver 3\nrelay 1"; Exit-Code 0
+// Höchstdauer: 60 s
 // Die Lesegrenze (timeout) über TLS, auch wenn sie mitten in einem Datensatz abläuft: Ein Relais
 // zwischen Client und Server hält die zweite Hälfte eines Stücks zurück, bis der Client die
 // TimeoutException gesehen hat. Nichts hängt daran, dass etwas rechtzeitig ankommt.

@@ -245,8 +245,46 @@ static int tls_chain_ok(PCCERT_CONTEXT pc, const wchar_t* host, HCERTCHAINENGINE
     return ok && ps.dwError == 0;
 }
 
-/* R-13.82: Kette und Name gegen den Speicher des Systems, sonst gegen die Stellen aus trust. Anker
+/* Endet die Kette, soweit sie sich mit more schließen lässt, an einem Anker aus roots? Das sagen hier
+ * nur die Namen, geprüft ist damit nichts. */
+static int tls_anchored(PCCERT_CONTEXT pc, HCERTSTORE more, HCERTSTORE roots) {
+    PCCERT_CONTEXT c = CertDuplicateCertificateContext(pc);
+    int self = 0;
+    for (int i = 0; c && !self && i < 16; i++) {
+        DWORD flags = 0;
+        PCCERT_CONTEXT up = CertGetIssuerCertificateFromStore(more, c, NULL, &flags);
+        self = !up && GetLastError() == (DWORD)CRYPT_E_SELF_SIGNED;
+        if (self) break;
+        CertFreeCertificateContext(c);
+        c = up;
+    }
+    PCCERT_CONTEXT anchor = self ? CertFindCertificateInStore(roots, X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, 0, CERT_FIND_EXISTING, c, NULL) : NULL;
+    int found = anchor != NULL;
+    if (anchor) CertFreeCertificateContext(anchor);
+    if (c) CertFreeCertificateContext(c);
+    return found;
+}
+
+/* Kette und Name gegen die Stellen aus trust; *code bleibt 0, wenn sich das nicht prüfen lässt */
+static int tls_trust_ok(RtTls* t, PCCERT_CONTEXT pc, HCERTSTORE more, DWORD* code) {
+    CERT_CHAIN_ENGINE_CONFIG cfg;
+    memset(&cfg, 0, sizeof cfg);
+    cfg.cbSize = sizeof cfg;
+    cfg.hExclusiveRoot = t->roots;
+    HCERTCHAINENGINE engine = NULL;
+    *code = 0;
+    if (!CertCreateCertificateChainEngine(&cfg, &engine)) return 0;
+    int ok = tls_chain_ok(pc, t->host, engine, more, code);
+    CertFreeCertificateChainEngine(engine);
+    return ok;
+}
+
+/* R-13.82: Kette und Name gegen den Speicher des Systems oder gegen die Stellen aus trust. Anker
  * sind nur selbst signierte Zertifikate (R-13.81); die übrigen helfen, die Kette zu schließen.
+ * Endet die Kette an einer Stelle aus trust, kommt diese Prüfung zuerst: Findet Windows in seinem
+ * Speicher keine Wurzel, fragt es, ob der Rechner am Netz ist, und diese Abfrage stellen alle Prozesse
+ * nacheinander. Auf einem ausgelasteten Rechner dauert sie Sekunden, und ein Server aus Cres wartet
+ * höchstens 10 auf den Handshake (R-13.83).
  * 1 gut, -1 abgelehnt, 0 es ist noch keines da (mit must ein Fehler). */
 static int tls_verify(RtTls* t, int must, Buf* err) {
     PCCERT_CONTEXT pc = NULL;
@@ -256,25 +294,20 @@ static int tls_verify(RtTls* t, int must, Buf* err) {
         tls_ss_error(err, "the server sent no certificate", ss);
         return -1;
     }
-    DWORD code = 0;
-    int ok = tls_chain_ok(pc, t->host, NULL, pc->hCertStore, &code);
-    HCERTSTORE more = ok || !t->roots ? NULL : CertOpenStore(CERT_STORE_PROV_COLLECTION, 0, 0, 0, NULL);
+    HCERTSTORE more = t->roots ? CertOpenStore(CERT_STORE_PROV_COLLECTION, 0, 0, 0, NULL) : NULL;
     if (more) {
         CertAddStoreToCollection(more, pc->hCertStore, 0, 0);
         CertAddStoreToCollection(more, t->roots, 0, 0);
-        CERT_CHAIN_ENGINE_CONFIG cfg;
-        memset(&cfg, 0, sizeof cfg);
-        cfg.cbSize = sizeof cfg;
-        cfg.hExclusiveRoot = t->roots;
-        HCERTCHAINENGINE engine = NULL;
-        if (CertCreateCertificateChainEngine(&cfg, &engine)) {
-            DWORD code2 = 0;
-            ok = tls_chain_ok(pc, t->host, engine, more, &code2);
-            if (!ok && (code == (DWORD)CERT_E_UNTRUSTEDROOT || code == (DWORD)CERT_E_CHAINING)) code = code2;
-            CertFreeCertificateChainEngine(engine);
-        }
-        CertCloseStore(more, 0);
     }
+    DWORD code = 0, own = 0;
+    int first = more && tls_anchored(pc, more, t->roots);
+    int ok = first && tls_trust_ok(t, pc, more, &own);
+    if (!ok) ok = tls_chain_ok(pc, t->host, NULL, pc->hCertStore, &code);
+    if (!ok && more) {
+        if (!first) ok = tls_trust_ok(t, pc, more, &own);
+        if (own && (code == (DWORD)CERT_E_UNTRUSTEDROOT || code == (DWORD)CERT_E_CHAINING)) code = own;
+    }
+    if (more) CertCloseStore(more, 0);
     CertFreeCertificateContext(pc);
     if (!ok) {
         const char* why = code == (DWORD)CERT_E_CN_NO_MATCH ? "certificate does not match the host name"

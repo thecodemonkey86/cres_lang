@@ -455,6 +455,23 @@ PER_MODE = "// Erwartet (debug): {}\n// Erwartet (release): {}\n"
 ONLY_RUNS = "stands only in the header of a runtime test"
 
 
+# a limit ends a program that waits for a connection that never comes, and one that computes for ever (V-14.4); each name
+# has the message expected, None for a test that passes. The first has 10 s: its output is part of the message, and on a
+# busy computer a program can need more than two seconds to start.
+LIMIT = "// Konformitätstest Kapitel 8 – Laufzeit.\n// Regel: R-8.1\n// Erwartet: Ausgabe \"%s\"; Exit-Code 0\n"
+LIMITS = {
+    "runtime/l74_waits_for_ever.cres": (LIMIT % "waiting" + "// Höchstdauer: 10 s\nusing cres.net.TcpListener;\n\n"
+        "i32 main(string[] args) {\n    TcpListener l = TcpListener::bind(\"127.0.0.1\", 0);\n    print(\"waiting\");\n"
+        "    discard l.accept();\n    return 0;\n}\n", 'still running after 10 s, stopped; stdout so far "waiting\\n"'),
+    "runtime/l75_computes_for_ever.cres": (LIMIT % "0" + "// Höchstdauer: 2 s\ni32 main(string[] args) {\n    i64 n = 0;\n"
+        "    while (args.length == 0) {\n        n = (n + 1) % 7;\n    }\n    print(n.toString());\n    return 0;\n}\n",
+        "still running after 2 s, stopped"),
+    "runtime/l76_ends_in_time.cres": (LIMIT % "first\\nlast" + "// Eingabe: \"first\\n\"\n// Höchstdauer: 60 s\n"
+        "using cres.io.Console;\nusing cres.sync.Thread;\nusing cres.time.Duration;\n\ni32 main(string[] args) {\n"
+        "    print(Console::readLine() ?? \"none\");\n    Thread::sleep(Duration::ofMillis(200));\n    print(\"last\");\n"
+        "    return 0;\n}\n", None),
+}
+
 # tests of one mode: the program is another one in release mode, or does not build there
 BUILD_ERROR = '// Erwartet (debug): Ausgabe "x"; Exit-Code 0\n// Erwartet (release): Fehler beim Bauen\n'
 ONLY_DEBUG = 'i32 main(string[] args) {\n#if debug\n    print("x");\n    return 0;\n#else\n    i32 a = "x";\n    return a;\n#endif\n}\n'
@@ -566,11 +583,11 @@ def check_test_headers(programs, work):
                                                        UNREACHABLE.replace("Early", "Late") + BODY, "Expected one warning (otherwise"),
         "accepted/a10_warning_in_another_line.cres": (accept + ONE_WARNING + UNREACHABLE.replace(" // WARNUNG", "") +
                                                       BODY.replace("return 0;", "return 0; // WARNUNG"), "Unexpected warning:"),
-        **{name: case for name, case in MODES.items() if case[1]},
+        **{name: case for name, case in [*MODES.items(), *LIMITS.items()] if case[1]},
     }
     # tests that pass
     passing = {
-        **{name: text for name, (text, message) in MODES.items() if not message},
+        **{name: text for name, (text, message) in [*MODES.items(), *LIMITS.items()] if not message},
         "rejected/n08_error_in_both_modes.cres": mismatch + ONE + WRONG.replace("    return a;\n",
                                                  "#if debug\n    return a;\n#else\n    return 1;\n#endif\n"),
         "runtime/l22_longest_limit.cres": good + "// Höchstdauer: 2147483647 s\n" + BODY,
@@ -684,15 +701,16 @@ def check_native_ends(crescc, work, env):
 
 
 def check_native_tests(crescc, work, env):
-    """`crescc test` without --interp: a build error counts in the mode that expects it."""
+    """`crescc test` without --interp: a build error counts in the mode that expects it, and a limit ends a program."""
     tree = work / "modes"
-    for name, (text, _) in MODES.items():
+    tests = {**MODES, **LIMITS}
+    for name, (text, _) in tests.items():
         write(tree / "conformance/ch08_statements" / name, text)
     code, out, err = call([crescc, "test", tree], env=env)
-    for name, (_, message) in MODES.items():
+    for name, (_, message) in tests.items():
         need((message in out + err) if message else Path(name).stem not in out + err, f"crescc test, {name}", (code, out, err))
     need(code == 1, "crescc test over an expected build error that does not come", (code, out, err))
-    print("Test runner: expected build errors of native programs.")
+    print("Test runner: expected build errors of native programs, and programs without an end.")
 
 
 @contextlib.contextmanager

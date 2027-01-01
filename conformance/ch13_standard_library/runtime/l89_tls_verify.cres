@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.82, R-13.83, R-13.85
 // Erwartet: Ausgabe "untrusted TlsException true\nother ca TlsException\nname TlsException\nwrong certificate TlsException\nis NetException\naccepted ok"; Exit-Code 0
+// Höchstdauer: 60 s
 using cres.net.TcpStream;
 using cres.net.NetException;
 using cres.tls.Tls;

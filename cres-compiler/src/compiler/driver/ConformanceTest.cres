@@ -26,6 +26,10 @@ using cres.process.Process;
 using cres.process.ProcessResult;
 using cres.process.Child;
 using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
 using cres.time.Instant;
 using compiler.project.Workspace;
 using compiler.project.Home;
@@ -930,6 +934,33 @@ private:
 
     // ================================================================ Laufzeittests
 
+    // Führt ein Programm aus wie Process::run. Mit limit (V-14.4) wird es nach so vielen Sekunden
+    // beendet: Ein Programm, das auf etwas wartet, was nie kommt, hielte sonst den ganzen Testlauf auf.
+    // Das Ergebnis enthält dann, was es bis dahin ausgegeben hat, und der zweite Wert ist false.
+    static (ProcessResult, bool) runWithin(string exe, string[] args, string input, string dir, i64 limit) {
+        if (limit == 0) {
+            return (Process::run(exe, args, input, dir), true);
+        }
+        Child child = Process::start(exe, args, dir);
+        ProcessWriter? to = child.takeInput();
+        ProcessReader? output = child.takeOutput();
+        ProcessReader? errors = child.takeErrorOutput();
+        if (to == null || output == null || errors == null) {
+            fail("a new process has all its streams");
+        }
+        // alle drei zugleich, sonst kann das Programm an einer vollen Pipe hängen bleiben
+        Thread feeder = Thread::spawnWith(to, own (own ProcessWriter w) => { discard w.write(input); });
+        Task<string> text = Thread::spawnWith(output, own (own ProcessReader r) => r.readAll());
+        Task<string> errorText = Thread::spawnWith(errors, own (own ProcessReader r) => r.readAll());
+        bool ended = child.waitWithin(Duration::ofSeconds(limit)) != null;
+        if (!ended) {
+            child.kill();
+        }
+        i32 code = child.wait();
+        feeder.join();
+        return (new ProcessResult(code, text.join(), errorText.join()), ended);
+    }
+
     own Outcome runRuntime(Unit u, Header h) mut {
         // Kapitel 16: Ein Test mit Threads muss bei jedem Lauf dasselbe liefern; er läuft dreimal je Modus.
         i64 rounds = 1;
@@ -1028,9 +1059,14 @@ private:
                 string dir = Path::join(work, "run-" + runs.toString());
                 Dir::create(dir);
                 Instant started = Instant::now();
-                ProcessResult o = Process::run(exe, runArgs, h.input, dir);
+                (ProcessResult o, bool ended) = runWithin(exe, runArgs, h.input, dir, h.limit);
                 i64 took = started.elapsed().nanos();
                 Toolchain::removeWork(dir);
+                if (!ended) {
+                    string[] said = Text::lines(o.errorOutput);
+                    return new Outcome(1, name + ": still running after " + h.limit.toString() + " s, stopped; stdout so far " + quote(o.output)
+                        + "; stderr: " + quote(said.length > 0 ? said[0] : ""));
+                }
                 string problems = "";
                 if (h.limit > 0 && took > h.limit * 1000000000) {
                     problems = problems + "; took " + (took / 1000000000).toString() + "." + (took / 100000000 % 10).toString() + " s, more than " + h.limit.toString() + " s";

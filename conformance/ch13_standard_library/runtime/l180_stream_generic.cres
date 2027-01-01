@@ -2,6 +2,7 @@
 // Regel: R-13.128, R-13.130, R-13.135, R-13.137, R-7.23
 // Eingabe: "von der Konsole\n"
 // Erwartet: Ausgabe "18 speicher generisch\n15\n16 false\n31 datei generischsicher generisch\n16\n13 13 tcp generisch\n15 15 enden generisch\n18\ntrue prozess/generisch/\n0\ntrue generisch/\n16 von der Konsole/\n0\nkonsole generisch\n18"; Exit-Code 0
+// Höchstdauer: 60 s
 using cres.io.ByteReader;
 using cres.io.ByteWriter;
 using cres.io.File;

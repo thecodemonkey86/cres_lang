@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.74, R-13.75, R-13.76
 // Erwartet: Ausgabe "false\ntrue true\ntrue\nstill there"; Exit-Code 0
+// Höchstdauer: 60 s
 using cres.net.TcpListener;
 using cres.net.TcpStream;
 using cres.net.TcpReader;

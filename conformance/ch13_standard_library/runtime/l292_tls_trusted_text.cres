@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.81
 // Erwartet: Ausgabe "text around the block: hello\none block unreadable: TlsException\nonly the server certificate: TlsException\ntwo authorities: hello"; Exit-Code 0
+// Höchstdauer: 60 s
 // Was neben den Blöcken steht, zählt nicht; ein Block, der kein Zertifikat ist, scheitert beim
 // Verbinden. Ein Zertifikat, das sich nicht selbst unterschreibt, ist kein Anker.
 using cres.net.TcpStream;

@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.84, R-13.75, R-13.70
 // Erwartet: Ausgabe "rejected 0\nlines 600\nsum 6119700"; Exit-Code 0
+// Höchstdauer: 60 s
 // Zwei Threads schreiben an dieselbe verschlüsselte Verbindung: Die Datensätze gehen in der
 // Reihenfolge hinaus, in der sie verschlüsselt wurden, sonst bräche die Gegenseite ab.
 using cres.net.TcpStream;

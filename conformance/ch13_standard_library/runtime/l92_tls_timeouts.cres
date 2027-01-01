@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.82, R-13.83, R-13.84
 // Erwartet: Ausgabe "silent server null\nno client null\nline null false\nhello\nend true"; Exit-Code 0
+// Höchstdauer: 60 s
 using cres.net.TcpStream;
 using cres.net.TcpListener;
 using cres.tls.Tls;

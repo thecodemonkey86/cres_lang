@@ -107,6 +107,27 @@ fn store(pem: &str) -> Result<(Store, Option<Cert>), String> {
     }
 }
 
+/// Endet die Kette, soweit sie sich mit `more` schließen lässt, an einem Anker aus `roots`? Das sagen
+/// hier nur die Namen, geprüft ist damit nichts.
+fn anchored(cert: &Cert, roots: &Store, more: &Store) -> bool {
+    unsafe {
+        let mut c = Cert(CertDuplicateCertificateContext(cert.0));
+        for _ in 0..16 {
+            let mut flags = 0;
+            let up = CertGetIssuerCertificateFromStore(more.0, c.0, null(), &mut flags);
+            if up.is_null() {
+                if GetLastError() as i32 != CRYPT_E_SELF_SIGNED {
+                    return false;
+                }
+                let anchor = CertFindCertificateInStore(roots.0, ENCODING, 0, CERT_FIND_EXISTING, c.0 as *const c_void, null());
+                return !anchor.is_null() && !Cert(anchor).0.is_null();
+            }
+            c = Cert(up);
+        }
+        false
+    }
+}
+
 /// Zugangsdaten einer Seite für TLS 1.2 und 1.3; ein älteres System kennt nur 1.2. Ein Server
 /// schickt zu seinem Zertifikat die Kette aus dessen Speicher (`SCH_CRED_MEMORY_STORE_CERT`; sonst
 /// nur, was im Speicher des Systems liegt) und stellt keine Sitzungskarten aus (`Link::late`).
@@ -333,9 +354,13 @@ impl Link {
         }
     }
 
-    /// R-13.82: Kette und Name gegen den Speicher des Systems, sonst gegen die Stellen aus `trust`.
+    /// R-13.82: Kette und Name gegen den Speicher des Systems oder gegen die Stellen aus `trust`.
     /// Anker sind nur selbst signierte Zertifikate (R-13.81); die übrigen helfen, die Kette zu
-    /// schließen. `false`: Es ist noch kein Zertifikat da (mit `must` ein Fehler).
+    /// schließen. Endet die Kette an einer Stelle aus `trust`, kommt diese Prüfung zuerst: Findet
+    /// Windows in seinem Speicher keine Wurzel, fragt es, ob der Rechner am Netz ist, und diese
+    /// Abfrage stellen alle Prozesse nacheinander. Auf einem ausgelasteten Rechner dauert sie
+    /// Sekunden, und ein Server aus Cres wartet höchstens 10 auf den Handshake (R-13.83).
+    /// `false`: Es ist noch kein Zertifikat da (mit `must` ein Fehler).
     fn verify(&self, must: bool) -> Result<bool, String> {
         let cert = match self.query::<*mut CERT_CONTEXT>(SECPKG_ATTR_REMOTE_CERT_CONTEXT) {
             Ok(c) if !c.is_null() => Cert(c),
@@ -344,25 +369,26 @@ impl Link {
             Err(ss) => return Err(failed("the server sent no certificate", ss)),
         };
         let own = unsafe { (*cert.0).hCertStore };
-        let mut code = self.chain(&cert, null_mut(), own).err().unwrap_or(0);
-        if let (true, Some(roots)) = (code != 0, &self.roots) {
-            unsafe {
-                let more = Store(CertOpenStore(CERT_STORE_PROV_COLLECTION, 0, 0, 0, null()));
-                CertAddStoreToCollection(more.0, own, 0, 0);
-                CertAddStoreToCollection(more.0, roots.0, 0, 0);
-                let mut cfg: CERT_CHAIN_ENGINE_CONFIG = zeroed();
-                cfg.cbSize = size_of::<CERT_CHAIN_ENGINE_CONFIG>() as u32;
-                cfg.hExclusiveRoot = roots.0;
-                let mut engine: HCERTCHAINENGINE = zeroed();
-                if CertCreateCertificateChainEngine(&cfg, &mut engine) != 0 {
-                    match self.chain(&cert, engine, more.0) {
-                        Ok(()) => code = 0,
-                        Err(c) if code == CERT_E_UNTRUSTEDROOT || code == CERT_E_CHAINING => code = c,
-                        Err(_) => {}
-                    }
-                    CertFreeCertificateChainEngine(engine);
-                }
+        let trust = self.roots.as_ref().map(|roots| unsafe {
+            let more = Store(CertOpenStore(CERT_STORE_PROV_COLLECTION, 0, 0, 0, null()));
+            CertAddStoreToCollection(more.0, own, 0, 0);
+            CertAddStoreToCollection(more.0, roots.0, 0, 0);
+            (roots, more)
+        });
+        let trusted = || trust.as_ref().and_then(|(roots, more)| self.trusted(&cert, roots, more));
+        let first = trust.as_ref().is_some_and(|(roots, more)| anchored(&cert, roots, more));
+        let mut result = if first { trusted() } else { None };
+        let mut code = 0;
+        if result != Some(0) {
+            code = self.chain(&cert, null_mut(), own).err().unwrap_or(0);
+            if code != 0 && !first {
+                result = trusted();
             }
+        }
+        match result {
+            Some(0) => code = 0,
+            Some(c) if code == CERT_E_UNTRUSTEDROOT || code == CERT_E_CHAINING => code = c,
+            _ => {}
         }
         if code == 0 {
             return Ok(true);
@@ -376,6 +402,23 @@ impl Link {
             },
             code,
         ))
+    }
+
+    /// Kette und Name gegen die Stellen aus `trust`: 0 gut, sonst der Grund; `None`, wenn sich das
+    /// nicht prüfen lässt
+    fn trusted(&self, cert: &Cert, roots: &Store, more: &Store) -> Option<i32> {
+        unsafe {
+            let mut cfg: CERT_CHAIN_ENGINE_CONFIG = zeroed();
+            cfg.cbSize = size_of::<CERT_CHAIN_ENGINE_CONFIG>() as u32;
+            cfg.hExclusiveRoot = roots.0;
+            let mut engine: HCERTCHAINENGINE = zeroed();
+            if CertCreateCertificateChainEngine(&cfg, &mut engine) == 0 {
+                return None;
+            }
+            let code = self.chain(cert, engine, more.0).err().unwrap_or(0);
+            CertFreeCertificateChainEngine(engine);
+            Some(code)
+        }
     }
 
     fn chain(&self, cert: &Cert, engine: HCERTCHAINENGINE, more: HCERTSTORE) -> Result<(), i32> {

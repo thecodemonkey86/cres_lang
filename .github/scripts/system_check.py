@@ -17,7 +17,9 @@ native programs, since only that step has a C compiler on Windows.
   input      a program error ends the program although another thread, or the one that runs main,
              waits for input that never comes (R-16.6)
   tls        encrypted connections with OpenSSL on the other side, with TLS 1.3 and with TLS 1.2, and
-             the end of the writing direction reported as TLS demands (R-13.82, R-13.84)
+             the end of the writing direction reported as TLS demands (R-13.82, R-13.84). Windows: a
+             client that trusts the authority of the server does not ask whether the computer is
+             online; under load this takes longer than a server waits for the handshake (R-13.83)
   claim      four processes at once create a directory with Dir::createNew or, with the one above it,
              with Dir::create and remove it again: none of them gets an exception. Windows: while a
              deleted directory still exists because another program keeps it open, both wait for it,
@@ -560,6 +562,14 @@ def tls_versions():
     yield ssl.TLSVersion.TLSv1_2
 
 
+def check_offline(command, process):
+    """Windows: only the check against the certificates of the system loads cryptnet.dll."""
+    listed = subprocess.run(["tasklist", "/fi", f"PID eq {process.pid}", "/m", "crypt*", "/fo", "csv", "/nh"],
+                            capture_output=True, timeout=60).stdout.decode("ascii", "replace").lower()
+    if "crypt32.dll" not in listed or "cryptnet.dll" in listed:
+        raise RuntimeError(f"{command} as a client has loaded {listed.strip()!r}, expected crypt32.dll without cryptnet.dll")
+
+
 def check_tls(command, work):
     versions = list(tls_versions())
     ca, certificate, key = (str(CERTIFICATES / name) for name in ("ca.pem", "localhost.pem", "localhost.key"))
@@ -620,6 +630,8 @@ def check_tls(command, work):
                     got = read_all(s)
                     if got != b"question":
                         raise RuntimeError(f"{command} as a client sends {got!r} over {version.name}{' to a server that asks for a certificate' * ask}")
+                    if WINDOWS and not ask:
+                        check_offline(command, process)
                     s.sendall(b"answer")
                     s.unwrap()
                 finish(process, "client got answer\n")

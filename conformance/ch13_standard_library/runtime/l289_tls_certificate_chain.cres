@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.81, R-13.82
 // Erwartet: Ausgabe "with chain: hello\nwithout chain: TlsException\nonly the middle trusted: TlsException"; Exit-Code 0
+// Höchstdauer: 60 s
 // Der Server schickt die Zertifikate, die nach seinem eigenen stehen, als Kette mit. Der Client
 // vertraut nur der Wurzel; ein Zertifikat aus der Mitte ist kein Anker.
 using cres.net.TcpStream;

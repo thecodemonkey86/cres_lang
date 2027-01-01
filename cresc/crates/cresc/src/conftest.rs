@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 /// Laufzeittests ausführen (ab Meilenstein M4); `CRESC_NUR_PRUEFEN=1` schaltet das ab.
 fn run_runtime_enabled() -> bool {
@@ -460,11 +461,20 @@ fn has_natives(p: &cres_sema::defs::Program) -> bool {
     p.defs.iter().any(|d| d.ext.is_some())
 }
 
-/// Führt ein Programm mit C-Anbindung in einem eigenen Prozess aus: Ausgaben von C gehen an
-/// die Standardausgabe des Prozesses und lassen sich nur so mit denen von Cres zusammen erfassen.
-fn execute_process(input: &Path, release: bool, args: &[String], stdin: &str) -> Result<cres_interp::Outcome, String> {
-    use std::io::Write;
+/// Führt ein Programm in einem eigenen Prozess aus. Mit C-Anbindung gehen Ausgaben von C an die
+/// Standardausgabe des Prozesses und lassen sich nur so mit denen von Cres zusammen erfassen. Mit
+/// einer Höchstdauer (V-14.4) lässt sich nur ein Prozess beenden, der auf etwas wartet, was nie
+/// kommt; läuft er nach `limit` noch, wird er beendet, und der zweite Wert ist `false`.
+fn execute_process(input: &Path, release: bool, args: &[String], stdin: &str, limit: Option<Duration>) -> Result<(cres_interp::Outcome, bool), String> {
+    use std::io::{Read, Write};
     use std::process::{Command, Stdio};
+    fn read(mut s: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
+            let mut all = Vec::new();
+            let _ = s.read_to_end(&mut all);
+            all
+        })
+    }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(exe);
     cmd.arg("run");
@@ -473,12 +483,29 @@ fn execute_process(input: &Path, release: bool, args: &[String], stdin: &str) ->
     }
     cmd.arg("--check-invariants").arg(input).arg("--").args(args);
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
-    if let Some(mut s) = child.stdin.take() {
-        let _ = s.write_all(stdin.as_bytes());
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let text = |b: &[u8]| String::from_utf8_lossy(b).replace("\r\n", "\n");
-    Ok(cres_interp::Outcome { stdout: text(&out.stdout), stderr: text(&out.stderr), exit: out.status.code().unwrap_or(-1) })
+    // alle drei Ströme zugleich, sonst kann das Programm an einer vollen Pipe hängen bleiben
+    let (to, output, errors) = (child.stdin.take(), child.stdout.take().map(read), child.stderr.take().map(read));
+    let given = stdin.as_bytes().to_vec();
+    let feeder = std::thread::spawn(move || to.map(|mut s| s.write_all(&given)));
+    let started = Instant::now();
+    let mut ended = true;
+    let status = loop {
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+            break s;
+        }
+        if limit.is_some_and(|n| started.elapsed() > n) {
+            ended = false;
+            let _ = child.kill();
+            break child.wait().map_err(|e| e.to_string())?;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let _ = feeder.join();
+    let text = |s: Option<std::thread::JoinHandle<Vec<u8>>>| {
+        let all = s.and_then(|t| t.join().ok()).unwrap_or_default();
+        String::from_utf8_lossy(&all).replace("\r\n", "\n")
+    };
+    Ok((cres_interp::Outcome { stdout: text(output), stderr: text(errors), exit: status.code().unwrap_or(-1) }, ended))
 }
 
 /// Erwartung eines Laufzeittests für einen Modus (R-14.5).
@@ -578,20 +605,26 @@ fn run_runtime(u: &Unit, h: &Header) -> Outcome {
         let _ = fs::remove_dir_all(&work);
         let previous = std::env::current_dir().ok();
         let ran = fs::create_dir_all(&work).and_then(|_| std::env::set_current_dir(&work));
-        let mut took = std::time::Duration::ZERO;
+        let mut took = Duration::ZERO;
+        let mut ended = true;
+        let checking = Instant::now();
         let result = match ran {
             Ok(()) => match checked_program(&path, mode == 1) {
                 Ok(p) => {
-                    let started = std::time::Instant::now();
-                    let r = if has_natives(&p) {
-                        execute_process(&path, mode == 1, args, input).map_err(|e| {
-                            vec![Diag::error(&path, Default::default(), "Intern", format!("cannot start cresc: {e}"))]
+                    // Der eigene Prozess prüft das Programm noch einmal; das zählt nicht zur Dauer (V-14.4)
+                    let check = checking.elapsed();
+                    let started = Instant::now();
+                    if has_natives(&p) || limit.is_some() {
+                        let r = execute_process(&path, mode == 1, args, input, limit.map(|n| Duration::from_secs(n) + check));
+                        took = started.elapsed().saturating_sub(check);
+                        r.map(|(o, e)| {
+                            ended = e;
+                            o
                         })
+                        .map_err(|e| vec![Diag::error(&path, Default::default(), "Intern", format!("cannot start cresc: {e}"))])
                     } else {
                         Ok(cres_interp::run(p, cres_interp::Options { release: mode == 1, check: true, args: args.clone(), input: input.clone() }))
-                    };
-                    took = started.elapsed();
-                    r
+                    }
                 }
                 Err(d) => Err(d),
             },
@@ -608,6 +641,10 @@ fn run_runtime(u: &Unit, h: &Header) -> Outcome {
             Err(diags) => return Outcome::Fail(format!("{name}: compilation failed: {}", diags.first().map(|d| d.to_string()).unwrap_or_default())),
         };
         let mut problems = Vec::new();
+        if let (Some(n), false) = (limit, ended) {
+            let first = o.stderr.lines().next().unwrap_or("");
+            return Outcome::Fail(format!("{name}: still running after {n} s, stopped; stdout so far {:?}; stderr: {first:?}", o.stdout));
+        }
         if let Some(n) = limit {
             if took.as_secs_f64() > n as f64 {
                 problems.push(format!("took {:.1} s, more than {n} s", took.as_secs_f64()));

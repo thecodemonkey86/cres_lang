@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.74, R-9.2
 // Erwartet: Ausgabe "taken true true"; Exit-Code 2; Fehlerausgabe enthält "taken"
+// Höchstdauer: 60 s
 using cres.net.TcpListener;
 using cres.net.TcpStream;
 using cres.net.TcpWriter;

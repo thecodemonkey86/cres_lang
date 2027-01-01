@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.79, R-13.70
 // Erwartet: Ausgabe "lines 6000, sum 617997000, broken 0"; Exit-Code 0
+// Höchstdauer: 60 s
 // Zwei Threads lesen dieselbe Verbindung: Jede Zeile bekommt genau einer von ihnen, und ganz.
 using cres.net.TcpListener;
 using cres.net.TcpStream;

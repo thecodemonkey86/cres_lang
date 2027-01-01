@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.137, R-13.80, V-13.64
 // Erwartet: Ausgabe "5000 true\n9\n9 noch mehr\nserver 5009 true"; Exit-Code 0
+// Höchstdauer: 60 s
 using cres.net.TcpStream;
 using cres.tls.Tls;
 using cres.tls.TlsConfig;

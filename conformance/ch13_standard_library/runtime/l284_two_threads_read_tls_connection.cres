@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.84, R-13.79
 // Erwartet: Ausgabe "lines 3000, sum 304498500, broken 0"; Exit-Code 0
+// Höchstdauer: 60 s
 // Wie bei einer unverschlüsselten Verbindung bekommt jede Zeile genau einer der beiden Leser.
 using cres.net.TcpStream;
 using cres.sync.AtomicI64;

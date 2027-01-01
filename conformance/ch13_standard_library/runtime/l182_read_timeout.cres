@@ -2,6 +2,7 @@
 // Regel: R-13.142, R-13.76, R-13.74
 // Aussage: R-13.142/a, R-13.142/b, R-13.142/d, R-13.142/e, R-13.142/f, R-13.142/h
 // Erwartet: Ausgabe "none\nArgumentException The read timeout must be positive: PT0S\n250 ms\nTimeoutException true true\nNetException true\nTimeoutException line\npart\nrest\nnull\nnull\nfalse\nTimeoutException all\neins zwei\ntrue\nnone\n250 ms\nabcdefg 1\nerste\nTimeoutException text\nzweite\ndritte\nnull"; Exit-Code 0
+// Höchstdauer: 60 s
 // Die Lesegrenze einer Verbindung (timeout): Sie läuft hier nur ab, wo die Gegenseite sicher
 // schweigt; wo Bytes erwartet werden, sind sie vor dem Lesen gesendet.
 using cres.net.TcpListener;

@@ -2,6 +2,7 @@
 // Regel: R-13.142, R-13.129
 // Aussage: R-13.142/c
 // Erwartet: Ausgabe "readFully 72 true true\n8\nreadAll 64 true\n8\ncopyTo 64 64 true\n8"; Exit-Code 0
+// Höchstdauer: 60 s
 // Die Lesegrenze gilt je Warten, nicht für den ganzen Aufruf: Die Gegenseite sendet acht Stücke
 // im Abstand von 250 ms, zusammen dauert das länger als die Grenze von 1500 ms, und doch läuft
 // sie nicht ab. Die Abstände sind so gewählt, dass auch ein belasteter Rechner sie hält.

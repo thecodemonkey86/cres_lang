@@ -1,6 +1,7 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.84, R-13.75
 // Erwartet: Ausgabe "server [question]\nclient [answer to question]\nserver [bye]\nclient []"; Exit-Code 0
+// Höchstdauer: 60 s
 // Wer sein Schreibende beendet, meldet das der Gegenseite verschlüsselt: Sie liest bis zum Ende
 // und kann noch antworten. Einmal beendet der Client zuerst, einmal der Server.
 using cres.net.TcpStream;
