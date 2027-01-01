@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-5.3, R-4.41, R-8.9
+// Aussage: R-7.17/l, R-7.17/k
+// Erwartet: Ausgabe "weak\nobject A\nobject A\nobject A\nweak\nshared A\nobject A\nobject A\nweak\nobject A\nown A\nobject A\nshared A\nobject A\nobject A"; Exit-Code 0
+// weak nimmt nur einen geteilten Wert, und ein weak-Verweis passt nur zu einem weak-Parameter. Eine
+// Auswahl gibt ihren Wert ab, wenn jeder Zweig es kann.
+class Shape {
+public:
+    string name() { return "A"; }
+}
+
+class Disc : Shape { }
+
+class U {
+public:
+    static string w(weak Disc x) { return "weak"; }
+    static string w(Shape x) { return "object " + x.name(); }
+
+    static string s(shared Disc x) { return "shared " + x.name(); }
+    static string s(Shape x) { return "object " + x.name(); }
+
+    static string o(own Disc x) { return "own " + x.name(); }
+    static string o(Shape x) { return "object " + x.name(); }
+
+    static string lent(Disc x, bool yes) {
+        shared Disc s = new Disc();
+        return U::s(yes ? x : s) + "\n" + U::s(yes ? s : x);
+    }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    shared Disc s = new Disc();
+    shared Disc t = new Disc();
+    weak Disc w = s;
+    Disc d = new Disc();
+    print(U::w(s));
+    print(U::w(d));
+    print(U::w(new Disc()));
+    print(U::w(yes ? new Disc() : s));
+    print(U::w(yes ? s : t));
+    print(U::s(yes ? s : t));
+    print(U::lent(d, yes));
+    print(U::w(w));
+    print(U::o(s));
+    print(U::o(yes ? new Disc() : new Disc()));
+    print(U::o(yes ? new Disc() : s));
+    print(U::s(yes ? new Disc() : s));
+    Disc? none = null;
+    print(U::w(none ?? s));
+    print(U::o(none ?? s));
+    return 0;
+}

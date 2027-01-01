@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-4.44, R-4.32
+// Aussage: R-4.44/i
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das eine Literal ergibt T = i64, das andere T = i8, gleich welches zuerst steht).
 class Pick {
 public:

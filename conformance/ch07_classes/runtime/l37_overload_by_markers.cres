@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.17, R-5.9, R-5.3
+// Aussage: R-7.17/k, R-7.17/l
 // Erwartet: Ausgabe "value mut 4 value\nmut Base Sub\nBase own Sub own Sub Base\nshared 3 other\nBase"; Exit-Code 0
 // Eine Variante, deren mut oder own das Argument nicht erfüllen kann, steht nicht zur Wahl, solange
 // eine andere passt.

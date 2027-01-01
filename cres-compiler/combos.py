@@ -69,6 +69,13 @@ Usage (from the repository root or from cres-compiler/):
                                                             fr-model/transfer. With --part push the full
                                                             product of head, constraint, field and checked
                                                             type and every pair with relation and use
+  python -X utf8 cres-compiler/combos.py --calls            which variant a call means and with which T (call
+                                                            x arguments x variants, R-4.44, R-7.17, R-7.28,
+                                                            R-10.18): verdict, variant, T and rule in cresc
+                                                            and crescc, for every order of the variants;
+                                                            what arrives in the method, in every runtime,
+                                                            against fr-model/calls. With --part push a part
+                                                            of the pairs and of the programs that run
   options: --cresc EXE --crescc EXE --std DIR (other builds, e.g. an old state for a cross-check)
            --impls cresc,crescc,cresi,native,release,nocompact,nospec   --jobs N   --keep DIR
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
@@ -4837,6 +4844,205 @@ def tf_main(a):
     return 1 if deviations else 0
 
 
+# ---------------------------------------------------------------------------------------------
+# M69: overload resolution and type inference (R-4.44, R-7.16, R-7.17, R-7.28, R-10.18). The cases and their
+# programs are in fr-model/calls/table.py, the verdicts in fr-model/calls/model.py. A checker names variant and T by
+# itself: the result of each call goes to a variable of a class that nothing converts to.
+
+CL_NEVER = re.compile(r"^(.*) is incompatible with Never$")
+CL_LINE = re.compile(r"^(\S+/\S+/\S+) (.*)$")
+
+
+def cl_cases(part, only=None):
+    from calls import table
+    cases = [c for cs in table.all_cases(part).values() for c in cs]
+    if only:
+        rx = re.compile(only)
+        cases = [c for c in cases if rx.search(c.id)]
+    return cases
+
+
+def cl_program(cases, reverse=True):
+    """(program text, {line of the call: (case id, order of the variants)})"""
+    from calls import table
+    p = table.Program()
+    for c in cases:
+        p.add(c)
+    for c in cases:
+        if reverse and len(c.variants) > 1:
+            p.add(c, True)
+    return p.text()
+
+
+def cl_deviations(cases, want, impl, got):
+    """[(case id, impl, message)] for what a checker found: {(case id, order): [(rules, text)]}"""
+    from calls import model
+    found = []
+    for c in cases:
+        m, seen = want[c.id], {}
+        for reverse in (False, True) if len(c.variants) > 1 else (False,):
+            mine = got.get((c.id, reverse), [])
+            named = [g.group(1) for g in (CL_NEVER.match(msg) for _, msg in mine) if g]
+            errs = [(rules, msg) for rules, msg in mine if not CL_NEVER.match(msg)]
+            text = "; ".join(f"[{', '.join(rules)}] {msg}" for rules, msg in errs)
+            seen[reverse] = ("error", [r for r, _ in errs]) if errs else ("ok", named)
+            order = " with the variants reversed" if reverse else ""
+            if (m[0] == "ok") != (not errs):
+                found.append((c.id, impl, f"{'rejected' if errs else 'accepted'}{order}, model: {m[0]} {m[1:]}. {text}"))
+            elif errs:
+                wrong = model.misnamed(c, m, errs[0])
+                if wrong:
+                    found.append((c.id, impl, f"{wrong}{order}, model: {m[0]} ({m[1]}). {text}"))
+            elif c.call not in ("ctor", "base") and named != [model.expected_type(c, m)]:
+                found.append((c.id, impl, f"means {named}{order}, model: {model.expected_type(c, m)}"))
+        if len(seen) == 2 and seen[False] != seen[True] and c.call not in ("ctor", "base"):
+            found.append((c.id, impl, f"the order of the variants matters: {seen[False]} and {seen[True]}"))
+    return found
+
+
+def cl_check(tools, impls, cases, want, work, jobs, size=240):
+    """deviations of the checkers from the model as (case id, impl, message)"""
+    os.makedirs(work, exist_ok=True)
+    families = {}
+    for c in cases:
+        families.setdefault((c.call, c.variants), []).append(c)
+    parts, part = [], []
+    for family in tools.order(list(families.values())):
+        part += family
+        if len(part) >= size:
+            parts.append(part)
+            part = []
+    parts += [part] if part else []
+
+    def one(k, part, impl):
+        if tools.found.is_set():
+            return []
+        text, at = cl_program(part)
+        path = os.path.join(work, f"calls_{impl}_{k:04d}.cres")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        errs, code, out = tools.static(impl, path)
+        if not errs:
+            return tools.note([(c.id, impl, "crash: " + out.strip()[-300:]) for c in part])
+        found, got = [], {}
+        for line, rules, msg in errs:
+            if line in at:
+                got.setdefault(at[line], []).append((rules, msg))
+            else:
+                found.append((f"line {line}", impl, f"error outside the calls in {os.path.basename(path)}: {rules} {msg}"))
+        return tools.note(found + cl_deviations(part, want, impl, got))
+
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        return [d for fu in [ex.submit(one, k, part, impl) for k, part in enumerate(parts) for impl in impls] for d in fu.result()]
+
+
+def cl_mirrored(cases, want):
+    """cases whose arguments and parameters in the other order mean something else for the model"""
+    from calls import model
+    for c in cases:
+        if len(c.args) > 1:
+            m, other = want[c.id], model.judge(c.mirror())
+            if m[0] != other[0] or m[0] == "ok" and m[1:] != other[1:]:
+                yield c.id, "model", f"the order of the arguments matters: {m} and {other}"
+
+
+def cl_runtime(tools, impls, cases, want, work, jobs, size=1500):
+    """deviations of what the calls print: the number of the variant and what arrived"""
+    from calls import table
+    os.makedirs(work, exist_ok=True)
+
+    def run_part(impl, part, label):
+        """{case id: lines}, and what stopped the program"""
+        p = table.Program({c.id: want[c.id][1:] for c in part})
+        for c in part:
+            p.add(c)
+        path = os.path.join(work, f"calls_run_{impl}_{label}.cres")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(p.text()[0])
+        if tools.unchanged(impl, path):
+            return {c.id: [table.line_of(c, *want[c.id][1:])] for c in part}, None
+        code, out = tools.runtime(impl, path)
+        got = {}
+        for ln in out.splitlines():
+            g = CL_LINE.match(ln.rstrip("\r"))
+            if g:
+                got.setdefault(g.group(1), []).append(g.group(2))
+        return got, None if code == 0 else f"exit code {code}: {out.strip()[-300:]}"
+
+    def one(impl, part, label):
+        if tools.found.is_set():
+            return []
+        got, stop = run_part(impl, part, label)
+        if stop and len(part) > 1:
+            half = len(part) // 2
+            return one(impl, part[:half], label + "a") + one(impl, part[half:], label + "b")
+        found = []
+        for c in part:
+            expected = [table.line_of(c, *want[c.id][1:])]
+            if stop or got.get(c.id) != expected:
+                found.append((c.id, impl, f"output: model {expected}, {impl} {got.get(c.id)} {stop or ''}"))
+        return tools.note(found)
+
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        futs = [ex.submit(one, impl, part, f"{k:03d}") for k, part in enumerate(chunks(tools.order(cases), size)) for impl in impls]
+        return [d for fu in futs for d in fu.result()]
+
+
+def cl_main(a):
+    from calls import model, table
+    if a.show:
+        c = table.parse(a.show)
+        print(cl_program([c])[0])
+        m = model.judge(c)
+        print("model:", f"accepted, means {model.expected_type(c, m)}, prints {table.line_of(c, *m[1:])!r}" if m[0] == "ok"
+              else f"rejected ({m[0]}: {m[1]})")
+        for r in model.depends(c):
+            print(f"  open question {r}: {model.judge(c, [r])} if {model.READINGS[r]}")
+        return 0
+    cases = cl_cases(a.part, a.only)
+    if not cases:
+        tool_error("no such case")
+    want = {}
+    with concurrent.futures.ProcessPoolExecutor(a.jobs) as ex:
+        for some in ex.map(table.judge_all, list(chunks(cases, 2000))):
+            want.update(some)
+    if a.stats:
+        print(f"{len(cases)} calls: {len(table.ARGS)} arguments, {len(table.HELD)} more with a marker, {len(table.TYPES)} parameter types, "
+              f"{len(table.CALLS)} ways to call")
+        for n, cs in table.all_cases(a.part).items():
+            print(f"  {len(cs):6d} {n}")
+        kinds = {}
+        for m in want.values():
+            kinds[m[0]] = kinds.get(m[0], 0) + 1
+        print("model:", ", ".join(f"{k} {n}" for k, n in sorted(kinds.items(), key=lambda x: -x[1])))
+        return 0
+    tools = Tools(a)
+    impls = a.impls.split(",")
+    static = [i for i in impls if i in ("cresc", "crescc")]
+    runs = [] if a.static_only else [i for i in impls if i in ("cresc", "cresi", "native", "release", "nocompact", "nospec")]
+    work = a.keep or tempfile.mkdtemp(prefix="combos_")
+    deviations = list(cl_mirrored(cases, want)) + cl_check(tools, static, cases, want, work, a.jobs)
+    accepted = [c for c in cases if want[c.id][0] == "ok"]
+    print(f"calls: {len(cases)} cases, {len(accepted)} accepted by the model, in {', '.join(static)}, {len(deviations)} deviations")
+    if runs and not tools.found.is_set():
+        wrong = {cid for cid, _, _ in deviations}
+        ok = [c for c in accepted if c.id not in wrong and c.call not in table.INSIDE]
+        if a.part == "push" and len(ok) > 3000:
+            ok = random.Random(69).sample(ok, 3000)
+        late = cl_runtime(tools, runs, ok, want, work, a.jobs)
+        print(f"runtime: {len(ok)} cases in {', '.join(runs)}, {len(late)} deviations")
+        deviations += late
+    lines = [f"{cid} [{impl}] {msg}" for cid, impl, msg in deviations]
+    if a.report:
+        with open(a.report, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + ("\n" if lines else ""))
+    for ln in lines[:200]:
+        print(ln)
+    if not a.keep:
+        shutil.rmtree(work, ignore_errors=True)
+    return 1 if deviations else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stats", action="store_true")
@@ -4859,7 +5065,8 @@ def main():
     ap.add_argument("--results", action="store_true", help="results `ref T` with T = shared C (R-5.24): permission, loans and the second operand, static and runtime")
     ap.add_argument("--choices", action="store_true", help="a choice with an own and a shared side as a value that is kept or written to (F-43, F-44, F-45), static and runtime")
     ap.add_argument("--transfer", action="store_true", help="values for another thread (R-16.7 to R-16.10): verdict, rule and named class, static")
-    ap.add_argument("--part", choices=["all", "push"], default="all", help="with --transfer: all cases, or the part for every push")
+    ap.add_argument("--calls", action="store_true", help="which variant a call means and with which T (R-4.44, R-7.17, R-7.28, R-10.18), static and runtime")
+    ap.add_argument("--part", choices=["all", "push"], default="all", help="with --transfer and --calls: all cases, or the part for every push")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
@@ -4868,12 +5075,14 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 2))
     ap.add_argument("--keep")
     ap.add_argument("--report", help="write the deviations to this file")
-    ap.add_argument("--stop", action="store_true", help="with --locks, --operands, --aborts, --loans, --returns, --inferred, --results, --choices, --transfer: end at the first deviation (faults.py)")
+    ap.add_argument("--stop", action="store_true", help="with --locks, --operands, --aborts, --loans, --returns, --inferred, --results, --choices, --transfer, --calls: end at the first deviation (faults.py)")
     ap.add_argument("--same", help="native code only where this crescc generates other C code (faults.py)")
     a = ap.parse_args()
 
     if a.transfer:
         return tf_main(a)
+    if a.calls:
+        return cl_main(a)
 
     if a.shared:
         svc = sv_cases()

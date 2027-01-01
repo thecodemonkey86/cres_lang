@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-4.41
+// Aussage: R-4.41/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein neuer Funktionswert ist nicht geteilt, also entsteht kein weak-Verweis).
+class U {
+public:
+    static bool f(weak Func<i32> g) { return g.lock() != null; }
+}
+
+i32 main(string[] args) {
+    shared Func<i32> g = own () => 1;
+    print(U::f(g).toString());
+    print(U::f(own () => 1).toString()); // FEHLER
+    return 0;
+}

@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.28, R-4.42, R-4.44, R-13.17, R-13.27
+// Aussage: R-7.28/a, R-7.28/b, R-7.28/c
 // Erwartet: Ausgabe "3 2 1\n9 3\n2 9\ntrue\ntrue true\n1\n3\n2 1\n2\n1 true\n3 3\n9\n4\nnull 9\nyes yes yes\n2 12\n2 2"; Exit-Code 0
 // shared und weak gehören zum Typargument, wo sie in einem Teil des Argumenttyps stehen oder der
 // Parameter den Wert übernimmt; ein nur geliehenes Argument nennt den Typ ohne sie.

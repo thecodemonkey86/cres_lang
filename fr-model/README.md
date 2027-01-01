@@ -33,6 +33,7 @@ py -X utf8 compare.py 2000 --run                  # Also compare execution with 
 | `compare.py` | Comparison with `crescc`: same verdict for translated programs |
 | `places/` | Reference model for places, write permission and loans; `cres-compiler/combos.py` derives the verdicts of the decision tables from it (V-14.8) |
 | `transfer/` | Reference model for transferability (R-16.7 to R-16.10, M68), see below |
+| `calls/` | Reference model for the resolution of overloaded methods and the inference of type arguments (R-4.44, R-7.16, R-7.17, R-7.28, R-10.18, M69), see below |
 | [Comparison report](comparison-report.txt) · [Deutsch](comparison-report.de.txt) | Output of the first comparison (21.11.2026, still against `cresc`) |
 
 ## Transferability (`transfer/`)
@@ -56,6 +57,22 @@ py -X utf8 ../cres-compiler/combos.py --transfer          # Decision table (rule
 | `transfer/test_model.py`, `transfer/crosscheck.txt` | Check of the model; 120 verdicts of a reader who knew only the chapters |
 
 `compare.py` tells apart what it finds. A deviation is a type that a checker accepts and the model does not, or one that it rejects without a named reason. A rejection that rests on an approximation from §24z is counted, but it is no deviation. `open` means that the model itself has no answer because a type grows too fast.
+
+## Resolution and type inference (`calls/`)
+
+R-7.17, R-4.44, R-7.28 and R-10.18 decide which variant a call means and which type arguments it has. The model follows these rules sentence by sentence: it derives `T` for each variant, gives every argument a rank, drops variants with an unsatisfied constraint or marking and looks for the best one. The order of the variants and of the arguments does not occur in it. The answer is the variant with the type for `T`, or a reason why there is none (`none`, `ambiguous`, `infer`, `type`, `bound`, `marker`).
+
+```
+py -X utf8 calls/test_model.py                            # Model against the cross-check, the examples of the chapters, all orders and the catalog
+py -X utf8 ../cres-compiler/combos.py --calls             # Decision table (rule catalog 2.3)
+py -X utf8 ../cres-compiler/combos.py --calls --show static/i8,v32/T.Tv
+```
+
+| Path | Purpose |
+|---|---|
+| `calls/table.py` | Arguments, parameter types, ways to call and cases of the decision table; their program text and their output |
+| `calls/model.py` | The model; every place names the statement it follows. `READINGS` names the open questions (F-57 to F-68) with the other reading |
+| `calls/test_model.py`, `calls/crosscheck.txt` | Check of the model; 150 verdicts of a reader who knew only the chapters |
 
 ## Text form
 

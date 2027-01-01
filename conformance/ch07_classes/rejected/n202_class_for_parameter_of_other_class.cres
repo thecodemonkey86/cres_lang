@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-4.22
+// Aussage: R-4.22/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Disc und Square erben beide von Shape, aber keine von der anderen).
+class Shape { }
+
+class Disc : Shape { }
+
+class Square : Shape { }
+
+class U {
+public:
+    static void f(Disc x) { }
+    static void g(Shape x) { }
+}
+
+i32 main(string[] args) {
+    Square q = new Square();
+    U::g(q);
+    U::f(q); // FEHLER
+    return 0;
+}

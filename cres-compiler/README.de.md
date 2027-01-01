@@ -40,7 +40,7 @@ Er prüft Programme (Lexer, Präprozessor, Parser, Projekte, Deklarationen, Rüm
 | `interp/src/compiler/interp/` | Register-Maschine des Interpreters (`Vm*.cres`), Objektmodell und Laufzeit (`ByteRuntime.cres`), DAP-Debugger und numerischer Schnellpfad |
 | `compare.py` | Vergleicht die Ausgaben von `crescc` mit `cresc` oder mit einem anderen Compiler-Build |
 | `compare_c.py`, `tests_c/` | Vergleicht native Programme mit `crescc run --interp` |
-| `combos.py`, `fuzz_*.py`, `reduce.py` | Kombinationstests und Zufallsprogramme für alle Umsetzungen (V-14.8, M52, M53, M60); Verkleinern eines Befunds. Die Erwartungen der Tabellen stammen aus den [Referenzmodellen](../fr-model/README.de.md), die von `--transfer` (Übertragbarkeit, M68) aus `fr-model/transfer` |
+| `combos.py`, `fuzz_*.py`, `reduce.py` | Kombinationstests und Zufallsprogramme für alle Umsetzungen (V-14.8, M52, M53, M60); Verkleinern eines Befunds. Die Erwartungen der Tabellen stammen aus den [Referenzmodellen](../fr-model/README.de.md), die von `--transfer` (Übertragbarkeit, M68) aus `fr-model/transfer` und die von `--calls` (Auflösung und Typableitung, M69) aus `fr-model/calls` |
 | `mutate_checker.py`, `mutate_codegen.py`, `mutate_batch.py`, `mutants/`, `faults.py`, `faults/` | Mutanten der Prüfer und der Codeerzeuger (alle in einem Bau, `mutants/` enthält die Weiche dafür), Katalog alter Fehler: findet die Testsuite sie? (M55, M58) |
 | `samecode.py` | Vergleicht, was zwei Builds von `crescc` aus denselben Eingaben machen |
 | `steps.py` | Vergleicht den Code beider Backends mit dem Ablauf je Ausdruck aus `front` (M66) |

@@ -1,0 +1,157 @@
+# Independent cross-check of the decision table (M69), 2027-01-01.
+# Another context got only chapters 4, 5, 6, 7, 8, 10 and 13 and wrote down what each of 150 cases of
+# `combos.py --calls` means: `ok`, the variant and T, or why the call is rejected (model.py explains the words).
+# It did not see the model, a checker, a test or an output. No verdict and no target differs from the model.
+# Behind `!`: what the model says where only the reason has another name, and why.
+#
+# call/arguments/variants                              expectation of the reader
+given/i64/i32                                        type
+static/feed/src32+Tv                                 ok 1
+static/i8,lamn/T.T                                   type
+static/h-vec/weak:shape                              type
+static/circleq/shape                                 type
+static/condn/fnin+Tbox                               none
+static/lamin,empty/Tfio.Tfio                         type
+static/null,cond/f64.i64q+i64q.f64                   ok 2
+static/lam/drawn+v64                                 none
+static/condobj,i32q/T.T                              infer
+static/i32,listbig/Tq.Ts                             type
+static/lamf/f64+src32+fn32                           none
+body/tv/v64                                          type
+static/condbig/p32                                   type
+static/circle/Tq                                     ok 1 T=Circle
+static/lit/v32q+Tnew                                 bound
+static/lamin1,condn/Tfin.T                           type
+static/empty/box32                                   type
+static/feed,vcircle/Tsrc.Tv                          infer
+static/big,cond/i64.T+i64.i64q                       ok 1 T=i32
+static/vcircle/Tcmp+Teq+drawn                        bound
+static/f64/i64                                       type
+static/condlist/a32                                  type
+hidden/listobj/fn32+fn64                             type
+static/h-lambda/drawn+weak:T                         none  ! marker: R-7.17 says it for constraints: a variant drops out as long as another one *fits*; here none is left, so the marker is named
+static/circle/Tfin                                   infer
+static/h-ownlambda/circle+shape                      none
+static/condnull,pairn/Tp.Tp                          type
+static/h-weak/own:v32+shared:T                       marker  ! none: a `weak` value is no `Circle`; whether that is the type or the marker is only a matter of the name
+static/null/cmp32                                    type
+static/lamf,fn/Tfn.Tfn                               type
+method/lamin/i32q+i64                                none
+static/else/ui8                                      type
+static/lamvoid/fn64                                  type
+static/lamstr/fnvoid+Tv+s32                          none
+static/listn/v32q                                    type
+static/condobj,condobj/shape.shape+drawn.shapeq      ok 1
+static/cond/s64+Tfio                                 none
+static/h-ownlambda/own:circle                        type
+body/null/str                                        type
+static/kidbox/drawn+box32                            ok 2
+static/circleq,null/shapeq.i32+circle.f64+shape.i32  none
+static/listobj/fn32                                  type
+static/big/str                                       type
+static/str/str                                       ok 1
+static/fn/Ts                                         infer
+static/listobj,circleq/Tv.T                          type
+static/h-lambda/mut:circle                           type
+static/null/src32                                    type
+static/listbig/Tq                                    type  ! infer: no type without a context, so no argument names T; the message names the literal (R-4.7)
+static/lamvoid,fn/Tq.Tq                              type
+static/condobj/i64q+Tneed                            bound
+static/h-weak/own:T                                  ok 1 T=weak Circle
+static/lamin1/Tp+Teq                                 none
+static/lamstr/Tbox+Tfn                               ok 2 T=string
+static/h-sharedq/shared:shape                        type
+hidden/pairn/Tsrc+ui8                                type
+static/box/Tfn                                       infer
+static/condlist/v64                                  ok 1
+hidden/a32/Ta+s64                                    type
+static/pair/Tp                                       ok 1 T=i32
+static/lit,big/hash.i32q+i32q.i64                    ok 2
+hidden/empty/Tfn+hash                                type
+static/tup/Tp+Tcmp                                   ambiguous
+static/listf,null/Ta.Teq                             type
+static/listobj/Tq                                    ok 1 T=Shape[]
+static/condlist,list/Tv.Tv                           ok 1 T=i32
+static/h-mut/T+Tq                                    marker
+static/lit,cond/hash.eq32+eq32.eq32                  ambiguous
+static/lamf/eq32+fnstr                               none
+static/h-lambda/mut:v32+own:T                        marker
+static/litf/p32+Tnew                                 bound
+static/circleq/i32                                   type
+static/lamblock/fnstr+p32+box32                      none
+static/pair,kidbox/Tp.Tbox                           ok 1 T=i32
+static/kidbox,condnull/Tbox.Teq                      type
+static/condf/i32q                                    type
+static/lamblock/fn32+fn64                            ambiguous
+static/feed,lamin/Tsrc.Tfin                          ok 1 T=i32
+static/lamn/shape+Tcmp                               bound
+static/list/p64                                      type
+static/v32,feed/Ts.Tsrc                              ok 1 T=i32
+static/listn/Tfio+i64+i32                            none
+static/condobj,shape/shape.drawn+shape.T             ok 2 T=Shape
+static/h-int/i64                                     ok 1
+static/circle,i8/Tq.T+drawn.i32q                     ok 2
+static/lamvoid/a32+s32                               none
+static/listbig/Ta                                    ok 1 T=i64
+static/h-fn/own:i32+shared:fn32                      ok 2
+static/vcircle,box/Ts.Tbox                           infer
+static/list/T+Tv                                     ambiguous
+static/lamstr,condlist/Tq.Tv                         type
+static/pairn,lamblock/Tp.Tfn                         ok 1 T=i32
+static/neg/hash+Teq                                  ok 1
+static/big,i8/T.hash+hash.T                          ambiguous
+static/lamin/Tsrc+Tnew                               bound
+static/h-sharedmut/Tv                                infer
+inherited/lamblock/drawn+fnstr                       none
+static/empty,lam/Tfn.Tfn                             type
+static/h-lent/shared:circle+shared:i32               marker
+static/vcircle/s64                                   type
+static/lamblock/fnvoid                               type
+static/null/circle+v32q+Ta                           ok 2
+static/pair,lamin1/Tq.Tfin                           type
+static/a32,listn/Ta.Ta                               type
+static/lamf/eq32+a32+Tsrc                            none
+static/i8/shapeq+Tnew+vshape                         bound
+static/litf,i64/Tq.i32q+i64.i64q                     none
+static/h-vecmut/shape+mut:T                          ok 2 T=i32[]
+static/lamvoid,fn/Tq.T                               type
+static/h-new/shared:drawn+mut:T                      ok 1
+static/pairn/ui8                                     type
+static/litf,litf/eq32.i32q+hash.Tq                   ok 2 T=f64
+static/condbig/i32                                   ok 1
+static/h-own/own:shape+own:drawn                     ambiguous
+static/condobj,condobj/T.Tq+circle.drawn             ok 1 T=Shape
+static/i64/eq64+vshape                               ok 1
+static/lamn/i64q+Tfn+T                               ambiguous
+static/circleq,circleq/Tq.circle+shapeq.shapeq       ok 2
+static/dual,lamin1/Tq.Tfio                           type
+static/lamvoid/i32q+fn64+hash                        none
+static/lamvoid/fnstr                                 type
+static/condn/f64                                     type
+static/h-intmut/mut:drawn+mut:i64                    none
+static/i8/fnvoid                                     type
+static/listf/T                                       type  ! infer: no type without a context, so no argument names T; the message names the literal (R-4.7)
+static/dual/eq32+Tneed                               bound
+body/tv/i64q                                         type
+static/h-vecshared/v32                               type
+static/vcircle/Ta                                    infer  ! type: the elements name T = Circle, and then the vector is no array (R-4.31)
+static/condnull,listobj/Ta.Ts                        type
+static/lamin,i32q/Tfio.T                             type
+static/circle,box/Tq.Tbox                            type
+static/empty/shapeq                                  type
+static/h-shared/mut:i32+own:Tq                       ok 2 T=shared Circle
+static/condnull/hash                                 type
+given/big/i32                                        type
+static/h-vecshared/i32                               type
+static/v32/vshape                                    type
+static/h-one/mut:shape+weak:drawn                    none
+static/v32/i64q                                      type
+static/lamin1/Tfio+Tsrc                              ok 1 T=i32
+static/tup,vcircle/Tp.Ts                             infer
+static/null,null/Tsrc.Teq                            infer
+static/pair/eq64+Tfin                                none
+given/empty/i64                                      type
+static/vcircle,box/Tv.Tbox                           infer
+static/lit,big/i32.f64+i64q.i32                      ok 1
+static/i32q/cmp32                                    type
+static/i32q/i32                                      type

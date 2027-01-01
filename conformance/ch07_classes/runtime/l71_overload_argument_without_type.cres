@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-4.44, R-4.40
+// Aussage: R-7.17/a, R-4.44/k
+// Erwartet: Ausgabe "pair 9 null, pair 9 null\nwhole, whole\nitems 2, items 2\nwhole, whole"; Exit-Code 0
+// (l, null) hat ohne Zusammenhang keinen Typ und nennt für den Parameter T keinen; die Variante mit dem
+// Tupel passt trotzdem, gleich welche zuerst steht.
+class First {
+public:
+    static string f<T>(T x) { return "whole"; }
+    static string f((i64, string?) x) { return "pair " + x.0.toString() + " " + (x.1 ?? "null"); }
+    static string g<T>(T x) { return "whole"; }
+    static string g<T>((T, string?)[] x) { return "items " + x.length.toString(); }
+}
+
+class Second {
+public:
+    static string f((i64, string?) x) { return "pair " + x.0.toString() + " " + (x.1 ?? "null"); }
+    static string f<T>(T x) { return "whole"; }
+    static string g<T>((T, string?)[] x) { return "items " + x.length.toString(); }
+    static string g<T>(T x) { return "whole"; }
+}
+
+i32 main(string[] args) {
+    i64 l = 9;
+    print(First::f((l, null)) + ", " + Second::f((l, null)));
+    print(First::f((l, 1)) + ", " + Second::f((l, 1)));
+    print(First::g([(l, null), (l, "b")]) + ", " + Second::g([(l, null), (l, "b")]));
+    print(First::f((4, "a")) + ", " + Second::f((4, "a")));
+    return 0;
+}

@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-4.44, R-4.32
+// Aussage: R-4.44/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein leeres Array-Literal nennt keinen Typ, auch nicht in Klammern, in einer Auswahl, hinter ??, in einem Array- oder einem Tupel-Literal).
+class G {
+public:
+    static i64 count<T>((T[], i32)[] x) { return x.length; }
+    static i64 typed((i32[], i32)[] x) { return x.length; }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    (i32[], i32)[]? old = null;
+    i64 n = G::typed(([c ? ([], 1) : ([], 2)]));
+    n = G::count((old ?? [c ? ([], 1) : ([], 2)]));
+    n = G::count((null ?? [c ? ([], 1) : ([], 2)])); // FEHLER
+    return 0;
+}

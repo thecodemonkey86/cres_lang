@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.17, R-7.26, R-4.44
+// Aussage: R-7.17/j, R-7.26/a
 // Erwartet: Ausgabe "wide\ngeneric\ntwo\ntwo"; Exit-Code 0
 // Eine generische Variante mit unerfüllter Schranke scheidet vor dem Rangvergleich aus; Literale
 // passen sich dem Typ an, den ein Argument mit festem Typ festlegt.

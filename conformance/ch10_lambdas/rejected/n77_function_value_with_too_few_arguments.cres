@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (f verlangt zwei Argumente).
+class Use {
+public:
+    static i32 run(Func<i32, i32, i32> f) {
+        i32 a = f(1, 2);
+        a = f(1); // FEHLER
+        return a;
+    }
+}

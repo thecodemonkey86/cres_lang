@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das direkt aufgerufene Lambda hat einen Parameter).
+class Use {
+public:
+    static i32 run() {
+        i32 a = ((i32 x) => x + 1)(1);
+        a = ((i32 x) => x + 1)(1, 2); // FEHLER
+        return a;
+    }
+}

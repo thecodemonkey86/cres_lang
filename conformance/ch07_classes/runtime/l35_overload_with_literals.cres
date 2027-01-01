@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.17, R-4.31, R-4.32, R-4.35
+// Aussage: R-7.17/o, R-7.17/p
 // Erwartet: Ausgabe "i64[]2 i64[]0 i64[]1 i64[]3\nstring\npair 2 one\nBS BS one\ndeep 2 deep 5 strings\nnullable true bool\nslice bool\narray2 array3\ni32[] i64[]\nui8 ui8 string\nvector text null"; Exit-Code 0
 // Ein Array- oder Tupel-Literal zählt beim Überladen nach seinen Elementen: Es passt sich an den
 // Parameter an, auch in ?: und Klammern und beliebig tief.

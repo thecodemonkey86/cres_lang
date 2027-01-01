@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 10 – muss abgelehnt werden.
 // Regel: R-10.18, R-10.14
+// Aussage: R-10.18/a
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (kein on nimmt ein Lambda mit f64-Parameter).
 package conformance.ch10;
 

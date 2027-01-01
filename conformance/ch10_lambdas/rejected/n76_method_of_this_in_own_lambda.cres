@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.10, R-7.4
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (plain ohne Empfänger meint this, und das erfasst ein own-Lambda nicht).
+class U {
+public:
+    i32 n = 1;
+    i32 plain() { return n; }
+    static i32 free() { return 2; }
+    static i32 run(Func<i32> f) { return f(); }
+    i32 lent() { return U::run(() => plain()); }
+    Func<i32> kept() { return own () => free(); }
+    Func<i32> keep() { return own () => plain(); } // FEHLER
+}

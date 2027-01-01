@@ -5,11 +5,11 @@ Targeted changes to the functions for places, write permission, loans and owners
 checkers -- `body.rs` of cresc and `Checker.cres` of crescc -- one at a time. Every mutant is checked
 with
 
-  1. the cases of combos.py, places and transferability (static verdict, rules and every message of this
+  1. the cases of combos.py, places, transferability and calls (static verdict, rules and every message of this
      compiler), compared with the unchanged compiler,
   2. the accepted and rejected conformance tests of all chapters, for cresc also the runtime tests
-     of chapters 4, 5, 6, 8, 9, 10 and 12 in its interpreter,
-  3. for crescc, if it survived 1 and 2: the runtime tests of chapters 4, 5, 6, 8, 9, 10 and 12, built
+     of chapters 4 to 10 and 12 in its interpreter,
+  3. for crescc, if it survived 1 and 2: the runtime tests of chapters 4 to 10 and 12, built
      natively with a fresh build cache (the checker records moves and places for the code generator);
      tests that fail run once more alone and count only if they fail again.
 
@@ -101,7 +101,11 @@ TARGETS = {
                   # Ketten: Stand hinter break (R-13.113), woran die Quelle gebunden wird (R-13.109)
                   "join_chain_exits", "leave_chain", "source_signal",
                   # F-34: ein Index hinter ?. und der Wert davor
-                  "linked", "safe_operand"],
+                  "linked", "safe_operand",
+                  # M69: which variant a call means and with which type arguments (R-4.44, R-7.17, R-7.28, R-10.18)
+                  "rank", "rank_arg", "modes_hold", "gives", "keep_fitting_lambdas", "drop_unless", "args_fail",
+                  "invoke", "infer_map", "bounds_hold", "instantiate", "best", "check_args", "unify(p",
+                  "check_where"],
         # was kopierbar ist (R-7.11)
         "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]},
                  {"file": "cresc/crates/cres-sema/src/defs.rs",
@@ -132,7 +136,12 @@ TARGETS = {
                   # F-34: ein Index hinter ?. und der Wert davor
                   "linked", "lendOperand",
                   # F-35: eine Auswahl mit einem eigenen Zweig; F-45: ein weak-Ziel nimmt ihn nicht
-                  "noteArms", "ownArm", "hasOwnArm", "consumeArm", "ownAtWeak"],
+                  "noteArms", "ownArm", "hasOwnArm", "consumeArm", "ownAtWeak",
+                  # M69: which variant a call means and with which type arguments
+                  "rank", "rankArg", "modesHold", "gives", "keepFittingLambdas", "keepComplete", "keepOnly",
+                  "dropUnless", "argsFail", "endsEmpty", "invoke", "plainLambda", "inferMap", "widestNumber",
+                  "boundsHold", "instantiate", "mentions", "unify(i64 param0", "better", "best", "checkArgs",
+                  "checkWhere"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",
@@ -335,8 +344,21 @@ def transfer_programs(work):
     return out
 
 
-def transfer_oracle(impl, exe, path, at, limit=None):
-    """as oracle, for one program of transfer_programs"""
+def calls_programs(work, size=240):
+    """the cases of combos.py --calls that run with every push (M69), mixed: [(path, {line: case id})]"""
+    cases = combos.cl_cases("push")
+    random.Random(0).shuffle(cases)
+    out = []
+    for k, some in enumerate(combos.chunks(cases, size)):
+        text, at = combos.cl_program(some, reverse=False)
+        path = os.path.join(work, f"{k:03d}.cres")
+        batch.write(path, text)
+        out.append((path, {line: cid for line, (cid, _) in at.items()}))
+    return out
+
+
+def program_oracle(impl, exe, path, at, limit=None):
+    """as oracle, for one program of transfer_programs or calls_programs"""
     tools = combos.Tools(type("A", (), {"cresc": exe, "crescc": exe, "std": None})())
     tools.ends = time.time() + limit if limit else None
     errs, code, out = tools.static(impl, path)
@@ -421,10 +443,10 @@ class Worker:
         self.seconds[stage] = time.time() - t
         return r
 
-    def transfer(self, programs):
+    def programs(self, programs):
         out = {}
         for path, at in programs:
-            out.update(transfer_oracle(self.impl, self.exe, path, at, self.limit("transfer")))
+            out.update(program_oracle(self.impl, self.exe, path, at, self.limit("programs")))
         return out
 
     def run_tests(self):
@@ -462,8 +484,8 @@ class Worker:
         return result
 
 
-RUNTIME_CHAPTERS = ("ch04_types", "ch05_ownership", "ch06_null_safety", "ch08_statements", "ch09_exceptions",
-                    "ch10_lambdas", "ch12_execution")
+RUNTIME_CHAPTERS = ("ch04_types", "ch05_ownership", "ch06_null_safety", "ch07_classes", "ch08_statements",
+                    "ch09_exceptions", "ch10_lambdas", "ch12_execution")
 
 
 def prepare_tests(base, impl="crescc"):
@@ -503,8 +525,8 @@ def single(a, todo, record, started):
             sys.exit(f"baseline does not build:\n{out[-2000:]}")
     w = workers[0]
     base = w.measure("combos", lambda: w.oracle(cases, os.path.join(a.work, "base")))
-    transfer = transfer_programs(os.path.join(a.work, "transfer"))
-    base_transfer = w.measure("transfer", lambda: w.transfer(transfer))
+    programs = transfer_programs(os.path.join(a.work, "transfer")) + calls_programs(os.path.join(a.work, "calls"))
+    base_programs = w.measure("programs", lambda: w.programs(programs))
     bfail, bbad, _ = w.measure("tests", w.run_tests)
     if bfail != 0:
         sys.exit(f"baseline fails tests: {bfail} {bbad}")
@@ -521,7 +543,7 @@ def single(a, todo, record, started):
             ok, out = w.build()
             if not ok:
                 return {"status": "stillborn"}
-            r = differing(base, w.oracle(cases, os.path.join(w.dir, "combos"))) or differing(base_transfer, w.transfer(transfer))
+            r = differing(base, w.oracle(cases, os.path.join(w.dir, "combos"))) or differing(base_programs, w.programs(programs))
             if r:
                 return dict({"status": "killed", "by": "combos"}, **r)
             failed, bad, code = w.run_tests()
@@ -572,6 +594,8 @@ def batched(a, every, todo, hints, record, started):
         files.append(batch.Program(f"combos/{k:03d}", path, some))
     transfer = [batch.Program("transfer/" + os.path.basename(path)[:-5], path, at)
                 for path, at in transfer_programs(os.path.join(b.work, "transfer"))]
+    calls = [batch.Program("calls/" + os.path.basename(path)[:-5], path, at)
+             for path, at in calls_programs(os.path.join(b.work, "calls"))]
 
     def messages(server, p, numbers):
         return server.examine(("messages", p.path), numbers)
@@ -587,9 +611,9 @@ def batched(a, every, todo, hints, record, started):
             base[p.name] = verdicts(0)
         return differing(base[p.name], verdicts(n)) if n else None
 
-    def by_transfer(n, p):
+    def by_program(n, p):
         def verdicts(k):
-            return transfer_oracle(a.impl, b.folders.exe(k, a.impl), p.path, p.data, b.PATIENCE)
+            return program_oracle(a.impl, b.folders.exe(k, a.impl), p.path, p.data, b.PATIENCE)
         if p.name not in base:
             base[p.name] = verdicts(0)
         return differing(base[p.name], verdicts(n)) if n else None
@@ -600,7 +624,8 @@ def batched(a, every, todo, hints, record, started):
     b.stage(batch.Stage("combos", files[:2], messages, by_cases), first=2)
     # the mutants that let a type grow without end end here, each after its time limit: with the first programs they
     # come in small groups, so that the workers share them
-    b.stage(batch.Stage("combos", transfer, messages, by_transfer), first=2)
+    b.stage(batch.Stage("combos", transfer, messages, by_program), first=2)
+    b.stage(batch.Stage("combos", calls, messages, by_program), first=2)
     b.stage(batch.Stage("tests", batch.test_programs(("accepted", "rejected")), messages, checked))
     b.stage(batch.Stage("combos", files[2:], messages, by_cases))
     if b.engine.alive:

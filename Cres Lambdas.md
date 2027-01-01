@@ -131,5 +131,8 @@ The test programs are in `conformance/ch10_lambdas/`. `cres-grammar/tools/run_te
 | R-10.17 function value in a tuple element (24.12.2026) | runtime `l29_call_of_tuple_element.cres` | `n67_call_of_tuple_element_without_function.cres`, `n68_call_of_nullable_tuple_element.cres`, `n69_unused_result_of_tuple_element_call.cres` |
 | R-10.16 an ordinary lambda for a parameter that keeps the function value; type parameters with the type of a lambda (24.12.2026) | runtime `l21_lambda_types_type_parameter.cres` | `n57_regular_lambda_for_own_parameter.cres` to `n62_regular_lambda_for_function_value.cres`; R-4.51: `n63_inferred_lambda_returns_slice.cres` |
 | R-10.18 overloading | `a04_overloading.cres` | `n16_lambda_matches_no_overload.cres` |
+| R-5.9, R-4.41, R-10.18 lambda at a `mut` or `weak` parameter, error in the body (1.1.2027) | – | `n72_lambda_for_mut_parameter.cres`, `n73_mut_before_lambda.cres`, `n74_own_lambda_for_weak_parameter.cres`, `n75_error_in_lambda_body_stays.cres` |
+| R-10.10 method of `this` without a receiver in an `own` lambda (1.1.2027) | – | `n76_method_of_this_in_own_lambda.cres` |
+| R-10.17 number of arguments (1.1.2027) | – | `n77_function_value_with_too_few_arguments.cres`, `n78_lambda_called_with_too_many_arguments.cres` |
 | R-10.1, R-10.19 destructuring parameter | `l05_destructuring_parameter.cres` | `n21_destructuring_parameter_mut.cres`, `n22_destructuring_parameter_count.cres`, `n23_destructuring_parameter_widened.cres`, `n55_lambda_part_parameter_assigned.cres` |
 | R-10.1, R-10.19 `own` next to `mut` and before a part (24.12.2026) | `a05_own_beside_owned_tuple.cres` | `n65_own_next_to_mut.cres`, `n66_own_part_of_borrowed_tuple.cres`, `n70_own_part_of_owned_tuple.cres`, `n71_own_second_part_of_owned_tuple.cres` |

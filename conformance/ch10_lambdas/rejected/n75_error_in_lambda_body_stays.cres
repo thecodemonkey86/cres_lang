@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-8.16, R-10.18
+// Aussage: R-10.18/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Name gone fehlt bei jeder Variante; gemeldet wird er, nicht die Wahl).
+class U {
+public:
+    static void f(Func<i32> g) { }
+    static void f(Func<string> g) { }
+}
+
+i32 main(string[] args) {
+    U::f(() => 1);
+    U::f(() => "a");
+    U::f(() => gone); // FEHLER
+    return 0;
+}

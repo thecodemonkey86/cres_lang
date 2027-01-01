@@ -1,0 +1,124 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-7.16, R-4.22, R-4.6
+// Aussage: R-7.17/a, R-7.17/c, R-7.17/d, R-7.17/e, R-7.17/f, R-7.17/g, R-7.17/h, R-7.17/n, R-7.16/g, R-4.22/a
+// Erwartet: Ausgabe "i32 7, i32 7\ni64 9, i64 9\nf64 2.5, f64 2.5\nshape Disc, shape Disc\ndrawn Disc, drawn Disc\ndisc Disc, disc Disc\nnullable 7, nullable 7\nmixed 1 2, mixed 1 2\nplain 7, plain 7\ngeneric, generic\nbase 7, own a\nmixin 7, own a\none 7, two 7 a\npublic 7"; Exit-Code 0
+// Jede Klasse gibt es zweimal, mit den Varianten in umgekehrter Reihenfolge: Beide müssen dieselbe wählen.
+using cres.core.Hashable;
+
+mixin Drawn {
+    string draw();
+}
+
+class Shape {
+public:
+    virtual string name() { return "Shape"; }
+}
+
+class Round : Shape { }
+
+class Disc : Round {
+    import Drawn;
+public:
+    override string name() { return "Disc"; }
+    string draw() { return "Disc"; }
+}
+
+class Num {
+public:
+    static string f(i32 x) { return "i32 " + x.toString(); }
+    static string f(i64 x) { return "i64 " + x.toString(); }
+    static string f(f64 x) { return "f64 " + x.toString(); }
+    static string far(Shape x) { return "shape " + x.name(); }
+    static string far(string x) { return "string"; }
+    static string mix(Drawn x) { return "drawn " + x.draw(); }
+    static string mix(Shape? x) { return "nullable"; }
+    static string near(Shape x) { return "shape"; }
+    static string near(Round x) { return "round"; }
+    static string near(Disc x) { return "disc " + x.name(); }
+    static string maybe(i64? x) { return "nullable " + (x ?? 0).toString(); }
+    static string maybe(string x) { return "string"; }
+    static string both(i32 x, i64 y) { return "mixed " + x.toString() + " " + y.toString(); }
+    static string both(i64 x, i64 y) { return "wide"; }
+    static string both(Hashable x, i64? y) { return "mixin"; }
+    static string tie(i32 x) { return "plain " + x.toString(); }
+    static string tie<T>(T x) { return "generic"; }
+}
+
+class Rev {
+public:
+    static string f(f64 x) { return "f64 " + x.toString(); }
+    static string f(i64 x) { return "i64 " + x.toString(); }
+    static string f(i32 x) { return "i32 " + x.toString(); }
+    static string far(string x) { return "string"; }
+    static string far(Shape x) { return "shape " + x.name(); }
+    static string mix(Shape? x) { return "nullable"; }
+    static string mix(Drawn x) { return "drawn " + x.draw(); }
+    static string near(Disc x) { return "disc " + x.name(); }
+    static string near(Round x) { return "round"; }
+    static string near(Shape x) { return "shape"; }
+    static string maybe(string x) { return "string"; }
+    static string maybe(i64? x) { return "nullable " + (x ?? 0).toString(); }
+    static string both(Hashable x, i64? y) { return "mixin"; }
+    static string both(i64 x, i64 y) { return "wide"; }
+    static string both(i32 x, i64 y) { return "mixed " + x.toString() + " " + y.toString(); }
+    static string tie<T>(T x) { return "generic"; }
+    static string tie(i32 x) { return "plain " + x.toString(); }
+}
+
+class Parent {
+public:
+    string put(i64 x) { return "base " + x.toString(); }
+}
+
+class Child : Parent {
+public:
+    string put(string x) { return "own " + x; }
+}
+
+mixin Puts {
+    string put(i64 x) { return "mixin " + x.toString(); }
+}
+
+class Importer {
+    import Puts;
+public:
+    string put(string x) { return "own " + x; }
+}
+
+class Made {
+public:
+    string text;
+
+    constructor(i64 x) { text = "one " + x.toString(); }
+    constructor(i64 x, string y) { text = "two " + x.toString() + " " + y; }
+}
+
+class Hidden {
+    static string f(i32 x) { return "private"; }
+public:
+    static string f(i64 x) { return "public " + x.toString(); }
+}
+
+i32 main(string[] args) {
+    i8 small = 7;
+    i32 n = 7;
+    i64 wide = 9;
+    print(Num::f(small) + ", " + Rev::f(small));
+    print(Num::f(wide) + ", " + Rev::f(wide));
+    print(Num::f(2.5) + ", " + Rev::f(2.5));
+    Disc d = new Disc();
+    print(Num::far(d) + ", " + Rev::far(d));
+    print(Num::mix(d) + ", " + Rev::mix(d));
+    print(Num::near(d) + ", " + Rev::near(d));
+    print(Num::maybe(n) + ", " + Rev::maybe(n));
+    print(Num::both(1, 2) + ", " + Rev::both(1, 2));
+    print(Num::tie(n) + ", " + Rev::tie(n));
+    print(Num::tie(small == 7) + ", " + Rev::tie(small == 7));
+    Child c = new Child();
+    print(c.put(n) + ", " + c.put("a"));
+    Importer i = new Importer();
+    print(i.put(n) + ", " + i.put("a"));
+    print(new Made(7).text + ", " + new Made(n, "a").text);
+    print(Hidden::f(n));
+    return 0;
+}

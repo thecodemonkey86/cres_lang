@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.18, R-8.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Square passt weder in Disc noch in Disc?; eine gemeinsame Basisklasse wird auch dann nicht gesucht, wenn das Ziel sie nennt).
+class Shape { }
+
+class Disc : Shape { }
+
+class Square : Shape { }
+
+class U {
+public:
+    static void f(Shape x) { }
+    static own Disc? disc(bool yes) { return yes ? new Disc() : null; }
+    static own Shape? shape(bool yes) { return yes ? new Disc() : null; }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    Shape a = U::disc(yes) ?? new Disc();
+    Shape b = U::shape(yes) ?? new Square();
+    U::f(U::shape(yes) ?? new Square());
+    Shape c = U::disc(yes) ?? new Square(); // FEHLER
+    return 0;
+}

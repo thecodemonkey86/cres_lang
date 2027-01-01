@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch als zweites Argument verlangt der Rumpf eines Threads own; R-10.16 kommt nicht dazu).
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    Thread a = Thread::spawnWith(1, own (own i32 n) => print(n.toString()));
+    a.join();
+    Thread b = Thread::spawnWith(1, (own i32 n) => print(n.toString())); // FEHLER
+    b.join();
+    return 0;
+}

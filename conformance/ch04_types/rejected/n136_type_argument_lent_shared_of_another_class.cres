@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-4.44
+// Aussage: R-4.44/i
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Argument ergibt T = P, das nur geliehene T = Q).
 class P {
 public:

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.17
+// Aussage: R-7.17/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (keine Variante hat zwei Parameter).
+class U {
+public:
+    static i32 one(i32 x) { return x; }
+    static i32 two(i32 x) { return x; }
+    static i32 two(string x, i32 y, i32 z) { return y; }
+}
+
+i32 main(string[] args) {
+    i32 a = U::one(1) + U::two(1) + U::two("a", 2, 3);
+    a = U::two(1, 2); // FEHLER
+    return 0;
+}

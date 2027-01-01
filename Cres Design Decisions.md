@@ -1017,6 +1017,18 @@ Laid down on 31.12.2026. The reference model for M68 showed that both checkers d
 - [E] F-56, R-16.7: The same holds for what follows from `Transferable`. If `T` is transferable and stands for `shared U`, `U` has to be copyable, and classes never are. Both checkers therefore left out `class Kid<U : Need> : Base<shared U>` for `Base<T>`, but not `class Kid : Base<shared Yes>`. Now both count.
 - Consequence: both checkers reject a little more generic code, in the decision table 432 of 165,480 cases. Only classes below the checked type are concerned that can hold a non-transferable value if somebody violates the constraint. Verdicts on closed types do not change. Rejected: to count only types that can be transferable. That would have allowed more code, but in F-55 it led to the contradiction that a type is transferable exactly if it is not. Also rejected: to keep the dependence on the order of the type arguments.
 
+## 24ac. Resolution and inference described more precisely (1.1.2027)
+
+Recorded on 1.1.2027 with the reference model of M69. The sentences only clarify the wording of the rules; where a checker deviated from it, it is corrected. What the specification leaves open is in the rule catalog as F-57 to F-70.
+
+- [E] R-7.17: An array literal is measured against a vector, an array of matching length or a slice, a tuple literal against a tuple with the same number of elements. The old sentence named both together and left open whether a tuple literal fits a vector.
+- [E] R-7.17: If the markings drop all fitting variants, only these count again, not also those whose type does not fit. Satisfying a marking means, besides R-5.3, also V-9 and R-4.41: an `own` parameter takes no shared value, and a `weak` reference arises only from `shared` or `weak`. For a choice, every branch must be able to.
+- [E] R-7.17, R-5.9, R-4.41: A lambda is not a location and fits no `mut` parameter, with or without `mut` before it. A new function value (`own () => 1`) is not shared and fits no `weak` parameter. Both follow from the rules; the checkers had left them out for lambdas.
+- [E] R-7.17: Rank 3 holds for every argument at a nullable parameter that is not itself nullable or `null`, also for literals and lambdas.
+- [E] R-7.17, R-8.9: If a choice fits only through its ends, these still need a common type.
+- [E] R-4.44: Two types on the same stage are an error even if one could be converted into the other. The old reason (“there is no conversion between them”) was wrong, because on a later stage there is one. An argument without a type of its own names none, even if a part of it has one (`(n, null)`); a narrowed variable counts with its narrow type.
+- [E] R-6.18, R-8.9: A fallback that fits neither `T` nor `T?` is an error (laid down on 8.12.2026), even if both sides would fit the type of the target: `Shape c = d ?? new Square();` with `Disc? d`. Both checkers had accepted this with a target type and rejected it without one, so the same argument was valid with one variant and not with two. No program of the suite, the compiler and the libraries depended on it.
+
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 
 Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

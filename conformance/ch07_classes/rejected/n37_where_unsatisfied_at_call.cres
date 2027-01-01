@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – muss abgelehnt werden.
 // Regel: R-7.26, R-7.30
+// Aussage: R-7.26/b
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Typargument des Empfängers erfüllt die Schranke aus where nicht).
 package conformance.ch07;
 

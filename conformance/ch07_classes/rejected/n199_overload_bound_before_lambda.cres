@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.17
+// Aussage: R-7.17/j, R-7.26/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nur die generische Variante passt zu dem Lambda, und Func<i64> erfüllt Comparable nicht; das Lambda selbst ist richtig).
+using cres.core.Comparable;
+
+class U {
+public:
+    static void f<T : Comparable<T>>(T x) { }
+    static void f(Func<i32> x) { }
+}
+
+i32 main(string[] args) {
+    i64 l = 9;
+    U::f(() => 1);
+    U::f(l);
+    U::f(() => l); // FEHLER
+    return 0;
+}

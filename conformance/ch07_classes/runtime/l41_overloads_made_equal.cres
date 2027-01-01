@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.17, R-7.20, R-7.22
+// Aussage: R-7.17/s
 // Erwartet: Ausgabe "key key position key key\nposition position position key\nposition"; Exit-Code 0
 // Mit K = i64 haben beide Methoden find dieselben Parametertypen. Die eine Anforderung des Mixins
 // erfüllt, tritt zurück, gleich welche zuerst steht; über das Mixin erreicht ein Aufruf sie weiter.

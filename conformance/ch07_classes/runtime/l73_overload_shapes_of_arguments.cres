@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-7.28, R-4.44, R-5.3
+// Aussage: R-7.17/a, R-7.17/b, R-7.17/l, R-7.17/o, R-4.44/g
+// Erwartet: Ausgabe "pair triple\nnone two three\nslice\nnumber text\n0.5\ntwo 3\nown lent"; Exit-Code 0
+// Zweimal entscheidet die Zahl der Teile eines Literals; der Rückgabewert eines Lambdas mit zerlegendem
+// Parameter ist ein Zahlliteral wie jedes andere; ein Ergebnis ref Disc gibt sein Objekt nicht ab.
+class Disc {
+public:
+    i32 n = 1;
+}
+
+class Holder {
+    Disc d = new Disc();
+public:
+    ref Disc peek() { return d; }
+}
+
+class U {
+public:
+    static string t((i32, i32) x) { return "pair"; }
+    static string t((i32, i32, i32) x) { return "triple"; }
+    static string a(i32[0] x) { return "none"; }
+    static string a(i32[2] x) { return "two"; }
+    static string a(i32[3] x) { return "three"; }
+    static string s(Slice<i32> x) { return "slice"; }
+    static string s(string x) { return "string"; }
+    static string q(ui64? x) { return "number"; }
+    static string q(string x) { return "text"; }
+    static T far<T>(T x, Func<(i32, i32), T> f) { return f((1, 2)); }
+    static string g<T>(T x) { return "one"; }
+    static string g(i32 x, Func<i32> f) { return "two " + (x + f()).toString(); }
+    static string o(own Disc x, i32 y) { return "own"; }
+    static string o(Disc x, i64 y) { return "lent"; }
+    static string pass(own Disc first) { return U::o(first, 1); }
+}
+
+i32 main(string[] args) {
+    print(U::t((1, 2)) + " " + U::t((1, 2, 3)));
+    print(U::a([]) + " " + U::a([1, 2]) + " " + U::a([1, 2, 3]));
+    i32[2] pair = [1, 2];
+    print(U::s(pair));
+    print(U::q(1) + " " + U::q("a"));
+    print((U::far(1.5, ((i32 a, i32 b)) => 1) / 2).toString());
+    print(U::g(1, () => 2));
+    print(U::pass(new Disc()) + " " + U::o(new Holder().peek(), 1));
+    return 0;
+}

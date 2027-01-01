@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-5.9
+// Aussage: R-5.9/a
+// Erwartet: je ein Fehler für das fehlende mut und den fehlenden Ort, in der mit FEHLER markierten Zeile (ein Parameter mit mut verlangt beides, auch bei einem Lambda).
+class U {
+public:
+    static i32 f(mut Func<i32> g) { return g(); }
+}
+
+i32 main(string[] args) {
+    Func<i32> g = own () => 1;
+    print(U::f(mut g).toString());
+    print(U::f(() => 1).toString()); // FEHLER
+    return 0;
+}

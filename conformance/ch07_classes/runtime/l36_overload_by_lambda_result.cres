@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.17, R-10.14, R-10.18
+// Aussage: R-7.17/q, R-10.18/a, R-10.18/b, R-10.18/e
 // Erwartet: Ausgabe "string i32 void string\ni64 string? string?\ns v\npair text\nBase"; Exit-Code 0
 // Ein Lambda passt nur zu einem Funktionstyp, in dessen Rückgabetyp sich sein Ergebnis umwandeln
 // lässt; daran unterscheidet die Auflösung Varianten mit gleichen Parametertypen.

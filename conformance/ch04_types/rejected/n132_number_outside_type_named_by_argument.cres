@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-4.7, R-4.44
+// Aussage: R-4.44/j
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Argument small legt T = i8 fest, und 300 liegt nicht in i8).
 class Pick {
 public:

@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.28, R-4.44, R-7.20
+// Aussage: R-7.28/d, R-4.44/b, R-4.44/h
+// Erwartet: Ausgabe "2 5 1, 2 5 1\n4 x 1, 4 x 1\n1 1"; Exit-Code 0
+// Two importiert Pair mit zwei Belegungen, die sich nur im zweiten Typargument unterscheiden: Es nennt
+// A = i64, und B kommt aus dem anderen Argument. Die Reihenfolge der Importe und Argumente zählt nicht.
+mixin Pair<A, B> {
+    i64 size(A a, B b);
+}
+
+class Two {
+    import Pair<i64, i64>;
+    import Pair<i64, string>;
+public:
+    i64 size(i64 a, i64 b) { return a; }
+    i64 size(i64 a, string b) { return a; }
+}
+
+class Reversed {
+    import Pair<i64, string>;
+    import Pair<i64, i64>;
+public:
+    i64 size(i64 a, i64 b) { return a; }
+    i64 size(i64 a, string b) { return a; }
+}
+
+class Calls {
+public:
+    static string first<A : Copyable, B>(Pair<A, B> p, A a, B b) {
+        A[] all = [a, a];
+        return all.length.toString();
+    }
+
+    static string wide<A, B>(Pair<A, B> p, A[] a, B b) { return a.length.toString(); }
+    static string last<A, B>(A[] a, B b, Pair<A, B> p) { return a.length.toString(); }
+    static i64 sum(i64[] v) { return v[0]; }
+}
+
+i32 main(string[] args) {
+    i64 five = 5;
+    print(Calls::first(new Two(), 1, five) + " " + five.toString() + " " + Calls::wide(new Two(), [3000000000], five)
+        + ", " + Calls::first(new Reversed(), 1, five) + " " + five.toString() + " " + Calls::last([3000000000], five, new Reversed()));
+    print(Calls::wide(new Two(), [1, 2, 3, 4], "x") + " x " + Calls::wide(new Two(), [1], "x")
+        + ", " + Calls::last([1, 2, 3, 4], "x", new Two()) + " x " + Calls::last([1], "x", new Reversed()));
+    print(Calls::sum([1]).toString() + " 1");
+    return 0;
+}

@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.24
+// Aussage: R-5.24/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (grow ist eine mut-Methode: Die Leihe auf p ist auch bei einem Ergebnis ref T veränderbar und gilt bis zum Ende der Anweisung).
+class Part {
+public:
+    i32 n = 1;
+}
+
+class P {
+    Part a = new Part();
+public:
+    ref Part look() { return a; }
+    ref Part grow() mut { a.n++; return a; }
+    i32 get() { return a.n; }
+}
+
+class U {
+public:
+    static i32 two(Part a, i32 b) { return a.n + b; }
+}
+
+i32 main(string[] args) {
+    P p = new P();
+    print(U::two(p.look(), p.get()).toString());
+    print(U::two(p.grow(), 1).toString());
+    print(U::two(p.grow(), p.get()).toString()); // FEHLER
+    return 0;
+}

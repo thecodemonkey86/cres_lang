@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – Laufzeit.
 // Regel: R-4.44, R-7.28, R-4.32, R-4.7, R-10.3
+// Aussage: R-4.44/b, R-4.44/c, R-4.44/d, R-4.44/e, R-4.44/g, R-4.44/h, R-4.44/j, R-4.44/k
 // Erwartet: Ausgabe "i32 1 2, i64 1 2147483648, i64 2147483648 1, i32 1 -2147483648, i64 1 -2147483649, f64 1 2.5, f64 2147483648 1.5\ni64 2147483648, i64 1 2147483648, i64 2147483648 1, i64 1 2147483648, f64 1 2, i64 1 2147483648\ni64 1 2147483648, i64 2147483648 1, f64 1 0.5, i64 3 1\ni8 1 5, i8 5 1, i8 1 5, i8 1 5, i64 2 1, i64 5 3, i64 1 3, i64 5 3\ni8 5 1, i32 5 1, i64 1 2\ni64 1 2147483648, i8 5 1, i64 2147483648 1, i8 5 1, i64 1 2147483648, i8 5 1, i8 5 2\ntrue\nb"; Exit-Code 0
 // Legen nur Zahlliterale T fest, zählt die weiteste Zahl, gleich in welcher Reihenfolge: f64, dann i64,
 // dann i32. Zahlen in Array- und Tupel-Literalen und als Ergebnis eines Lambdas zählen genauso.

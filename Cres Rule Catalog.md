@@ -8,9 +8,17 @@ The chapters stay normative. The catalog lays down nothing that is not in them (
 
 Obligations: `accepted` (an accepted test names the statement), `rejected` (a rejected test), `runtime` (a runtime test), `none: <reason>` (no test of its own needed or possible). Several are separated by commas.
 
-The reference model `fr-model/places/model.py` derives the verdicts of the combination tests (`cres-compiler/combos.py`) from these statements and names, for each verdict, the statements it follows from. For transferability (R-16.7 to R-16.10), `fr-model/transfer/model.py` does so (M68).
+The reference model `fr-model/places/model.py` derives the verdicts of the combination tests (`cres-compiler/combos.py`) from these statements and names, for each verdict, the statements it follows from. For transferability (R-16.7 to R-16.10), `fr-model/transfer/model.py` does so (M68), for overloading and inference `fr-model/calls/model.py` (M69).
 
 ## 1. Statements
+
+### R-4.22 Subtypes (part about arguments)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-4.22/a | A value of type `C` fits a parameter of type `D` if `C <: D` holds, also over several steps and through an imported mixin. | rejected, runtime |
+| R-4.22/b | A value of a primitive type or a `string` fits `Equatable<T>`, `Comparable<T>` and `Hashable` as far as its type satisfies the mixin; an `i32` does not fit `Equatable<i64>`. | rejected, runtime |
+| R-4.22/c | A number literal counts with its default type there: `1` does not fit `Equatable<i64>`, `3000000000` does. | rejected, runtime |
 
 ### R-4.23 Downcast
 
@@ -39,6 +47,23 @@ The reference model `fr-model/places/model.py` derives the verdicts of the combi
 | R-4.41/d | `weak X` on a shared value refers to it: `lock()` yields it as long as a holder lives, `null` afterwards. | runtime |
 | R-4.41/e | A comparison with `==` or an ordering operator requires `lock()` first; a nullable `weak` reference can be compared with `null` (24.12.2026). | rejected, runtime |
 | R-4.41/f | Every side of a choice at a `weak` target is `shared`, `weak` or `null`: `weak C? w = b ? a : s;` with an own `a` and a shared `s` is an error, and so it is with a new object in a side, with `??` and at every other target that keeps a value (F-45). | rejected, runtime |
+| R-4.41/g | A `weak` value arises only from `shared` or `weak`, also at a parameter: an own object, a new one and a new function value (`own () => 1`) are an error there. | rejected |
+
+### R-4.44 Inference
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-4.44/a | The type arguments of a generic method come only from the arguments, never from the target of the result. | rejected |
+| R-4.44/b | The order of the arguments changes neither the verdict nor `T`. | runtime |
+| R-4.44/c | Stage 1: where `T` stands below another type in the parameter type (`T[]`, `Box<T>`, `(T, i32)`, `Func<T>`), an argument with a type of its own names the type that stands there; so do the parameter types of a lambda. `T?` and `shared T` do not count here. | runtime |
+| R-4.44/d | Stage 2: at such places an array or tuple literal names the type from its type without a context, and a lambda its return type, if there is more than number literals for `T` in it. A lambda with a block body always counts here. | runtime |
+| R-4.44/e | Stage 3: an argument for `T`, `T?` or `shared T` that is no number literal names its type, an array or tuple literal its type as a whole. | runtime |
+| R-4.44/f | If no other argument names a type on stage 3, the function type of a lambda does. | runtime |
+| R-4.44/g | Stage 4: the number literals determine `T` together, also those in literals and as the result of an expression body: `f64` with a floating-point literal, otherwise `i64` if a number does not fit `i32`, otherwise `i32`. | runtime |
+| R-4.44/h | The first stage on which an argument names `T` determines it; later ones no longer count. | runtime |
+| R-4.44/i | If two arguments on the same stage name different types, that is an error. | rejected |
+| R-4.44/j | Once `T` is determined, the other arguments are passed as in every call: number literals adapt, values are converted, and what does not fit is an error. | rejected, runtime |
+| R-4.44/k | An argument without a type of its own (`null`, `[]`) names no type. If no argument names one, that is an error. | rejected, runtime |
 
 ### R-4.49 Element access
 
@@ -313,6 +338,61 @@ R-5.24/d to /p stand in Chapter 5, Section "Write permission of a result" (15 an
 |---|---|---|
 | R-7.10/a | A copy declaration runs by the same steps as a constructor (R-7.6); the `copy` of the base class with the same `other` takes the place of the base constructor. | runtime |
 
+### R-7.16 Overloaded methods
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-7.16/a | Methods and constructors of a class may have the same name if their parameter lists differ in the number or the types of the parameters. | accepted |
+| R-7.16/b | Variants that differ only in the return type are an error. | rejected |
+| R-7.16/c | Variants that differ only in the ownership form or borrow marking of the parameters (`own`, `mut`, `shared`, `weak`, also `shared Foo?` beside `Foo?`) are an error. | rejected |
+| R-7.16/d | Inside a type the form counts: `f(Foo[] x)` and `f(shared Foo[] x)` are two variants. | runtime |
+| R-7.16/e | A static method and an instance method may not have the same name, even if the other one is inherited or abstract or comes from a mixin. | rejected |
+| R-7.16/f | The rule also applies to the methods and requirements of a mixin among themselves. | rejected |
+| R-7.16/g | Inherited and imported methods take part in the resolution. | runtime |
+
+### R-7.17 Resolution
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-7.17/a | All visible variants with the name and the matching number of arguments are candidates; if none fits, the call is an error. | rejected, runtime |
+| R-7.17/b | Rank 0 – exact: the same type, a literal with its default type, a vector or array at a `Slice` with the same element type, `null` at a nullable type, a fitting lambda. | runtime |
+| R-7.17/c | Rank 1 – number adaptation: a literal fits another number type, or a value is converted by R-4.6. | runtime |
+| R-7.17/d | Rank 2 – upcast: a class at a base class or mixin; a value of a primitive type or `string` at `Equatable<T>`, `Comparable<T>` or `Hashable`. | runtime |
+| R-7.17/e | Rank 3 – nullable: `T` at `T?`, also together with another conversion. | runtime |
+| R-7.17/f | With equal ranks the more special parameter type is better: the one that can be converted into the other automatically. | runtime |
+| R-7.17/g | The variant is chosen that, compared with every other one, is worse for no argument and better for at least one. | runtime |
+| R-7.17/h | On a tie, a non-generic variant wins against a generic one. | runtime |
+| R-7.17/i | If there is no such variant, the call is ambiguous and an error. | rejected |
+| R-7.17/j | A generic variant whose type arguments do not satisfy a constraint drops out before the comparison as long as another one fits; otherwise the constraint is reported. | rejected, runtime |
+| R-7.17/k | `mut` stands at the argument exactly if the parameter demands it; a variant where this does not hold drops out. | runtime |
+| R-7.17/l | The argument must be able to give its value to a parameter with `own`, `shared` or `weak`, for a choice every branch; a regular lambda never can. Otherwise the variant drops out. | runtime |
+| R-7.17/m | If the markings leave none, all count again, and the message names what is missing at the call. | rejected |
+| R-7.17/n | The order in which the variants are declared changes nothing. | runtime |
+| R-7.17/o | An array or tuple literal has the worst rank of its elements, to any depth; `[]` fits exactly. If an element does not fit, the literal does not fit. | rejected, runtime |
+| R-7.17/p | For `? :`, `??` and parentheses the type of the whole expression without a context counts first, otherwise the worst rank of the ends, for `??` on the left without the `?`. If one end does not fit, the argument does not fit. | rejected, runtime |
+| R-7.17/q | A lambda fits only a function type with exactly its parameter types whose return type its result can be converted to; there is no rank between function types. | rejected, runtime |
+| R-7.17/r | In the body of a generic class only a value of type `T` fits a parameter of the type parameter `T`. | runtime |
+| R-7.17/s | If only the type arguments make two methods of a generic class equal, a call means the one that fulfils no requirement of a mixin; otherwise it is ambiguous. | rejected, runtime |
+
+### R-7.26 Instantiation (part about calls)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-7.26/a | At the call of a generic method the derived type arguments have to satisfy the constraints of its type parameters. | rejected, runtime |
+| R-7.26/b | At the call of a method with a `where` clause the type arguments of the receiver have to satisfy its constraints. | rejected |
+
+### R-7.28 Generic methods
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-7.28/a | Where `shared` or `weak` stands in a part of the argument type, it belongs to the derived type: `shared P[]` for `T[]` gives `T = shared P`. | runtime |
+| R-7.28/b | If the parameter takes the value (`own T`, `own T?`), `shared` belongs to the derived type: a `shared P` gives `T = shared P`. | runtime |
+| R-7.28/c | An only borrowed argument of type `shared P` names the type `P` for the parameter `T` if no other argument determines `T`. | runtime |
+| R-7.28/d | If the class of the argument imports the mixin of the parameter with several type arguments, it names a type only where they all give the same one; the order of the imports does not count. | rejected, runtime |
+| R-7.28/e | A lambda names its parameter types and, where a type parameter stands in the return type of the function parameter, its return type. | runtime |
+| R-7.28/f | If the parameter itself has the type `T`, `T` is the whole function type of the lambda. | runtime |
+| R-7.28/g | `void` is never derived as a type argument. | rejected |
+
 ### R-8.2 Left to right
 
 | Statement | Content | Obligations |
@@ -484,6 +564,16 @@ Decision: §24f (F-13, 17.12.2026).
 |---|---|---|
 | R-9.13/a | If a constructor or a copy declaration throws, the destructors of the base classes run whose constructor had finished; the destructor of the class itself does not run. | runtime |
 | R-9.13/b | After that all fields already set are released, those of the subclasses first, also if the base constructor throws. | runtime |
+
+### R-10.18 Overloading with lambdas
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-10.18/a | A lambda fits with rank 0 if it fits the parameter type by R-10.14; otherwise the variant is no candidate. | rejected, runtime |
+| R-10.18/b | Variants whose function types have the same parameter types are told apart by the return type that the result can be converted to. | runtime |
+| R-10.18/c | If the lambda fits several of them, the call is ambiguous. | rejected |
+| R-10.18/d | An error in the body that stays with every variant is reported as such, not as an error in the choice. | rejected |
+| R-10.18/e | If a variant derives a type parameter from the return type, a lambda with a result does not fit a function type with `void`, and the other way round. | runtime |
 
 ### R-13.142 Read limit of a connection
 
@@ -672,6 +762,23 @@ The full table of all admissible cases with the verdict of the model is written 
 
 The model puts closed types in the place of every open type parameter instead of computing with open ones like the checkers; so its verdicts follow from the definition in R-16.7 and not from the procedure of the checkers. Before the first run, a reader who knew only chapters 4, 6, 7 and 16 and this catalog judged 120 cases spread over all values (`fr-model/transfer/crosscheck.txt`): 113 verdicts agree, six concern the rest of types that grow without end (R-16.7/k, made precise since), one concerns question F-56. Since its decision (§24ab), the checked type is rejected with a constraint `T : Transferable` also if a class counts only with a `T` that is not transferable. `fr-model/transfer/compare.py` compares random programs with the same model.
 
+### 2.3 Resolution and inference
+
+`combos.py --calls` (M69) checks R-4.44, R-7.17, R-7.28 and R-10.18. A case is a call with its arguments and the variants it can mean. The identifier is `call/arguments/variants`: `static/i8,lit/T.T+i64.i64` is `f(b, 1)` with `f<T>(T, T)` and `f(i64, i64)`. Compared are the verdict, the chosen variant, `T` and the kind of error, the two orders of the variants and those of the arguments, and in the runtimes what arrives in the method.
+
+| Dimension | Value | Meaning |
+|---|---|---|
+| Call | `static`, `method`, `ctor`, `base` | static method, instance method, constructor with `new` and with `base(…)` |
+| Call | `mixin`, `asmixin` | method with a body from a mixin, called through the class and through the mixin type |
+| Call | `inherited`, `imported`, `hidden` | the first variant is inherited, imported or not visible from outside |
+| Call | `body`, `bound`, `given` | `T` belongs to the class: a call in the body of `K<T>` and `K<T : Comparable<T>>`, a call through `K<i64>` |
+| Argument | 54 values | variables, number literals, `null`, `[]`, array and tuple literals, choices, lambdas, classes with one or two mixins |
+| Argument | 19 values with `h-` | what an argument can give away: own, borrowed, new, shared and weak objects, `mut`, choices, lambdas |
+| Parameter type | 49 values | basic types, classes, mixins, nullable types, vectors, slices, tuples, function types and the same with `T`; `Tneed`, `Tcmp` and `Tnew` have a constraint |
+| Marker | `mut:`, `own:`, `shared:`, `weak:` | before the parameter type |
+
+Complete are one argument against one and against two variants, with and without markers, two arguments at one generic variant, and the cases with the `T` of the class. Three variants, two arguments with several variants and the other calls are samples with a fixed seed. The model (`fr-model/calls/model.py`) works with terms and knows no checker. Before the comparison, 150 spread cases were judged by a reader who knew only chapters 4 to 8, 10 and 13 (`fr-model/calls/crosscheck.txt`): all verdicts and targets agree, in five cases only the reason has another name. The reader's questions are F-57 to F-69 in section 4.
+
 ## 3. Invariants
 
 | Invariant | Content | Checks |
@@ -685,10 +792,11 @@ The model puts closed types in the place of every open type parameter instead of
 | INV-7 | The three runtimes (`cresc run`, `cresi`, the native program) behave the same in both modes, except for the differences of R-12.5. Supported by R-14.7, R-12.2 to R-12.5. | `combos.py`, `compare_c.py`, `crescc test`, `cresc test` |
 | INV-8 | Compaction, specialization and release mode preserve behavior. The chapters do not know compaction and specialization; supported only indirectly by R-12.4 and R-12.5, because they are not among the allowed differences. | `combos.py`, `compare_c.py`, `crescc test` |
 | INV-9 | Expressions with effects follow the order of R-8.4 and Chapter 12: calls and indices of the target before the right-hand side, its place after it, a compound assignment with the old value, a tuple target after the right-hand side, every subexpression exactly once. Supported by R-8.2/a, R-8.4/a to /c, R-8.4/m, R-8.8/c, R-8.20/a and R-12.6. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+| INV-10 | Every accepted call has exactly one target. Supported by R-7.17/g, R-7.17/i. `crescc` checks it after every check without errors and otherwise stops with an internal error (R-1.5). | `combos.py`, `crescc test` |
 
 ## 4. Questions on the specification
 
-F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 (§24t), F-43 and F-44 (§24u) on the same day, F-45 (§24v), F-46 (§24w) and F-47 (§24x) on 29.12.2026. F-48 to F-54 (§24y) and F-55 (§24z) were decided on 30.12.2026, F-56 on 31.12.2026 (§24ab).
+F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 (§24t), F-43 and F-44 (§24u) on the same day, F-45 (§24v), F-46 (§24w) and F-47 (§24x) on 29.12.2026. F-48 to F-54 (§24y) and F-55 (§24z) were decided on 30.12.2026, F-56 on 31.12.2026 (§24ab). F-57 to F-70 are open (M69).
 
 | Question | Case/statement | Class | Question | Proposal | Decision |
 |---|---|---|---|---|---|
@@ -745,3 +853,17 @@ F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 o
 | F-54 | R-13.138; the same review (CRES-062) | not laid down | Does an input that exactly fills the empty buffer of a `BufferedWriter` go past the buffer? | (a) No, it stays in it until the buffer is written out the next time; (b) yes. | Decided on 30.12.2026: (a) (§24y). |
 | F-55 | R-16.7 against R-7.26 and R-16.8; noticed in the counter-check of the same review | not laid down | A subclass does not count if its type arguments do not satisfy a constraint. Does that also hold for the constraint `Transferable`? With `class Child<U : Transferable> : Base<U>`, which has a field with `shared`, and `class Item { Base<Item>? other; }`, `Item` would then be transferable exactly if `Item` is not. | (a) No, `Transferable` excludes no class; (b) yes, and a contradiction makes the type non-transferable. | Decided on 30.12.2026: (a) (§24z). |
 | F-56 | R-16.8 and R-16.7 with F-55; case `sub2/other/new/shared/tt/same/channel` and all cases with the argument `tt` that the model then rejected only with the reading `any`; noticed in the cross-check for M68 and in the random comparison (seeds 13697 and 15727 of the kind `generic`) | not laid down | Does the constraint `Transferable` count when other types are in question? *In the checking method:* with `class Kid : Base<shared Box>`, which has a field with `shared`, and `void f<T : Transferable>(Base<T> x)`, `Base<T>` is non-transferable only if `T` can stand for `shared Box`. A call with this type argument is an error under R-7.26; both checkers reject `Base<T>` in `f` all the same. *At the class below:* with `class Kid<U : Transferable> : Base<U?>` and a field `U?`, both reject `Base<shared Box?>` (F-55), but accept `Base<T>` without a constraint on `T`, although `T` can stand for `shared Box?`. With two type arguments it depends on their order: with `class Kid<U : Transferable> : Base<U?, U?>`, `Base<T, T?>` is allowed and `Base<T?, T>` is not. | (a) Yes: only types count that can be transferable; more generic code is allowed. (b) No, `Transferable` excludes nothing anywhere; the checkers then also reject `Base<T>` and `Base<T, T?>` from the second example. (c) It stays as it is. | Decided on 31.12.2026: (b) (§24ab). None of this was unsafe: there is no value of the class `Kid<shared Box>` with a violated constraint (R-7.26). |
+| F-57 | R-7.17, R-4.40, R-4.22, R-4.6; cases `static/i32q/i64q`, `static/circleq/shapeq` | not laid down | Does a nullable value fit another nullable type? R-4.40 only names `T` at `T?`. With `f(Shape? x)` and a variable `Circle? c`, `f(c)` is allowed today, and so are `i32?` at `i64?` and `i32[]?` at `Slice<i32>?`. The conversion below the `?` counts as the rank (`i32?` at `i64?`: 1). With `f(Circle? x)` and `f(Shape? x)`, `f(new Circle())` and `f(null)` choose the first variant, because `Circle?` counts as more special. | (a) Yes, as today: if `S` can be converted to `T`, so can `S?` to `T?`, with the same rank. (b) Only for objects, not for numbers. (c) No. Proposal: (a). | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-58 | R-7.17, R-4.44, R-4.51; case `static/empty/Tv+s32` | not laid down | Does a generic variant drop out whose `T` cannot be derived, if another one fits? R-7.17 says so only for constraints that are not satisfied. Today yes: with `f<T>(T[] x)` and `f(Slice<i32> x)`, `f([])` chooses the second one. If `T` can be derived but is no allowed type argument, the variant does not drop out today: with `f<T>(T x)` and `f(Slice<i32>? x)`, `f(v[0..1])` is the error R-4.51. | (a) Both drop out. (b) As today. (c) Both are errors. Proposal: (a); a call cannot mean a variant without a valid `T`. | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-59 | R-4.44 (stages 3 and 4), R-7.17, R-8.9; case `static/i64,cond/T.T` | not laid down | Does a choice between number literals count like a number literal when deriving? With `f<T>(T x, T y)` and `i8 b`, `f(b, 1)`, `f(b, (1))` and `f(b, -1)` are allowed today, but `f(b, yes ? 1 : 2)` is an error: the choice names `i32` on stage 3. With `f(i8 x, i8 y)` the same call is allowed, and as elements (`yes ? [1] : [2, 3]` for `T[]`) the numbers count like literals. | (a) Yes, a choice of number literals only counts on stage 4. (b) No, as today. Proposal: (a). | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-60 | R-4.44 (stage 1), R-4.22, R-13.8; case `static/i32/Teq` | not laid down | Does a value of a primitive type name `T` for `Equatable<T>` or `Comparable<T>`? With `f<T>(Equatable<T> x)`, `f(n)` with `i32 n` is the error R-4.44 today, although `n` fits `Equatable<i32>`. A class that imports `Equatable<Foo>` names `Foo`. With `f<T>(Equatable<T> x, T y)`, `f(1, b)` with `i8 b` is an error, because only `b` counts. | (a) Yes, on stage 1, a number literal with its default type. (b) No, as today. Proposal: (a). | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-61 | R-7.28 against R-4.44, R-4.41, R-4.52, R-6.20; cases `static/h-sharedq/shared:T`, `static/h-sharedq/weak:T` | laid down inconsistently | What does a shared argument name? (1) R-7.28: a borrowed `shared Circle` names `Circle` "if no other argument determines `T`". R-4.44: two arguments on stage 3 with different types are an error. With `f<T>(T x, T y)`, `f(s, e)` with `shared Circle s` and `Shape e` is an error today. (2) At `shared T` and `weak T`, `shared Circle` names `Circle` today, but `shared Circle?` names `shared Circle?`; `f<T>(weak T x)` therefore rejects it. No sentence says anything about either. (3) That `Circle?` names the type `Circle` for `T?` is not said anywhere either. | (a) R-4.44 holds, and the form of the parameter takes up the same one of the argument, also below `?`: `shared Circle?` names the type `Circle?` at `shared T` and `weak T`. (b) As today, added to the text. Proposal: (a). `f<T>(weak T x)` then still rejects `shared Circle?`, because `weak (Circle?)` is no type for a value that can be `null`. | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-62 | R-4.44 (stage 2), R-4.35, R-4.40; cases `static/pairll/Tpp`, `static/pairbl/Tpp`, `static/pairnull/Tpq` | not laid down | Which element of a tuple literal names `T`? Today the first one that has a type: with `f<T>((T, T) x)` and `i64 l`, `f((l, 1))` is allowed, but `f((1, l))` is an error because `1` already names `i32`; `f((l, b))` with `i8 b` is allowed, `f((b, l))` is not. By the text the type of the whole literal without a context counts. Then `f((l, b))` would be an error, and with `f<T>((T, string?) x)` so would `f((l, null))`; both are allowed today. | (a) Every element counts like an argument of its own: `f((1, l))` gives `i64`, `f((l, b))` and `f((b, l))` are errors (two types on one stage). (b) As today. Proposal: (a); the order then does not count here either. | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-63 | R-7.17; cases `static/lit,lit/T.hash+hash.i32`, `static/lit,lit/hash.i32+eq32.i64` | not laid down | What is a tie? (1) With `f<T>(T x, Hashable y)` and `f(Hashable x, i32 y)`, for `f(1, 2)` each variant is better at one place. Today that is no tie, so the call is ambiguous. (2) With `f(Hashable x, i32 y)` and `f(Equatable<i32> x, i64 y)`, for `f(1, 1)` both have rank 2 in the first argument and neither type is more special. Today that counts as equally good, and the first variant wins through the second argument. | (a) Both as today: a tie means that neither of the two variants is better for any argument. (b) In (1) the non-generic one wins. (c) In (2) the call is ambiguous. Proposal: (a). | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-64 | R-7.17; cases `static/list/T+Tv`, `static/circleq/T+Tq` | not laid down | When is a parameter type more special? (1) If the types are equal after inserting `T`, nothing decides today: with `f<T>(T x)` and `f<T>(T[] x)`, `f([1, 2])` is ambiguous, and so is `T` beside `T?` with a nullable value. (2) Vectors and tuples are not compared by their parts: with `f(i32[] x)` and `f(i64[] x)`, `f([b])` with `i8 b` is ambiguous, although with `f(i32 x)` and `f(i64 x)`, `f(b)` chooses the first one. | (a) Both as today, with an example in the text. (b) In (1) the more exact pattern wins (`T[]` before `T`). (c) In (2) the parts count. Proposal: (a); (b) and (c) can be added later without changing a valid program. | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-65 | R-7.17 (rank 0 and composed arguments), decision of 24.12.2026 on R-7.17; case `static/listn/v64+a64` | laid down inconsistently | Which rank has an array literal whose type without a context is already the parameter type, but whose elements are converted? `[l, n]` with `i64 l` and `i32 n` has the type `i64[]`. By rank 0 ("the same type", "a literal with its default type") it fits `i64[]` exactly; by the paragraph on composed arguments it has the worst rank of its elements, that is 1. Today the second holds: with `f(i64[] x)` and `f(i64[2] x)`, `f([l, n])` is ambiguous. | (a) The worst rank of the elements, as today. (b) Rank 0. Proposal: (a), with a sentence in the text that for literals only their elements count. | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-66 | R-4.44, R-4.52, V-9; case `static/h-vecshared,h-own/Tv.T` | not laid down | May an own object go to a parameter `T` if `T` stands for `shared Circle`? With `f<T>(T[] x, T y)`, `shared Circle[] v` and `Circle c`, `f(v, c)` is allowed today: `T` is `shared Circle`, and `c` becomes a shared value in the process, so it is moved. V-9 demands that the target is "explicitly" `shared`, R-4.52 lets the type argument decide. | (a) Yes, as today. (b) No, the argument has to be `shared` already. Proposal: (a); `List<shared Circle>` behaves the same with `add(T x)`. | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-67 | R-7.17, R-7.26, R-7.30 | not laid down | Does a variant drop out whose `where` clause the receiver does not satisfy? With `class Q<T> { void f(i32 x) where T : Copyable { } void f(i64 x) { } }` and `Q<Circle> q`, `q.f(1)` chooses the first variant today and reports R-7.26, although the second one fits. For the constraints of a method's own type parameters R-7.17 says that the variant drops out. | (a) Yes, as with its own constraints. (b) No, as today. Proposal: (a). | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-68 | R-7.24, R-4.42, R-4.22, R-13.8; case `bound/tx/Teq` | not laid down | Does a value of the type parameter `T` fit the mixins of its constraints? In `class R<T : Comparable<T>>` with `T x`, `a(x)` for `a(Comparable<T> x)` and `b(x)` for `b(Equatable<T> x)` are allowed today, `h(x)` for `h(Hashable x)` is not. R-7.24 does not list the conversion among what is allowed, R-4.42 calls `T` a subtype of its constraints. R-13.8 does not convert a tuple to `Equatable<…>`; through generic code it works. | (a) Yes, as today, with rank 2. (b) No. Proposal: (a), added to R-7.24. | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-69 | R-7.16, R-7.13, R-4.52 | not laid down | When are two parameter lists equal if type parameters or inheritance are involved? Today: (1) names and constraints of the type parameters make no difference: `f<T>(T x)` beside `f<U>(U x)` or `f<T : Comparable<T>>(T x)` is an error. (2) Their number does: `f<T>(T x)` beside `f<T, U>(T x)` is allowed, although `U` can never be derived. (3) `f<T, U>(T x, U y)` beside `f<A, B>(B x, A y)` is allowed, and every call is ambiguous. (4) `f(i64[] x)` beside `f(shared i64[] x)` is allowed, although `shared` before `i64` changes nothing. (5) `f(own Circle x)` in a subclass beside the inherited `f(Circle x)` reports R-7.13 instead of R-7.16. | (a) Lists are equal if they differ only in the names, order, number and constraints of their type parameters; (4) stays allowed (R-4.43). (b) As today. Proposal: (a), because no program can call the variants from (2) and (3). | Open since 1.1.2027. The table asks for the behaviour of today, in which both checkers agree. |
+| F-70 | R-7.17, R-6.18 | not laid down | Is `null` on the left of `??` an end of the choice? With `one(ui64 x)` alone, `one((b ? 1 : null) ?? 2)` is allowed, because every end adapts. With `n(ui64 x)` and `n(string x)`, `n((b ? 1 : null) ?? 2)` fits no variant today: without a context the choice has type `i32`, so the ends count, and `null` does not fit `ui64`. R-7.17 only says that the `?` on the left does not count. | (a) `null` does not count there, because it is never the value of `??`; `n` chooses `ui64`. (b) As today. Proposal: (a). | Open since 1.1.2027. Found while evaluating the mutants; the table does not contain the form. |

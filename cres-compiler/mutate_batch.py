@@ -105,7 +105,7 @@ def split_params(s):
 # Copies of the changed functions, in Cres and in Rust
 
 CRES_HEAD = re.compile(r"^    (override )?(static )?(.+?) (\w+)\((.*)\)( mut)? \{$")
-RUST_HEAD = re.compile(r"^(\s*)(pub(?:\([^)]*\))? )?fn (\w+)(<.*?>)?\((.*)\)( -> .*?)? \{$")
+RUST_HEAD = re.compile(r"^(\s*)(pub(?:\([^)]*\))? )?fn (\w+)(<.*?>)?\((.*) \{$")
 
 
 def cres_copies(lines, a, fn, mutants):
@@ -148,8 +148,13 @@ def rust_copies(lines, a, fn, mutants):
     m = RUST_HEAD.match(lines[a].rstrip())
     if not m:
         raise Problem(f"not a function header: {lines[a].strip()}")
-    indent, pub, name, generics, params, ret = m.group(1), m.group(2) or "", m.group(3), m.group(4) or "", m.group(5), \
-        m.group(6) or ""
+    indent, pub, name, generics, rest = m.group(1), m.group(2) or "", m.group(3), m.group(4) or "", m.group(5)
+    # the parameter list ends at its own parenthesis: a parameter can be a function, and the result a tuple
+    depth, end = 1, -1
+    while depth:
+        end += 1
+        depth += {"(": 1, ")": -1}.get(rest[end], 0)
+    params, ret = rest[:end], rest[end + 1:]
     args, me = [], "Self::" if indent else ""
     for p in split_params(params):
         if re.match(r"^(&('\w+ )?)?(mut )?self$", p):

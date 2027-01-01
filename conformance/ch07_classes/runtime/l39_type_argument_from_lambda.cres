@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.28, R-10.3, R-10.4, R-10.14
+// Aussage: R-7.28/e, R-7.28/f, R-4.44/f
 // Erwartet: Ausgabe "2\n3 b\none one two void\n5\nyes 7"; Exit-Code 0
 // Ein Lambda trägt zur Ableitung seine Parametertypen bei. Steht der Typ-Parameter selbst da, ist
 // sein ganzer Funktionstyp das Typargument.

@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.16, R-7.17
+// Aussage: R-7.16/d, R-7.17/b, R-7.17/f
 // Erwartet: Ausgabe "vector\nvector\nslice\nslice\npair\nshared elements\nelements"; Exit-Code 0
 // Genau passt auch ein Array- oder Tupel-Literal, das ohne Zusammenhang den Typ des Parameters hat, und
 // ein Vektor oder Array zu einem Slice mit demselben Elementtyp; der speziellere Vektor geht vor. Die

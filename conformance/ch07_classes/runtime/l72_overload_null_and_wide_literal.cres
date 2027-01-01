@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-5.3, R-4.7
+// Aussage: R-7.17/b, R-7.17/c, R-7.17/l
+// Erwartet: Ausgabe "own 1\nown 1\nlent 5\nmixin\nf32\nmixin\nf32 f64"; Exit-Code 0
+// null passt auch an einen Parameter, der seinen Wert übernimmt. Ein Gleitkommaliteral, das f32 nicht
+// darstellen kann, passt dort nicht, auch ohne Punkt geschrieben.
+using cres.core.Equatable;
+
+class Disc { }
+
+class U {
+public:
+    static string g(own Disc? x, i32 y) { return "own " + y.toString(); }
+    static string g(Disc? x, i64 y) { return "lent " + y.toString(); }
+    static string w(weak Disc? x, i32 y) { return "own " + y.toString(); }
+    static string w(Disc? x, i64 y) { return "lent " + y.toString(); }
+    static string h(f32 x) { return "f32"; }
+    static string h(Equatable<f64> x) { return "mixin"; }
+    static string k(f32 x) { return "f32"; }
+    static string k(f64 x) { return "f64"; }
+}
+
+i32 main(string[] args) {
+    i64 five = 5;
+    print(U::g(null, 1));
+    print(U::w(null, 1));
+    print(U::g(null, five));
+    print(U::h(1.0e300));
+    print(U::h(1.5));
+    f64 d = 1.5;
+    print(U::h(d));
+    print(U::k(7) + " " + U::k(1000000000000000000000000000000000000000));
+    return 0;
+}

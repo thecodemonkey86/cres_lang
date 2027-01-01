@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-10.14, R-7.17
+// Aussage: R-7.17/q
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (beide Varianten haben dort denselben Funktionstyp: Das zweite Argument wählt, und gemeldet wird das Ergebnis des Lambdas).
+class U {
+public:
+    static i32 f(Func<i32, i32> g, i32 x) { return g(x); }
+    static i32 f(Func<i32, i32> g, i64 x) { return g(1); }
+}
+
+i32 main(string[] args) {
+    i32 a = U::f((i32 x) => x + 1, 1) + U::f((i32 x) => x + 1, 5000000000);
+    a = U::f((i32 x) => "b", 1); // FEHLER
+    return a;
+}

@@ -8,9 +8,17 @@ Normativ bleiben die Kapitel. Der Katalog legt nichts fest, was nicht in ihnen s
 
 Pflichten: `angenommen` (ein angenommener Test nennt die Aussage), `abgelehnt` (ein abgelehnter Test), `Laufzeit` (ein Laufzeittest), `keine: <Grund>` (kein eigener Test nötig oder möglich). Mehrere sind durch Komma getrennt.
 
-Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombinationstests (`cres-compiler/combos.py`) aus diesen Aussagen ab und nennt zu jedem Urteil die Aussagen, denen es folgt. Für die Übertragbarkeit (R-16.7 bis R-16.10) tut das `fr-model/transfer/model.py` (M68).
+Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombinationstests (`cres-compiler/combos.py`) aus diesen Aussagen ab und nennt zu jedem Urteil die Aussagen, denen es folgt. Für die Übertragbarkeit (R-16.7 bis R-16.10) tut das `fr-model/transfer/model.py` (M68), für Überladung und Ableitung `fr-model/calls/model.py` (M69).
 
 ## 1. Aussagen
+
+### R-4.22 Untertypen (Teil über Argumente)
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-4.22/a | Ein Wert vom Typ `C` passt an einen Parameter vom Typ `D`, wenn `C <: D` gilt, auch über mehrere Stufen und über ein importiertes Mixin. | abgelehnt, Laufzeit |
+| R-4.22/b | Ein Wert eines primitiven Typs oder ein `string` passt an `Equatable<T>`, `Comparable<T>` und `Hashable`, soweit sein Typ das Mixin erfüllt; ein `i32` passt nicht an `Equatable<i64>`. | abgelehnt, Laufzeit |
+| R-4.22/c | Ein Zahlliteral zählt dabei mit seinem Standardtyp: `1` passt nicht an `Equatable<i64>`, `3000000000` schon. | abgelehnt, Laufzeit |
 
 ### R-4.23 Downcast
 
@@ -39,6 +47,23 @@ Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombination
 | R-4.41/d | `weak X` an einem geteilten Wert verweist auf ihn: `lock()` liefert ihn, solange ein Halter lebt, danach `null`. | Laufzeit |
 | R-4.41/e | Ein Vergleich mit `==` oder einem Ordnungsoperator verlangt vorher `lock()`; mit `null` lässt sich ein nullbarer `weak`-Verweis vergleichen (24.12.2026). | abgelehnt, Laufzeit |
 | R-4.41/f | Jeder Zweig einer Auswahl an einem `weak`-Ziel ist `shared`, `weak` oder `null`: `weak C? w = b ? a : s;` mit eigenem `a` und geteiltem `s` ist ein Fehler, ebenso mit einem neuen Objekt im Zweig, mit `??` und an jedem anderen Ziel, das einen Wert behält (F-45). | abgelehnt, Laufzeit |
+| R-4.41/g | Ein `weak`-Wert entsteht nur aus `shared` oder `weak`, auch an einem Parameter: Ein eigenes Objekt, ein neues und ein neuer Funktionswert (`own () => 1`) sind dort ein Fehler. | abgelehnt |
+
+### R-4.44 Ableitung
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-4.44/a | Typargumente einer generischen Methode kommen nur aus den Argumenten, nie aus dem Ziel des Ergebnisses. | abgelehnt |
+| R-4.44/b | Die Reihenfolge der Argumente ändert weder das Urteil noch `T`. | Laufzeit |
+| R-4.44/c | Stufe 1: Steht `T` im Parametertyp unter einem anderen Typ (`T[]`, `Box<T>`, `(T, i32)`, `Func<T>`), nennt ein Argument mit eigenem Typ den Typ, der dort steht; ebenso die Parametertypen eines Lambdas. `T?` und `shared T` zählen nicht dazu. | Laufzeit |
+| R-4.44/d | Stufe 2: An solchen Stellen nennt ein Array- oder Tupel-Literal den Typ aus seinem Typ ohne Kontext und ein Lambda seinen Rückgabetyp, wenn für `T` nicht nur Zahlliterale darin stehen. Ein Lambda mit Blockrumpf zählt immer hier. | Laufzeit |
+| R-4.44/e | Stufe 3: Ein Argument für `T`, `T?` oder `shared T`, das kein Zahlliteral ist, nennt seinen Typ, ein Array- oder Tupel-Literal seinen Typ als Ganzes. | Laufzeit |
+| R-4.44/f | Nennt auf Stufe 3 kein anderes Argument einen Typ, nennt ihn der Funktionstyp eines Lambdas. | Laufzeit |
+| R-4.44/g | Stufe 4: Die Zahlliterale legen `T` zusammen fest, auch die in Literalen und als Ergebnis eines Ausdrucksrumpfs: `f64` mit einem Gleitkommaliteral, sonst `i64`, wenn eine Zahl nicht in `i32` passt, sonst `i32`. | Laufzeit |
+| R-4.44/h | Die erste Stufe, auf der ein Argument `T` nennt, legt ihn fest; spätere zählen nicht mehr. | Laufzeit |
+| R-4.44/i | Nennen zwei Argumente auf derselben Stufe verschiedene Typen, ist das ein Fehler. | abgelehnt |
+| R-4.44/j | Steht `T` fest, werden die übrigen Argumente übergeben wie bei jedem Aufruf: Zahlliterale passen sich an, Werte werden umgewandelt, und was nicht passt, ist ein Fehler. | abgelehnt, Laufzeit |
+| R-4.44/k | Ein Argument ohne eigenen Typ (`null`, `[]`) nennt keinen Typ. Nennt kein Argument einen, ist das ein Fehler. | abgelehnt, Laufzeit |
 
 ### R-4.49 Elementzugriff
 
@@ -313,6 +338,61 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 |---|---|---|
 | R-7.10/a | Eine Kopierdeklaration läuft nach denselben Schritten wie ein Konstruktor (R-7.6); an die Stelle des Basiskonstruktors tritt das `copy` der Basisklasse mit demselben `other`. | Laufzeit |
 
+### R-7.16 Überladene Methoden
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-7.16/a | Methoden und Konstruktoren einer Klasse dürfen gleich heißen, wenn sich ihre Parameterlisten in der Zahl oder den Typen der Parameter unterscheiden. | angenommen |
+| R-7.16/b | Varianten, die sich nur im Rückgabetyp unterscheiden, sind ein Fehler. | abgelehnt |
+| R-7.16/c | Varianten, die sich nur in Besitzform oder Borrow-Markierung der Parameter unterscheiden (`own`, `mut`, `shared`, `weak`, auch `shared Foo?` neben `Foo?`), sind ein Fehler. | abgelehnt |
+| R-7.16/d | Innerhalb eines Typs zählt die Form: `f(Foo[] x)` und `f(shared Foo[] x)` sind zwei Varianten. | Laufzeit |
+| R-7.16/e | Eine statische und eine Instanzmethode dürfen nicht gleich heißen, auch wenn die andere geerbt oder abstrakt ist oder aus einem Mixin kommt. | abgelehnt |
+| R-7.16/f | Die Regel gilt auch für die Methoden und Anforderungen eines Mixins untereinander. | abgelehnt |
+| R-7.16/g | Geerbte und importierte Methoden zählen bei der Auflösung mit. | Laufzeit |
+
+### R-7.17 Auflösung
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-7.17/a | In Frage kommen alle sichtbaren Varianten mit dem Namen und der passenden Anzahl von Argumenten; passt keine, ist der Aufruf ein Fehler. | abgelehnt, Laufzeit |
+| R-7.17/b | Rang 0 – genau: gleicher Typ, ein Literal mit seinem Standardtyp, Vektor oder Array an einer `Slice` mit demselben Elementtyp, `null` an einem nullbaren Typ, ein passendes Lambda. | Laufzeit |
+| R-7.17/c | Rang 1 – Zahlanpassung: Ein Literal passt in einen anderen Zahltyp, oder ein Wert wird nach R-4.6 umgewandelt. | Laufzeit |
+| R-7.17/d | Rang 2 – Upcast: Klasse an Basisklasse oder Mixin; Wert eines primitiven Typs oder `string` an `Equatable<T>`, `Comparable<T>` oder `Hashable`. | Laufzeit |
+| R-7.17/e | Rang 3 – nullbar: `T` an `T?`, auch wenn dazu eine andere Umwandlung kommt. | Laufzeit |
+| R-7.17/f | Bei gleichem Rang ist der speziellere Parametertyp besser: der, der sich automatisch in den anderen umwandeln lässt. | Laufzeit |
+| R-7.17/g | Gewählt wird die Variante, die verglichen mit jeder anderen bei keinem Argument schlechter und bei mindestens einem besser ist. | Laufzeit |
+| R-7.17/h | Bei Gleichstand gewinnt eine nicht-generische Variante gegen eine generische. | Laufzeit |
+| R-7.17/i | Gibt es keine solche Variante, ist der Aufruf mehrdeutig und ein Fehler. | abgelehnt |
+| R-7.17/j | Eine generische Variante, deren Typargumente eine Schranke nicht erfüllen, scheidet vor dem Vergleich aus, solange eine andere passt; sonst wird die Schranke gemeldet. | abgelehnt, Laufzeit |
+| R-7.17/k | `mut` steht am Argument genau dann, wenn der Parameter es verlangt; eine Variante, bei der das nicht stimmt, scheidet aus. | Laufzeit |
+| R-7.17/l | An einen Parameter mit `own`, `shared` oder `weak` muss das Argument seinen Wert abgeben können, bei einer Auswahl jeder Zweig; ein normales Lambda kann es nie. Sonst scheidet die Variante aus. | Laufzeit |
+| R-7.17/m | Bleibt wegen der Markierungen keine übrig, zählen alle wieder mit, und die Meldung nennt, was am Aufruf fehlt. | abgelehnt |
+| R-7.17/n | Die Reihenfolge, in der die Varianten deklariert sind, ändert nichts. | Laufzeit |
+| R-7.17/o | Ein Array- oder Tupel-Literal hat den schlechtesten Rang seiner Elemente, beliebig tief; `[]` passt genau. Passt ein Element nicht, passt das Literal nicht. | abgelehnt, Laufzeit |
+| R-7.17/p | Bei `? :`, `??` und Klammern zählt zuerst der Typ des ganzen Ausdrucks ohne Zusammenhang, sonst der schlechteste Rang der Enden, bei `??` links ohne das `?`. Passt ein Ende nicht, passt das Argument nicht. | abgelehnt, Laufzeit |
+| R-7.17/q | Ein Lambda passt nur zu einem Funktionstyp mit genau seinen Parametertypen, in dessen Rückgabetyp sich sein Ergebnis umwandeln lässt; zwischen Funktionstypen gibt es keinen Rang. | abgelehnt, Laufzeit |
+| R-7.17/r | Im Rumpf einer generischen Klasse passt zu einem Parameter vom Typ-Parameter `T` nur ein Wert vom Typ `T`. | Laufzeit |
+| R-7.17/s | Machen erst die Typargumente zwei Methoden einer generischen Klasse gleich, meint ein Aufruf die, die keine Anforderung eines Mixins erfüllt; sonst ist er mehrdeutig. | abgelehnt, Laufzeit |
+
+### R-7.26 Instanziierung (Teil über Aufrufe)
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-7.26/a | Beim Aufruf einer generischen Methode müssen die abgeleiteten Typargumente die Schranken ihrer Typ-Parameter erfüllen. | abgelehnt, Laufzeit |
+| R-7.26/b | Beim Aufruf einer Methode mit `where`-Klausel müssen die Typargumente des Empfängers ihre Schranken erfüllen. | abgelehnt |
+
+### R-7.28 Generische Methoden
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-7.28/a | Wo `shared` oder `weak` in einem Teil des Argumenttyps steht, gehört es zum abgeleiteten Typ: `shared P[]` für `T[]` ergibt `T = shared P`. | Laufzeit |
+| R-7.28/b | Übernimmt der Parameter den Wert (`own T`, `own T?`), gehört `shared` zum abgeleiteten Typ: Ein `shared P` ergibt `T = shared P`. | Laufzeit |
+| R-7.28/c | Ein nur geliehenes Argument vom Typ `shared P` nennt für den Parameter `T` den Typ `P`, wenn kein anderes Argument `T` festlegt. | Laufzeit |
+| R-7.28/d | Importiert die Klasse des Arguments das Mixin des Parameters mit mehreren Typargumenten, nennt es einen Typ nur, wo sie alle denselben ergeben; die Reihenfolge der Importe zählt nicht. | abgelehnt, Laufzeit |
+| R-7.28/e | Ein Lambda nennt seine Parametertypen und, wo ein Typ-Parameter im Rückgabetyp des Funktionsparameters steht, seinen Rückgabetyp. | Laufzeit |
+| R-7.28/f | Ist der Parameter selbst vom Typ `T`, ist `T` der ganze Funktionstyp des Lambdas. | Laufzeit |
+| R-7.28/g | `void` wird nie als Typargument abgeleitet. | abgelehnt |
+
 ### R-8.2 Von links nach rechts
 
 | Aussage | Inhalt | Pflichten |
@@ -484,6 +564,16 @@ Entscheidung: §24f (F-13, 17.12.2026).
 |---|---|---|
 | R-9.13/a | Wirft ein Konstruktor oder eine Kopierdeklaration, laufen die Destruktoren der Basisklassen, deren Konstruktor fertig war; der Destruktor der Klasse selbst läuft nicht. | Laufzeit |
 | R-9.13/b | Danach werden alle schon gesetzten Felder freigegeben, die der Unterklassen zuerst, auch wenn der Basiskonstruktor wirft. | Laufzeit |
+
+### R-10.18 Überladen mit Lambdas
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-10.18/a | Ein Lambda passt mit Rang 0, wenn es nach R-10.14 zum Parametertyp passt; sonst kommt die Variante nicht in Frage. | abgelehnt, Laufzeit |
+| R-10.18/b | Varianten mit gleichen Parametertypen des Funktionstyps unterscheiden sich daran, in welchen Rückgabetyp sich das Ergebnis umwandeln lässt. | Laufzeit |
+| R-10.18/c | Passt das Lambda zu mehreren, ist der Aufruf mehrdeutig. | abgelehnt |
+| R-10.18/d | Ein Fehler im Rumpf, der bei jeder Variante bleibt, wird als solcher gemeldet, nicht als Fehler in der Wahl. | abgelehnt |
+| R-10.18/e | Leitet eine Variante einen Typ-Parameter aus dem Rückgabetyp ab, passt ein Lambda mit Rückgabewert nicht zu einem Funktionstyp mit `void` und umgekehrt. | Laufzeit |
 
 ### R-13.142 Lesegrenze einer Verbindung
 
@@ -672,6 +762,23 @@ Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells sc
 
 Das Modell setzt für jeden offenen Typ-Parameter geschlossene Typen ein, statt wie die Prüfer mit offenen zu rechnen; seine Urteile ergeben sich so aus der Bestimmung in R-16.7 und nicht aus dem Verfahren der Prüfer. 120 über alle Werte verteilte Fälle hat vor dem ersten Lauf ein Leser beurteilt, der nur die Kapitel 4, 6, 7 und 16 und diesen Katalog kannte (`fr-model/transfer/crosscheck.txt`): 113 Urteile stimmen überein, sechs betreffen den Rest endlos wachsender Typen (R-16.7/k, danach präzisiert), eines die Frage F-56. Seit ihrer Entscheidung (§24ab) wird der geprüfte Typ mit einer Schranke `T : Transferable` auch dann abgelehnt, wenn eine Klasse nur mit einem nicht übertragbaren `T` zählt. Zufällige Programme gegen dasselbe Modell vergleicht `fr-model/transfer/compare.py`.
 
+### 2.3 Auflösung und Ableitung
+
+`combos.py --calls` (M69) prüft R-4.44, R-7.17, R-7.28 und R-10.18. Ein Fall ist ein Aufruf mit seinen Argumenten und den Varianten, die er meinen kann. Die Kennung ist `Aufruf/Argumente/Varianten`: `static/i8,lit/T.T+i64.i64` ist `f(b, 1)` mit `f<T>(T, T)` und `f(i64, i64)`. Verglichen werden Urteil, gewählte Variante, `T` und die Art des Fehlers, die beiden Reihenfolgen der Varianten und die der Argumente, und in den Laufzeiten, was in der Methode ankommt.
+
+| Dimension | Wert | Bedeutung |
+|---|---|---|
+| Aufruf | `static`, `method`, `ctor`, `base` | statische Methode, Instanzmethode, Konstruktor mit `new` und mit `base(…)` |
+| Aufruf | `mixin`, `asmixin` | Methode mit Rumpf aus einem Mixin, über die Klasse und über den Mixin-Typ gerufen |
+| Aufruf | `inherited`, `imported`, `hidden` | die erste Variante ist geerbt, importiert oder von außen nicht sichtbar |
+| Aufruf | `body`, `bound`, `given` | `T` gehört zur Klasse: Aufruf im Rumpf von `K<T>` und `K<T : Comparable<T>>`, Aufruf über `K<i64>` |
+| Argument | 54 Werte | Variablen, Zahlliterale, `null`, `[]`, Array- und Tupel-Literale, Auswahlen, Lambdas, Klassen mit einem oder zwei Mixins |
+| Argument | 19 Werte mit `h-` | was ein Argument abgeben kann: eigene, geliehene, neue, geteilte und schwache Objekte, `mut`, Auswahlen, Lambdas |
+| Parametertyp | 49 Werte | Grundtypen, Klassen, Mixins, nullbare Typen, Vektoren, Slices, Tupel, Funktionstypen und dieselben mit `T`; `Tneed`, `Tcmp` und `Tnew` haben eine Schranke |
+| Markierung | `mut:`, `own:`, `shared:`, `weak:` | vor dem Parametertyp |
+
+Vollständig sind ein Argument gegen eine und gegen zwei Varianten, mit und ohne Markierungen, zwei Argumente an einer generischen Variante und die Fälle mit dem `T` der Klasse. Drei Varianten, zwei Argumente mit mehreren Varianten und die übrigen Aufrufe sind Stichproben mit festem Startwert. Das Modell (`fr-model/calls/model.py`) rechnet mit Termen und kennt keinen Prüfer. 150 verteilte Fälle hat vor dem Vergleich ein Leser beurteilt, der nur die Kapitel 4 bis 8, 10 und 13 kannte (`fr-model/calls/crosscheck.txt`): Alle Urteile und Ziele stimmen überein, in fünf Fällen heißt nur der Grund anders. Seine Fragen stehen als F-57 bis F-69 in Abschnitt 4.
+
 ## 3. Invarianten
 
 | Invariante | Inhalt | Prüfungen |
@@ -685,10 +792,11 @@ Das Modell setzt für jeden offenen Typ-Parameter geschlossene Typen ein, statt 
 | INV-7 | Die drei Laufzeiten (`cresc run`, `cresi`, natives Programm) verhalten sich in beiden Modi gleich, bis auf die Unterschiede von R-12.5. Gestützt durch R-14.7, R-12.2 bis R-12.5. | `combos.py`, `compare_c.py`, `crescc test`, `cresc test` |
 | INV-8 | Verdichtung, Spezialisierung und der Release-Modus erhalten das Verhalten. Die Kapitel kennen Verdichtung und Spezialisierung nicht; gestützt nur mittelbar durch R-12.4 und R-12.5, weil sie nicht zu den erlaubten Unterschieden gehören. | `combos.py`, `compare_c.py`, `crescc test` |
 | INV-9 | Ausdrücke mit Wirkung folgen der Reihenfolge von R-8.4 und Kapitel 12: Aufrufe und Indizes des Ziels vor der rechten Seite, sein Ort danach, Verbundzuweisung mit dem alten Wert, Tupelziel nach der rechten Seite, jeder Teilausdruck genau einmal. Gestützt durch R-8.2/a, R-8.4/a bis /c, R-8.4/m, R-8.8/c, R-8.20/a und R-12.6. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+| INV-10 | Jeder angenommene Aufruf hat genau ein Ziel. Gestützt durch R-7.17/g, R-7.17/i. `crescc` prüft es nach jeder fehlerfreien Prüfung und bricht sonst mit einem inneren Fehler ab (R-1.5). | `combos.py`, `crescc test` |
 
 ## 4. Fragen an die Spezifikation
 
-F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 (§24t), F-43 und F-44 (§24u) am selben Tag, F-45 (§24v), F-46 (§24w) und F-47 (§24x) am 29.12.2026. F-48 bis F-54 (§24y) und F-55 (§24z) sind am 30.12.2026 entschieden, F-56 am 31.12.2026 (§24ab).
+F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 (§24t), F-43 und F-44 (§24u) am selben Tag, F-45 (§24v), F-46 (§24w) und F-47 (§24x) am 29.12.2026. F-48 bis F-54 (§24y) und F-55 (§24z) sind am 30.12.2026 entschieden, F-56 am 31.12.2026 (§24ab). F-57 bis F-70 sind offen (M69).
 
 | Frage | Fall/Aussage | Klasse | Frage | Vorschlag | Entscheidung |
 |---|---|---|---|---|---|
@@ -745,3 +853,17 @@ F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14
 | F-54 | R-13.138; dasselbe Review (CRES-062) | nicht festgelegt | Geht eine Eingabe, die den leeren Puffer eines `BufferedWriter` genau füllt, am Puffer vorbei? | (a) Nein, sie bleibt bis zum nächsten Ausschreiben darin; (b) ja. | Entschieden am 30.12.2026: (a) (§24y). |
 | F-55 | R-16.7 gegen R-7.26 und R-16.8; aufgefallen bei der Gegenprobe zu demselben Review | nicht festgelegt | Eine Unterklasse zählt nicht, wenn ihre Typargumente eine Schranke nicht erfüllen. Gilt das auch für die Schranke `Transferable`? Mit `class Child<U : Transferable> : Base<U>`, die ein Feld mit `shared` hat, und `class Item { Base<Item>? other; }` wäre `Item` dann genau dann übertragbar, wenn es `Item` nicht ist. | (a) Nein, `Transferable` schließt keine Klasse aus; (b) ja, und ein Widerspruch macht den Typ unübertragbar. | Entschieden am 30.12.2026: (a) (§24z). |
 | F-56 | R-16.8 und R-16.7 mit F-55; Fall `sub2/other/new/shared/tt/same/channel` und alle Fälle mit dem Argument `tt`, die das Modell damals nur mit der Lesart `any` ablehnte; aufgefallen bei der Gegenlesung zu M68 und im Zufallsvergleich (Startwerte 13697 und 15727 der Art `generic`) | nicht festgelegt | Zählt die Schranke `Transferable`, wenn es um andere Typen geht? *In der prüfenden Methode:* Mit `class Kid : Base<shared Box>`, die ein Feld mit `shared` hat, und `void f<T : Transferable>(Base<T> x)` ist `Base<T>` nur dann nicht übertragbar, wenn `T` für `shared Box` stehen kann. Ein Aufruf mit diesem Typargument ist nach R-7.26 ein Fehler; beide Prüfer lehnen `Base<T>` in `f` trotzdem ab. *An der Klasse darunter:* Mit `class Kid<U : Transferable> : Base<U?>` und einem Feld `U?` lehnen beide `Base<shared Box?>` ab (F-55), nehmen `Base<T>` ohne Schranke an `T` aber an, obwohl `T` für `shared Box?` stehen kann. Bei zwei Typargumenten hängt es von der Reihenfolge ab: Mit `class Kid<U : Transferable> : Base<U?, U?>` ist `Base<T, T?>` erlaubt und `Base<T?, T>` nicht. | (a) Ja: Es zählen nur Typen, die übertragbar sein können; mehr generischer Code ist erlaubt. (b) Nein, `Transferable` schließt nirgends etwas aus; die Prüfer lehnen dann auch `Base<T>` und `Base<T, T?>` aus dem zweiten Beispiel ab. (c) Es bleibt, wie es ist. | Entschieden am 31.12.2026: (b) (§24ab). Unsicher war nichts davon: Einen Wert der Klasse `Kid<shared Box>` mit verletzter Schranke gibt es nicht (R-7.26). |
+| F-57 | R-7.17, R-4.40, R-4.22, R-4.6; Fälle `static/i32q/i64q`, `static/circleq/shapeq` | nicht festgelegt | Passt ein nullbarer Wert an einen anderen nullbaren Typ? R-4.40 nennt nur `T` an `T?`. Mit `f(Shape? x)` und einer Variable `Circle? c` ist `f(c)` heute erlaubt, ebenso `i32?` an `i64?` und `i32[]?` an `Slice<i32>?`. Als Rang zählt die Umwandlung unter dem `?` (`i32?` an `i64?`: 1). Mit `f(Circle? x)` und `f(Shape? x)` wählen `f(new Circle())` und `f(null)` die erste Variante, weil `Circle?` als spezieller gilt. | (a) Ja, wie heute: Ist `S` in `T` umwandelbar, dann auch `S?` in `T?`, mit demselben Rang. (b) Nur bei Objekten, nicht bei Zahlen. (c) Nein. Vorschlag: (a). | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-58 | R-7.17, R-4.44, R-4.51; Fall `static/empty/Tv+s32` | nicht festgelegt | Scheidet eine generische Variante aus, deren `T` sich nicht ableiten lässt, wenn eine andere passt? R-7.17 sagt das nur für unerfüllte Schranken. Heute ja: Mit `f<T>(T[] x)` und `f(Slice<i32> x)` wählt `f([])` die zweite. Lässt sich `T` ableiten, ist aber kein erlaubtes Typargument, scheidet die Variante heute nicht aus: Mit `f<T>(T x)` und `f(Slice<i32>? x)` ist `f(v[0..1])` der Fehler R-4.51. | (a) Beides scheidet aus. (b) Wie heute. (c) Beides ist ein Fehler. Vorschlag: (a); eine Variante ohne gültiges `T` kann der Aufruf nicht meinen. | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-59 | R-4.44 (Stufen 3 und 4), R-7.17, R-8.9; Fall `static/i64,cond/T.T` | nicht festgelegt | Zählt eine Auswahl aus Zahlliteralen beim Ableiten wie ein Zahlliteral? Mit `f<T>(T x, T y)` und `i8 b` sind `f(b, 1)`, `f(b, (1))` und `f(b, -1)` heute erlaubt, `f(b, yes ? 1 : 2)` ist ein Fehler: Die Auswahl nennt `i32` auf Stufe 3. Mit `f(i8 x, i8 y)` ist derselbe Aufruf erlaubt, und als Element (`yes ? [1] : [2, 3]` für `T[]`) zählen die Zahlen wie Literale. | (a) Ja, eine Auswahl nur aus Zahlliteralen zählt auf Stufe 4. (b) Nein, wie heute. Vorschlag: (a). | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-60 | R-4.44 (Stufe 1), R-4.22, R-13.8; Fall `static/i32/Teq` | nicht festgelegt | Nennt ein Wert eines primitiven Typs `T` für `Equatable<T>` oder `Comparable<T>`? Mit `f<T>(Equatable<T> x)` ist `f(n)` mit `i32 n` heute der Fehler R-4.44, obwohl `n` an `Equatable<i32>` passt. Eine Klasse, die `Equatable<Foo>` importiert, nennt `Foo`. Mit `f<T>(Equatable<T> x, T y)` ist `f(1, b)` mit `i8 b` ein Fehler, weil nur `b` zählt. | (a) Ja, auf Stufe 1, ein Zahlliteral mit seinem Standardtyp. (b) Nein, wie heute. Vorschlag: (a). | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-61 | R-7.28 gegen R-4.44, R-4.41, R-4.52, R-6.20; Fälle `static/h-sharedq/shared:T`, `static/h-sharedq/weak:T` | widersprüchlich festgelegt | Was nennt ein geteiltes Argument? (1) R-7.28: Ein geliehenes `shared Circle` nennt `Circle`, „wenn kein anderes Argument `T` festlegt“. R-4.44: Zwei Argumente auf Stufe 3 mit verschiedenen Typen sind ein Fehler. Mit `f<T>(T x, T y)` ist `f(s, e)` mit `shared Circle s` und `Shape e` heute ein Fehler. (2) An `shared T` und `weak T` nennt `shared Circle` heute `Circle`, `shared Circle?` aber `shared Circle?`; `f<T>(weak T x)` lehnt es deshalb ab. Kein Satz sagt etwas zu beidem. (3) Auch, dass `Circle?` für `T?` den Typ `Circle` nennt, steht nirgends. | (a) R-4.44 gilt, und die Form des Parameters nimmt die gleiche des Arguments auf, auch unter `?`: `shared Circle?` nennt an `shared T` und `weak T` den Typ `Circle?`. (b) Wie heute, im Text ergänzt. Vorschlag: (a). `f<T>(weak T x)` bleibt mit `shared Circle?` dann ein Fehler, denn `weak (Circle?)` ist kein Typ für einen Wert, der `null` sein kann. | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-62 | R-4.44 (Stufe 2), R-4.35, R-4.40; Fälle `static/pairll/Tpp`, `static/pairbl/Tpp`, `static/pairnull/Tpq` | nicht festgelegt | Welches Element eines Tupel-Literals nennt `T`? Heute das erste mit einem Typ: Mit `f<T>((T, T) x)` und `i64 l` ist `f((l, 1))` erlaubt, `f((1, l))` aber ein Fehler, weil `1` schon `i32` nennt; `f((l, b))` mit `i8 b` ist erlaubt, `f((b, l))` nicht. Nach dem Text zählt der Typ des ganzen Literals ohne Kontext. Dann wären `f((l, b))` und mit `f<T>((T, string?) x)` auch `f((l, null))` Fehler; beide sind heute erlaubt. | (a) Jedes Element zählt wie ein eigenes Argument: `f((1, l))` ergibt `i64`, `f((l, b))` und `f((b, l))` sind Fehler (zwei Typen auf einer Stufe). (b) Wie heute. Vorschlag: (a); die Reihenfolge zählt dann auch hier nicht. | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-63 | R-7.17; Fälle `static/lit,lit/T.hash+hash.i32`, `static/lit,lit/hash.i32+eq32.i64` | nicht festgelegt | Was ist ein Gleichstand? (1) Mit `f<T>(T x, Hashable y)` und `f(Hashable x, i32 y)` ist bei `f(1, 2)` jede Variante an einer Stelle besser. Heute ist das kein Gleichstand, der Aufruf also mehrdeutig. (2) Mit `f(Hashable x, i32 y)` und `f(Equatable<i32> x, i64 y)` haben bei `f(1, 1)` beide im ersten Argument Rang 2, und keiner der Typen ist spezieller. Heute zählt das als gleich gut, und die erste Variante gewinnt durch das zweite Argument. | (a) Beides wie heute: Gleichstand heißt, dass keine der beiden Varianten bei einem Argument besser ist. (b) Bei (1) gewinnt die nicht-generische. (c) Bei (2) ist der Aufruf mehrdeutig. Vorschlag: (a). | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-64 | R-7.17; Fälle `static/list/T+Tv`, `static/circleq/T+Tq` | nicht festgelegt | Wann ist ein Parametertyp spezieller? (1) Sind die Typen nach dem Einsetzen von `T` gleich, entscheidet heute nichts: Mit `f<T>(T x)` und `f<T>(T[] x)` ist `f([1, 2])` mehrdeutig, ebenso `T` neben `T?` mit einem nullbaren Wert. (2) Vektoren und Tupel werden nicht nach ihren Teilen verglichen: Mit `f(i32[] x)` und `f(i64[] x)` ist `f([b])` mit `i8 b` mehrdeutig, obwohl bei `f(i32 x)` und `f(i64 x)` `f(b)` die erste wählt. | (a) Beides wie heute, mit einem Beispiel im Text. (b) Bei (1) gewinnt das genauere Muster (`T[]` vor `T`). (c) Bei (2) zählen die Teile. Vorschlag: (a); (b) und (c) lassen sich später ergänzen, ohne ein gültiges Programm zu ändern. | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-65 | R-7.17 (Rang 0 und zusammengesetzte Argumente), Festlegung vom 24.12.2026 zu R-7.17; Fall `static/listn/v64+a64` | widersprüchlich festgelegt | Welchen Rang hat ein Array-Literal, dessen Typ ohne Kontext schon der Parametertyp ist, dessen Elemente aber umgewandelt werden? `[l, n]` mit `i64 l` und `i32 n` hat den Typ `i64[]`. Nach Rang 0 („gleicher Typ“, „Literal mit seinem Standardtyp“) passt es genau an `i64[]`, nach dem Absatz über zusammengesetzte Argumente hat es den schlechtesten Rang seiner Elemente, also 1. Heute gilt das zweite: Mit `f(i64[] x)` und `f(i64[2] x)` ist `f([l, n])` mehrdeutig. | (a) Der schlechteste Rang der Elemente, wie heute. (b) Rang 0. Vorschlag: (a), mit einem Satz im Text, dass für Literale nur ihre Elemente zählen. | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-66 | R-4.44, R-4.52, V-9; Fall `static/h-vecshared,h-own/Tv.T` | nicht festgelegt | Darf ein eigenes Objekt an einen Parameter `T`, wenn `T` für `shared Circle` steht? Mit `f<T>(T[] x, T y)`, `shared Circle[] v` und `Circle c` ist `f(v, c)` heute erlaubt: `T` ist `shared Circle`, und `c` wird dabei zu einem geteilten Wert, also verschoben. V-9 verlangt, dass das Ziel „ausdrücklich“ `shared` ist, R-4.52 lässt das Typargument entscheiden. | (a) Ja, wie heute. (b) Nein, das Argument muss schon `shared` sein. Vorschlag: (a); `List<shared Circle>` verhält sich mit `add(T x)` genauso. | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-67 | R-7.17, R-7.26, R-7.30 | nicht festgelegt | Scheidet eine Variante aus, deren `where`-Klausel der Empfänger nicht erfüllt? Mit `class Q<T> { void f(i32 x) where T : Copyable { } void f(i64 x) { } }` und `Q<Circle> q` wählt `q.f(1)` heute die erste Variante und meldet R-7.26, obwohl die zweite passt. Für die Schranken eigener Typ-Parameter einer Methode sagt R-7.17, dass die Variante ausscheidet. | (a) Ja, wie bei den eigenen Schranken. (b) Nein, wie heute. Vorschlag: (a). | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-68 | R-7.24, R-4.42, R-4.22, R-13.8; Fall `bound/tx/Teq` | nicht festgelegt | Passt ein Wert vom Typ-Parameter `T` an die Mixins seiner Schranken? In `class R<T : Comparable<T>>` sind mit `T x` heute `a(x)` für `a(Comparable<T> x)` und `b(x)` für `b(Equatable<T> x)` erlaubt, `h(x)` für `h(Hashable x)` nicht. R-7.24 zählt die Umwandlung nicht unter dem Erlaubten auf, R-4.42 nennt `T` einen Untertyp seiner Schranken. R-13.8 wandelt ein Tupel nicht in `Equatable<…>` um; über generischen Code geht es. | (a) Ja, wie heute, mit Rang 2. (b) Nein. Vorschlag: (a), in R-7.24 ergänzt. | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-69 | R-7.16, R-7.13, R-4.52 | nicht festgelegt | Wann sind zwei Parameterlisten gleich, wenn Typ-Parameter oder Vererbung im Spiel sind? Heute: (1) Namen und Schranken der Typ-Parameter unterscheiden nicht: `f<T>(T x)` neben `f<U>(U x)` oder `f<T : Comparable<T>>(T x)` ist ein Fehler. (2) Ihre Anzahl unterscheidet: `f<T>(T x)` neben `f<T, U>(T x)` ist erlaubt, obwohl sich `U` nie ableiten lässt. (3) `f<T, U>(T x, U y)` neben `f<A, B>(B x, A y)` ist erlaubt, und jeder Aufruf ist mehrdeutig. (4) `f(i64[] x)` neben `f(shared i64[] x)` ist erlaubt, obwohl `shared` vor `i64` nichts ändert. (5) `f(own Circle x)` in einer Unterklasse neben dem geerbten `f(Circle x)` meldet R-7.13 statt R-7.16. | (a) Gleich sind Listen, die sich nur in Namen, Reihenfolge, Zahl und Schranken der Typ-Parameter unterscheiden; (4) bleibt erlaubt (R-4.43). (b) Wie heute. Vorschlag: (a), denn die Varianten aus (2) und (3) ruft kein Programm. | Offen seit dem 1.1.2027. Die Tabelle verlangt das heutige Verhalten, in dem beide Prüfer übereinstimmen. |
+| F-70 | R-7.17, R-6.18 | nicht festgelegt | Ist `null` links von `??` ein Ende der Auswahl? Mit `one(ui64 x)` allein ist `one((b ? 1 : null) ?? 2)` erlaubt, denn jedes Ende passt sich an. Mit `n(ui64 x)` und `n(string x)` passt `n((b ? 1 : null) ?? 2)` heute zu keiner Variante: Die Auswahl hat ohne Zusammenhang den Typ `i32`, also zählen die Enden, und `null` passt nicht zu `ui64`. R-7.17 sagt nur, dass links das `?` nicht zählt. | (a) `null` zählt dort nicht, denn es ist nie der Wert von `??`; `n` wählt `ui64`. (b) Wie heute. Vorschlag: (a). | Offen seit dem 1.1.2027. Gefunden beim Auswerten der Mutanten; die Tabelle enthält die Form nicht. |

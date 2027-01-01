@@ -653,6 +653,40 @@ public:
                 return;
             }
         }
+        // INV-10: Jeder angenommene Aufruf hat genau ein Ziel. Fehlt es ohne eine Fehlermeldung, stünde
+        // der Codegenerator vor einem Aufruf, von dem niemand weiß, was er meint.
+        for (i64 f = 0; f < ws.files.length; f++) {
+            for (Node d : ws.files[f].unit.kids) {
+                i64 id = noTarget(d);
+                if (id >= 0) {
+                    (i32 line, i32 col) = Checker::nodeIn(d, id);
+                    string[] none = [];
+                    p.report(f, line, col, "R-1.5", none, "Internal error: this call has no target, but no error was reported", false);
+                    return;
+                }
+            }
+        }
+    }
+
+    // Nummer des ersten geprüften Aufrufs in n, zu dem kein Ziel vermerkt ist; -1: keiner. Ein Lambda,
+    // das sofort gerufen wird, ist selbst das Ziel: (() => 1)()
+    i64 noTarget(Node n) {
+        if ((n.kind == "call" || n.kind == "new") && n.id >= 0 && rt.types[n.id] >= 0 && rt.calls[n.id] == null) {
+            if (n.kind == "new" || !Checker::calledLambda(n.kids[0])) {
+                return n.id;
+            }
+        }
+        for (Node k : n.kids) {
+            i64 id = noTarget(k);
+            if (id >= 0) {
+                return id;
+            }
+        }
+        return -1;
+    }
+
+    static bool calledLambda(Node callee) {
+        return callee.kind == "lambda" || callee.kind == "paren" && Checker::calledLambda(callee.kids[0]);
     }
 
     // Datei und Stelle des Knotens id; die Nummern laufen in Vorordnung durch alle Dateien
@@ -6527,11 +6561,6 @@ private:
         if (types.isError(inner) || types.isError(rt)) {
             return types.error();
         }
-        // Ohne gemeinsamen Typ gilt der erwartete, wenn beide Seiten dorthin passen.
-        if (expected >= 0 && assignable(inner, expected) && assignable(rt, expected)) {
-            noteArms(e, expected, left, lt, right, rt);
-            return expected;
-        }
         string msg = "The fallback of ?? has type " + show(rt) + ", which is incompatible with " + show(inner);
         err(right.line, right.col, "R-6.18", msg);
         return types.error();
@@ -8646,26 +8675,19 @@ private:
             fits = k == TK::Tuple && types.nargs(pt) == n;
         }
         if (!fits) {
-            // für einen anderen Typ, etwa ein Mixin, zählt der Typ des Literals; [] hat keinen
-            return literal && !(a.kind == 0 && types.isError(a.ty)) ? rank(a, pty) : -1;
+            return -1;
         }
         i32 worst = nullable && literal ? 3 : 0;
         // die Bedingung von ?: ist kein Ende
         for (i64 i = e.kind == "cond" ? 1 : 0; i < n; i++) {
             ref Node x = e.kids[i];
-            ArgShape s = shapeOf(x);
-            if (e.kind == "coalesce" && i == 0 && s.kind == 0) {
-                // links von ?? bleibt nur, was nicht null ist
-                s.ty = types.core(s.ty);
-            }
             i64 t = !literal ? pty : types.arg(pt, e.kind == "tuple" ? i : 0);
+            ArgShape s = shapeOf(x);
             i32 r = rankArg(x, s, t);
             if (r < 0) {
                 return -1;
             }
-            if (r > worst) {
-                worst = r;
-            }
+            worst = worst.max(r);
         }
         return worst;
     }
@@ -8673,18 +8695,23 @@ private:
     // R-7.17: Lassen die Markierungen der Parameter von m diese Argumente zu? mut steht am Argument
     // genau dann, wenn der Parameter es verlangt (R-5.9), und einen Wert, den der Parameter übernimmt,
     // kann das Argument abgeben. Es zählt nur die Form, nicht der Stand an der Stelle.
-    bool modesHold(MethodInfo m, Node args, ArgShape[] shapes) {
+    bool modesHold(MethodInfo m, Node args, ArgShape[] shapes) mut {
         for (i64 i = 0; i < m.params.length; i++) {
             ref PInfo q = m.params[i];
             ref Node x = args.kids[i].kids[0];
-            bool marked = args.kids[i].text == "mut";
-            if (q.mode == Mode::Mut) {
-                if (!marked && x.kind != "lambda") {
-                    return false;
-                }
+            if ((args.kids[i].text == "mut") != (q.mode == Mode::Mut)) {
+                return false;
+            }
+            if (!keeps(q.mode, q.ty)) {
                 continue;
             }
-            if (marked || keeps(q.mode, q.ty) && (Checker::plainLambda(x) || shapes[i].kind == 0 && !gives(x, shapes[i].ty, q.ty))) {
+            if (Checker::plainLambda(x)) {
+                return false;
+            }
+            i32 k = shapes[i].kind;
+            // R-4.41: Ein Literal ist kein geteilter Wert; null (3) passt an jede Form
+            bool able = k == 0 ? gives(x, shapes[i].ty, q.ty) : k == 3 || types.weakInner(q.ty) < 0;
+            if (!able) {
                 return false;
             }
         }
@@ -8697,18 +8724,31 @@ private:
     }
 
     // Kann der Ausdruck e vom Typ vt seinen Wert an ein Ziel vom Typ dest abgeben (R-5.3, V-9)?
-    bool gives(Node e, i64 vt, i64 dest) {
+    // Bei einer Auswahl muss es jeder Zweig können, jeder mit seinem eigenen Typ: c ? a : s hat den
+    // Typ shared T, sobald ein Zweig geteilt ist (R-8.9).
+    bool gives(Node e, i64 vt, i64 dest) mut {
         if (e.kind == "paren") {
             return gives(e.kids[0], vt, dest);
         }
-        if (e.kind == "cond") {
-            return gives(e.kids[1], vt, dest) && gives(e.kids[2], vt, dest);
-        }
-        if (e.kind == "coalesce") {
-            return gives(e.kids[0], vt, dest) && gives(e.kids[1], vt, dest);
+        if (e.kind == "cond" || e.kind == "coalesce") {
+            i64 from = e.kind == "cond" ? 1 : 0;
+            for (i64 i = from; i < from + 2; i++) {
+                i64 t = probeArg(e.kids[i]);
+                if (types.isError(t)) {
+                    t = vt;
+                }
+                if (!gives(e.kids[i], t, dest)) {
+                    return false;
+                }
+            }
+            return true;
         }
         if (sharedToOwn(vt, dest)) {
             return false;
+        }
+        if (types.weakInner(dest) >= 0) {
+            // R-4.41: Ein weak-Verweis entsteht nur aus shared oder weak
+            return types.isShared(vt) || types.weakInner(vt) >= 0 || types.kind(vt) == TK::Null;
         }
         if (!movable(vt)) {
             return true;
@@ -8741,7 +8781,7 @@ private:
             for (i64 k = 0; k < viable.length; k++) {
                 i64 n = errorsIn(x, viable[k].params[i].open ? -1 : viable[k].params[i].ty);
                 counts.push(n);
-                least = least < 0 || n < least ? n : least;
+                least = least < 0 ? n : least.min(n);
             }
             bool[] keep = [];
             for (i64 n : counts) {
@@ -8762,6 +8802,26 @@ private:
         return true;
     }
 
+    // R-7.17: Hat ein Argument erst mit dem Typ eines Parameters einen Typ ((n, null)), nennt es für
+    // f<T>(T x) keinen (R-4.40, R-4.44). Diese Variante scheidet aus, wenn eine andere passt.
+    void keepComplete(mut MethodInfo[] viable, mut RankList[] ranks, Node args) mut {
+        bool[] holds = [];
+        for (MethodInfo m : viable) {
+            holds.push(true);
+        }
+        for (i64 i = 0; i < args.kids.length; i++) {
+            bool open = false;
+            for (MethodInfo m : viable) {
+                open = open || m.params[i].open;
+            }
+            for (i64 k = 0; open && k < viable.length; k++) {
+                i64 want = viable[k].params[i].open ? -1 : viable[k].params[i].ty;
+                holds[k] = errorsIn(args.kids[i].kids[0], want) == 0 && holds[k];
+            }
+        }
+        Checker::dropUnless(mut viable, mut ranks, holds);
+    }
+
     // Behält von den Varianten und ihren Rängen die, für die keep wahr ist
     static void keepOnly(mut MethodInfo[] viable, mut RankList[] ranks, bool[] keep) {
         for (i64 i = keep.length - 1; i >= 0; i--) {
@@ -8769,6 +8829,13 @@ private:
                 discard viable.remove(i);
                 discard ranks.remove(i);
             }
+        }
+    }
+
+    // Behält die Varianten, für die holds wahr ist, sofern es wenigstens eine gibt (R-7.17)
+    static void dropUnless(mut MethodInfo[] viable, mut RankList[] ranks, bool[] holds) {
+        if (holds.contains(true)) {
+            Checker::keepOnly(mut viable, mut ranks, holds);
         }
     }
 
@@ -8894,6 +8961,10 @@ private:
                 return -1;
             }
         } else {
+            if (types.weakInner(a.ty) >= 0 && types.weakInner(pty) < 0 && !types.isError(pt)) {
+                // R-4.41: Ein weak-Verweis ist kein Objekt; ohne lock() nimmt ihn nur ein weak-Parameter
+                return -1;
+            }
             i64 t = types.unformed(a.ty);
             if (types.kind(t) == TK::Nullable) {
                 t = types.unformed(types.arg(t, 0));
@@ -8922,10 +8993,7 @@ private:
         if (argNullable && !nullable && !types.isError(pt)) {
             return -1;
         }
-        if (nullable && !argNullable && r < 3) {
-            return 3;
-        }
-        return r;
+        return nullable && !argNullable ? 3 : r;
     }
 
     // Wählt unter den Varianten aus und prüft die Argumente (R-7.17, R-4.44).
@@ -8987,7 +9055,6 @@ private:
         }
         MethodInfo[] viable = [];
         RankList[] ranks = [];
-        bool[] boundsOk = [];
         for (MethodInfo m0 : cands) {
             if (m0.params.length != n) {
                 continue;
@@ -9007,40 +9074,31 @@ private:
                 rl.r.push(r);
             }
             if (fits) {
+                rl.boundsOk = boundsHold(m0, args, shapes);
                 viable.push(m);
                 ranks.push(rl);
-                boundsOk.push(boundsHold(m0, args, shapes));
             }
         }
-        // R-7.17: Eine Variante, deren Typargumente ihre Schranken nicht erfüllen, scheidet aus,
-        // solange eine andere bleibt; bleibt keine, meldet die Prüfung unten die Schranke.
-        bool anyOk = false;
-        for (bool b : boundsOk) {
-            if (b) {
-                anyOk = true;
-            }
-        }
-        if (anyOk) {
-            Checker::keepOnly(mut viable, mut ranks, boundsOk);
-        }
-        // ebenso eine, deren Markierungen (mut, own) das Argument nicht erfüllen kann
         if (viable.length > 1) {
-            bool[] modesOk = [];
-            anyOk = false;
+            keepComplete(mut viable, mut ranks, args);
+            if (!keepFittingLambdas(mut viable, mut ranks, args)) {
+                viable = [];
+                ranks = [];
+            }
+            // R-7.17: Unter denen, die passen, scheidet eine Variante aus, deren Typargumente ihre Schranken
+            // nicht erfüllen, solange eine andere bleibt; bleibt keine, meldet die Prüfung unten die Schranke.
+            bool[] bounds = [];
+            for (RankList rl : ranks) {
+                bounds.push(rl.boundsOk);
+            }
+            Checker::dropUnless(mut viable, mut ranks, bounds);
+            // ebenso eine, deren Markierungen (mut, own, shared, weak) das Argument nicht erfüllen kann
+            bool[] modes = [];
             for (MethodInfo m : viable) {
-                bool b = modesHold(m, args, shapes);
-                modesOk.push(b);
-                anyOk = anyOk || b;
+                modes.push(modesHold(m, args, shapes));
             }
-            if (anyOk) {
-                Checker::keepOnly(mut viable, mut ranks, modesOk);
-            }
+            Checker::dropUnless(mut viable, mut ranks, modes);
         }
-        if (viable.length > 1 && !keepFittingLambdas(mut viable, mut ranks, args)) {
-            viable = [];
-            ranks = [];
-        }
-        i64 chosenIdx = 0;
         if (viable.length == 0) {
             i64 sameArity = 0;
             i64 single = -1;
@@ -9051,49 +9109,22 @@ private:
                 }
             }
             if (sameArity == 1) {
-                // genau eine Variante: den ersten unpassenden Parameter melden
+                // Genau eine Variante: Sie ist gemeint, und die Prüfung unten nennt das erste Argument, das nicht
+                // passt. Hat der Aufruf keinen Fehler, hat er so auch sein Ziel (INV-10).
                 (bool ok, MethodInfo m) = instantiate(cands[single], args, shapes);
-                if (cands[single].tparams.length > 0 && !ok) {
+                if (!ok) {
                     if (!argsFail(args, shapes)) {
                         err(line, col, "R-4.44", "The type arguments for " + nm + " cannot be inferred");
                     }
                     retFacts = factsOf(cands[single]);
                     return types.error();
                 }
-                // Ein Argument, dessen Typ erst mit dem erwarteten Typ passt (etwa b ? 0 : 1 für
-                // einen vorzeichenlosen Parameter): die Variante gilt als gewählt und geht den
-                // gewöhnlichen Weg, damit der Aufruf sein Ziel erhält.
-                bool late = ok;
-                for (i64 i = 0; i < n && late; i++) {
-                    i64 pty = m.params[i].ty;
-                    if (rankArg(args.kids[i].kids[0], shapes[i], pty) >= 0) {
-                        continue;
-                    }
-                    if (shapes[i].kind != 0) {
-                        late = false;
-                        break;
-                    }
-                    ProbeState st = beginProbe();
-                    asArgument = true;
-                    i64 at = expr(args.kids[i].kids[0], pty);
-                    asArgument = false;
-                    endProbe(mut st);
-                    late = !types.isError(at) && assignable(at, pty);
-                }
-                if (!late) {
-                    i64 id = beginCall();
-                    checkArgs(m, args, id);
-                    endCall(id);
-                    i64 retTy = m.ret.ty;
-                    retFacts = factsOf(m);
-                    return retTy;
-                }
                 viable.push(m.copied());
                 ranks.push(new RankList());
             }
         }
         if (viable.length == 0) {
-            if (cands.length == 1 && cands[0].params.length != n) {
+            if (cands.length == 1) {
                 string msg = nm + " expects " + cands[0].params.length.toString() + " arguments, got " + n.toString();
                 err(line, col, "R-7.17", msg);
             } else if (!argsFail(args, shapes)) {
@@ -9109,15 +9140,13 @@ private:
             retFacts = 0;
             return types.error();
         }
-        if (viable.length > 1) {
-            chosenIdx = best(viable, ranks);
-            if (chosenIdx < 0) {
-                if (!argsFail(args, shapes)) {
-                    err(line, col, "R-7.17", "The call to " + nm + " is ambiguous");
-                }
-                retFacts = 0;
-                return types.error();
+        i64 chosenIdx = best(viable, ranks);
+        if (chosenIdx < 0) {
+            if (!argsFail(args, shapes)) {
+                err(line, col, "R-7.17", "The call to " + nm + " is ambiguous");
             }
+            retFacts = 0;
+            return types.error();
         }
         MethodInfo chosen = viable[chosenIdx].copied();
         if (recv == 0) {
@@ -9148,11 +9177,8 @@ private:
                 }
                 Subst map = inferMap(orig, args, shapes);
                 // Vectors::permute auf dem Puffer einer sammelnden Stufe
-                bool buffer = false;
-                if (args.kids.length > 0) {
-                    ref Node x0 = args.kids[0].kids[0];
-                    buffer = x0.kind == "name" && x0.text.startsWith("$seqv");
-                }
+                ref Node x0 = args.kids[0].kids[0];
+                bool buffer = x0.kind == "name" && x0.text.startsWith("$seqv");
                 for (i64 tp : chosen.tparams) {
                     i64 idx = Program::indexOfInt(map.keys, tp);
                     if (idx < 0) { continue; }
@@ -9340,7 +9366,8 @@ private:
                     pushLoan(lp, lm, UntilKind::Call, callId, "R-10.7");
                 }
             }
-            if (!isLambda) {
+            if (!isLambda || types.weakInner(pty) >= 0) {
+                // R-4.41: Auch ein neuer Funktionswert wird nicht zu weak
                 discard requireE(at, pty, x);
             } else if (quiet == 0 && x.id >= 0 && types.isShared(pty)) {
                 // M63 (R-4.53): Ein Lambda-Ausdruck für einen Parameter vom Typ shared Func<…>
@@ -9348,7 +9375,7 @@ private:
                 setStore(x.id, pty);
             }
             bool bm = a.text == "mut";
-            if (pm == Mode::Mut && !bm && !isLambda && !types.isError(at)) {
+            if (pm == Mode::Mut && !bm && !types.isError(at)) {
                 err(x.line, x.col, "R-5.9", "Parameter " + pn + " is a mutable borrow, so the argument requires mut");
             } else if (pm != Mode::Mut && bm) {
                 err(x.line, x.col, "R-5.9", "Parameter " + pn + " is not a mutable borrow, so mut is not allowed here");
@@ -9378,7 +9405,7 @@ private:
                 bool whole = mutable && replaceable(pty);
                 Place? pl = placeOf(x);
                 if (pl == null) {
-                    if (mutable && !isLambda && !types.isError(at)) {
+                    if (mutable && !types.isError(at)) {
                         discard writableValue(x, x.line, x.col, "R-5.9", 1, whole);
                         lendBelow(x, mark, x.line, x.col, true, UntilKind::Call, callId, "R-5.9");
                     } else if (!mutable && types.kind(types.core(at)) != TK::Prim) {
@@ -9431,7 +9458,7 @@ private:
             if (step != 3) {
                 before = map.keys.length;
             }
-            for (i64 i = 0; i < shapes.length && i < m.params.length; i++) {
+            for (i64 i = 0; i < shapes.length; i++) {
                 i64 pu = types.unformed(m.params[i].ty);
                 if (types.kind(pu) == TK::Nullable) {
                     pu = types.unformed(types.arg(pu, 0));
@@ -9488,7 +9515,7 @@ private:
                 continue;
             }
             i32 widest = 0;
-            for (i64 i = 0; i < shapes.length && i < m.params.length; i++) {
+            for (i64 i = 0; i < shapes.length; i++) {
                 widest = widest.max(widestNumber(m.params[i].ty, args.kids[i].kids[0], tp));
             }
             if (widest > 0) {
@@ -9605,7 +9632,7 @@ private:
                 open.push(t);
             }
         }
-        for (i64 i = 0; i < r.params.length && open.length > 0; i++) {
+        for (i64 i = 0; i < r.params.length; i++) {
             r.params[i].open = mentions(m.params[i].ty, open);
         }
         return (true, r);
@@ -9853,7 +9880,7 @@ private:
                     all.push(s);
                 }
             }
-            for (i64 i = 0; all.length > 0 && i < types.nargs(param) && i < types.nargs(all[0]); i++) {
+            for (i64 i = 0; all.length > 0 && i < types.nargs(param); i++) {
                 i64 sArg = types.arg(all[0], i);
                 bool same = true;
                 for (i64 s : all) {
@@ -11007,4 +11034,6 @@ private:
 class RankList {
 public:
     i32[] r = [];
+    // R-7.26: Erfüllen die Typargumente der Variante ihre Schranken?
+    bool boundsOk = true;
 }

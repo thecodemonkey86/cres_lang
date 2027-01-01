@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – muss abgelehnt werden.
 // Regel: R-7.17, R-4.7
+// Aussage: R-7.17/a
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile: Der Wert passt in keinen der beiden
 // Parametertypen, auch nicht in den, den ein kleineres Literal ohne Kontext hätte.
 class U {

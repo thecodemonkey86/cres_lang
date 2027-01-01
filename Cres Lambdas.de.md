@@ -131,5 +131,8 @@ Die Testprogramme liegen in `conformance/ch10_lambdas/`. Die Syntax prüft `cres
 | R-10.17 Funktionswert in einem Tupelelement (24.12.2026) | Laufzeit `l29_call_of_tuple_element.cres` | `n67_call_of_tuple_element_without_function.cres`, `n68_call_of_nullable_tuple_element.cres`, `n69_unused_result_of_tuple_element_call.cres` |
 | R-10.16 Ein normales Lambda für einen Parameter, der den Funktionswert behält; Typ-Parameter mit dem Typ eines Lambdas (24.12.2026) | Laufzeit `l21_lambda_types_type_parameter.cres` | `n57_regular_lambda_for_own_parameter.cres` bis `n62_regular_lambda_for_function_value.cres`; R-4.51: `n63_inferred_lambda_returns_slice.cres` |
 | R-10.18 Überladen | `a04_overloading.cres` | `n16_lambda_matches_no_overload.cres` |
+| R-5.9, R-4.41, R-10.18 Lambda an einem `mut`- oder `weak`-Parameter, Fehler im Rumpf (1.1.2027) | – | `n72_lambda_for_mut_parameter.cres`, `n73_mut_before_lambda.cres`, `n74_own_lambda_for_weak_parameter.cres`, `n75_error_in_lambda_body_stays.cres` |
+| R-10.10 Methode von `this` ohne Empfänger im `own`-Lambda (1.1.2027) | – | `n76_method_of_this_in_own_lambda.cres` |
+| R-10.17 Zahl der Argumente (1.1.2027) | – | `n77_function_value_with_too_few_arguments.cres`, `n78_lambda_called_with_too_many_arguments.cres` |
 | R-10.1, R-10.19 zerlegender Parameter | `l05_destructuring_parameter.cres` | `n21_destructuring_parameter_mut.cres`, `n22_destructuring_parameter_count.cres`, `n23_destructuring_parameter_widened.cres`, `n55_lambda_part_parameter_assigned.cres` |
 | R-10.1, R-10.19 `own` neben `mut` und vor einem Teil (24.12.2026) | `a05_own_beside_owned_tuple.cres` | `n65_own_next_to_mut.cres`, `n66_own_part_of_borrowed_tuple.cres`, `n70_own_part_of_owned_tuple.cres`, `n71_own_second_part_of_owned_tuple.cres` |

@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (V wird über T Elementtyp eines Kanals und darf nicht nullbar sein; U kann hier nullbar sein, weil Loose<i32?> erlaubt ist).
+package conformance.ch16;
+
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Transferable;
+
+class Factory {
+public:
+    static void open<T : Transferable>(T x) {
+        (Sender<T> tx, Receiver<T> rx) = Channel<T>::open(1);
+    }
+}
+
+class Loose<U : Transferable> {
+public:
+    static void pass(U x) {
+        Factory::open(x); // FEHLER
+    }
+}
+
+class Use {
+public:
+    static void run() {
+        Factory::open(1);
+        Loose<i32?>::pass(null);
+    }
+}

@@ -1017,6 +1017,18 @@ Festgelegt am 31.12.2026. Das Referenzmodell zu M68 zeigte, dass beide Prüfer d
 - [E] F-56, R-16.7: Dasselbe gilt für das, was aus `Transferable` folgt. Ist `T` übertragbar und steht für `shared U`, muss `U` kopierbar sein, und Klassen sind das nie. Beide Prüfer ließen deshalb `class Kid<U : Need> : Base<shared U>` für `Base<T>` weg, `class Kid : Base<shared Yes>` dagegen nicht. Jetzt zählen beide.
 - Folge: Beide Prüfer lehnen etwas mehr generischen Code ab, in der Entscheidungstabelle 432 von 165.480 Fällen. Betroffen sind nur Klassen unter dem geprüften Typ, die einen nicht übertragbaren Wert halten können, wenn jemand die Schranke verletzt. Urteile über geschlossene Typen ändern sich nicht. Verworfen: nur Typen zu zählen, die übertragbar sein können. Das hätte mehr Code erlaubt, aber in F-55 zu dem Widerspruch geführt, dass ein Typ genau dann übertragbar ist, wenn er es nicht ist. Verworfen auch: es bei der Abhängigkeit von der Reihenfolge der Typargumente zu lassen.
 
+## 24ac. Auflösung und Ableitung genauer beschrieben (1.1.2027)
+
+Festgehalten am 1.1.2027 mit dem Referenzmodell zu M69. Die Sätze klären nur den Wortlaut der Regeln; wo ein Prüfer davon abwich, ist er korrigiert. Was die Spezifikation offen lässt, steht als F-57 bis F-70 im Regelkatalog.
+
+- [E] R-7.17: Ein Array-Literal misst sich an einem Vektor, einem Array passender Länge oder einer Slice, ein Tupel-Literal an einem Tupel mit gleich vielen Elementen. Der alte Satz nannte beide zusammen und ließ offen, ob ein Tupel-Literal zu einem Vektor passt.
+- [E] R-7.17: Scheiden durch die Markierungen alle passenden Varianten aus, zählen nur diese wieder mit, nicht auch solche, deren Typ nicht passt. Eine Markierung zu erfüllen heißt außer R-5.3 auch V-9 und R-4.41: Ein `own`-Parameter nimmt keinen geteilten Wert, und ein `weak`-Verweis entsteht nur aus `shared` oder `weak`. Bei einer Auswahl muss es jeder Zweig können.
+- [E] R-7.17, R-5.9, R-4.41: Ein Lambda ist kein Ort und passt zu keinem `mut`-Parameter, ob mit oder ohne `mut` davor. Ein neuer Funktionswert (`own () => 1`) ist nicht geteilt und passt zu keinem `weak`-Parameter. Beides folgt aus den Regeln; die Prüfer hatten es für Lambdas ausgelassen.
+- [E] R-7.17: Der Rang 3 gilt für jedes Argument an einem nullbaren Parameter, das nicht selbst nullbar oder `null` ist, auch für Literale und Lambdas.
+- [E] R-7.17, R-8.9: Passt eine Auswahl nur über ihre Enden, brauchen diese weiter einen gemeinsamen Typ.
+- [E] R-4.44: Zwei Typen auf derselben Stufe sind auch dann ein Fehler, wenn sich der eine in den anderen umwandeln ließe. Die alte Begründung („zwischen ihnen wird nicht umgewandelt“) stimmte nicht, denn auf einer späteren Stufe wird umgewandelt. Ein Argument ohne eigenen Typ nennt keinen, auch wenn ein Teil von ihm einen hat (`(n, null)`); eine verengte Variable zählt mit ihrem engen Typ.
+- [E] R-6.18, R-8.9: Ein Ersatzwert, der weder zu `T` noch zu `T?` passt, ist ein Fehler (so festgelegt am 8.12.2026), auch wenn beide Seiten zum Typ des Ziels passten: `Shape c = d ?? new Square();` mit `Disc? d`. Beide Prüfer hatten das mit einem Zieltyp angenommen und ohne abgelehnt, sodass dasselbe Argument bei einer Variante galt und bei zweien nicht. Kein Programm der Suite, des Compilers und der Bibliotheken hing daran.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

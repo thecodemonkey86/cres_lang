@@ -679,6 +679,26 @@ class BaE : BaA {
 public:
     constructor(i64[] a, i64 least) : base(() => a.seq().filter((i64 x) => x >= least).count()) { print("least " + least.toString()); }
 }""",
+    # Argumente für überladene Methoden und Konstruktoren (M69)
+    "Ov": """class OvA {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    virtual string who() { return "A" + n; }
+    destructor() { print("~" + n); }
+}
+
+class OvB : OvA {
+public:
+    constructor(string n) : base(n) { }
+    override string who() { return "B" + n; }
+}
+
+class OvC : OvB {
+public:
+    constructor(string n) : base(n) { }
+    override string who() { return "C" + n; }
+}""",
     # eine Bindung aus case als eigener Wert, auch im Lambda (both-case-binding-set, vml-case-binding-no-cell)
     "Cb": """enum CbE {
     One(i64 a, string b),
@@ -833,6 +853,7 @@ public:
 class Gen:
     def __init__(self, seed):
         self.rng = random.Random(seed * 6151 + 29)
+        self.more = random.Random(seed * 7919 + 69)
         self.used = collections.Counter()
         self.pre = {"Fm"}
         self.usings = set()
@@ -2897,6 +2918,116 @@ public:
             return out + [self.out('"before"'), f"({v}w[{at}], {v}[0]) = ({rhs}, 1);", self.out('"after"')]
         return out + [self.out('"before"'), f"{target} {op} {rhs};", self.out('"after"')]
 
+    # the parameters of blk_overloads: name -> (type, what the variant prints, arguments whose type is exactly this one)
+    OVERLOADED = {
+        "i32": ("i32", "{x}.toString()", ("{i}", "7", "({i} + 1)")),
+        "i64": ("i64", "{x}.toString()", ("{l}", 'Fm::say("say", 5)', "3000000000", "({l}++)")),
+        "f64": ("f64", "{x}.toString()", ("2.5", "{d}")),
+        "string": ("string", "{x}", ("{s}", "TXT", '({s} + "!")', "{a}.who()")),
+        "optional": ("i64?", "Fm::so({x})", ("{o}",)),
+        "Cl": ("Cl", "Fm::sc({x})", ("Cl::Red", "Cl::Blue")),
+        "vector": ("i64[]", "{x}.length.toString()", ("{v}", "[{l}, 4]", "[3000000000]")),
+        "slice": ("Slice<string>", "{x}[0]", ("{w}", "[{s}, TXT]")),
+        "tuple": ("(i64, string)", "{x}.0.toString() + {x}.1", ("({l}, TXT)", "{t}")),
+        "function": ("Func<i64>", "{x}().toString()", ("() => {l}", "() => { {l}++; return {l}; }")),
+        "mapped": ("Func<string, i64>", '{x}("mapped").toString()', ("(string z) => z.length + {l}",)),
+        "OvA": ("OvA", "{x}.who()", ("{a}", 'new OvA(TXT)', '({s}.length > 1 ? {a} : new OvA("t"))')),
+        "OvB": ("OvB", "{x}.who()", ("{b}", "new OvB(TXT)")),
+        "own": ("own OvC", "{x}.who()", ("new OvC(TXT)", '({s}.length > 1 ? new OvC("y") : new OvC("n"))')),
+        "shared": ("shared OvC", "{x}.who()", ("{c}", "new OvC(TXT)", "({s}.length > 1 ? {c} : new OvC(TXT))")),
+        "weak": ("weak OvC", '({x}.lock() != null ? "lives" : "gone")', ("{c}", "{k}")),
+        "mut": ("mut i32", "Fm::so(++{x})", ("mut {i}",)),
+        "held": ("mut OvB", "{x}.who()", ("mut {b}",)),
+    }
+    # arguments that are converted, for a call with one argument: (argument, parameters that may take it)
+    CONVERTED = [("cast<i16>(4)", ("i32", "i64", "f64")), ("{i}", ("i64", "f64")), ("{l}", ("optional",)), ("9", ("i32", "i64", "f64", "optional")),
+                 ("{b}", ("OvA",)), ("new OvC(TXT)", ("OvA", "OvB")), ("{c}", ("OvA", "OvB")), ("[1, 2]", ("vector",)), ("(3, {s})", ("tuple",)),
+                 ("() => 6", ("function",)), ("() => {i}", ("function",)), ("null", ("optional",))]
+
+    def blk_overloads(self):
+        """2 or 3 methods or constructors with one name, in any order (R-7.16, R-7.17): the variant comes from the types of
+        the arguments, and only its parameters say what is borrowed, moved, counted or converted."""
+        self.need("Ov")
+        names = {n: self.fresh(n) for n in "ilsdovwtabck"}
+        out = ["i32 {i} = 1;", "i64 {l} = 2;", "string {s} = TXT;", "f64 {d} = 0.25;", "i64? {o} = OPT;", "i64[] {v} = [5, 6, 7];", "string[] {w} = [TXT];",
+               "(i64, string) {t} = (8, TXT);", 'OvA {a} = new OvA("a");', 'OvB {b} = new OvB("b");', 'shared OvC {c} = new OvC("c");', "weak OvC {k} = {c};"]
+
+        def fill(text):
+            for n, x in names.items():
+                text = text.replace("{" + n + "}", x)
+            while "TXT" in text:
+                text = text.replace("TXT", self.txt(), 1)
+            return text.replace("OPT", self.pick("null", "4"))
+
+        count = self.pick(1, 1, 2, 3)
+        # two forms of one type are no two variants (R-7.16), and a rank decides nothing between unrelated `weak` and `own`
+        same = {"own": "OvC", "shared": "OvC", "weak": "OvC", "mut": "i32", "held": "OvB"}
+        variants = []
+        while len(variants) < self.r(2, 3):
+            v = [self.pick(*self.OVERLOADED) for _ in range(count)]
+            if all([same.get(n, n) for n in v] != [same.get(n, n) for n in w] for w in variants):
+                variants.append(v)
+        generic = count == 1 and self.chance(0.4)       # takes what no other variant takes; the others win on a tie
+        kind = self.pick("static", "method", "inherited", "made", "base")
+        k = self.fresh("Ov")
+        made = kind in ("made", "base")
+        members = []
+        for i, v in enumerate(variants):
+            head = ", ".join(f"{self.OVERLOADED[n][0]} x{j}" for j, n in enumerate(v))
+            text = ' + "," + '.join(self.OVERLOADED[n][1].replace("{x}", f"x{j}") for j, n in enumerate(v))
+            members.append(f'    constructor({head}) {{ r = "{i} " + {text}; }}' if made else
+                           f'    {"static " if kind == "static" else ""}string f({head}) {{ return "{i} " + {text}; }}')
+        if generic and not made:
+            members.append(f'    {"static " if kind == "static" else ""}string f<T>(T x) {{ return "generic"; }}')
+        self.rng.shuffle(members)
+        field = ['    string r = "";'] if made else []
+        cut = self.r(1, len(members)) if kind == "inherited" else len(members)
+        self.decls.append("\n".join([f"class {k} {{", "public:", *field, *members[:cut], "}"]))
+        if kind == "inherited":
+            self.decls.append("\n".join([f"class {k}s : {k} {{", "public:", *members[cut:], "}"]))
+        obj = self.fresh("x")
+        if kind in ("method", "inherited"):
+            made_class = k + ("s" if kind == "inherited" else "")
+            out.append(f"{made_class} {obj} = new {made_class}();")
+
+        def call(args):
+            args = ", ".join(args)
+            if kind == "base":
+                # the arguments of base(...) see only the parameters of the constructor
+                d = self.fresh("Ovd")
+                self.decls.append(fill(f"class {d} : {k} {{\npublic:\n    constructor(mut i32 {{i}}, mut i64 {{l}}, string {{s}}, f64 {{d}}, i64? {{o}}, "
+                                       "i64[] {v}, string[] {w}, (i64, string) {t}, OvA {a}, mut OvB {b}, shared OvC {c}, weak OvC {k})"
+                                       f" : base({args}) {{ }}\n}}"))
+                return f"new {d}(mut {{i}}, mut {{l}}, {{s}}, {{d}}, {{o}}, {{v}}, {{w}}, {{t}}, {{a}}, mut {{b}}, {{c}}, {{k}}).r"
+            return {"static": f"{k}::f({args})", "made": f"new {k}({args}).r"}.get(kind, f"{obj}.f({args})")
+
+        def apart(args):
+            """a place lent with `mut` or caught by a lambda that changes it is in no other argument (R-5.9, R-10.7)"""
+            for i, x in enumerate(args):
+                for n in names:
+                    held = "mut {" + n + "}" in x or "=>" in x and "{" + n + "}" in x
+                    written = "mut {" + n + "}" in x or "{" + n + "}++" in x
+                    if any("{" + n + "}" in y and (written and held or held and "{" + n + "}++" in y or "mut {" + n + "}" in y)
+                           for j, y in enumerate(args) if j != i):
+                        return False
+            return True
+
+        calls = [[self.pick(*self.OVERLOADED[n][2]) for n in v] for v in self.rng.choices(variants, k=self.r(2, 4))]
+        if count == 1:
+            there = {v[0] for v in variants}
+            for a, ps in self.CONVERTED:
+                fits = there & set(ps)
+                # an i32 fits i64 and f64 with the same rank, and neither of these two fits the other
+                if fits and not ({"i64", "f64"} <= fits and "i32" not in fits) and self.chance(0.4):
+                    calls.append([a])
+        for args in calls:
+            if apart(args):
+                out.append(fill(self.out(call(args))))
+        if generic and not made:
+            out.append(fill(self.out(call([self.pick("true", "[true]", "(true, {i})")]))))
+        out.append(self.out('{i}.toString() + " " + {l}.toString() + " " + {b}.who() + " " + {c}.who()'))
+        return [fill(x) for x in out]
+
     BLOCKS = ["lambda_result", "lambda_result", "failed_map", "columns", "columns", "numbers", "numbers", "stored", "stored", "builtin", "builtin", "generic_mut", "generic_mut", "as_temporary", "builtin_search", "case_binding", "case_binding", "compound_chain", "field_function", "held_receiver",
               "held_receiver", "borrowed_result", "borrowed_result", "null_at_borrow", "for_update", "shared_key", "tuple_target",
               "shared_part", "shared_part", "loop_type", "nan", "ref_wider", "bits", "condition_effect", "text_compound", "tuple_mut", "literals", "captured_ref",
@@ -2905,16 +3036,23 @@ public:
               "range_bounds", "iterable_parameter", "shared_number"]
     FATAL = ["bad_temporary", "bad_temporary", "bad_destructor", "deep", "argument_lock", "borrow_order", "borrow_order", "compare_lock", "shared_vector",
              "shared_vector", "target_first", "lent_write", "shared_place", "call_locks", "variable_place", "case_lock", "return_lost"]
+    # steps with a random stream of their own, behind the others: a seed keeps the program that it had without them
+    ADDED = ["overloads"]
 
     # ------------------------------------------------------------ program
 
     def program(self, only=None):
         names = [only] * 3 if only else self.rng.sample(self.BLOCKS, self.r(8, 13))
-        steps = [(n, "blk_" + n) for n in dict.fromkeys(names)] if not only else [(n, ("blk_" if n in self.BLOCKS else "end_") + n) for n in names]
-        first = len(steps) if not only or only in self.BLOCKS else 0
+        blocks = self.BLOCKS + self.ADDED
+        steps = [(n, "blk_" + n) for n in dict.fromkeys(names)] if not only else [(n, ("blk_" if n in blocks else "end_") + n) for n in names]
+        added = [] if only else [(n, "blk_" + n) for n in self.ADDED if self.more.random() < 0.5]
+        steps += added
+        first = len(steps) if not only or only in blocks else 0
         steps += [(n, "end_" + n) for n in self.rng.sample(self.FATAL, 3)] if not only else []
         main, statics, parts, top = [], [], [], []
+        usual = self.rng
         for k, (n, method) in enumerate(steps):
+            self.rng = self.more if (n, method) in added else usual
             if k >= first:
                 parts.append(main)
                 main = []

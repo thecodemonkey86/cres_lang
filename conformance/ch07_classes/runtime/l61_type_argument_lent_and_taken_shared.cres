@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-4.44, R-7.28
+// Aussage: R-7.28/b, R-4.44/b
 // Erwartet: Ausgabe "2 1\n3 4\n5"; Exit-Code 0
 // Von zwei Argumenten vom Typ shared P übernimmt die Methode eines und leiht das andere: T ist shared P,
 // gleich welches zuerst steht. Neben einem eigenen P nennt das nur geliehene Argument P.

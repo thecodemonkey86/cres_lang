@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.4
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine statische Methode hat kein this, das plain als Empfänger bräuchte).
+class U {
+public:
+    i32 n = 1;
+    i32 plain() { return n; }
+    i32 other() { return plain(); }
+    static i32 with(U u) { return u.plain(); }
+    static i32 bare() { return plain(); } // FEHLER
+}

@@ -454,6 +454,8 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.11 with R-12.8 | `l69_constants_first_read_in_threads` | – |
 | R-16.14 to R-16.17 | `a22_nullable_argument_beside_channel`, `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter`, `n35_nullable_element_through_override` |
 | R-16.14 at the types of sender and channel (30.12.2026) | – | `n96_nullable_element_of_sender` to `n98_nullable_element_of_own_sender` |
+| R-16.14 type parameter as a type argument of a method (1.1.2027) | – | `n116_type_parameter_becomes_element_of_a_channel` |
+| R-16.9 plain lambda at `spawnWith` (1.1.2027) | – | `n117_plain_lambda_for_spawn_with` |
 | R-16.14 | `l15_capacity_zero` (runtime: `ThreadError`), `l73_channel_with_large_capacity` | – |
 | R-16.18 | `l16_order_through_channel` | – |
 | R-16.15, V-16.10 (24.12.2026) | `l87_very_long_sleep` (runtime: exit code 2), `l88_many_threads_wait` | – |

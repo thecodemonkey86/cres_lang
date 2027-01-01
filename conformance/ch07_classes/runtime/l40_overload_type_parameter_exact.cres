@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.17, R-7.26
+// Aussage: R-7.17/r
 // Erwartet: Ausgabe "string T\ni64 T\ntrue\nlist one"; Exit-Code 0
 // Im Rumpf einer generischen Klasse passt zum Typ-Parameter T nur ein Wert vom Typ T; "a" und 3
 // wählen dort die Variante mit string und i64.

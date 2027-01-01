@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.19
+// Aussage: R-5.9/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein neuer Funktionswert ist ein Zwischenwert und kein Ort).
+class U {
+public:
+    static i32 f(mut Func<i32> g) { return g(); }
+}
+
+i32 main(string[] args) {
+    Func<i32> g = own () => 1;
+    print(U::f(mut g).toString());
+    print(U::f(mut () => 1).toString()); // FEHLER
+    return 0;
+}

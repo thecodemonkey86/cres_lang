@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-4.44, R-4.40
+// Aussage: R-4.44/k
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (null nennt keinen Typ, und die Zahl gehört nicht zu T).
 class G {
 public:

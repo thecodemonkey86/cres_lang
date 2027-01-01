@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-11.8, R-7.25
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Missing gibt es nicht; der Aufruf meldet keine zweite Schranke).
+class Node {
+public:
+    constructor(i32 x) { }
+}
+
+class Box<T> {
+public:
+    i32 get() where T : Missing { return 1; } // FEHLER
+}
+
+i32 main(string[] args) {
+    Box<Node> b = new Box<Node>();
+    return b.get();
+}

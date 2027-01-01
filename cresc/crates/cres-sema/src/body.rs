@@ -371,7 +371,7 @@ enum WriteVia {
     Borrow,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 struct CallFacts {
     nodiscard: bool,
     func_value: bool,
@@ -4188,13 +4188,6 @@ impl<'p> Checker<'p> {
                 if inner.is_error() || rt.is_error() {
                     return Ty::Error;
                 }
-                // Ohne gemeinsamen Typ gilt der erwartete, wenn beide Seiten dorthin passen.
-                if let Some(ex) = expected {
-                    if self.assignable(&inner, ex) && self.assignable(&rt, ex) {
-                        self.note_arms(e, ex, [(left, &lt), (right, &rt)]);
-                        return ex.clone();
-                    }
-                }
                 let msg = format!("The fallback of ?? has type {}, which is incompatible with {}", self.show(&rt), self.show(&inner));
                 self.err(right.span, "R-6.18", msg);
                 Ty::Error
@@ -5893,19 +5886,11 @@ impl<'p> Checker<'p> {
             (E::Array(xs), Ty::Vector(t) | Ty::Slice(t)) => xs.iter().map(|x| (x, (**t).clone())).collect(),
             (E::Array(xs), Ty::Array(t, n)) if n.is_none_or(|n| n == xs.len() as u64) => xs.iter().map(|x| (x, (**t).clone())).collect(),
             (E::Tuple(xs), Ty::Tuple(ts)) if xs.len() == ts.len() => xs.iter().zip(ts.iter().cloned()).collect(),
-            // für einen anderen Typ, etwa ein Mixin, zählt der Typ des Literals; [] hat keinen
-            _ if literal && !matches!(a, ArgShape::Ty(t) if t.is_error()) => return self.rank(a, p),
             _ => return None,
         };
         let mut worst = if nullable && literal { 3 } else { 0 };
         for (x, t) in parts {
-            let mut s = self.shape_of(x);
-            if let (E::Coalesce { left, .. }, ArgShape::Ty(l)) = (&e.kind, &s) {
-                // links von ?? bleibt nur, was nicht null ist
-                if std::ptr::eq(&**left, x) {
-                    s = ArgShape::Ty(l.unformed().core().clone());
-                }
-            }
+            let s = self.shape_of(x);
             worst = worst.max(self.rank_arg(x, &s, &t)?);
         }
         Some(worst)
@@ -5914,12 +5899,17 @@ impl<'p> Checker<'p> {
     /// R-7.17: Lassen die Markierungen der Parameter von `m` diese Argumente zu? `mut` steht am
     /// Argument genau dann, wenn der Parameter es verlangt (R-5.9), und einen Wert, den der Parameter
     /// übernimmt, kann das Argument abgeben. Es zählt nur die Form, nicht der Stand an der Stelle.
-    fn modes_hold(&self, m: &MethodInfo, args: &[ast::Arg], shapes: &[ArgShape]) -> bool {
+    fn modes_hold(&mut self, m: &MethodInfo, args: &[ast::Arg], shapes: &[ArgShape]) -> bool {
         m.params.iter().zip(args).zip(shapes).all(|((p, a), s)| {
-            if p.mode == Mode::Mut {
-                return a.borrow_mut || matches!(a.expr.kind, E::Lambda { .. });
-            }
-            !a.borrow_mut && (!Self::keeps(p) || !regular_lambda(&a.expr) && !matches!(s, ArgShape::Ty(t) if !self.gives(&a.expr, t, &p.ty)))
+            a.borrow_mut == (p.mode == Mode::Mut)
+                && (!Self::keeps(p)
+                    || !regular_lambda(&a.expr)
+                        && match s {
+                            ArgShape::Ty(t) => self.gives(&a.expr, t, &p.ty),
+                            ArgShape::Null => true,
+                            // R-4.41: Ein Literal ist kein geteilter Wert
+                            _ => weak_inner(&p.ty).is_none(),
+                        })
         })
     }
 
@@ -5929,11 +5919,18 @@ impl<'p> Checker<'p> {
     }
 
     /// Kann der Ausdruck `e` vom Typ `vt` seinen Wert an ein Ziel vom Typ `dest` abgeben (R-5.3, V-9)?
-    fn gives(&self, e: &ast::Expr, vt: &Ty, dest: &Ty) -> bool {
+    /// Bei einer Auswahl muss es jeder Zweig können, jeder mit seinem eigenen Typ: `c ? a : s` hat den
+    /// Typ `shared T`, sobald ein Zweig geteilt ist (R-8.9).
+    fn gives(&mut self, e: &ast::Expr, vt: &Ty, dest: &Ty) -> bool {
         match &e.kind {
             E::Paren(x) => self.gives(x, vt, dest),
-            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => self.gives(a, vt, dest) && self.gives(b, vt, dest),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => [a, b].into_iter().all(|x| {
+                let t = self.probe_arg(x);
+                self.gives(x, if t.is_error() { vt } else { &t }, dest)
+            }),
             _ if self.shared_to_own(vt, dest) => false,
+            // R-4.41: Ein weak-Verweis entsteht nur aus shared oder weak
+            _ if weak_inner(dest).is_some() => Self::is_shared(vt) || weak_inner(vt).is_some() || *vt == Ty::Null,
             _ if !self.movable(vt) => true,
             E::Name(n) => self.find_local(&n.name).is_some_and(|l| !l.kind.is_borrow() && self.capturing_frames(l.id).is_empty()),
             E::Member { .. } | E::Index { .. } | E::This | E::As { .. } => false,
@@ -5945,9 +5942,9 @@ impl<'p> Checker<'p> {
     /// R-10.14, R-10.18: Zu welchen Varianten passen die Lambdas unter den Argumenten auch mit ihrem
     /// Ergebnis? Es bleiben die mit den wenigsten Fehlern. `false`: Keine passt, und das Lambda ist
     /// für sich genommen richtig.
-    fn keep_fitting_lambdas(&mut self, viable: &mut Vec<(MethodInfo, Vec<u8>)>, args: &[ast::Arg]) -> bool {
+    fn keep_fitting_lambdas(&mut self, viable: &mut Vec<Viable>, args: &[ast::Arg]) -> bool {
         for (i, a) in args.iter().enumerate() {
-            let alike = viable.iter().all(|(m, _)| m.params[i].ty.unformed() == viable[0].0.params[i].ty.unformed());
+            let alike = viable.iter().all(|(m, ..)| m.params[i].ty.unformed() == viable[0].0.params[i].ty.unformed());
             if alike || !matches!(a.expr.kind, E::Lambda { .. }) {
                 continue;
             }
@@ -5968,6 +5965,15 @@ impl<'p> Checker<'p> {
             }
         }
         true
+    }
+
+    /// Behält von mehreren Varianten die, für die `holds` gilt, sofern es wenigstens eine gibt (R-7.17)
+    fn drop_unless(&mut self, viable: &mut Vec<Viable>, mut holds: impl FnMut(&mut Self, &Viable) -> bool) {
+        let keep: Vec<bool> = viable.iter().map(|v| holds(self, v)).collect();
+        if keep.contains(&true) {
+            let mut each = keep.iter();
+            viable.retain(|_| *each.next().unwrap());
+        }
     }
 
     /// Zahl der Fehler im Argument `e`, wenn es gegen `want` geprüft wird
@@ -6037,6 +6043,8 @@ impl<'p> Checker<'p> {
                 Ty::Error => 0,
                 _ => return None,
             },
+            // R-4.41: Ein weak-Verweis ist kein Objekt; ohne lock() nimmt ihn nur ein weak-Parameter
+            ArgShape::Ty(t) if weak_inner(t).is_some() && weak_inner(p).is_none() && !pt.is_error() => return None,
             ArgShape::Ty(t) => {
                 let t = match t.unformed() {
                     Ty::Nullable(x) => x.unformed().clone(),
@@ -6101,8 +6109,7 @@ impl<'p> Checker<'p> {
                 *ret = Some(*r);
             }
         }
-        let mut viable: Vec<(MethodInfo, Vec<u8>)> = Vec::new();
-        let mut bounds_ok: Vec<bool> = Vec::new();
+        let mut viable: Vec<Viable> = Vec::new();
         for m0 in &cands {
             if m0.params.len() != args.len() {
                 continue;
@@ -6111,83 +6118,51 @@ impl<'p> Checker<'p> {
             let Some(m) = m else { continue };
             let ranks: Option<Vec<u8>> = args.iter().zip(&shapes).zip(&m.params).map(|((x, a), p)| self.rank_arg(&x.expr, a, &p.ty)).collect();
             if let Some(r) = ranks {
-                viable.push((m, r));
-                bounds_ok.push(self.bounds_hold(m0, args, &shapes));
+                viable.push((m, r, self.bounds_hold(m0, args, &shapes)));
             }
         }
-        // R-7.17: Eine Variante, deren Typargumente ihre Schranken nicht erfüllen, scheidet aus,
-        // solange eine andere bleibt; bleibt keine, meldet die Prüfung unten die Schranke.
-        if bounds_ok.iter().any(|b| *b) {
-            let mut keep = bounds_ok.iter();
-            viable.retain(|_| *keep.next().unwrap());
-        }
-        // ebenso eine, deren Markierungen (mut, own) das Argument nicht erfüllen kann
-        if viable.len() > 1 && viable.iter().any(|(m, _)| self.modes_hold(m, args, &shapes)) {
-            viable.retain(|(m, _)| self.modes_hold(m, args, &shapes));
-        }
-        if viable.len() > 1 && !self.keep_fitting_lambdas(&mut viable, args) {
-            viable.clear();
+        if viable.len() > 1 {
+            // R-7.17: Hat ein Argument erst mit dem Typ eines Parameters einen Typ (`(n, null)`), nennt es für
+            // `f<T>(T x)` keinen (R-4.40, R-4.44). Diese Variante scheidet aus, wenn eine andere passt.
+            let open: Vec<bool> = (0..args.len()).map(|i| viable.iter().any(|v| v.0.params[i].open)).collect();
+            self.drop_unless(&mut viable, |c, v| {
+                v.0.params.iter().zip(args).zip(&open).all(|((p, a), open)| !open || c.errors_in(&a.expr, (!p.open).then_some(&p.ty)) == 0)
+            });
+            if !self.keep_fitting_lambdas(&mut viable, args) {
+                viable.clear();
+            }
+            // R-7.17: Unter denen, die passen, scheidet eine Variante aus, deren Typargumente ihre Schranken
+            // nicht erfüllen, solange eine andere bleibt; bleibt keine, meldet die Prüfung unten die Schranke.
+            self.drop_unless(&mut viable, |_, v| v.2);
+            // ebenso eine, deren Markierungen (mut, own, shared, weak) das Argument nicht erfüllen kann
+            self.drop_unless(&mut viable, |c, v| c.modes_hold(&v.0, args, &shapes));
         }
         let chosen = match viable.len() {
             0 => {
                 let same_arity: Vec<&MethodInfo> = cands.iter().filter(|m| m.params.len() == args.len()).collect();
-                if same_arity.len() == 1 {
-                    // genau eine Variante: den ersten unpassenden Parameter melden
-                    let m = same_arity[0].clone();
-                    if !m.tparams.is_empty() && self.instantiate(&m, args, &shapes).is_none() {
+                if let [m] = same_arity[..] {
+                    // Genau eine Variante: Sie ist gemeint, und die Prüfung unten nennt das erste Argument, das
+                    // nicht passt. Hat der Aufruf keinen Fehler, hat er so auch sein Ziel (INV-10).
+                    let Some(inst) = self.instantiate(m, args, &shapes) else {
+                        let facts = self.facts_of(m);
                         if !self.args_fail(args, &shapes) {
                             self.err(span, "R-4.44", format!("The type arguments for {name} cannot be inferred"));
                         }
-                        return (Ty::Error, self.facts_of(&m));
-                    }
-                    let inst = self.instantiate(&m, args, &shapes);
-                    let mut late = inst.is_some();
-                    let m = inst.unwrap_or(m);
-                    // Ein Argument, dessen Typ erst mit dem erwarteten Typ passt (etwa b ? 0 : 1 für
-                    // einen vorzeichenlosen Parameter): die Variante gilt als gewählt und geht den
-                    // gewöhnlichen Weg, damit der Aufruf sein Ziel erhält.
-                    for (i, a) in args.iter().enumerate() {
-                        if !late {
-                            break;
-                        }
-                        let pty = m.params[i].ty.clone();
-                        if self.rank_arg(&a.expr, &shapes[i], &pty).is_some() {
-                            continue;
-                        }
-                        if !matches!(shapes[i], ArgShape::Ty(_)) {
-                            late = false;
-                            break;
-                        }
-                        let at = self.probe(|c| {
-                            c.as_argument = true;
-                            let t = c.expr(&a.expr, Some(&pty));
-                            c.as_argument = false;
-                            t
-                        });
-                        late = !matches!(at, Ty::Error) && self.assignable(&at, &pty);
-                    }
-                    if !late {
-                        let id = self.begin_call();
-                        self.check_args(&m, args, id);
-                        self.end_call(id);
-                        return (m.ret.ty(), self.facts_of(&m));
-                    }
-                    viable.push((m, Vec::new()));
-                }
-                if !viable.is_empty() {
-                    viable.pop().unwrap().0
+                        return (Ty::Error, facts);
+                    };
+                    inst
                 } else {
-                if same_arity.is_empty() && cands.len() == 1 {
-                    let msg = format!("{name} expects {} arguments, got {}", cands[0].params.len(), args.len());
-                    self.err(span, "R-7.17", msg);
-                } else if !self.args_fail(args, &shapes) {
-                    let rule = if args.iter().any(|a| matches!(a.expr.kind, E::Lambda { .. })) { "R-10.18" } else { "R-7.17" };
-                    self.err(span, rule, format!("No overload of {name} matches the arguments"));
-                }
-                for a in args {
-                    self.probe(|c| c.expr(&a.expr, None));
-                }
-                return (Ty::Error, CallFacts { nodiscard: false, func_value: false, never_returns: false });
+                    if cands.len() == 1 {
+                        let msg = format!("{name} expects {} arguments, got {}", cands[0].params.len(), args.len());
+                        self.err(span, "R-7.17", msg);
+                    } else if !self.args_fail(args, &shapes) {
+                        let rule = if args.iter().any(|a| matches!(a.expr.kind, E::Lambda { .. })) { "R-10.18" } else { "R-7.17" };
+                        self.err(span, rule, format!("No overload of {name} matches the arguments"));
+                    }
+                    for a in args {
+                        self.probe(|c| c.expr(&a.expr, None));
+                    }
+                    return (Ty::Error, CallFacts::default());
                 }
             }
             1 => viable.pop().unwrap().0,
@@ -6197,7 +6172,7 @@ impl<'p> Checker<'p> {
                     if !self.args_fail(args, &shapes) {
                         self.err(span, "R-7.17", format!("The call to {name} is ambiguous"));
                     }
-                    return (Ty::Error, CallFacts { nodiscard: false, func_value: false, never_returns: false });
+                    return (Ty::Error, CallFacts::default());
                 }
             },
         };
@@ -6363,7 +6338,8 @@ impl<'p> Checker<'p> {
                     self.push_loan(Place::var(id), mutable, Until::Call(call), "R-10.7");
                 }
             }
-            if !is_lambda {
+            if !is_lambda || weak_inner(&p.ty).is_some() {
+                // R-4.41: Auch ein neuer Funktionswert wird nicht zu weak
                 self.require(&at, &p.ty, a.expr.span, Some(&a.expr));
             } else if self.quiet == 0 && Self::is_shared(&p.ty) {
                 // M63: Ein Lambda für einen Parameter vom Typ shared Func<…> nimmt den Zieltyp an
@@ -6372,7 +6348,7 @@ impl<'p> Checker<'p> {
                 self.p.note_type(self.ctx.file, a.expr.span, &p.ty);
                 self.p.rt.record_store(key, p.ty.clone());
             }
-            if p.mode == Mode::Mut && !a.borrow_mut && !is_lambda && !at.is_error() {
+            if p.mode == Mode::Mut && !a.borrow_mut && !at.is_error() {
                 self.err(a.expr.span, "R-5.9", format!("Parameter {} is a mutable borrow, so the argument requires mut", p.name));
             } else if p.mode != Mode::Mut && a.borrow_mut {
                 self.err(a.expr.span, "R-5.9", format!("Parameter {} is not a mutable borrow, so mut is not allowed here", p.name));
@@ -6399,7 +6375,7 @@ impl<'p> Checker<'p> {
                     }
                     let whole = mutable && self.replaceable(&p.ty);
                     let Some(pl) = xp.place() else {
-                        if mutable && !is_lambda && !at.is_error() {
+                        if mutable && !at.is_error() {
                             self.writable_value(&a.expr, a.expr.span, "R-5.9", WriteVia::Arg, whole);
                             self.lend_below(&a.expr, mark, a.expr.span, Some((Until::Call(call), "R-5.9")));
                         } else if !mutable && !matches!(at.unformed().core(), Ty::Prim(_)) {
@@ -6560,8 +6536,8 @@ impl<'p> Checker<'p> {
         Some(c)
     }
 
-    fn best(&self, viable: &[(MethodInfo, Vec<u8>)]) -> Option<usize> {
-        let better = |a: &(MethodInfo, Vec<u8>), b: &(MethodInfo, Vec<u8>)| -> bool {
+    fn best(&self, viable: &[Viable]) -> Option<usize> {
+        let better = |a: &Viable, b: &Viable| -> bool {
             let mut strictly = false;
             for i in 0..a.1.len() {
                 let (ra, rb) = (a.1[i], b.1[i]);
@@ -7830,6 +7806,10 @@ fn widest_number(param: &Ty, e: &ast::Expr, tp: ParamId) -> Option<u8> {
     };
     parts.into_iter().try_fold(0, |widest, (t, x)| Some(widest_number(t, x, tp)?.max(widest)))
 }
+
+/// Eine Variante, die zu den Argumenten passt: mit ihren Typargumenten, dem Rang je Argument (R-7.17) und
+/// ob die Typargumente ihre Schranken erfüllen (R-7.26)
+type Viable = (MethodInfo, Vec<u8>, bool);
 
 enum Receiver {
     This,

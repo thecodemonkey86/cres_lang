@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – muss abgelehnt werden.
 // Regel: R-7.17
+// Aussage: R-7.17/s
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (mit K = i64 passen beide Methoden gleich gut, und keine erfüllt eine Anforderung).
 class Both<K> {
 public:

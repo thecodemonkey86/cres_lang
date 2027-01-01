@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 7 – muss übersetzt werden.
 // Regel: R-7.16, R-7.17
+// Aussage: R-7.16/a
 package conformance.ch07;
 
 class Foo { }
