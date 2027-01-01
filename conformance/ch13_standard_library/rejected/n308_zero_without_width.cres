@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die 0 ist das Auffüllen mit Nullen und verlangt eine Breite.
+
+i32 main(string[] args) {
+    i32 n = 42;
+    print($"{n:0}");    // FEHLER
+    return 0;
+}

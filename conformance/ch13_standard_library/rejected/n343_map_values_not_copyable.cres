@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.30, R-13.105
+// Aussage: R-13.105/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Item ist eine eigene Klasse und damit nicht kopierbar (R-5.26); keys() mit string wäre erlaubt.
+
+using cres.collections.Map;
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Map<string, Item> m = new Map<string, Item>();
+    m.put("a", new Item(1));
+    print(m.keys().length.toString());
+    print(m.values().length.toString());  // FEHLER
+    return 0;
+}

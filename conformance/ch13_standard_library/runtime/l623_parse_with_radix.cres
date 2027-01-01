@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/d, R-13.101/f
+// Erwartet: Ausgabe "255 255 255\n-127 10 1295\n-9223372036854775808 9223372036854775807\n-128 127 255\n18446744073709551615\n7 0 0\n42804\n11 null null"; Exit-Code 0
+// Zur Basis 36 sind alle Buchstaben Ziffern: zz ist 35 * 36 + 35, und in 0x10 ist x die Ziffer 33.
+// Wie bei parse(s) ist ein - davor erlaubt, auch vor 0 und bei einem vorzeichenlosen Typ, wenn der Wert passt.
+
+i32 main(string[] args) {
+    print(i64::parse("ff", 16).toString() + " " + i64::parse("FF", 16).toString() + " "
+          + i64::parse("fF", 16).toString());
+    print(i64::parse("-7f", 16).toString() + " " + i32::parse("1010", 2).toString() + " "
+          + i32::parse("zZ", 36).toString());
+    print(i64::parse("-8000000000000000", 16).toString() + " " + i64::parse("7fffffffffffffff", 16).toString());
+    print(i8::parse("-80", 16).toString() + " " + i8::parse("7f", 16).toString() + " "
+          + ui8::parse("ff", 16).toString());
+    print(ui64::parse("ffffffffffffffff", 16).toString());
+    print(i64::parse("0007", 8).toString() + " " + i64::parse("-0", 10).toString() + " "
+          + ui8::parse("-0", 10).toString());
+    print(i64::parse("0x10", 36).toString());
+    i64? good = i64::tryParse("1011", 2);
+    i64? digit = i64::tryParse("1021", 2);
+    i8? wide = i8::tryParse("80", 16);
+    print((good ?? -1).toString() + " " + (digit == null ? "null" : "Zahl") + " " + (wide == null ? "null" : "Zahl"));
+    return 0;
+}

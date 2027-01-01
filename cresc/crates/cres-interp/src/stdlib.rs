@@ -100,8 +100,8 @@ impl Interp {
                 }
             }
             "trim" | "trimEnd" => {
-                let left = if method == "trim" { text.trim_start() } else { text };
-                Ok(view(self, text.len() - left.len(), left.trim_end().len()))
+                let left = if method == "trim" { unicode::trim_start(text) } else { text };
+                Ok(view(self, text.len() - left.len(), unicode::trim_end(left).len()))
             }
             "startsWith" => Ok(Value::Bool(text.starts_with(part()))),
             "endsWith" => Ok(Value::Bool(text.ends_with(part()))),

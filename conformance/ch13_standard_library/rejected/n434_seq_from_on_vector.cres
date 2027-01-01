@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.125, R-13.109
+// Aussage: R-13.109/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Vektor hat kein SortedIterable; seqFrom braucht es.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v
+        .seqFrom(1)  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

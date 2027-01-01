@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/j
+// Erwartet: Ausgabe "-1 0 2 2 3\n0 4\nB a ab b end\neadbc\nywxz"; Exit-Code 0
+// sort ordnet aufsteigend und stabil: Gleiche Schlüssel behalten ihre Reihenfolge, bei eigenen wie bei geteilten
+// Objekten. Leere Vektoren und solche mit einem Element bleiben, wie sie sind.
+
+class Show {
+public:
+    static string list(Slice<i64> v) {
+        string s = "";
+        for (i64 x : v) {
+            if (s.length > 0) { s += " "; }
+            s += x.toString();
+        }
+        return s;
+    }
+}
+
+class Item {
+public:
+    i64 key;
+    string tag;
+    import Comparable<Item>;
+    constructor(i64 key, string tag) {
+        this.key = key;
+        this.tag = tag;
+    }
+    bool equals(Item o) { return key == o.key; }
+    i32 compareTo(Item o) {
+        if (key < o.key) { return -1; }
+        if (key > o.key) { return 1; }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, -1, 2, 2, 0];
+    v.sort();
+    print(Show::list(v));
+    i64[] none = [];
+    none.sort();
+    i64[] one = [4];
+    one.sort();
+    print($"{none.length} {Show::list(one)}");
+
+    string[] words = ["b", "a", "B", "ab"];
+    words.sort();
+    string all = "";
+    for (string w : words) { all += w + " "; }
+    print(all + "end");
+
+    Item[] items = [new Item(2, "b"), new Item(1, "a"), new Item(2, "c"), new Item(1, "d"), new Item(0, "e")];
+    items.sort();
+    string tags = "";
+    for (Item x : items) { tags += x.tag; }
+    print(tags);
+
+    shared Item[] refs = [new Item(5, "x"), new Item(4, "y"), new Item(5, "z"), new Item(4, "w")];
+    refs.sort();
+    string names = "";
+    for (shared Item x : refs) { names += x.tag; }
+    print(names);
+    return 0;
+}

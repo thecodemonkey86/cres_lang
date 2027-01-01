@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.30, R-13.105
+// Aussage: R-13.105/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Key ist eine eigene Klasse und damit nicht kopierbar (R-5.26); values() mit i64 wäre erlaubt.
+
+using cres.collections.Map;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    string tag;
+    constructor(i64 id, string tag) {
+        this.id = id;
+        this.tag = tag;
+    }
+    i64 hash() { return this.id; }
+    bool equals(Key other) { return this.id == other.id; }
+}
+
+i32 main(string[] args) {
+    Map<Key, i64> m = new Map<Key, i64>();
+    m.put(new Key(1, "a"), 1);
+    print(m.values().length.toString());
+    print(m.keys().length.toString());  // FEHLER
+    return 0;
+}

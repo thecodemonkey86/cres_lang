@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110
+// Aussage: R-13.110/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// take läuft rechts von der Quelle, die schon geliehen ist.
+
+class Help {
+public:
+    static i64 grow(mut i64[] v) {
+        v.push(0);
+        return 1;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq().take(Help::grow(mut v)).count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.26, R-10.5, R-13.112
+// Aussage: R-13.112/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Funktion von forEach liefert nichts; in ihrem Rumpf steht return ohne Ausdruck, wie in einer
+// void-Methode. cresc nahm return print("x") an, crescc endete mit einem internen Fehler (M70).
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    v.seq().forEach((i64 n) => { if (n > 1) { return; } print("a"); });
+    v.seq().forEach((i64 n) => { return print("x"); });  // FEHLER
+    return 0;
+}

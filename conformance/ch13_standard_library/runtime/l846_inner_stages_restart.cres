@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.111
+// Aussage: R-13.110/ae
+// Erwartet: Ausgabe "0:5,1:5,2:6,0:5,1:7\n5,6,5,7\n5,6,5\n5-1,5-2,5-1,7-2\n5,5,6,1,2,5,7,1,2"; Exit-Code 0
+// Jede Stufe der inneren Kette beginnt je äußerem Element neu: enumerate bei 0, distinct und distinctBy mit
+// leerer Menge (die 5 kommt zweimal), zip und concat mit dem Anfang ihrer Quelle.
+
+i32 main(string[] args) {
+    i64[][] rows = [[5, 5, 6], [5, 7]];
+    i64[] w = [1, 2];
+    print(rows.seq().flatMap((i64[] r) => r.seq().enumerate()).map((i64 i, i64 x) => $"{i}:{x}").join(","));
+    print(rows.seq().flatMap((i64[] r) => r.seq().distinct()).map((i64 x) => $"{x}").join(","));
+    print(rows.seq().flatMap((i64[] r) => r.seq().distinctBy((i64 x) => x % 2)).map((i64 x) => $"{x}").join(","));
+    print(rows.seq().flatMap((i64[] r) => r.seq().zip(w)).map((i64 x, i64 y) => $"{x}-{y}").join(","));
+    print(rows.seq().flatMap((i64[] r) => r.seq().concat(w)).map((i64 x) => $"{x}").join(","));
+    return 0;
+}

@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, V-1
+// Aussage: R-13.16/s
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// sortBy sperrt den Vektor in einem geteilten Objekt schreibend; schon das Lesen über einen anderen Halter scheitert.
+
+class Box {
+public:
+    i64[] items = [3, 1, 2];
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    shared Box other = b;
+    print("before");
+    b.items.sortBy((i64 x, i64 y) => {
+        if (other.items.length == 0) { return 0; }
+        return x < y ? -1 : 1;
+    });
+    print("not reached");
+    return 0;
+}

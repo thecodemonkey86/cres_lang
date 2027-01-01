@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.51, R-13.119
+// Aussage: R-13.119/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Lambda liefert keine Slice.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    i64 n = v.seq().chunked(2).map((Slice<i64> s) => s).count();      // FEHLER
+    print(n.toString());
+    return 0;
+}

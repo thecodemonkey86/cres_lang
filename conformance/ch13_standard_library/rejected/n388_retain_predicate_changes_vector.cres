@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.9, R-5.10, R-13.27
+// Aussage: R-13.27/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Vektor ist für retain veränderbar geliehen; das Lambda liehe ihn ein zweites Mal (R-10.7).
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    Vectors::retain(mut v, (i64 x) => { v.clear(); return true; });    // FEHLER
+    print(v.length.toString());
+    return 0;
+}

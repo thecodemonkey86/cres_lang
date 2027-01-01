@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-9.19
+// Aussage: R-13.119/i
+// Erwartet: Ausgabe "size\nstep"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// `step` unter 1 ist ein Programmfehler gleich nach seiner Auswertung; kein Element und kein späteres Argument kommt an die
+// Reihe.
+
+class Show {
+public:
+    static i64 arg(string name, i64 n) { print(name); return n; }
+    static i64 see(i64 x) { print($"m{x}"); return x; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq().map((i64 x) => Show::see(x)).windowed(Show::arg("size", 2), Show::arg("step", 0))
+        .take(Show::arg("take", 1)).count();
+    print(n.toString());
+    print("never");
+    return 0;
+}

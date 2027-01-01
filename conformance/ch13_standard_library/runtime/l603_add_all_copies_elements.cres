@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100
+// Aussage: R-13.100/a, R-13.100/b
+// Erwartet: Ausgabe "1 2 3 4 4 5 6\n3 4\na b\n1 null 2\n2 x\ntrue 9"; Exit-Code 0
+// other darf ein Vektor, ein Abschnitt und ein festes Array sein und bleibt, wie es ist.
+// Bei shared Item ist die Kopie der Verweis: Beide Vektoren zeigen dasselbe Objekt.
+
+class Show {
+public:
+    static string all(Slice<i64> v) {
+        string r = "";
+        for (i64 x : v) {
+            r = r == "" ? x.toString() : r + " " + x.toString();
+        }
+        return r;
+    }
+}
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[] w = [3, 4];
+    i64[2] f = [5, 6];
+    i64[] none = [];
+    v.addAll(w);
+    v.addAll(w[1..2]);
+    v.addAll(f);
+    v.addAll(none);
+    print(Show::all(v));
+    print(Show::all(w));
+    string[] s = [];
+    string[] t = ["a", "b"];
+    s.addAll(t);
+    print(s[0] + " " + s[1]);
+    i64?[] n = [1, null];
+    i64?[] m = [2];
+    n.addAll(m);
+    i64? n1 = n[1];
+    print((n[0] ?? 0).toString() + " " + (n1 == null ? "null" : "Zahl") + " " + (n[2] ?? 0).toString());
+    (i64, string)[] pairs = [];
+    (i64, string)[] source = [(1, "w"), (2, "x")];
+    pairs.addAll(source);
+    print(pairs[1].0.toString() + " " + pairs[1].1);
+    shared Item[] a = [new Item(7)];
+    shared Item[] b = [];
+    b.addAll(a);
+    shared Item same0 = b[0];
+    same0.n = 9;
+    print(same(a[0], b[0]).toString() + " " + a[0].n.toString());
+    return 0;
+}

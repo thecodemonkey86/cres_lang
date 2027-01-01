@@ -1,0 +1,79 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.112
+// Aussage: R-13.110/d
+// Erwartet: Ausgabe "any 2\nall 2\nnone 2\nfirst 1\nfind 3\nany 4\nall 4\nnone 4\nfind 4\ncount 4\nsum 4\nfold 4\nlast 4\nforEach 4\ntoVector 4\npartition 4\nmin 4\nmax 4\nminBy 4\nmaxBy 4\njoin 4\ntoSet 4\ntoMap 4\ngroupBy 4\ncountBy 4\ntoSortedSet 4\nNaN min 3\nNaN max 3"; Exit-Code 0
+// Gezählt werden die gelesenen Elemente von vier. Früh enden nur any, all, none, first und find, und nur, wenn
+// sie entschieden sind; min und max lesen auch nach einem NaN weiter, das ihr Ergebnis schon festlegt.
+
+class Reads {
+    i64 n = 0;
+public:
+    i64 hit(i64 x) mut { n++; return x; }
+    f64 hitF(f64 x) mut { n++; return x; }
+    void show(string name) mut { print($"{name} {n}"); n = 0; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3, 4];
+    Reads r = new Reads();
+    bool a1 = v.seq().map((i64 x) => r.hit(x)).any((i64 x) => x == 2);
+    r.show("any");
+    bool a2 = v.seq().map((i64 x) => r.hit(x)).all((i64 x) => x < 2);
+    r.show("all");
+    bool a3 = v.seq().map((i64 x) => r.hit(x)).none((i64 x) => x == 2);
+    r.show("none");
+    i64? a4 = v.seq().map((i64 x) => r.hit(x)).first();
+    r.show("first");
+    i64? a5 = v.seq().map((i64 x) => r.hit(x)).find((i64 x) => x > 2);
+    r.show("find");
+    // nie entschieden: alle vier
+    bool b1 = v.seq().map((i64 x) => r.hit(x)).any((i64 x) => x > 9);
+    r.show("any");
+    bool b2 = v.seq().map((i64 x) => r.hit(x)).all((i64 x) => x < 9);
+    r.show("all");
+    bool b3 = v.seq().map((i64 x) => r.hit(x)).none((i64 x) => x > 9);
+    r.show("none");
+    i64? b4 = v.seq().map((i64 x) => r.hit(x)).find((i64 x) => x > 9);
+    r.show("find");
+    // alle anderen lesen immer alles
+    i64 c1 = v.seq().map((i64 x) => r.hit(x)).count();
+    r.show("count");
+    i64 c2 = v.seq().map((i64 x) => r.hit(x)).sum();
+    r.show("sum");
+    i64 c3 = v.seq().map((i64 x) => r.hit(x)).fold(0, (i64 s, i64 x) => s + x);
+    r.show("fold");
+    i64? c4 = v.seq().map((i64 x) => r.hit(x)).last();
+    r.show("last");
+    v.seq().map((i64 x) => r.hit(x)).forEach((i64 x) => { });
+    r.show("forEach");
+    i64[] c5 = v.seq().map((i64 x) => r.hit(x)).toVector();
+    r.show("toVector");
+    (i64[] c6, i64[] c7) = v.seq().map((i64 x) => r.hit(x)).partition((i64 x) => x > 2);
+    r.show("partition");
+    i64? d1 = v.seq().map((i64 x) => r.hit(x)).min();
+    r.show("min");
+    i64? d2 = v.seq().map((i64 x) => r.hit(x)).max();
+    r.show("max");
+    i64? d3 = v.seq().map((i64 x) => r.hit(x)).minBy((i64 x) => x);
+    r.show("minBy");
+    i64? d4 = v.seq().map((i64 x) => r.hit(x)).maxBy((i64 x) => x);
+    r.show("maxBy");
+    string d5 = v.seq().map((i64 x) => $"{r.hit(x)}").join(",");
+    r.show("join");
+    i64 e1 = v.seq().map((i64 x) => r.hit(x)).toSet().length();
+    r.show("toSet");
+    i64 e2 = v.seq().map((i64 x) => r.hit(x)).toMap((i64 x) => x, (i64 x) => x).length();
+    r.show("toMap");
+    i64 e3 = v.seq().map((i64 x) => r.hit(x)).groupBy((i64 x) => x % 2).length();
+    r.show("groupBy");
+    i64 e4 = v.seq().map((i64 x) => r.hit(x)).countBy((i64 x) => x % 2).length();
+    r.show("countBy");
+    i64 e5 = v.seq().map((i64 x) => r.hit(x)).toSortedSet().length();
+    r.show("toSortedSet");
+    f64[] f = [f64::NAN, 1.0, 2.0];
+    f64? g1 = f.seq().map((f64 x) => r.hitF(x)).min();
+    r.show($"{g1 ?? 0.0} min");
+    f64? g2 = f.seq().map((f64 x) => r.hitF(x)).max();
+    r.show($"{g2 ?? 0.0} max");
+    return 0;
+}

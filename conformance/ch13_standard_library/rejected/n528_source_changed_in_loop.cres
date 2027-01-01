@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.117
+// Aussage: R-13.117/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Quelle von zip ist bis zum Ende der Schleife geliehen.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[] w = [3, 4];
+    for ((i64 x, i64 y) : v.seq().zip(w)) {
+        w.push(x + y);  // FEHLER
+    }
+    return 0;
+}

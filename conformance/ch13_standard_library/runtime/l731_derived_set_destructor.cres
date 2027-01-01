@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, R-9.13, V-14
+// Aussage: R-13.18/k
+// Erwartet: Ausgabe "base 1 2 end\nbye 2\nbye 1\ncaught\nwhole\nderived 1 2 end\nbase 1 2 end\nbye 2\nbye 1\nend"; Exit-Code 0
+// Der Destruktor sieht alle Elemente, erst danach enden sie von hinten nach vorn. Wirft der Konstruktor der Unterklasse,
+// läuft nur der Destruktor der fertigen Basisklasse, ebenfalls vor den Elementen.
+
+using cres.collections.Set;
+
+class K {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return n; }
+    bool equals(K o) { return n == o.n; }
+    destructor() { print($"bye {n}"); }
+}
+
+class Group : Set<K> {
+public:
+    constructor() { add(new K(1)); }
+    string text() {
+        string s = "";
+        for (K k : this) { s += $"{k.n} "; }
+        return s + "end";
+    }
+    destructor() { print("base " + text()); }
+}
+
+class More : Group {
+public:
+    constructor(bool broken) : base() {
+        add(new K(2));
+        if (broken) { throw new Exception("caught"); }
+    }
+    destructor() { print("derived " + text()); }
+}
+
+i32 main(string[] args) {
+    try {
+        More m = new More(true);
+        print($"{m.length()}");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    {
+        More m = new More(false);
+        print("whole");
+    }
+    print("end");
+    return 0;
+}

@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104
+// Aussage: R-13.104/h
+// Erwartet: Ausgabe "6 0\n1 0 true\n0.6000000000000001"; Exit-Code 0
+// Von links addiert ist 1e16 - 1e16 + 1 gleich 1 und 1 + 1e16 - 1e16 gleich 0; von rechts wäre es umgekehrt.
+// 0.1 + 0.2 + 0.3 ist von links 0.6000000000000001, von rechts 0.6.
+
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    string[] words = ["a", "bb", "ccc"];
+    string[] none = [];
+    print(Iter::sumInt(words, (string s) => s.length).toString() + " "
+          + Iter::sumInt(none, (string s) => s.length).toString());
+    f64[] a = [1.0e16, -1.0e16, 1.0];
+    f64[] b = [1.0, 1.0e16, -1.0e16];
+    f64[] empty = [];
+    print(Iter::sumFloat(a, (f64 x) => x).toString() + " " + Iter::sumFloat(b, (f64 x) => x).toString() + " "
+          + (Iter::sumFloat(empty, (f64 x) => x) == 0.0).toString());
+    f64[] c = [0.1, 0.2, 0.3];
+    print(Iter::sumFloat(c, (f64 x) => x).toString());
+    return 0;
+}

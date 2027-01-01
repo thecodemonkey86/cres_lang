@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.30
+// Aussage: R-13.30/m
+// Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// limit muss mindestens 1 sein.
+using cres.text.Text;
+
+i32 main(string[] args) {
+    print("davor");   // → davor
+    string[] r = Text::splitLimit("a,b", ",", 0);
+    print($"danach {r.length}");
+    return 0;
+}

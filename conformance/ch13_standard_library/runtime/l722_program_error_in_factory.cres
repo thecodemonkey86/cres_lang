@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.33, R-9.14
+// Aussage: R-13.17/v
+// Erwartet: Ausgabe "key 2\n20\nfactory\nkey 3\n1=10 2=20 end 2 false\nkey 2\nkey 1"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Für einen vorhandenen Schlüssel läuft die Factory nicht. Scheitert sie für einen neuen, sieht der finally-Block die
+// Map ohne ihn; der übergebene Schlüssel ist schon freigegeben, und am Ende enden die Einträge wie immer.
+
+using cres.collections.Map;
+
+class Key {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<Key>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return 0; }
+    bool equals(Key o) { return n == o.n; }
+    destructor() { print($"key {n}"); }
+}
+
+class Show {
+public:
+    static i64 broken() {
+        print("factory");
+        fail("factory");
+    }
+    static bool has(Map<Key, i64> m, i64 n) {
+        for ((Key k, i64 v) : m) {
+            if (k.n == n) { return true; }
+        }
+        return false;
+    }
+}
+
+i32 main(string[] args) {
+    Map<Key, i64> m = new Map<Key, i64>();
+    m.put(new Key(1), 10);
+    m.put(new Key(2), 20);
+    i64 old = m.getOrPut(new Key(2), () => Show::broken());
+    print($"{old}");
+    try {
+        discard m.getOrPut(new Key(3), () => Show::broken());
+    } finally {
+        string s = "";
+        for ((Key k, i64 v) : m) { s += $"{k.n}={v} "; }
+        print($"{s}end {m.length()} {Show::has(m, 3)}");
+    }
+    print("not reached");
+    return 0;
+}

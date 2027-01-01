@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109, R-6.16
+// Aussage: R-13.109/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Hinter ?. könnte die Quelle fehlen; ohne Endoperation ist die Kette auch hier ein Fehler.
+
+class Store {
+public:
+    i64[] items = [1, 2];
+}
+
+class Help {
+public:
+    static Store? find(bool there) {
+        if (there) { return new Store(); }
+        return null;
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 x : Help::find(true)?.items.seq()) {  // FEHLER
+        print($"{x}");
+    }
+    return 0;
+}

@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-10.7
+// Aussage: R-13.110/s
+// Erwartet: Ausgabe "51,73\n1\n4"; Exit-Code 0
+// Was ein Lambda erfasst, leiht es nur für seinen eigenen Aufruf (F-101 (a)): Eine Stufe darf zählen und die
+// nächste den laufenden Wert lesen. Das Argument einer späteren Stufe liest den Wert vor dem ersten Element.
+
+i32 main(string[] args) {
+    i64[] v = [5, 6, 7];
+    i64 n = 0;
+    print(v.seq().filter((i64 x) => { n++; return x != 6; }).map((i64 x) => $"{x}{n}").join(","));
+    n = 1;
+    i64 k = v.seq().filter((i64 x) => { n++; return true; }).sorted().take(n).count();
+    print($"{k}");
+    print($"{n}");
+    return 0;
+}

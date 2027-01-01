@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/m
+// Erwartet: Ausgabe "3 0 5\n0\n2\n700 true\nstop 5"; Exit-Code 0
+// Das Ergebnis ist die Zahl der Elemente am Anfang, für die pred wahr ist, am Vektor und an einem Bereich davon.
+// Von 1000 Elementen prüft die Suche nur logarithmisch viele; 40 ist eine großzügige Grenze dafür.
+
+class Find {
+public:
+    static i64 below(Slice<i64> v, i64 limit) {
+        return v.partitionPoint((i64 x) => x < limit);
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 3, 5, 7, 9];
+    i64 some = v.partitionPoint((i64 x) => x < 6);
+    i64 none = v.partitionPoint((i64 x) => x < 0);
+    i64 all = v.partitionPoint((i64 x) => x < 100);
+    print($"{some} {none} {all}");
+    i64[] empty = [];
+    i64 nothing = empty.partitionPoint((i64 x) => true);
+    print($"{nothing}");
+    print($"{Find::below(v[1..4], 6)}");
+
+    i64[] big = [];
+    for (i64 i = 0; i < 1000; i++) { big.push(i); }
+    i64 calls = 0;
+    i64 at = big.partitionPoint((i64 x) => { calls++; return x < 700; });
+    print($"{at} {calls < 40}");
+
+    try {
+        i64 never = v.partitionPoint((i64 x) => {
+            if (x < 100) { throw new Exception("stop"); }
+            return true;
+        });
+        print($"{never}");
+    } catch (Exception e) {
+        print($"{e.message} {v.length}");
+    }
+    return 0;
+}

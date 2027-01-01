@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-8.15, R-13.123
+// Aussage: R-13.123/e
+// Erwartet: keine Fehler
+// peek() liefert einen Borrow und ist nicht nodiscard, anders als length() und isEmpty(); ebenso bei pop().
+using cres.collections.PriorityQueue;
+
+i32 main(string[] args) {
+    PriorityQueue<i64> q = new PriorityQueue<i64>();
+    q.push(1);
+    discard q.pop();
+    discard q.peek();
+    return 0;
+}

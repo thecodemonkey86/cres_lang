@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Aussage: R-13.112/k
+// Erwartet: Ausgabe "kccc\nka\nkbb\nkb\nkddd\na\nccc\na\nccc\na\nddd\nnull\nnull\n1\n1\nNaN\nNaN\n5\n5\n5\n5\n4\nnull"; Exit-Code 0
+// `minBy` und `maxBy` rufen `key` je Element einmal und nehmen von gleichen Schlüsseln das erste Element, auch bei
+// `maxBy`, bei lauter NaN und bei `0.0` neben `-0.0`; sie stimmen mit `sortedBy(k).first()` und
+// `sortedByDescending(k).first()` überein (NaN hinter allen Zahlen).
+
+class Show {
+public:
+    static string text(string? x) { return x ?? "null"; }
+    static string whole(i64? x) { if (x == null) { return "null"; } return x.toString(); }
+    static string real(f64? x) { if (x == null) { return "null"; } return x.toString(); }
+    static i64 key(string s) { print($"k{s}"); return s.length; }
+}
+
+i32 main(string[] args) {
+    string[] w = ["ccc", "a", "bb", "b", "ddd"];
+    print(Show::text(w.seq().minBy((string s) => Show::key(s))));
+    print(Show::text(w.seq().maxBy((string s) => s.length)));
+    print(Show::text(w.seq().sortedBy((string s) => s.length).first()));
+    print(Show::text(w.seq().sortedByDescending((string s) => s.length).first()));
+    print(Show::text(w.seq().minBy((string s) => (s.length, s))));      // Tupel als Schlüssel
+    print(Show::text(w.seq().maxBy((string s) => (s.length, s))));
+    string[] none = [];
+    print(Show::text(none.seq().minBy((string s) => s.length)));
+    print(Show::text(none.seq().maxBy((string s) => s.length)));
+
+    f64[] f = [f64::NAN, 2.0, 1.0];
+    print(Show::real(f.seq().minBy((f64 x) => x)));
+    print(Show::real(f.seq().sortedBy((f64 x) => x).first()));
+    print(Show::real(f.seq().maxBy((f64 x) => x)));
+    print(Show::real(f.seq().sortedByDescending((f64 x) => x).first()));
+
+    i64[] n = [5, 6];
+    print(Show::whole(n.seq().minBy((i64 x) => f64::NAN)));
+    print(Show::whole(n.seq().maxBy((i64 x) => f64::NAN)));
+    print(Show::whole(n.seq().minBy((i64 x) => x == 5 ? 0.0 : -0.0)));
+    print(Show::whole(n.seq().maxBy((i64 x) => x == 5 ? -0.0 : 0.0)));
+
+    i64?[] q = [null, 4];       // das Element mit dem größten Schlüssel ist null
+    print(Show::whole(q.seq().minBy((i64? x) => x ?? 9)));
+    print(Show::whole(q.seq().maxBy((i64? x) => x ?? 9)));
+    return 0;
+}

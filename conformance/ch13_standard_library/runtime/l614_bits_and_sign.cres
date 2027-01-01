@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/h, R-13.101/i
+// Erwartet: Ausgabe "8 0 0\n0 8 8\n1 15 0\n0 32 32\n1 23 40\n1 0 7\n2 28 2\n1 0 63\n0 64 64\n-1 0 1\n-1 1 0"; Exit-Code 0
+// Gezählt wird in der Breite des Typs: -1 hat als i8 acht gesetzte Bits, 2^40 als i64 23 Nullbits darüber und 40 darunter.
+// sign hat den Typ des Werts.
+
+class Show {
+public:
+    static string bits(i32 p, i32 l, i32 t) { return p.toString() + " " + l.toString() + " " + t.toString(); }
+}
+
+i32 main(string[] args) {
+    i8 a = -1;
+    i8 b = 0;
+    i16 c = 1;
+    i32 d = 0;
+    i64 e = 1099511627776;
+    ui8 f = 128;
+    ui32 g = 12;
+    i64 h = i64::MIN;
+    ui64 i = 0;
+    print(Show::bits(a.popCount(), a.leadingZeros(), a.trailingZeros()));
+    print(Show::bits(b.popCount(), b.leadingZeros(), b.trailingZeros()));
+    print(Show::bits(c.popCount(), c.leadingZeros(), c.trailingZeros()));
+    print(Show::bits(d.popCount(), d.leadingZeros(), d.trailingZeros()));
+    print(Show::bits(e.popCount(), e.leadingZeros(), e.trailingZeros()));
+    print(Show::bits(f.popCount(), f.leadingZeros(), f.trailingZeros()));
+    print(Show::bits(g.popCount(), g.leadingZeros(), g.trailingZeros()));
+    print(Show::bits(h.popCount(), h.leadingZeros(), h.trailingZeros()));
+    print(Show::bits(i.popCount(), i.leadingZeros(), i.trailingZeros()));
+    i8 minus = a.sign();
+    i8 none = b.sign();
+    i64 plus = e.sign();
+    print(minus.toString() + " " + none.toString() + " " + plus.toString());
+    i64 lowest = h.sign();
+    ui8 big = f.sign();
+    ui64 nothing = i.sign();
+    print(lowest.toString() + " " + big.toString() + " " + nothing.toString());
+    return 0;
+}

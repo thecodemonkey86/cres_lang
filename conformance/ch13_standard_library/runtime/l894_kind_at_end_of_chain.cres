@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113, R-13.111
+// Aussage: R-13.113/c
+// Erwartet: Ausgabe "2\n4\n5\nb7\nb7\n1\nend\nfree 7\nfree 1\nfree 2\nfree 3\nfree 4\nfree 5"; Exit-Code 0
+// Was x besitzt, entscheidet das Ende der Kette: Nach concat mit zwei eigenen Seiten, mit map in der inneren Kette und
+// hinter filter lässt x sich verschieben. Ein map vor flatMap macht x nicht zum Besitzer: kept bleibt unberührt.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+i32 main(string[] args) {
+    Item[] all = [];
+    Item[] kept = [new Item(7)];
+    for (Item x : Seq::range(1, 2).map((i64 i) => new Item(i)).concat(Seq::range(2, 3).map((i64 i) => new Item(i)))) {
+        all.push(x);
+    }
+    print($"{all.length}");
+    for (Item x : Seq::range(3, 5).flatMap((i64 i) => Seq::range(i, i + 1).map((i64 k) => new Item(k)))) {
+        all.push(x);
+    }
+    print($"{all.length}");
+    for (Item x : Seq::range(5, 6).map((i64 i) => new Item(i)).filter((Item i) => i.n > 0).reversed()) {
+        all.push(x);
+    }
+    print($"{all.length}");
+    for (Item x : Seq::range(0, 2).map((i64 i) => i + 1).flatMap((i64 i) => kept)) {
+        print($"b{x.n}");
+    }
+    print($"{kept.length}");
+    print("end");
+    return 0;
+}

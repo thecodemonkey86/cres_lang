@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.32, R-9.2
+// Aussage: R-13.32/i
+// Erwartet: Ausgabe "2"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Ein Cursor außerhalb der Deque ist ein Programmfehler, hier gleich length.
+
+using cres.collections.Deque;
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    d.pushBack(2);
+    d.pushFront(1);
+    print($"{d.at(1)}");
+    print($"{d.at(2)}");
+    return 0;
+}

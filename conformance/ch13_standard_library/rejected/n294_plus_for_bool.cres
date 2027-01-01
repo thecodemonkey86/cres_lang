@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/m, R-13.115/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das + gibt es nur an Zahlen.
+
+i32 main(string[] args) {
+    bool flag = true;
+    print($"{flag:+6}");    // FEHLER
+    return 0;
+}

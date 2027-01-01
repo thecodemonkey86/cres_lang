@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/v, R-13.103/w
+// Erwartet: Ausgabe "false true\nIOException true\nIOException true\nIOException true\nIOException false\nIOException IOException true\nfalse"; Exit-Code 0
+// Das leere a/b verschwindet, a bleibt, obwohl es dadurch leer ist. Ein Verzeichnis mit einem leeren Verzeichnis darin,
+// eine Datei, ein Verzeichnis mit einer Datei, ein fehlender, ein leerer und ein Pfad mit NUL werfen und ändern nichts.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Try {
+public:
+    static string remove(string path) {
+        string r = "entfernt";
+        try {
+            Dir::remove(path);
+        } catch (IOException e) {
+            r = "IOException";
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    Dir::create("a/b");
+    Dir::remove("a/b");
+    print(Dir::exists("a/b").toString() + " " + Dir::exists("a").toString());
+    Dir::create("a/c");
+    print(Try::remove("a") + " " + Dir::exists("a/c").toString());
+    Dir::remove("a/c");
+    File::writeText("a/f.txt", "x");
+    print(Try::remove("a/f.txt") + " " + File::exists("a/f.txt").toString());
+    print(Try::remove("a") + " " + File::exists("a/f.txt").toString());
+    print(Try::remove("a/fehlt") + " " + Dir::exists("a/fehlt").toString());
+    File::delete("a/f.txt");
+    print(Try::remove("") + " " + Try::remove("a\0") + " " + Dir::exists("a").toString());
+    Dir::remove("a");
+    print(Dir::exists("a").toString());
+    return 0;
+}

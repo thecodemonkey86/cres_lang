@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Breite ist höchstens 999.
+
+i32 main(string[] args) {
+    i32 n = 42;
+    print($"{n:1000}");    // FEHLER
+    return 0;
+}

@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.58
+// Aussage: R-13.58/d, R-13.58/j
+// Erwartet: Ausgabe "[] [Zg] [Zm8] [Zm9v] [Zm9vYg] [Zm9vYmE]\n[Zg==] [Zm8=] [Zm9v]\nf f fo fo foo\nEncodingException EncodingException\nEncodingException EncodingException\nEncodingException EncodingException"; Exit-Code 0
+// encodeUrl füllt nie auf: 1, 2, 4 und 5 Bytes ergeben 2, 3, 6 und 7 Zeichen; encode füllt auf. decodeUrl nimmt
+// keine oder die genau passende Zahl von = an und lehnt jede andere ab: zu wenige, zu viele und = nach einer
+// vollen Gruppe.
+using cres.encoding.Base64;
+using cres.encoding.EncodingException;
+
+class Url {
+public:
+    static string encoded(string s) { return "[" + Base64::encodeUrl(s.bytes()) + "]"; }
+    static string standard(string s) { return "[" + Base64::encode(s.bytes()) + "]"; }
+    static string decoded(string s) {
+        try {
+            return string::fromUtf8(Base64::decodeUrl(s));
+        } catch (EncodingException e) {
+            return "EncodingException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Url::encoded("") + " " + Url::encoded("f") + " " + Url::encoded("fo") + " " + Url::encoded("foo") + " "
+        + Url::encoded("foob") + " " + Url::encoded("fooba"));
+    print(Url::standard("f") + " " + Url::standard("fo") + " " + Url::standard("foo"));
+    print(Url::decoded("Zg") + " " + Url::decoded("Zg==") + " " + Url::decoded("Zm8") + " " + Url::decoded("Zm8=") + " "
+        + Url::decoded("Zm9v"));
+    print(Url::decoded("Zg=") + " " + Url::decoded("Zg==="));
+    print(Url::decoded("Zm8==") + " " + Url::decoded("Zm9v="));
+    print(Url::decoded("Zm9v====") + " " + Url::decoded("="));
+    return 0;
+}

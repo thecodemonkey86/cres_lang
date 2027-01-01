@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-13.111
+// Aussage: R-13.111/aj
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Parameter shared T übernimmt kein eigenes Element, auch nicht in forEach (F-107 (a)). Geteilt wird mit own
+// und einer Zuweisung an ein geteiltes Ziel oder in der Schleife.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    shared Item[] all = [];
+    for (shared Item i : Seq::range(0, 2).map((i64 x) => new Item(x))) { all.push(i); }
+    Seq::range(0, 2).map((i64 x) => new Item(x)).forEach((own Item i) => { shared Item s = i; all.push(s); });
+    Seq::range(0, 2).map((i64 x) => new Item(x)).forEach((shared Item i) => all.push(i));  // FEHLER
+    print($"{all.length}");
+    return 0;
+}

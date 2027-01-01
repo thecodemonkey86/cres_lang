@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11
+// Aussage: R-13.11/i, R-13.11/n, R-13.11/c
+// Erwartet: Ausgabe "23\n29"; Exit-Code 0
+// Was keine Zahl in der Schreibweise der Literale ist: parse wirft FormatException, deren Meldung den ganzen Text enthält,
+// und tryParse liefert null. Ausgegeben wird die Zahl der Texte, bei denen beides stimmt; die Listen haben 23 und 29 Einträge.
+
+class Check {
+public:
+    static i64 integers(string[] texts) {
+        i64 good = 0;
+        for (string t : texts) {
+            try {
+                print("accepted: [" + t + "] " + i32::parse(t).toString());
+            } catch (FormatException e) {
+                if (e.message.contains(t) && i32::tryParse(t) == null) {
+                    good++;
+                } else {
+                    print("wrong: [" + t + "]");
+                }
+            }
+        }
+        return good;
+    }
+
+    static i64 floats(string[] texts) {
+        i64 good = 0;
+        for (string t : texts) {
+            try {
+                print("accepted: [" + t + "] " + f64::parse(t).toString());
+            } catch (FormatException e) {
+                if (e.message.contains(t) && f64::tryParse(t) == null) {
+                    good++;
+                } else {
+                    print("wrong: [" + t + "]");
+                }
+            }
+        }
+        return good;
+    }
+}
+
+i32 main(string[] args) {
+    string[] integers = [
+        "", " ", " 1", "1 ", "\t1", "1\n", "+1", "1_000",
+        "0x1_F", "1\0", "\01", "\0", "0X1F", "0x", "-", "--1",
+        "- 1", "1a", "FF", "x", "1.0", "1-", "\u{663}"
+    ];
+    print(Check::integers(integers).toString());
+
+    string[] floats = [
+        "", " ", " 1.5", "1.5 ", "+1.5", "+Infinity", "1_0.5", "1.5\0",
+        "1e10", "1.", ".5", "1.e5", "1.5e", "1.5e+", "1.5e1.0", "0X10",
+        "0x", "0x1.8", "inf", "nan", "infinity", "NAN", "Infinit", "NaN ",
+        "-", "--1.5", "1,5", "1.5f", "\u{663}.\u{663}"
+    ];
+    print(Check::floats(floats).toString());
+    return 0;
+}

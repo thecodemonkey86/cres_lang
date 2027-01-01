@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15
+// Aussage: R-13.15/j, R-13.15/k, R-13.15/o
+// Erwartet: Ausgabe "00042 -0042 +0042 -0001.5\n42 -42 000 -000\n[  NaN][  Infinity][   ]\n+5 -5 +0 -0\n+Infinity -Infinity NaN\n++5 +"; Exit-Code 0
+// padZero füllt hinter einem Vorzeichen mit Nullen auf; NaN, Infinity und der leere Text beginnen nicht mit einer Ziffer und bekommen Leerzeichen.
+// forceSign setzt + vor alles, was nicht mit - beginnt, außer vor NaN.
+
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    print(Fmt::padZero("42", 5) + " " + Fmt::padZero("-42", 5) + " " + Fmt::padZero("+42", 5) + " " + Fmt::padZero("-1.5", 7));
+    print(Fmt::padZero("42", 2) + " " + Fmt::padZero("-42", 3) + " " + Fmt::padZero("0", 3) + " " + Fmt::padZero("-0", 4));
+    print("[" + Fmt::padZero("NaN", 5) + "][" + Fmt::padZero("Infinity", 10) + "][" + Fmt::padZero("", 3) + "]");
+
+    print(Fmt::forceSign("5") + " " + Fmt::forceSign("-5") + " " + Fmt::forceSign("0") + " " + Fmt::forceSign("-0"));
+    print(Fmt::forceSign("Infinity") + " " + Fmt::forceSign("-Infinity") + " " + Fmt::forceSign("NaN"));
+    print(Fmt::forceSign("+5") + " " + Fmt::forceSign(""));
+    return 0;
+}

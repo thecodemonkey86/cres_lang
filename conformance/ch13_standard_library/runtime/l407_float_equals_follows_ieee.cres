@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-4.17, R-13.26
+// Aussage: R-13.6/j
+// Erwartet: Ausgabe "false true true\nfalse false true\nfalse false true\ntrue true false\ntrue true false\nfalse true\nfalse true\nfalse false true"; Exit-Code 0
+// equals von f64 und f32 hält zwei NaN für ungleich und -0.0 für gleich 0.0, wie == an Zahlen: im
+// generischen Rumpf mit a.equals(b), == und !=, in Vectors::equals, im Mixin-Typ und im Tupel.
+using cres.collections.Vectors;
+
+class Check {
+public:
+    static string eq<T : Equatable<T>>(T a, T b) { return $"{a.equals(b)} {a == b} {a != b}"; }
+}
+
+i32 main(string[] args) {
+    f64 nan = f64::NAN;
+    f64 zero = 0.0;
+    f64 minus = -0.0;
+    print($"{nan == nan} {nan != nan} {zero == minus}");
+    print(Check::eq(nan, nan));
+    f32 nan32 = f32::NAN;
+    f32 zero32 = 0.0;
+    f32 minus32 = -0.0;
+    print(Check::eq(nan32, nan32));
+    print(Check::eq(zero, minus));
+    print(Check::eq(zero32, minus32));
+    f64[] a = [1.0, nan];
+    f64[] b = [1.0, nan];
+    f64[] c = [1.0, zero];
+    f64[] d = [1.0, minus];
+    print($"{Vectors::equals(a, b)} {Vectors::equals(c, d)}");
+    Equatable<f64> e = nan;
+    Equatable<f64> z = zero;
+    print($"{e.equals(nan)} {z.equals(minus)}");
+    (f64, i64) t = (nan, 1);
+    print(Check::eq(t, t));
+    return 0;
+}

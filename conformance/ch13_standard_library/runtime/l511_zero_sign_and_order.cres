@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.115, R-13.15
+// Aussage: R-13.115/e, R-13.115/h, R-13.115/k, R-13.115/l
+// Erwartet: Ausgabe "[00042][-0042][000][007][-42][42]\n[0018446744073709551615][-009223372036854775808]\n[+42][-42][+0][+0042][-0042][  +42][+42  ]\n[+3.14159][-0][NaN][+Infinity][-Infinity]\n[3.14    ][    3.14][00003.14][+0003.14][+3.14   ]\n[-0.00][-000.00][-0003.14][  NaN][NaN  ]"; Exit-Code 0
+// 0 füllt hinter dem Vorzeichen mit Nullen auf, + setzt ein Vorzeichen vor alles, was nicht mit - beginnt, außer vor NaN.
+// Zuerst entsteht der Text, dann wirkt +, zuletzt das Auffüllen; eine 0 am Anfang gehört nie zur Breite.
+
+i32 main(string[] args) {
+    i32 n = 42;
+    i32 m = -42;
+    i32 zero = 0;
+    i32 seven = 7;
+    print($"[{n:05}][{m:05}][{zero:03}][{seven:03}][{m:02}][{n:01}]");
+    print($"[{ui64::MAX:022}][{i64::MIN:022}]");
+    print($"[{n:+}][{m:+}][{zero:+}][{n:+05}][{m:+05}][{n:+5}][{n:-+5}]");
+
+    f64 x = 3.14159;
+    f64 minusZero = -0.0;
+    f64 nan = f64::NAN;
+    f64 infinite = f64::INFINITY;
+    print($"[{x:+}][{minusZero:+}][{nan:+}][{infinite:+}][{f64::NEGATIVE_INFINITY:+}]");
+    print($"[{x:-8.2}][{x:8.2}][{x:08.2}][{x:+08.2}][{x:-+8.2}]");
+    f64 small = -0.001;
+    f64 bigger = -3.14159;
+    print($"[{small:+.2}][{small:+07.2}][{bigger:08.2}][{nan:+5}][{nan:-+5}]");
+    return 0;
+}

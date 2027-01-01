@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.16
+// Aussage: R-13.111/u
+// Erwartet: Ausgabe "sortBy 1?3 1?2 2?3 2?1 1?1\nsortedDescending 1?2 1?3 1?1 2?1 2?3\nsortedByDescending 1?2 1?3 1?1 2?1 2?3"; Exit-Code 0
+// a?b ist ein Aufruf a.compareTo(b), über 3, 1, 2, 1. Welche Paare eine absteigende Stufe vergleicht, ist nicht
+// zugesagt (R-12.5), es sind aber in allen Laufzeiten und beiden Modi dieselben.
+
+class Log {
+    string text = "";
+public:
+    void add(string s) mut { text += " " + s; }
+    void flush(string name) mut { print(name + text); text = ""; }
+}
+
+class K {
+    import Comparable<K>;
+    i64 n;
+    shared Log log;
+public:
+    constructor(i64 n, shared Log log) {
+        this.n = n;
+        this.log = log;
+    }
+    nodiscard bool equals(K other) { return n == other.n; }
+    nodiscard i32 compareTo(K other) {
+        shared Log l = log;
+        l.add($"{n}?{other.n}");
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+}
+
+class Help {
+public:
+    static K[] keys(shared Log log) {
+        return [new K(3, log), new K(1, log), new K(2, log), new K(1, log)];
+    }
+}
+
+i32 main(string[] args) {
+    shared Log log = new Log();
+    i64[] v = [3, 1, 2, 1];
+    K[] ks = Help::keys(log);
+    K[] b = Help::keys(log);
+    b.sortBy((K x, K y) => y.compareTo(x));
+    log.flush("sortBy");
+    i64 n1 = ks.seq().sortedDescending().count();
+    log.flush("sortedDescending");
+    i64 n2 = v.seq().sortedByDescending((i64 x) => new K(x, log)).count();
+    log.flush("sortedByDescending");
+    return 0;
+}

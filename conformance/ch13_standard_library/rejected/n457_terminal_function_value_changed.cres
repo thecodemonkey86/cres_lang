@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-5.17, R-13.110
+// Aussage: R-13.110/q
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// p steht als Argument der Endoperation und ist bis zum Ende der Kette geliehen; das Lambda davor liefe
+// dazwischen. Nach der Kette darf p neu gesetzt werden.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    Func<i64, bool> p = own (i64 a) => a > 1;
+    bool first = v.seq().map((i64 x) => x + 1).any(p);
+    p = own (i64 a) => a > 2;
+    bool second = v.seq().map((i64 x) => { p = own (i64 a) => a > 5; return x; }).any(p);  // FEHLER
+    print($"{first} {second}");
+    return 0;
+}

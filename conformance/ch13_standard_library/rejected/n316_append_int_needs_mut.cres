@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.98
+// Aussage: R-13.98/q
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// appendInt ist eine mut-Methode wie append. b ist in all nur lesend geliehen; in more mit mut ist der Aufruf erlaubt.
+
+using cres.text.StringBuilder;
+
+class Write {
+public:
+    static void more(mut StringBuilder b) {
+        b.appendInt(1);
+    }
+    static void all(StringBuilder b) {
+        b.appendInt(2);  // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    Write::more(mut b);
+    Write::all(b);
+    return 0;
+}

@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.2, R-13.6, R-4.24
+// Aussage: R-13.6/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// a == b ruft a.equals(b) auf; an einem Wert, der null sein kann, geht das nicht.
+class Point {
+    import Equatable<Point>;
+public:
+    bool equals(Point other) { return true; }
+    static Point? find(bool found) {
+        if (found) { return new Point(); }
+        return null;
+    }
+}
+
+i32 main(string[] args) {
+    Point? a = Point::find(true);
+    Point b = new Point();
+    bool equal = a == b;  // FEHLER
+    return 0;
+}

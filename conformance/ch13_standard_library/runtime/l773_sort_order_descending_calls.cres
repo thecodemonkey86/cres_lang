@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26, R-13.16
+// Aussage: R-13.26/s
+// Erwartet: Ausgabe "4-3 2-1 4-1 4-2 1-0 2-0 4-0\n1 2 0 4 3\n4<5 2<1 4<1 4<2 1<3 2<3 4<3\ntrue"; Exit-Code 0
+// Schlüssel 3 1 2 5 4, absteigend. Welche Paare verglichen werden, ist nicht zugesagt (R-12.5), es ist aber in allen Laufzeiten und
+// beiden Modi gleich.
+using cres.collections.Vectors;
+
+class Trace {
+public:
+    string text = "";
+}
+
+class Num {
+    import Comparable<Num>;
+public:
+    i64 k;
+    shared Trace trace;
+
+    constructor(i64 k, shared Trace trace) {
+        this.k = k;
+        this.trace = trace;
+    }
+
+    bool equals(Num o) { return k == o.k; }
+
+    i32 compareTo(Num o) {
+        shared Trace t = trace;
+        t.text += $"{k}<{o.k} ";
+        return Vectors::compare(k, o.k);
+    }
+}
+
+class Demo {
+public:
+    static string list(Slice<i64> v) {
+        string s = "";
+        for (i64 x : v) {
+            s += $"{x} ";
+        }
+        return s.trim();
+    }
+}
+
+i32 main(string[] args) {
+    i64[] keys = [3, 1, 2, 5, 4];
+    string down = "";
+    i64[] reverse = Vectors::sortOrderWith(5, (i64 x, i64 y) => {
+        down += $"{x}-{y} ";
+        return Vectors::compare(keys[x], keys[y]);
+    }, true);
+    print(down.trim());
+    print(Demo::list(reverse));
+
+    shared Trace trace = new Trace();
+    Num[] nums = keys.seq().map((i64 k) => new Num(k, trace)).toVector();
+    i64[] f = Vectors::sortOrder(nums, true);
+    print(trace.text.trim());
+    print($"{Vectors::equals(f, reverse)}");
+    return 0;
+}

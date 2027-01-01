@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.118, R-13.126
+// Aussage: R-13.111/z, R-13.111/ab, R-13.111/ac, R-13.111/ae, R-13.111/af, R-13.111/ag
+// Erwartet: Ausgabe "3\n2\n2\n4\n2\n2\n2\n2\n2\n2\n2\ne1\nfree 1\ne7\ne1\nfree 1\ne2\nfree 2\nend\nfree 7"; Exit-Code 0
+// Ein eigener Wert lässt sich am Ende der Kette ohne Kopie in einen Vektor verschieben (Item ist nicht
+// kopierbar). Einer, den concat oder unpack nur als Borrow weitergibt, endet mit seinem Durchlauf.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+class Help {
+public:
+    static void show(i64 n) { print($"{n}"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    i64[] w = [4, 5];
+    // nach map und mapNotNull
+    Item[] a = v.seq().map((i64 x) => new Item(x)).toVector();
+    Help::show(a.length);
+    Item[] b = v.seq().mapNotNull((i64 x) => x > 1 ? new Item(x) : null).toVector();
+    Help::show(b.length);
+    // nach flatMap mit map in der inneren Kette
+    Item[] c = w.seq().flatMap((i64 x) => Seq::range(x, x + 1).map((i64 y) => new Item(y))).toVector();
+    Help::show(c.length);
+    // nach concat mit zwei eigenen Seiten
+    Item[] d = w.seq().map((i64 x) => new Item(x)).concat(w.seq().map((i64 x) => new Item(x))).toVector();
+    Help::show(d.length);
+    // die Teile von enumerate und zip
+    (i64, Item)[] e = w.seq().map((i64 x) => new Item(x)).enumerate().toVector();
+    Help::show(e.length);
+    (Item, Item)[] f = w.seq().map((i64 x) => new Item(x)).zip(v.seq().map((i64 x) => new Item(x))).toVector();
+    Help::show(f.length);
+    // distinctBy und sammelnde Stufen behalten die Art
+    Item[] g = w.seq().map((i64 x) => new Item(x)).distinctBy((Item i) => i.n).toVector();
+    Help::show(g.length);
+    Item[] h = w.seq().map((i64 x) => new Item(x)).reversed().toVector();
+    Help::show(h.length);
+    Item[] k = w.seq().map((i64 x) => new Item(x)).sortedBy((Item i) => i.n).toVector();
+    Help::show(k.length);
+    // eine Kopie ist nach der Stufe ein eigener Wert, ein Borrow auf die Quelle bleibt einer
+    i64[] m = w.seq().reversed().toVector();
+    Help::show(m.length);
+    i64 n = a[..2].seq().reversed().filter((Item i) => i.n > 0).count();
+    Help::show(n);
+
+    // ein eigener Wert neben einer geliehenen Seite: freigegeben am Ende seines Durchlaufs
+    Box[] kept = [new Box(7)];
+    Seq::range(1, 2).map((i64 x) => new Box(x)).concat(kept).forEach((Box x) => print($"e{x.n}"));
+    // das eigene Tupel endet nach seinem Durchlauf
+    Seq::range(1, 3).map((i64 x) => (x, new Box(x))).unpack().forEach((i64 x, Box y) => print($"e{y.n}"));
+    print("end");
+    return 0;
+}

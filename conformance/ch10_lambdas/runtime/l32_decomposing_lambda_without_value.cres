@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.19, R-10.3, R-10.5
+// Erwartet: Ausgabe "1 2\n3\n1 2\n5 6\n7"; Exit-Code 0
+// Ein Ausdruck ohne Wert als Rumpf eines Lambdas, das seinen Parameter zerlegt: mit genanntem und mit abgeleitetem
+// Ergebnistyp, daneben eines mit Wert.
+
+class Run {
+public:
+    static void pair(Func<(i64, i64), void> f) { f((1, 2)); }
+    static i64 value(Func<(i64, i64), i64> f) { return f((1, 2)); }
+}
+
+i32 main(string[] args) {
+    Run::pair(((i64 a, i64 b)) => print($"{a} {b}"));
+    print($"{Run::value(((i64 a, i64 b)) => a + b)}");
+    var show = own ((i64 a, i64 b)) => print($"{a} {b}");
+    Run::pair(show);
+    show((5, 6));
+    var sum = own ((i64 a, i64 b)) => a + b;
+    print($"{sum((3, 4))}");
+    return 0;
+}

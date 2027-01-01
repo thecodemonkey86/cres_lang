@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12
+// Aussage: R-13.12/a
+// Erwartet: Ausgabe "97 L---l\n90 L--U-\n53 -D---\n95 -----\n32 --W--\n9 --W--\n10 --W--\n13 --W--\n0 -----\n28 -----\n133 --W--\n160 --W--\n8203 -----\n8232 --W--\n12288 --W--\n65279 -----\n170 L---l\n178 -----\n223 L---l\n453 L----\n688 L---l\n769 -----\n837 L---l\n1635 -D---\n8544 L--U-\n9398 L--U-\n19968 L----\n119808 L--U-\n120782 -D---"; Exit-Code 0
+// Die fünf Eigenschaften nach Alphabetic, Nd, White_Space, Uppercase und Lowercase, nicht nach der Art des Zeichens:
+// U+2160 und U+24B6 sind alphabetisch und groß, U+00AA und U+0345 klein, U+00B2 ist keine Dezimalziffer, U+001C und U+200B sind kein Leerraum.
+
+class Show {
+public:
+    // L Buchstabe, D Dezimalziffer, W Leerraum, U groß, l klein
+    static string flags(char c) {
+        string out = $"{cast<i64>(c)} ";
+        out = out + (c.isLetter() ? "L" : "-");
+        out = out + (c.isDigit() ? "D" : "-");
+        out = out + (c.isWhitespace() ? "W" : "-");
+        out = out + (c.isUpper() ? "U" : "-");
+        out = out + (c.isLower() ? "l" : "-");
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    char[] chars = [
+        'a', 'Z', '5', '_', ' ', '\t', '\n', '\r',
+        '\0', '\u{1C}', '\u{85}', '\u{A0}', '\u{200B}', '\u{2028}', '\u{3000}', '\u{FEFF}',
+        '\u{AA}', '\u{B2}', '\u{DF}', '\u{1C5}', '\u{2B0}', '\u{301}', '\u{345}', '\u{663}',
+        '\u{2160}', '\u{24B6}', '\u{4E00}', '\u{1D400}', '\u{1D7CE}'
+    ];
+    for (char c : chars) {
+        print(Show::flags(c));
+    }
+    return 0;
+}

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.98
+// Aussage: R-13.98/q
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// appendFloat ist eine mut-Methode wie append. Eine ref-Variable leiht lesend; über b selbst ist der Aufruf erlaubt.
+
+using cres.text.StringBuilder;
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    b.appendFloat(0.5);
+    ref StringBuilder r = b;
+    print(r.toString());
+    r.appendFloat(0.5);  // FEHLER
+    return 0;
+}

@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.16
+// Aussage: R-13.111/u
+// Erwartet: Ausgabe "sort 3?1 2?1 1?1 3?1 3?2\nsorted 3?1 2?1 1?1 3?1 3?2\nsortedBy 3?1 2?1 1?1 3?1 3?2\nsortBy 3:1 2:1 1:1 3:1 3:2\nsortedWith 3:1 2:1 1:1 3:1 3:2"; Exit-Code 0
+// a?b ist ein Aufruf a.compareTo(b), a:b einer von cmp(a, b), über 3, 1, 2, 1. Die Folge ist die von sort und
+// sortBy: Läufe der Länge 1, dann 2, der linke Lauf ist Empfänger und erstes Argument (R-13.16).
+
+class Log {
+    string text = "";
+public:
+    void add(string s) mut { text += " " + s; }
+    void flush(string name) mut { print(name + text); text = ""; }
+}
+
+class K {
+    import Comparable<K>;
+    i64 n;
+    shared Log log;
+public:
+    constructor(i64 n, shared Log log) {
+        this.n = n;
+        this.log = log;
+    }
+    nodiscard bool equals(K other) { return n == other.n; }
+    nodiscard i32 compareTo(K other) {
+        shared Log l = log;
+        l.add($"{n}?{other.n}");
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+}
+
+class Help {
+public:
+    static K[] keys(shared Log log) {
+        return [new K(3, log), new K(1, log), new K(2, log), new K(1, log)];
+    }
+}
+
+i32 main(string[] args) {
+    shared Log log = new Log();
+    i64[] v = [3, 1, 2, 1];
+    K[] a = Help::keys(log);
+    K[] ks = Help::keys(log);
+    a.sort();
+    log.flush("sort");
+    i64 n1 = ks.seq().sorted().count();
+    log.flush("sorted");
+    i64 n2 = v.seq().sortedBy((i64 x) => new K(x, log)).count();
+    log.flush("sortedBy");
+    i64[] w = [3, 1, 2, 1];
+    w.sortBy((i64 x, i64 y) => { log.add($"{x}:{y}"); return x < y ? -1 : (x > y ? 1 : 0); });
+    log.flush("sortBy");
+    i64 n3 = v.seq().sortedWith((i64 x, i64 y) => { log.add($"{x}:{y}"); return x < y ? -1 : (x > y ? 1 : 0); }).count();
+    log.flush("sortedWith");
+    return 0;
+}

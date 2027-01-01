@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15
+// Aussage: R-13.15/b, R-13.15/e
+// Erwartet: Ausgabe "[    ab][ab    ]\n[  a b][a b  ]\n4 32 97\n4 97 32\n0 0 0\na f ff 100 abcdef\n1 ffffffffffffffff"; Exit-Code 0
+// padLeft setzt die Leerzeichen (32) vor den Text, padRight dahinter. hex schreibt Kleinbuchstaben und keine
+// führenden Nullen, 0 ist "0" in jeder Fassung.
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    print("[" + Fmt::padLeft("ab", 6) + "][" + Fmt::padRight("ab", 6) + "]");
+    print("[" + Fmt::padLeft("a b", 5) + "][" + Fmt::padRight("a b", 5) + "]");
+    string left = Fmt::padLeft("a", 4);
+    string right = Fmt::padRight("a", 4);
+    print($"{left.length} {cast<i64>(left[0])} {cast<i64>(left[3])}");
+    print($"{right.length} {cast<i64>(right[0])} {cast<i64>(right[3])}");
+
+    i64 zero = 0;
+    ui64 zero64 = 0;
+    print(Fmt::hex(0) + " " + Fmt::hex(zero) + " " + Fmt::hex(zero64));
+    i64 large = 11259375;
+    print(Fmt::hex(10) + " " + Fmt::hex(15) + " " + Fmt::hex(255) + " " + Fmt::hex(256) + " " + Fmt::hex(large));
+    print(Fmt::hex(1) + " " + Fmt::hex(ui64::MAX));
+    return 0;
+}

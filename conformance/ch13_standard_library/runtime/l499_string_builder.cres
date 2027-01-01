@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.14
+// Aussage: R-13.14/a, R-13.14/b, R-13.14/c, R-13.14/e, R-13.14/f
+// Erwartet: Ausgabe "0[]\n3[aä-]\n5 true true\n5 6\n0[]\n3[new]\ntrue true true 0"; Exit-Code 0
+// Ein StringBuilder beginnt leer, hängt an und zählt Zeichen, nicht Bytes; clear leert ihn, und er bleibt benutzbar.
+// toString liefert den Inhalt bis dahin und ändert nichts. Von appendLine wird nur geprüft, dass hinter dem Text ein Zeilenumbruch steht.
+
+using cres.text.StringBuilder;
+
+class Show {
+public:
+    // length und toString gehen auch über einen lesenden Borrow
+    static string state(StringBuilder b) {
+        return $"{b.length()}[{b.toString()}]";
+    }
+}
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    print(Show::state(b));
+    b.append("aä");
+    b.appendChar('-');
+    b.append("");
+    print(Show::state(b));
+    b.appendChar('\u{1F600}');
+    b.appendChar('\0');
+    print($"{b.length()} {b.toString() == "aä-\u{1F600}\0"} {b.toString() == b.toString()}");
+
+    string before = b.toString();
+    b.append("x");
+    print($"{before.length} {b.length()}");
+
+    b.clear();
+    print(Show::state(b));
+    b.clear();
+    b.append("new");
+    print(Show::state(b));
+
+    b.appendLine("ab");
+    b.append("c");
+    string text = b.toString();
+    print($"{text.startsWith("newab")} {text.endsWith("c")} {text.length > 6} {text.substring(5, text.length - 1).trim().length}");
+    return 0;
+}

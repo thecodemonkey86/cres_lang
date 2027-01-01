@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Aussage: R-13.116/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// An zwei Teilen hat das Lambda von `fold` drei Parameter, nicht zwei.
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    i64 start = 0;
+    i64 n = w.seq().enumerate().fold(start, (own i64 a, i64 i) => a + i);      // FEHLER
+    print(n.toString());
+    return 0;
+}

@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11, R-4.14
+// Aussage: R-13.11/e
+// Erwartet (debug): Ausgabe "32767"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "32767\n-32768"; Exit-Code 0
+// Der Betrag von i16::MIN passt nicht in i16: im Debugmodus ein Programmfehler, im Releasemodus die Rechnung modulo 2^16.
+
+i32 main(string[] args) {
+    i16 lowest = i16::MIN;
+    i16 next = lowest + 1;
+    print(next.abs().toString());
+    print(lowest.abs().toString());
+    return 0;
+}

@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.61
+// Aussage: R-13.61/a, R-13.61/b, R-13.61/c
+// Erwartet: Ausgabe "12/34/5 3\n1/2/3/4/5 5\n12345 1\n12345 1\n12345 1\n 0\n123/234/345 3\n123/345 2\n123 1\n12/45 2\n12345 1\n 0\n12 1\n 0\n 0\n1a 2b\n1a 2b\n0 0"; Exit-Code 0
+// Quelle 1 2 3 4 5: Stücke mit kürzerem Ende, Fenster nur in voller Breite, auch mit step größer als size und mit
+// i64::MAX; leere und zu kurze Quellen ergeben nichts; zip endet mit der kürzeren Quelle, gleich auf welcher Seite.
+using cres.iter.Iter;
+
+class Demo {
+public:
+    // die Stücke, mit / getrennt, dahinter ihre Zahl
+    static string show(shared i64[][] c) {
+        string s = "";
+        for (i64 i = 0; i < c.length; i++) {
+            if (i > 0) {
+                s += "/";
+            }
+            for (i64 j = 0; j < c[i].length; j++) {
+                s += $"{c[i][j]}";
+            }
+        }
+        return $"{s} {c.length}";
+    }
+}
+
+i32 main(string[] args) {
+    i64[] n = [1, 2, 3, 4, 5];
+    i64[] none = [];
+    print(Demo::show(Iter::chunked(n, 2)));
+    print(Demo::show(Iter::chunked(n, 1)));
+    print(Demo::show(Iter::chunked(n, 5)));
+    print(Demo::show(Iter::chunked(n, 9)));
+    print(Demo::show(Iter::chunked(n, i64::MAX)));
+    print(Demo::show(Iter::chunked(none, 2)));
+
+    print(Demo::show(Iter::windowed(n, 3, 1)));
+    print(Demo::show(Iter::windowed(n, 3, 2)));
+    print(Demo::show(Iter::windowed(n, 3, 3)));
+    print(Demo::show(Iter::windowed(n, 2, 3)));
+    print(Demo::show(Iter::windowed(n, 5, 1)));
+    print(Demo::show(Iter::windowed(n, 6, 1)));
+    print(Demo::show(Iter::windowed(n, 2, i64::MAX)));
+    print(Demo::show(Iter::windowed(n, i64::MAX, 1)));
+    print(Demo::show(Iter::windowed(none, 1, 1)));
+
+    string[] w = ["a", "b"];
+    string[] noText = [];
+    (shared i64, shared string)[] z = Iter::zip(n, w);
+    print($"{z[0].0}{z[0].1} {z[1].0}{z[1].1}");
+    (shared i64, shared string)[] y = Iter::zip(n[0..2], w);
+    print($"{y[0].0}{y[0].1} {y[1].0}{y[1].1}");
+    (shared i64, shared string)[] e1 = Iter::zip(n, noText);
+    (shared i64, shared string)[] e2 = Iter::zip(none, w);
+    print($"{e1.length} {e2.length}");
+    return 0;
+}

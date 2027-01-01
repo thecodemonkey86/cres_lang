@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.13, R-13.102
+// Aussage: R-13.102/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die geerbte Methode isEmpty() ist nicht virtual. Eine Überladung mit einem Parameter und ein anderer Name sind erlaubt.
+
+using cres.collections.Map;
+
+class Names : Map<string, i64> {
+public:
+    bool isEmpty(i64 below) { return length() < below; }
+    bool hasNone() { return length() == 0; }
+    nodiscard bool isEmpty() { return length() == 0; }  // FEHLER
+}
+
+i32 main(string[] args) {
+    Names n = new Names();
+    print($"{n.isEmpty(1)} {n.hasNone()}");
+    return 0;
+}

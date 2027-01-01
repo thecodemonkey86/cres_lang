@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.32, R-13.9, R-9.2
+// Aussage: R-13.32/j, R-13.32/k
+// Erwartet: Ausgabe "end\n3 2 1 end\n1 2 3 end\n2 3 4 end\n2 3 end\n3"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Mit den Cursorn aus begin und next läuft jede Deque genau einmal durch: leer, nur von vorn, nur von hinten, nach dem
+// Umschichten. Ein Cursor dahinter ist ein IndexError; welche Zahl die Meldung nennt, ist nicht festgelegt (F-84).
+
+using cres.collections.Deque;
+
+class Show {
+public:
+    static string walk(Deque<i64> d) {
+        string s = "";
+        i64 c = d.begin();
+        while (!d.done(c)) {
+            s += $"{d.at(c)} ";
+            c = d.next(c);
+        }
+        return s + "end";
+    }
+}
+
+i32 main(string[] args) {
+    Deque<i64> front = new Deque<i64>();
+    print(Show::walk(front));
+    front.pushFront(1);
+    front.pushFront(2);
+    front.pushFront(3);
+    print(Show::walk(front));
+    Deque<i64> back = new Deque<i64>();
+    back.pushBack(1);
+    back.pushBack(2);
+    back.pushBack(3);
+    print(Show::walk(back));
+    discard back.popFront();
+    back.pushBack(4);
+    print(Show::walk(back));
+    discard back.popBack();
+    print(Show::walk(back));
+    print($"{back.at(1)}");
+    print($"{back.at(5)}");
+    return 0;
+}

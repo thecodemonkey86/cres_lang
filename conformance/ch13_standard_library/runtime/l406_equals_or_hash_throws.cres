@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-13.8, R-13.17, R-9.11
+// Aussage: R-13.6/c, R-13.6/g
+// Erwartet: Ausgabe "== equals\nadd equals\nadd hash\n1 true"; Exit-Code 0
+// Eine Exception aus equals verlässt den Vergleich wie jeden Aufruf. Wirft equals oder hash in Set.add,
+// bleibt die Menge, wie sie war. Alle Hashwerte sind gleich, equals läuft also bei jedem add.
+using cres.collections.Set;
+
+class Key {
+    import Equatable<Key>;
+    import Hashable;
+    i64 n;
+public:
+    constructor(i64 start) { n = start; }
+    bool equals(Key other) {
+        if (n == 13 || other.n == 13) { throw new Exception("equals"); }
+        return n == other.n;
+    }
+    i64 hash() {
+        if (n == 99) { throw new Exception("hash"); }
+        return 1;
+    }
+}
+
+i32 main(string[] args) {
+    Key a = new Key(1);
+    Key bad = new Key(13);
+    try {
+        print((a == bad).toString());
+    } catch (Exception e) {
+        print("== " + e.message);
+    }
+    Set<Key> s = new Set<Key>();
+    s.add(new Key(1));
+    try {
+        s.add(new Key(13));
+    } catch (Exception e) {
+        print("add " + e.message);
+    }
+    try {
+        s.add(new Key(99));
+    } catch (Exception e) {
+        print("add " + e.message);
+    }
+    print(s.length().toString() + " " + s.contains(a).toString());
+    return 0;
+}

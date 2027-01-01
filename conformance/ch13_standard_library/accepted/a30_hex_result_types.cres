@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.59
+// Aussage: R-13.59/f
+// Erwartet: keine Fehler
+// encode nimmt einen Slice von Bytes und liefert string, decode nimmt string und liefert byte[]. Keine der
+// beiden ist nodiscard (F-90): discard davor ist erlaubt, etwa um einen Text nur zu prüfen.
+using cres.encoding.Hex;
+
+i32 main(string[] args) {
+    byte[] data = "ab".bytes();
+    string text = Hex::encode(data);
+    string tail = Hex::encode(data[1..2]);
+    byte[] back = Hex::decode(text);
+    back.push(data[0]);
+    discard Hex::encode(data);
+    discard Hex::decode(text);
+    print($"{text} {tail} {back.length}");
+    return 0;
+}

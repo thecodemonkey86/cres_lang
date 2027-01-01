@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Aussage: R-13.116/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `toMap()` verlangt zwei Teile; das Element hat einen, auch wenn er ein Tupel ist.
+
+i32 main(string[] args) {
+    (i64, string)[] t = [(1, "a")];
+    var m = t.seq().toMap();      // FEHLER
+    return 0;
+}

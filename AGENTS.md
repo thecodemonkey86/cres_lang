@@ -34,9 +34,10 @@ Run Python with `-X utf8`.
 |---|---|
 | Specification: references, both languages, named tests | `python cres-grammar/tools/spec_check.py` |
 | Grammar, headers of the tests, catalog | `python cres-grammar/tools/run_tests.py` |
-| Reference models | `python fr-model/places/test_model.py`, `python fr-model/transfer/test_model.py`, `python fr-model/calls/test_model.py` |
+| Reference models | `python fr-model/places/test_model.py`, `python fr-model/transfer/test_model.py`, `python fr-model/calls/test_model.py`, `python fr-model/library/test_model.py` |
 | Conformance tests | `cresc test .`, `crescc test .`, `crescc test --interp .` |
 | Decision tables against the models | `python cres-compiler/combos.py --stop` with `--loans`, `--results`, `--choices`, `--locks`, `--operands`, `--transfer`, `--calls` |
+| Pure functions of chapter 13 against the model | `python fr-model/library/compare.py --count 1000` |
 | Both checkers against each other | `python cres-compiler/compare.py --cresc` |
 | Runtimes against each other | `python cres-compiler/compare_c.py` with and without `--interp` |
 | Random programs | `python fr-model/transfer/compare.py`, `python cres-compiler/fuzz_lang.py` |

@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/p, R-13.101/s
+// Erwartet: Ausgabe "1024 -27 7\n1 1 0\n4611686018427387904 -9223372036854775808\n4052555153018976267 -1\n6 6 6 6\n5 5 5 5 0\n2 4611686018427387904 1\n1"; Exit-Code 0
+// powInt(-2, 63) ist genau i64::MIN und 3^39 passt noch; beides ist kein Überlauf. gcd ist für jedes Vorzeichen
+// nicht negativ, auch mit i64::MIN, solange das Ergebnis passt.
+
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print(Math::powInt(2, 10).toString() + " " + Math::powInt(-3, 3).toString() + " " + Math::powInt(7, 1).toString());
+    print(Math::powInt(7, 0).toString() + " " + Math::powInt(0, 0).toString() + " " + Math::powInt(0, 5).toString());
+    print(Math::powInt(2, 62).toString() + " " + Math::powInt(-2, 63).toString());
+    print(Math::powInt(3, 39).toString() + " " + Math::powInt(-1, 1001).toString());
+    print(Math::gcd(12, 18).toString() + " " + Math::gcd(-12, 18).toString() + " "
+          + Math::gcd(12, -18).toString() + " " + Math::gcd(-12, -18).toString());
+    print(Math::gcd(0, 5).toString() + " " + Math::gcd(5, 0).toString() + " " + Math::gcd(0, -5).toString() + " "
+          + Math::gcd(-5, 0).toString() + " " + Math::gcd(0, 0).toString());
+    print(Math::gcd(i64::MIN, 6).toString() + " " + Math::gcd(i64::MIN, -4611686018427387904).toString() + " "
+          + Math::gcd(i64::MIN, i64::MAX).toString());
+    print(Math::gcd(17, 5).toString());
+    return 0;
+}

@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.2, R-13.109
+// Aussage: R-13.109/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das nullbare Feld seqFrom zählt wie ein anderes: Gemeldet wird der Aufruf ohne Prüfung, nicht das fehlende
+// SortedIterable (R-13.125). Mit einem nicht nullbaren Feld (Plain) ist der Aufruf erlaubt.
+
+class Plain {
+public:
+    Func<i64, i64[]> seqFrom = own (i64 k) => [k];
+}
+
+class WithField {
+public:
+    Func<i64, i64[]>? seqFrom = own (i64 k) => [k];
+}
+
+i32 main(string[] args) {
+    Plain p = new Plain();
+    for (i64 x : p.seqFrom(1)) { print($"{x}"); }
+    WithField f = new WithField();
+    for (i64 x : f.seqFrom(1)) {  // FEHLER
+        print($"{x}");
+    }
+    return 0;
+}

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.13, R-13.112
+// Aussage: R-13.112/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `count()` liefert einen Wert (`i64`); als Anweisung ohne `discard` ist das ein Fehler.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    v.seq().count();      // FEHLER
+    return 0;
+}

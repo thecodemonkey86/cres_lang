@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.1, R-11.7
+// Aussage: R-13.1/a
+// Erwartet: keine Fehler
+// Aus jedem Paket der Liste in V-13.1 ein Typ, ohne Eintrag in einer cres.yaml. Ein using auf einen
+// Typ, den es nicht gibt, wäre ein Fehler (R-11.7). cres.core steht in r01_core_types_without_using,
+// und cres.native fehlt hier, weil es ein Projekt mit native: true braucht (R-15.18).
+using cres.text.StringBuilder;
+using cres.fmt.Fmt;
+using cres.collections.Map;
+using cres.io.File;
+using cres.env.Env;
+using cres.encoding.Base64;
+using cres.hash.Sha256;
+using cres.iter.Iter;
+using cres.json.Json;
+using cres.math.Math;
+using cres.net.IpAddress;
+using cres.process.Process;
+using cres.random.Random;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+
+i32 main(string[] args) {
+    return 0;
+}

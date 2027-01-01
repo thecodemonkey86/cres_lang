@@ -585,6 +585,1195 @@ Decision: §24f (F-13, 17.12.2026).
 | R-10.18/d | An error in the body that stays with every variant is reported as such, not as an error in the choice. | rejected |
 | R-10.18/e | If a variant derives a type parameter from the return type, a lambda with a result does not fit a function type with `void`, and the other way round. | runtime |
 
+### R-13.1 Structure
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.1/a | The library consists of the packages `cres.core`, `cres.text`, `cres.fmt`, `cres.collections`, `cres.io`, `cres.env`, `cres.encoding`, `cres.hash`, `cres.iter`, `cres.json`, `cres.math`, `cres.native`, `cres.net`, `cres.process`, `cres.random`, `cres.sync`, `cres.time` and `cres.tls`. A type from them can be brought in with `using`; no entry in `cres.yaml` is needed. | accepted |
+| R-13.1/b | The types of `cres.core` are visible without `using`: the exceptions, the mixins `Equatable`, `Comparable`, `Hashable`, `Iterable`, `MutIterable` and `SortedIterable`, the bound `Copyable`, and `Seq`. | runtime |
+| R-13.1/c | The owner `cres` is reserved: no other project can publish packages under this name. | none: a test of one file has no owner and publishes nothing; R-11.17 tests the reserved name |
+| R-13.1/d | There are no objects of a library class that has only static members (`Env`, `Dir`, `Process`, `Math`): `new` is an error. The name can be used as a type, but a variable `Math? m` can only hold `null`. | rejected, runtime |
+| R-13.1/e | A library class that has only static members cannot be derived from. | rejected |
+
+### R-13.2 Version
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.2/a | The packages under `cres` are shipped with the compiler and carry its version. | none: a property of the delivery that a program cannot observe |
+| R-13.2/b | While the version of the compiler starts with 0, the interfaces of the library may change without a new major version. | none: a rule for later versions; a program sees only one version |
+| R-13.2/c | The interface of the library is what this specification names. Any other `public` member in the source of the library can disappear at any time. | none: it says what may disappear later; which members exist is tested at their own rules |
+
+### R-13.3 Methods on built-in types
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.3/a | Every number type, `byte`, `char`, `bool` and `string` has built-in methods that are called on the value (`n.toString()`). The value may be a variable, a literal, a field, an element, a result or an expression in parentheses. | runtime |
+| R-13.3/b | Static members of a built-in type follow `::` on the type: methods such as `i32::parse(s)` and `string::join(sep, parts)`, constants such as `i64::MAX` and `f64::NAN`. | runtime |
+| R-13.3/c | A built-in type has no members other than those that sections 3 and 29 name for it: `n.isLetter()` with an `i64` and `byte::MAX` are errors. | rejected |
+| R-13.3/d | The built-in methods belong to a value of the type itself. On a value of type `i64?` that has not been checked for `null`, and on a value of a type parameter `T` without a matching bound, `x.toString()` is an error. | rejected |
+
+### R-13.4 Errors
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.4/a | The libraries report invalid input that a program has to expect with an exception that can be caught: text that is not a number (the empty text too) with `FormatException`, a missing file with `IOException`. | runtime |
+| R-13.4/b | Where there is a variant whose name starts with `try` (`i64::tryParse`), it returns `null` in the same cases instead of the exception, and otherwise the same value. | runtime |
+| R-13.4/c | An index less than 0, equal to the length or beyond it is the program error `IndexError` in both modes. No `catch` catches it, and the program ends with exit code 2. | runtime |
+| R-13.4/d | `at` with a key that the map does not contain is a program error: no `catch` catches it, and the program ends with exit code 2. | runtime |
+| R-13.4/e | The program error for a missing key is called `IndexError`, for `Map` as for `SortedMap`. | runtime |
+| R-13.4/f | A method without `try` in its name returns `null` or an `error` field for invalid text only if its own rule says so, as `IpAddress::parse` and `CommandLineParser.parse` do. | runtime |
+| R-13.4/g | A number that is not allowed as an argument is an `ArgumentException` where the rule of the function says so, for example for `Fmt::fixed(x, -1)`. Otherwise it is a program error. | runtime |
+
+### R-13.5 Exceptions
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.5/a | `cres.core` contains `FormatException`, `IOException` and `ArgumentException`, each derived directly from `Exception`. `catch (Exception e)` catches all three; a `catch` naming one of them catches neither of the other two. | runtime |
+| R-13.5/b | `FormatException` reports invalid text when parsing, for example in `i64::parse`. | runtime |
+| R-13.5/c | `IOException` reports errors with files and directories. Its field `path` contains the path concerned, and `message` names it; the rest of the wording is open. | runtime |
+| R-13.5/d | `ArgumentException` reports an invalid argument that is not a program error, for example a radix outside 2 to 36. It can be caught. | runtime |
+| R-13.5/e | The three classes have the fields `message`, `cause` and `suppressed` of `Exception`. | runtime |
+| R-13.5/f | Programs can throw the three classes and derive from them. `FormatException` and `ArgumentException` have the constructor `(string message)`, `IOException` has `(string message, string path)`; there is none with a `cause`. (F-85, open) | runtime |
+
+### R-13.6 Equatable
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.6/a | `Equatable<T>` is a mixin with the requirement `bool equals(T other)`. A class that imports it and does not fulfil the requirement is an error. | rejected, runtime |
+| R-13.6/b | The result of `equals` is `nodiscard`, even if the class does not repeat the word: `discard a.equals(b);` is an error. | rejected |
+| R-13.6/c | `a == b` is `a.equals(b)`, and `a != b` is its negation. `equals` runs once per comparison, with the left operand as the receiver and the right one as the argument. Both are locked meanwhile: if `equals` changes one of the objects through another reference, this is the program error `BorrowError`. | runtime |
+| R-13.6/d | If an operand can be `null`, `a == b` is an error. Only the comparison with `null` is allowed, and it does not call `equals`. | rejected |
+| R-13.6/e | `==` and `!=` also work on a value whose static type is itself a mixin that is `Equatable<T>` or imports it. (F-86, open) | runtime |
+| R-13.6/f | If a class imports `Equatable` with several type arguments, generic code with `T : Equatable<T>` calls the version for its `T`, through `a.equals(b)` as through `a == b`. | runtime |
+| R-13.6/g | `contains` and `indexOf` of a vector, `Set`, `Map`, `Vectors::equals` and `==` of tuples also call the version that fulfils `Equatable<T>` for the element type `T`, never one for another type argument. | runtime |
+| R-13.6/h | The same holds for `compareTo`, `less` and `hash`: generic code and the library (`sort`, `SortedSet`, `Set`) call the version that fulfils `Comparable<T>` or `Hashable`, not the one for another type argument and no overload of the same name. | runtime |
+| R-13.6/i | Primitive types, `string`, enums without data, and tuples whose elements satisfy `Equatable` satisfy `Equatable` by themselves and are equal if their value is equal. Strings compare their scalar values without normalization, `-0.0` equals `0.0`, and a tuple with NaN is not equal to itself under `==`. | runtime |
+| R-13.6/j | `equals` of `f32` and `f64` is the IEEE 754 comparison, like `==`: two NaN are not equal, in generic code and in `Vectors::equals` too. (F-86, open) | runtime |
+| R-13.6/k | No other type satisfies `Equatable` by itself: not a vector, a function value, an enum with data, a class without the import or `weak X`, nor a tuple with such an element. As a type argument for `T : Equatable<T>` they are an error. | rejected |
+| R-13.6/l | If `X` satisfies `Equatable`, so does `shared X`. The object is compared, not the reference: two different objects with equal content are one element in `Set<shared X>`. | runtime |
+
+### R-13.7 Comparable
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.7/a | `Comparable<T>` imports `Equatable<T>` and also requires `i32 compareTo(T other)`. If the class lacks `equals` or `compareTo`, the import is an error; if it fulfils both, `==` and the bound `Equatable<T>` work too. | rejected, runtime |
+| R-13.7/b | `compareTo` is `nodiscard`, `less` is not: `discard a.compareTo(b);` is an error, `discard a.less(b);` is not. A call of `less` as a statement without `discard` is an error. | rejected, runtime |
+| R-13.7/c | `less` comes with a body from the mixin and is true exactly if `compareTo` is less than 0. A class may replace it with `override`; the operators still call `compareTo`. | runtime |
+| R-13.7/d | On a class with `Comparable`, each of the operators `<`, `<=`, `>` and `>=` calls `compareTo` once and compares the result with 0. Only the sign counts, for `i32::MIN` and `i32::MAX` too. | runtime |
+| R-13.7/e | With all four operators the left operand is the receiver and the right one is the argument, for `>` and `>=` too. Both are only borrowed and can still be used afterwards. | runtime |
+| R-13.7/f | Number types, `char`, `string`, `byte`, and tuples whose elements satisfy `Comparable` satisfy `Comparable` by themselves. Numbers and `byte` are ordered by their value, `char` and `string` by scalar values (a prefix comes before the longer text), tuples lexicographically from the left. | runtime |
+| R-13.7/g | `bool`, enums, tuples with such an element, and classes that import only `Equatable` do not satisfy `Comparable`. As a type argument for `T : Comparable<T>` they are an error. | rejected |
+| R-13.7/h | `compareTo` and `less` of `f32` and `f64` put NaN after all numbers, after `Infinity` too. Two NaN count as equal, and so do `-0.0` and `0.0`. | runtime |
+| R-13.7/i | The operators `<`, `<=`, `>` and `>=` on values of type `f32` and `f64` follow IEEE 754: with a NaN on one side or both they are false. | runtime |
+| R-13.7/j | On tuples the operators follow `compareTo`, with a NaN in them too: for a tuple `t` with NaN, `t == t` is false, `t <= t` and `t >= t` are true, and `t < t` is false. | runtime |
+| R-13.7/k | `sorted`, `sortedDescending` and `sortedBy` order by `compareTo` of the elements or keys, not by `less` or the operators. NaN comes last in ascending order and first in descending order. | runtime |
+| R-13.7/l | On a value of type `T` with `T : Comparable<T>`, `<`, `<=`, `>` and `>=` are allowed and mean the same as with the type put in: for a class they call `compareTo`, with `T = f64` they compare by IEEE, so `NaN <= NaN` is false, and for a tuple R-4.50 applies. `compareTo` still puts NaN after all numbers. (F-86, open) | runtime |
+| R-13.7/m | The four operators also work on a value whose static type is itself a mixin that is `Comparable<T>` or imports it; on `Comparable<f64>` they compare by IEEE. (F-86, open) | runtime |
+| R-13.7/n | For built-in types and tuples `compareTo` returns exactly −1, 0 or 1. (F-86, open) | runtime |
+
+### R-13.8 Hashable
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.8/a | `Hashable` is a mixin with the requirement `i64 hash()`. A class that imports it and does not fulfil the requirement is an error. | rejected, runtime |
+| R-13.8/b | The result of `hash` is `nodiscard`: `discard p.hash();` is an error. | rejected |
+| R-13.8/c | Equal values of a built-in type have equal hash values, no matter how they came about, a concatenated `string` and a tuple too. | runtime |
+| R-13.8/d | A class of the program has to return the same hash value for objects that `equals` calls equal. | none: a duty of the program; R-13.17 says what a violation does, and there the result is open |
+| R-13.8/e | All NaN of a type `f32` or `f64` have the same hash value, computed and negative ones too. `-0.0` and `0.0` have the same one, and both hold for an element of a tuple too. | runtime |
+| R-13.8/f | Primitive types, `string`, enums without data, and tuples whose elements satisfy `Hashable` satisfy `Hashable` by themselves. | runtime |
+| R-13.8/g | A vector, a function value, a tuple with such an element and a class without the import do not satisfy `Hashable`, even if the class has a matching method `hash`. As a type argument for `T : Hashable` they are an error. | rejected |
+| R-13.8/h | If a program asks the same built-in value for its hash value several times in one run, the answer is the same each time. | runtime |
+| R-13.8/i | Whether hash values are equal between two runs is open; a program must not rely on it. | none: deliberately left open |
+| R-13.8/j | In a generic body `equals`, `compareTo`, `less` and `hash` can be called on a value of type `T` as far as the bound names them, even if `T` stands for a primitive type, `string` or a tuple. | runtime |
+| R-13.8/k | Outside a generic body values of these types do not have the four methods: `s.hash()` with a `string` and `n.compareTo(7)` with an `i64` are errors. | rejected |
+| R-13.8/l | A value of a primitive type or of `string` is converted to the mixin type `Equatable<T>`, `Comparable<T>` or `Hashable` and has its methods there. `Hashable h = name; return h.hash();` returns the same hash value as in a generic body. | runtime |
+| R-13.8/m | A tuple or an enum without data is not converted to the mixin type: `Hashable h = t;` with a tuple `t` is an error. | rejected |
+| R-13.8/n | A value is converted only to a mixin that its type satisfies, so `Comparable<bool>` is an error. A number literal counts with its default type: `Equatable<i32> e = 1;` is allowed, `Equatable<i64> e = 1;` is an error. | rejected, runtime |
+| R-13.8/o | In a generic body a value of type `T` with `T : Equatable<T>` is converted to the mixin type, even if `T` stands for a tuple or an enum without data. (F-86, open) | runtime |
+| R-13.8/p | `Copyable` is a bound without methods and is visible without `using`. Primitive types, `string`, enums without data, `shared T`, `weak T`, and `T?` and tuples of such types satisfy it. | runtime |
+| R-13.8/q | `import Copyable;` is an error, and so is `Copyable` as the type of a variable. A class does not satisfy `Copyable`, even if all its fields are copyable. | rejected |
+
+### R-13.9 Iterable
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.9/a | `Iterable<T, C>` requires `C begin()`, `bool done(C cursor)`, `C next(C cursor)` and `ref T at(C cursor)`. If the class lacks one of them, the import is an error. | rejected, runtime |
+| R-13.9/b | The cursor type `C` may be any ordinary type: a number, a tuple, a nullable type or a class, a class that is not copyable too. A program may store a cursor and run the protocol itself. | runtime |
+| R-13.9/c | A cursor is not a borrow: `Iterable<T, Slice<T>>` is an error. | rejected |
+| R-13.9/d | A `shared` node as a cursor only names a place in the collection; `at` still has to form the borrow from `this` and must not return a field of the node. | runtime |
+| R-13.9/e | `at` returns a borrow of the element in the collection and no copy of an object. A computed value (`return c * c;`) is an error, because it does not originate from `this`. | rejected, runtime |
+| R-13.9/f | On every class with `Iterable`, `c.seq()` starts a chain over the elements in cursor order. If the class has a method `seq()` of its own, it is an ordinary call. | runtime |
+| R-13.9/g | `SortedIterable<T, C, K>` requires the method `C seek(K key)` in addition to `Iterable<T, C>`. It returns the cursor of the first element whose key is not less than `key`, and a cursor with `done` if there is none; NaN comes after all numbers. | rejected, runtime |
+| R-13.9/h | On a class with `SortedIterable`, `c.seqFrom(k)` starts a chain at the cursor `c.seek(k)`. `begin` does not run. | runtime |
+| R-13.9/i | `MutIterable<T, C>` imports `Iterable<T, C>` and also requires `ref mut T atMut(C cursor) mut`. A class with it also satisfies the bound `Iterable<T, C>`; without `atMut` the import is an error. | rejected, runtime |
+| R-13.9/j | `begin`, `done` and `next` are `nodiscard`: `discard c.begin();` is an error. | rejected |
+| R-13.9/k | `any`, `all`, `fold`, `mapNotNull` and `countBy` come with a body from the mixin and call their lambda in cursor order. The lambda borrows the element for reading only; an assignment to its parameter is an error. | rejected, runtime |
+| R-13.9/l | `any(p)` is true if `p` is true for an element, and does not call `p` again after the first hit. Without a hit and over an empty collection it is false. | runtime |
+| R-13.9/m | `all(p)` is false if `p` is false for an element, and does not call `p` again after that. Without a counterexample and over an empty collection it is true. | runtime |
+| R-13.9/n | `fold(acc, step)` calls `step(acc, element)` for each element; the result is the next accumulator and at the end the result of `fold`. Over an empty collection it is the start value. The accumulator may have another type than the element, one that is not copyable too. | runtime |
+| R-13.9/o | `mapNotNull(f)` calls `f` once per element and returns the results except `null` in their order and with duplicates. If `f` never returns `null`, it is all of them; if it always returns `null` or the collection is empty, the vector is empty. | runtime |
+| R-13.9/p | `countBy(f)` calls `f` once per element and returns a `Map` with the number per key, in the order of first occurrence; over an empty collection it is empty. All NaN are one key, and so are `-0.0` and `0.0`. | runtime |
+| R-13.9/q | The lambda of `fold` takes over the accumulator: its first parameter needs `own`. `(i64 acc, i64 x) => acc + x` is an error, unlike in a chain. | rejected |
+| R-13.9/r | The collection is borrowed for the whole call. A lambda that changes it is an error; if it changes a shared collection through another reference, this is the program error `BorrowError`. | rejected, runtime |
+| R-13.9/s | If the lambda throws, the exception goes to the caller, and the accumulator of `fold` is freed exactly once. After that the collection is no longer borrowed. | runtime |
+| R-13.9/t | A class may replace one of the five methods with `override`; that version also applies behind the mixin type. Without `override` a method with the same name and parameter list is an error; with other parameters it is an overload. | rejected, runtime |
+| R-13.9/u | The result of the five methods must be used: a call as a statement is an error (R-8.13), and because they are `nodiscard`, so is `discard` in front of it (R-8.15). (F-90, open) | rejected |
+| R-13.9/v | The key type of `countBy` has to satisfy `Hashable` and `Equatable<K>`; another one is an error. | rejected |
+| R-13.9/w | `any`, `all`, `fold`, `mapNotNull` and `countBy` call `begin`, `done`, `at` and `next` as `for (T x : this)` does; after the first hit of `any` and the first counterexample of `all`, `next` does not run again. (F-88, open) | runtime |
+| R-13.9/x | `Set<T>` is iterable as `Iterable<T, i64>`. (F-90, open) | runtime |
+| R-13.9/y | The cursor of `Map`, `Set`, `Deque` and `PriorityQueue` is the position from 0 in the order of the traversal, that of `SortedMap` and `SortedSet` is not promised. `at` with a cursor at which no element stands is the program error `IndexError`; what `done` and `next` do with a foreign cursor is not promised. (F-89, open) | runtime |
+
+### R-13.10 for-each over Iterable
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.10/a | `for (T x : c) S` calls `begin` once and then `done`, `at`, `S` and `next` for each pass, each once and in this order. `continue` goes through `next`, `break` does not. The cursor belongs to the loop: `next` replaces it, and it is freed at the end. | runtime |
+| R-13.10/b | Over an empty collection only `begin` and one `done` run; `at`, `next` and `S` do not. | runtime |
+| R-13.10/c | The source `c` is evaluated exactly once, before the first pass. | runtime |
+| R-13.10/d | `c` may have the type `Iterable<T, C>`, that of a mixin or class that imports or inherits it, or that of a type parameter with this bound. A chain is allowed too. | runtime |
+| R-13.10/e | A class that has the four methods but does not import `Iterable` is not a source. A value that can be `null` is one only after a check. | rejected |
+| R-13.10/f | Without `mut`, `x` is read-only: an assignment to `x` is an error, for a primitive type too. | rejected |
+| R-13.10/g | `x` may have a wider number type than the element and then holds the converted value; with `mut` this is an error. Over elements of type `shared T`, `shared T x` holds a reference of its own; over elements of type `T` it is an error. | rejected, runtime |
+| R-13.10/h | `for (mut T x : mut c) S` requires `MutIterable<T, C>` and calls `atMut` instead of `at`, otherwise in the same order. Over a class that imports only `Iterable`, such as `Deque`, it is an error, and so is `mut` on a part of a decomposition. | rejected, runtime |
+| R-13.10/i | `mut` before the variable also requires `mut` before the source: `for (mut T x : c)` is an error. | rejected |
+| R-13.10/j | With a copyable type `T`, `x` is the place that `atMut` returns: `=`, `+=`, `++` and `f(mut x)` change the element, in generic code too. This holds on every way out of the pass, with `continue`, `break`, `return` and an exception too. | runtime |
+| R-13.10/k | With a type `T` that is not copyable, `x` is a mutable borrow: fields and `mut` methods act on the object in the collection. The object cannot be replaced through `x`. | rejected, runtime |
+| R-13.10/l | The loop calls the methods that fulfil `Iterable<T, C>` or `MutIterable<T, C>`, no overloads of the same name. This also holds in a `Map<i64, V>`, where `m.at(k)` with an `i64` means the key. | runtime |
+| R-13.10/m | `break`, `continue` and `return` act as in every loop, in nested loops over the same collection too. After the end of the loop, through an exception too, `c` is no longer borrowed. | runtime |
+| R-13.10/n | During the loop a `mut` method on `c` is an error, and so is an assignment to `c`. | rejected |
+| R-13.10/o | If `c` is shared and the body changes the object through another reference, this is the program error `BorrowError` in both modes. Reading through the other reference is allowed, and so is changing it after the loop. | runtime |
+| R-13.10/p | `for (T x : mut c) S` requires `MutIterable<T, C>`, borrows `c` mutably and calls `atMut`; `x` stays read-only. If a class has only `Iterable`, `mut` before it is an error at the source (R-8.23). (proposal for F-95) | none: open, F-95 |
+| R-13.10/q | `c` may also be a temporary or a choice. A temporary lives until the end of the loop and is freed after it. | runtime |
+
+### R-13.11 Numbers
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.11/a | `N::MIN` and `N::MAX` are the smallest and the largest value of every number type `N`. For `f32` and `f64` they are the smallest and the largest finite value, and `N::MIN` is `-N::MAX`. | runtime |
+| R-13.11/b | For integer types, `n.toString()` is the decimal representation: a `-` before negative values, no leading zeros, `0` for zero. | runtime |
+| R-13.11/c | `N::tryParse(s)` returns the same value for every text that `parse` reads, and `null` instead of an exception for every other text. | runtime |
+| R-13.11/d | `n.abs()` is the absolute value. At `N::MIN` it is 0 for unsigned types and `N::MAX` for floating point; of infinite values it is `Infinity`, of NaN it is NaN. | runtime |
+| R-13.11/e | `N::MIN.abs()` is an overflow for `i8`, `i16`, `i32` and `i64`: an `OverflowError` in debug mode, and in release mode the result is `N::MIN` (R-4.14). | runtime |
+| R-13.11/f | The absolute value of `-0.0` is `0.0`, without a sign. (F-81, open) | runtime |
+| R-13.11/g | `a.min(b)` and `a.max(b)` are the minimum and the maximum of the two values by `<`, also with infinite values. An argument of a narrower number type is converted by R-4.6. | runtime |
+| R-13.11/h | For integer types, `N::parse(s)` reads an optional `-` and then decimal digits or `0x` with hexadecimal digits; leading zeros change nothing, and `-0` is 0 also for an unsigned type. A value that does not fit into `N`, also in hexadecimal digits, throws `FormatException`. | runtime |
+| R-13.11/i | `parse` reads the whole text. The empty text, white space before, after or inside it, a `+`, `_`, a NUL character, `0X`, other decimal digits of Unicode and anything left after the number give a `FormatException`. | runtime |
+| R-13.11/j | For `f32` and `f64`, `parse` also reads integer and hexadecimal text, floating point literals with digits on both sides of the point and an optional exponent, and exactly the texts `NaN`, `Infinity` and `-Infinity`. `1e10`, `1.`, `.5` and `nan` are not valid numbers. | runtime |
+| R-13.11/k | Before `NaN` and `Infinity`, `parse` accepts only the `-` of `-Infinity`: `-NaN` and `--Infinity` are not valid numbers. (F-81, open) | runtime |
+| R-13.11/l | Floating point text is rounded with every digit and directly in `N` to the nearest representable number, exactly in the middle to the one with the even mantissa; a value that is too small becomes 0. A value that is not finite after that does not fit and throws `FormatException`. | runtime |
+| R-13.11/m | For `f32` and `f64`, `parse` reads a `-` before zero as −0, also before integer and hexadecimal text: `f64::parse("-0")` is −0, unlike the literal `-0` (R-4.7). (F-81, open) | runtime |
+| R-13.11/n | The `message` of the `FormatException` of `parse` contains the whole text `s`. | runtime |
+| R-13.11/o | What the `message` of the `FormatException` contains besides the text `s` is not specified. (F-84, open) | none: the wording is left open |
+| R-13.11/p | Of all decimal numbers that `parse` rounds to a floating point number in `N`, `toString` takes the one with the fewest digits, of several the nearest one, and of two equally near ones the one with the even last digit. `f32` and `f64` therefore have different texts for the same value. | runtime |
+| R-13.11/q | The text of a floating point number has no exponent but all the zeros, at least one digit before the point, and a point only before digits (`2.0` is `"2"`). −0 is `"-0"`; the other texts are `"Infinity"`, `"-Infinity"` and `"NaN"`. | runtime |
+| R-13.11/r | `toString()` on `byte` is the decimal representation of its value from 0 to 255. | runtime |
+| R-13.11/s | For floating point types, `a.min(b)` and `a.max(b)` are NaN as soon as one of the two values is NaN, on either side. | runtime |
+| R-13.11/t | If both values are equal, including `0.0` and `-0.0`, `a.min(b)` and `a.max(b)` return the receiver `a`. `min()` and `max()` of a chain work the same way: NaN prevails, and of equal elements the first one stays (R-13.112). | runtime |
+| R-13.11/u | `tryAdd`, `trySub` and `tryMul` of every integer type return the mathematical result if it lies from `N::MIN` to `N::MAX`, both bounds included, otherwise `null`. This holds in both modes, also for a negative difference without a sign and for `N::MIN` times −1. | runtime |
+
+### R-13.12 char
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.12/a | `isLetter`, `isDigit`, `isWhitespace`, `isUpper` and `isLower` are true for exactly the characters with the property `Alphabetic`, Nd, `White_Space`, `Uppercase` and `Lowercase`, respectively. A NUL character has none of them. | runtime |
+| R-13.12/b | The properties are those of Unicode 16.0: a character that came with 16.0 has its properties, one that only came later has none. | runtime |
+| R-13.12/c | `c.toUpper()` and `c.toLower()` return exactly one character by the simple mapping of Unicode, even if the full mapping gives several: `'\u{1F80}'.toUpper()` is `'\u{1F88}'`. | runtime |
+| R-13.12/d | A character without a simple mapping stays as it is: `'ß'.toUpper()` is `'ß'`. | runtime |
+| R-13.12/e | The mappings of `toUpper` and `toLower` on `char` are those of Unicode 16.0 as well. | runtime |
+| R-13.12/f | `c.toString()` is the text of exactly this character, also for NUL and for a character above U+FFFF. | runtime |
+| R-13.12/g | `b.toString()` on `bool` is `"true"` or `"false"`. | runtime |
+
+### R-13.13 string
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.13/a | `substring(start, end)` returns the characters (scalar values) from `start` up to but not including `end`; with `start` equal to `end`, also at `length`, the result is empty. | runtime |
+| R-13.13/b | `substring` requires `0 ≤ start ≤ end ≤ length`; anything else is an `IndexError`. (F-83, open) | runtime |
+| R-13.13/c | `indexOf(part)` returns the position of the first occurrence, counted in characters, or `null`. With `start`, only an occurrence that begins there or later counts, and the result still counts from the beginning. | runtime |
+| R-13.13/d | A `start` outside `0..length` is an `IndexError` for `indexOf`, also when the empty text is searched for; `length` itself is allowed. | runtime |
+| R-13.13/e | `startsWith`, `endsWith` and `contains` tell whether the text occurs at the start, at the end or anywhere; a text longer than the string does not occur. | runtime |
+| R-13.13/f | `split(sep)` splits at every occurrence of `sep`, from left to right and without overlap. Empty parts are kept, and without an occurrence the result is one part with the whole text. (F-83, open) | runtime |
+| R-13.13/g | `trim()` leaves out exactly the characters for which `isWhitespace()` is true at the start and at the end, also U+00A0 but not U+200B; white space in the middle stays. | runtime |
+| R-13.13/h | `toUpper()` and `toLower()` use the full Unicode mapping, so the length can change: `"straße".toUpper()` is `"STRASSE"`. | runtime |
+| R-13.13/i | `toLower()` turns a `Σ` after a letter with upper and lower case at the end of a word into `ς`, and before another such letter into `σ`. | runtime |
+| R-13.13/j | Whether `toLower()` turns a `Σ` into `ς` is always decided by the condition Final_Sigma of Unicode: a `Σ` without a letter with upper and lower case before it becomes `σ`, one between such a letter and a digit becomes `ς`; characters such as `'` between them do not count. (F-77, open) | runtime |
+| R-13.13/k | The mappings of `toUpper()` and `toLower()` on `string` are those of Unicode 16.0 and do not depend on the language of the system. (F-77, open) | runtime |
+| R-13.13/l | `replace(old, new)` replaces every occurrence from left to right and without overlap; inserted text is not searched again. Without an occurrence the text stays the same. | runtime |
+| R-13.13/m | `bytes()` returns the bytes of the UTF-8 representation as a vector of its own; changing it does not change the string. | runtime |
+| R-13.13/n | `string::fromUtf8(b)` returns the text of the bytes, and a BOM stays as the character U+FEFF. Invalid UTF-8 throws `FormatException`: a lone continuation byte, a truncated or overlong sequence, a surrogate, and a value above U+10FFFF. | runtime |
+| R-13.13/o | The `message` of the `FormatException` of `string::fromUtf8` is not specified. (F-84, open) | none: the wording is left open |
+| R-13.13/p | `string::join(sep, parts)` joins the parts in their order and puts `sep` only between two parts; without parts the result is `""`. (F-83, open) | runtime |
+| R-13.13/q | `toString()` on `string` returns the string itself. | runtime |
+| R-13.13/r | The empty text occurs at every position, also in the empty string: `contains("")`, `startsWith("")` and `endsWith("")` are true, `indexOf("")` is 0 and `indexOf("", start)` is `start`, also at `length`. | runtime |
+| R-13.13/s | `replace("", new)` puts `new` before every character and at the end: `"abc".replace("", "-")` is `"-a-b-c-"`, `"".replace("", "x")` is `"x"`. | runtime |
+| R-13.13/t | `string` satisfies `Equatable`, `Comparable` and `Hashable` by itself: equal means equal content, the order is lexicographic by scalar values, and equal texts have equal hash values. | runtime |
+
+### R-13.14 StringBuilder
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.14/a | `new StringBuilder()` starts empty, and `length()` is the number of characters (scalar values) it contains so far. | runtime |
+| R-13.14/b | `append(s)` adds the text `s` at the end, `appendChar(c)` the character `c`; the empty text changes nothing, and a NUL character counts like any other. | runtime |
+| R-13.14/c | `appendLine(s)` adds `s` and a line break after it. | runtime |
+| R-13.14/d | The line break of `appendLine` is a single LF on every system. (F-83, open) | runtime |
+| R-13.14/e | `clear()` empties the `StringBuilder`; after that `length()` is 0, and it can be used further. | runtime |
+| R-13.14/f | `toString()` returns the content so far and does not change it; what is added afterwards does not change the returned string. | runtime |
+| R-13.14/g | `length()` and `toString()` are `nodiscard`: `discard b.length();` is an error (R-8.15). | rejected |
+| R-13.14/h | `append`, `appendChar`, `appendLine` and `clear` are `mut` methods and an error on a `StringBuilder` that is only borrowed for reading (R-5.10). | rejected |
+| R-13.14/i | A class can derive from `StringBuilder`, `Map` and `Set`, also indirectly; static constants, methods, constructors and imports are allowed. It cannot have a `copy`, because the base class has none (R-7.10). | rejected, runtime |
+| R-13.14/j | A class that derives directly or indirectly from `StringBuilder`, `Map` or `Set` has no fields of its own; a field is an error. | rejected |
+| R-13.14/k | A class that derives from `StringBuilder`, `Map` or `Set` may have a destructor; it runs before the content is released (R-7.9). (F-96, open) | runtime |
+
+### R-13.15 cres.fmt
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.15/a | `Fmt::padLeft(s, width)` and `Fmt::padRight(s, width)` pad `s` with spaces to `width` characters (scalar values). A text that is already that long or longer stays unchanged, also with 0 and with a negative `width`. | runtime |
+| R-13.15/b | `Fmt::padLeft` puts the spaces before the text, `Fmt::padRight` after it. | runtime |
+| R-13.15/c | `Fmt::hex(n)` writes `n` in hexadecimal and without a prefix; a negative value of any integer type is written in two's complement with 64 bits. | runtime |
+| R-13.15/d | Values of `ui8`, `ui16` and `ui32` take the version of `hex` for `ui32`. So does a literal from 0 to 2147483647; a larger one up to 9223372036854775807 and a negative one take the version for `i64`, a still larger one the version for `ui64`. A larger literal, a floating point value, a `char` and a `byte` fit no version and are an error (R-7.17). | rejected, runtime |
+| R-13.15/e | `Fmt::hex` writes lowercase letters and no leading zeros; 0 is `"0"`. | runtime |
+| R-13.15/f | `Fmt::fixed(x, digits)` writes the exact value of `x` with exactly `digits` decimal places, without an upper limit, and with 0 without a point. It rounds to the nearest number, exactly in the middle to the even digit. | runtime |
+| R-13.15/g | With `Fmt::fixed` the sign stays also before zero, for −0 and for a negative value that is rounded to zero (`"-0.00"`). NaN and infinite values are written as by `toString`, without decimal places. | runtime |
+| R-13.15/h | A negative `digits` makes `Fmt::fixed` throw an `ArgumentException`, also if `x` is NaN. | runtime |
+| R-13.15/i | The `message` of the `ArgumentException` of `Fmt::fixed` is not specified. (F-84, open) | none: the wording is left open |
+| R-13.15/j | `Fmt::padZero(digits, width)` pads a text that starts with a decimal digit on the left with zeros to `width` characters; if a `-` or `+` stands before it, the zeros come after the sign. | runtime |
+| R-13.15/k | `Fmt::padZero` pads `NaN`, `Infinity` and the empty text, which do not start with a digit, on the left with spaces. | runtime |
+| R-13.15/l | If no digit follows a sign, the spaces of `Fmt::padZero` stand before the sign: `Fmt::padZero("-Infinity", 12)` is `"   -Infinity"`. (F-82, open) | runtime |
+| R-13.15/m | For `Fmt::padZero`, a hexadecimal digit counts as a digit as well: `Fmt::padZero("ff", 4)` is `"00ff"`. (proposal for F-82) | none: open, F-82 |
+| R-13.15/n | A text that already has `width` characters or is longer stays unchanged with `Fmt::padZero`, also with a negative `width`. (F-82, open) | runtime |
+| R-13.15/o | `Fmt::forceSign(digits)` puts `+` before every text that does not start with `-`, also before `0`, `Infinity`, the empty text and a text that already starts with `+`. `NaN` and a text with `-` at the start stay unchanged. | runtime |
+
+### R-13.16 Vectors
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.16/a | `push(x)` appends `x` at the end, `insert(i, x)` inserts it before element `i`. For `insert`, 0 and `length` are allowed as well; `length` inserts at the end. Both take over `x` (`own T`). | runtime |
+| R-13.16/b | `pop()` removes the last element, `remove(i)` the `i`-th one, and returns it as `own T`. The elements behind a gap move up. | runtime |
+| R-13.16/c | `clear()` releases all elements from front to back, including the remaining ones if a destructor fails (V-7, R-9.14). Afterwards the vector is empty; on an empty vector it does nothing. | runtime |
+| R-13.16/d | The vector is already empty when the first destructor called by `clear()` runs; what a destructor appends through another reference is kept. (F-91, open) | runtime |
+| R-13.16/e | `first()` and `last()` borrow the first and the last element and return `null` for an empty vector. If `T` is nullable, an element that is `null` looks the same (R-6.20); a primitive value is copied. | runtime |
+| R-13.16/f | `contains(x)` is true if an element equals `x`; `indexOf(x)` returns the position of the first equal element or `null`. `indexOf(x, start)` searches from position `start`; the result still counts from the start of the vector. | runtime |
+| R-13.16/g | `start` may be 0 to `length`; with `length` the result is `null`. Any other value is a program error (`IndexError`). | runtime |
+| R-13.16/h | `contains` and `indexOf` require `T : Equatable<T>`; otherwise the call is an error (R-7.26). `shared P` satisfies the bound if `P` does, and the comparison uses `equals`, not identity (R-4.42). | rejected, runtime |
+| R-13.16/i | How often and on which element `contains`, `indexOf` and `lastIndexOf` call `equals` is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.16/j | `sort()` orders ascending by `compareTo` and is stable: equal elements keep their order. It requires `T : Comparable<T>`; otherwise the call is an error (R-7.26), for example with `bool`. | rejected, runtime |
+| R-13.16/k | For `f32` and `f64`, `sort()` puts NaN behind all numbers, including `INFINITY`. Two NaN count as equal, and so do `-0.0` and `0.0`; they keep their order. | runtime |
+| R-13.16/l | `sortBy(cmp)` orders stably by `cmp`. A vector with at most one element does not call `cmp`. | runtime |
+| R-13.16/m | `partitionPoint(pred)` returns the number of elements at the start for which `pred` is true, from 0 to `length`, also on `Slice<T>`. If these elements come before all others, it calls `pred` for only logarithmically many. | runtime |
+| R-13.16/n | `partitionPoint` exists on vectors and slices, not on fixed arrays. For which elements it calls `pred` is not promised, but the same in all runtimes (R-12.5). (F-87, F-90, open) | rejected, runtime |
+| R-13.16/o | If the elements for which `pred` is true do not come before all others, the result of `partitionPoint` is some number from 0 to `length`. This is not a program error. | runtime |
+| R-13.16/p | `remove(i)` with `i` outside 0 to `length - 1`, so always for an empty vector, and `insert(i, x)` with `i` outside `0..length` are program errors (`IndexError`, R-9.2). `insert` releases the passed value in that case. | runtime |
+| R-13.16/q | `pop()` on an empty vector is a program error with the name `IndexError`. (F-89, open) | runtime |
+| R-13.16/r | With `T = shared P`, a parameter `T x` of a built-in method is a reference of its own and ends with the call, not only with the statement. This also holds for `contains`, `get`, `at` and `remove` of `Map` and `Set`. | runtime |
+| R-13.16/s | If a method calls `equals`, `compareTo` or its function argument, the vector and the argument are borrowed until it ends; for `sort` and `sortBy` the vector is borrowed mutably. A conflicting access is a compile error (R-5.10), and through another `shared` holder a `BorrowError`. | rejected, runtime |
+| R-13.16/t | If the elements are references `shared K`, the objects involved are locked for reading during `equals`, `compareTo` and `hash`, in vectors, in all collections and in chains. Code that changes one of them meanwhile gets a `BorrowError`. | runtime |
+| R-13.16/u | `sort` and `sortBy` merge runs of length 1, then 2, 4 and so on, each time from left to right. Each comparison has the next element of the left run as the receiver of `compareTo` or the first argument of `cmp`, and the next one of the right run as the other. The right one is taken only if the result is greater than zero. | runtime |
+| R-13.16/v | Sorting takes time proportional to `n log n`. | none: no conformance test measures cost |
+| R-13.16/w | If a comparison in `sort` or `sortBy` throws an exception, the vector keeps its previous order, even if runs have already been merged. | runtime |
+| R-13.16/x | If a comparison in `sort` or `sortBy` ends with a program error, `finally` blocks and destructors see the vector in its previous order. (F-91, open) | runtime |
+| R-13.16/y | `lastIndexOf` compares floating-point numbers by IEEE like `contains` and `indexOf`: it never finds NaN, and `-0.0` and `0.0` are equal. This also holds on `Slice<T>` and `T[N]` (R-13.106). (F-86, open) | runtime |
+
+### R-13.17 Map
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.17/a | The key type `K` satisfies `Hashable & Equatable<K>`; otherwise the type `Map<K, V>` is an error (R-7.26). `V` has no bound. | rejected |
+| R-13.17/b | `Map<K, V>` is an `Iterable<Entry<K, V>, i64>`: `for` yields one `Entry` per entry with the public fields `key` and `value`. `new Entry<K, V>(key, value)` creates one of its own. | runtime |
+| R-13.17/c | `new Map<K, V>()` is empty. `length()` is the number of entries, `contains(key)` tells whether there is one with this key. | runtime |
+| R-13.17/d | `get(key)` borrows the value of the key for reading and returns `null` if the key is missing. If `V` is nullable, a value that is `null` looks the same (R-6.20). | runtime |
+| R-13.17/e | `at(key)` returns a mutable borrow of the value: changes made through it are in the map afterwards. | runtime |
+| R-13.17/f | If the key is missing, `at(key)` is a program error with the name `IndexError` (R-13.120). | runtime |
+| R-13.17/g | `put(key, value)` creates a new entry or replaces the value of an existing key; the old value is released in the process. | runtime |
+| R-13.17/h | For an existing key, `put` keeps the key of the map. First the old value is released, then the passed key. (F-91, open) | runtime |
+| R-13.17/i | `remove(key)` removes the entry and returns its value as `V?`. If the key is missing, the result is `null` and the map stays as it is. | runtime |
+| R-13.17/j | `remove(key)` releases the key of the entry before it returns the value. (F-91, open) | runtime |
+| R-13.17/k | Entries are visited in insertion order. `put` with an existing key keeps its position; a key that was removed and inserted again comes last. | runtime |
+| R-13.17/l | At the end of the map's lifetime the entries are released from back to front, with `clear()` from front to back. Within each entry the value goes before the key. | runtime |
+| R-13.17/m | After `clear()` the map is empty and can still be used; on an empty map it does nothing. | runtime |
+| R-13.17/n | If `hash` or `equals` throws an exception in `put`, the passed value is released first and then the passed key. | runtime |
+| R-13.17/o | A class that derives from `Map`, even indirectly, has no fields of its own; declaring one is an error (R-13.14). Constants, methods, constructors and imports are allowed. | rejected, runtime |
+| R-13.17/p | A class that derives from `Map` may have a destructor. It runs before the entries are released, also in a base class when the constructor of the derived class throws. (F-96, open) | runtime |
+| R-13.17/q | If the constructor of a class derived from `Map` throws, the entries already inserted are released as at the end of the lifetime: from back to front, the value before the key. | runtime |
+| R-13.17/r | `get`, `at(key)`, `contains` and `put` take constant time on average; `remove` additionally moves at most O(√n) entries in memory on average. | none: no conformance test measures cost |
+| R-13.17/s | `contains`, `get`, `at(key)`, `put`, `remove` and `getOrPut` call `hash` once per call, for the passed key. After that they call `equals` only for keys with the same hash value, in the order of the entries, and both happen before any change. | runtime |
+| R-13.17/t | Whether `equals` is called on the key in the map or on the one passed, and how often, is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.17/u | If `hash`, `equals` or the factory of `getOrPut` throws an exception, the map stays as it was, and an owned argument that was already passed is released. | runtime |
+| R-13.17/v | If `hash`, `equals` or the factory of `getOrPut` ends with a program error, `finally` blocks and destructors see the map as it was before the call. (F-91, open) | runtime |
+| R-13.17/w | If the hash value of a key changes while it is in the map, or if `equals` is not an equivalence, this is not a program error: every operation ends, and every entry is released exactly once. Which keys are found is then unspecified. | runtime |
+| R-13.17/x | Two keys are equal if `equals` says so. For `f32` and `f64`, also inside a tuple, the order of `compareTo` applies: all NaN are one key, and so are `-0.0` and `0.0`. | runtime |
+| R-13.17/y | A class with a floating-point field decides in its own `equals` which keys are equal. `contains` and `indexOf` of a vector compare by IEEE: they never find NaN, not even inside a tuple, and `-0.0` equals `0.0`. | runtime |
+| R-13.17/z | `Maps::from(entries)` returns a new map with the pairs in their order. A later pair with an equal key replaces the value, the position stays that of the first. The type arguments follow from the argument; if it names none, like `[]`, the call is an error (R-4.44). | rejected, runtime |
+| R-13.17/aa | If `hash` or `equals` throws in `Maps::from`, first the pair ends at which it happened, then the half-finished map, and last the pairs not yet put in, from back to front. (F-91, open) | runtime |
+| R-13.17/ab | Which `at` a call means is decided by the type of the argument (R-7.17), not by whether the map is mutable: with `Map<string, V>`, `m.at(c)` with a cursor `c` returns the entry, also on a mutable map. | runtime |
+| R-13.17/ac | The cursor of a `Map` is the position of the entry in the order of insertion, from 0. `at` with a cursor outside 0 to `length() - 1` is a program error (`IndexError`). (F-89, open) | runtime |
+| R-13.17/ad | If `K` itself is `i64`, `m.at(x)` means the key and requires a mutable map; on a map that is borrowed only for reading the call is an error (R-5.10). | rejected, runtime |
+| R-13.17/ae | If `K` is one of the types `ui64`, `f32` and `f64`, an integer literal fits both the key and the cursor, and `m.at(5)` is ambiguous and therefore an error (R-7.17). With a variable of type `K` or with `cast<ui64>(5)` the key is meant. | rejected, runtime |
+| R-13.17/af | If `K` is one of the types `i8`, `i16`, `i32`, `ui8`, `ui16` and `ui32`, `m.at(5)` with a literal means the key: with `i32` it fits exactly, with the others `K` is the more specific type (R-7.17). | runtime |
+| R-13.17/ag | `at(key)` borrows the map mutably until the statement ends: two accesses with `at(key)` in one statement are an error (R-5.24). Two accesses with `get` are allowed. | rejected, runtime |
+
+### R-13.18 Set
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.18/a | The element type `T` satisfies `Hashable & Equatable<T>`; otherwise the type `Set<T>` is an error (R-7.26). | rejected |
+| R-13.18/b | `new Set<T>()` is empty. `add(x)` adds a new element, `remove(x)` removes the equal one, `clear()` all of them; `contains(x)` tells whether an equal one is contained, `length()` returns the count. | runtime |
+| R-13.18/c | `add`, `remove` and `clear` return nothing (`void`), `contains` returns `bool` and `length` `i64`. `remove` of an element that is missing changes nothing. (F-90, open) | runtime |
+| R-13.18/d | A set is visited in insertion order; an element that was removed and added again comes last. | runtime |
+| R-13.18/e | `Set<T>` is an `Iterable<T, i64>`. The cursor is the position in the order of insertion, from 0; `at` with a cursor outside 0 to `length() - 1` is a program error (`IndexError`). (F-89, F-90, open) | runtime |
+| R-13.18/f | At the end of the set's lifetime the elements are released from back to front, with `clear()` from front to back. | runtime |
+| R-13.18/g | If the set already contains an equal element, `add` keeps the existing one in its place, and the passed one is released at once. | runtime |
+| R-13.18/h | `Sets::from(items)` returns a new set with the elements in their order; of equal ones the first stays and the later ones are released. The type argument follows from the argument. | runtime |
+| R-13.18/i | If `hash` or `equals` throws in `Sets::from`, first the element ends at which it happened, then the half-finished set, and last the elements not yet taken, from back to front. (F-91, open) | runtime |
+| R-13.18/j | A class that derives from `Set`, even indirectly, has no fields of its own; declaring one is an error (R-13.14). Methods and constants are allowed. | rejected, runtime |
+| R-13.18/k | A class that derives from `Set` may have a destructor. It runs before the elements are released. (F-96, open) | runtime |
+| R-13.18/l | `Set<T>` satisfies `Equatable<Set<T>>`: `a == b` is true exactly if both contain the same elements, regardless of insertion order. Two empty sets are equal. | runtime |
+| R-13.18/m | `a.intersect(b)` contains the elements of `a` that are also in `b`, `a.subtract(b)` those missing in `b`, both in the order of `a`. `a.unite(b)` contains all of `a`, followed by the additional ones of `b` in their order. | runtime |
+| R-13.18/n | `intersect`, `unite` and `subtract` leave both operands as they are, and the result changes independently of them. For equal elements from both operands the result holds the entry from `a`. | runtime |
+| R-13.18/o | `intersect`, `unite` and `subtract` require `T : Copyable`; on a set of owned objects they are an error (R-7.26). | rejected |
+| R-13.18/p | Several sets can contain the same shared object, also inside a tuple. It is released only when the last entry is removed and no other reference holds it. | runtime |
+| R-13.18/q | `contains` and `add` take constant time on average; `remove` additionally moves at most O(√n) elements in memory on average. | none: no conformance test measures cost |
+| R-13.18/r | `contains`, `add` and `remove` call `hash` once per call, only for the passed element. | runtime |
+| R-13.18/s | Whether and in which order `==`, `intersect`, `unite` and `subtract` call `hash` and `equals` is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.18/t | If `hash` or `equals` throws, the set stays as it was, and the passed element is released. Equality is that of the keys of `Map`: a set holds at most one NaN and only one of `-0.0` and `0.0`. | runtime |
+| R-13.18/u | If `hash` or `equals` throws in the middle of `addAll` (R-13.105), the elements added so far stay in the set. (F-91, open) | runtime |
+
+### R-13.26 Vectors, searching and comparing
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.26/a | `binarySearch`, `lowerBound`, `upperBound` and `compare` require `T : Comparable<T>`, `sortOrder` requires `K : Comparable<K>`, `equals` requires `T : Equatable<T>`. A call with a type that does not satisfy the bound is an error (R-7.26). `findIndex`, `findLastIndex`, `sortOrderWith` and `permute` need no bound. | rejected |
+| R-13.26/b | `Vectors::binarySearch(s, x)` returns, in a slice sorted in ascending order, the position of an element that compares equal to `x`, and `null` if there is none. An empty slice gives `null`. The position counts from the start of the slice passed in. | runtime |
+| R-13.26/c | If several elements compare equal to `x`, `binarySearch` returns the position of one of them. Which one is not promised, but the same in all runtimes (R-12.5); `lowerBound` returns the first match. (F-93, open) | runtime |
+| R-13.26/d | If the slice is not sorted in ascending order, that is not a program error: `lowerBound` and `upperBound` return some number from 0 to `s.length`, `binarySearch` the position of some match or `null`. (F-93, open) | runtime |
+| R-13.26/e | `Vectors::lowerBound(s, x)` returns the first index at which `s[i].compareTo(x) >= 0` holds, and `s.length` if there is none. The element is the receiver, `x` the argument. | runtime |
+| R-13.26/f | `Vectors::upperBound(s, x)` returns the first index at which `s[i].compareTo(x) > 0` holds, and `s.length` if there is none. The element is the receiver, `x` the argument. | runtime |
+| R-13.26/g | `Vectors::findIndex(s, predicate)` tests the elements in ascending order and returns the smallest index whose element makes the predicate `true`, otherwise `null`. | runtime |
+| R-13.26/h | `Vectors::findLastIndex(s, predicate)` tests the elements in descending order and returns the largest index whose element makes the predicate `true`, otherwise `null`. | runtime |
+| R-13.26/i | `Vectors::equals(a, b)` is `true` exactly when both slices have the same length and equal elements by `equals` at every position. Two empty slices are equal. | runtime |
+| R-13.26/j | For `f32` and `f64`, `Vectors::equals` compares by IEEE: a NaN is equal to no element, not even to a NaN, and `-0.0` is equal to `0.0`. A vector containing a NaN is therefore not equal to itself. (F-86, open) | runtime |
+| R-13.26/k | How often `Vectors::equals` calls `equals` is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.26/l | `Vectors::compare(a, b)` returns the result of `a.compareTo(b)`, unchanged for a class of the program. For primitive types, `string` and tuples it is negative, 0 or positive by R-13.7: NaN comes after all numbers, two NaN are equal, `-0.0` is equal to `0.0`. | runtime |
+| R-13.26/m | For `binarySearch`, `lowerBound` and `upperBound`, `compareTo` decides (R-13.7): in a slice of `f64` a NaN is found after all numbers, and `-0.0` matches a `0.0`. | runtime |
+| R-13.26/n | For types that satisfy `Comparable` by themselves (numeric types, `char`, `string`, `byte`, tuples of these), `Vectors::compare` returns exactly −1, 0 or 1. (F-86, open) | runtime |
+| R-13.26/o | `Vectors::sortOrder(keys, false)` returns the positions 0 to n − 1 in the order of a stable ascending sort by `keys`, back to front: successive `pop()` calls give the position of the smallest key first, and for equal keys the smaller position first. Sorting uses `compareTo`, so NaN comes at the end of the sequence. An empty slice gives an empty vector. | runtime |
+| R-13.26/p | With `descending = true`, successive `pop()` calls give the position of the largest key first. Even then the smaller position comes first for equal keys. | runtime |
+| R-13.26/q | `Vectors::sortOrderWith(n, cmp, descending)` returns the same kind of vector as `sortOrder`, ordered by `cmp`, which receives two positions from 0 to n − 1, stable in both directions. `n = 0` gives an empty vector. | runtime |
+| R-13.26/r | A negative `n` counts as 0 in `sortOrderWith`: the result is an empty vector, and `cmp` is not called. (F-93, open) | runtime |
+| R-13.26/s | The calls of `compareTo` and `cmp` in `sortOrder` and `sortOrderWith` are not promised, but the same in all runtimes (R-12.5). Also in descending order every result of `cmp` is valid, also `i32::MIN`. (F-87, open) | runtime |
+| R-13.26/t | `Vectors::permute(mut v, order)` rearranges `v` in place: afterwards `v[i]` is the former `v[order[i]]`. No element is released. An empty vector with an empty `order` stays empty. | runtime |
+| R-13.26/u | If `order` is not a permutation of 0 to `v.length` − 1, `permute` is a program error (`FailError`): with a duplicate, a negative or a too large position and with a length other than that of `v`. The error comes before `v` changes. | runtime |
+| R-13.26/v | `lowerBound` and `upperBound` count from the start of the slice passed in; for an empty one both return 0. The elements that compare equal to `x` are exactly those from `lowerBound(s, x)` up to but not including `upperBound(s, x)`; if `x` is missing, both return the same insertion point. | runtime |
+| R-13.26/w | The number and order of the calls of `compareTo` in `binarySearch`, `lowerBound` and `upperBound` are not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.26/x | `lowerBound` and `upperBound` need logarithmically many comparisons. | none: no conformance test measures cost |
+| R-13.26/y | `findIndex` and `findLastIndex` call the predicate exactly once per visited element and stop at the first `true`. The indices count from the start of the slice passed in. For an empty slice the result is `null` without running the predicate. | runtime |
+
+### R-13.27 Mutating algorithms
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.27/a | `Vectors::reverse(mut v)` reverses the order of the elements in place. An empty vector and one with a single element stay unchanged. | runtime |
+| R-13.27/b | `Vectors::retain(mut v, keep)` keeps exactly the elements for which `keep` returns `true`, in their order; the length is then their number. `keep` runs once per element, from front to back, and never for an empty vector. | runtime |
+| R-13.27/c | `Vectors::dedup(mut v)` leaves one element of each group of consecutive equal elements. Equal elements with a different one between them stay. | runtime |
+| R-13.27/d | `dedup` compares each element from the second on with the last one kept; if they are equal, the current one is dropped, so the first of a group stays. Which of the two is the receiver of `equals` is not promised, but the same in all runtimes (R-12.5). (F-93, open) | runtime |
+| R-13.27/e | Consecutive NaN are no duplicates for `dedup`, because `equals` compares `f32` and `f64` by IEEE; `-0.0` and `0.0` are. (F-86, open) | runtime |
+| R-13.27/f | `retain` releases a dropped element at once, before the next call of `keep`. | runtime |
+| R-13.27/g | `dedup` releases a dropped element at once, before the next call of `equals`. | runtime |
+| R-13.27/h | `reverse`, `retain` and `dedup` work with every element type, also with objects the vector owns alone. Reversing and closing up release no kept element. | runtime |
+| R-13.27/i | `reverse`, `retain` and `dedup` take time proportional to the length. | none: no conformance test measures cost |
+| R-13.27/j | If `keep` throws in `retain`, the vector afterwards contains the elements kept so far, the current one and all not yet visited, in their previous order. Those already dropped are released. | runtime |
+| R-13.27/k | If `equals` throws in `dedup`, the vector afterwards contains the elements kept so far, the current one and all not yet visited, in their previous order. Those already dropped are released. | runtime |
+| R-13.27/l | `retain` and `dedup` take only a vector `mut T[]`. A slice (`mut v[a..b]`) or a fixed array in this place is an error (R-4.31). | rejected |
+| R-13.27/m | `reverse` and `permute` also take only a vector `mut T[]`, although they change no length: a slice or a fixed array is an error (R-4.31). | rejected |
+| R-13.27/n | `dedup` requires `T : Equatable<T>`; a call with an element type that does not satisfy it is an error (R-7.26). `reverse` and `retain` have no bound. | rejected |
+
+### R-13.28 Math, constants and rounding
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.28/a | `Math` has only static members. `new Math()` and a class derived from it are errors (R-13.1). | rejected |
+| R-13.28/b | `Math::PI` and `Math::E` are constants of type `f64` with the `f64` values nearest to π and e; their texts are `3.141592653589793` and `2.718281828459045`. | runtime |
+| R-13.28/c | `sqrt`, `floor`, `ceil`, `trunc` and `round` take an `f64` and return an `f64`. An argument of type `i32` or `f32` is converted, one of type `i64` is an error (R-4.6). | rejected, runtime |
+| R-13.28/d | `sqrt(x)` is the square root, correctly rounded as in IEEE 754, also for `f64::MAX` and the smallest positive value. | runtime |
+| R-13.28/e | `sqrt(x)` is NaN for every finite `x < 0`. The root of −0 is −0, of 0 it is 0, of +∞ it is +∞ and of NaN it is NaN. | runtime |
+| R-13.28/f | `sqrt(-∞)` is NaN; the sentence that ±∞ stays ±∞ means only the four rounding functions. | runtime |
+| R-13.28/g | `floor(x)` is the largest integer that is not greater than `x`, so −3 for −2.5. | runtime |
+| R-13.28/h | `ceil(x)` is the smallest integer that is not less than `x`, so −2 for −2.5. | runtime |
+| R-13.28/i | `trunc(x)` is the integer part of `x` towards zero: 2 for 2.6 and −2 for −2.6. | runtime |
+| R-13.28/j | `round(x)` is the nearest integer; exactly in the middle it rounds away from zero (0.5 becomes 1, 2.5 becomes 3, −2.5 becomes −3). | runtime |
+| R-13.28/k | `floor`, `ceil`, `trunc` and `round` return the exact value also at the edge of precision: `round(0.49999999999999994)` is 0, `round(2251799813685249.5)` is 2251799813685250, and a value that is already an integer stays as it is, also `f64::MAX` and `f64::MIN`. | runtime |
+| R-13.28/l | For `floor`, `ceil`, `trunc` and `round` NaN stays NaN, ±∞ stays ±∞, and ±0 stays ±0 with its sign. | runtime |
+| R-13.28/m | A negative value that `ceil`, `trunc` or `round` rounds to zero gives −0; a positive value that `floor`, `trunc` or `round` rounds to zero gives 0. | runtime |
+| R-13.28/n | The functions of `cres.math` in section 12 return the same in debug and release mode; for `powInt` and `gcd` (R-13.101) R-4.14 applies on overflow. | runtime |
+
+### R-13.29 clamp
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.29/a | `clamp(x, lo, hi)` with `lo <= hi` returns `lo` for `x < lo`, `hi` for `x > hi` and otherwise `x`. This also holds for ±∞ as `x` or as a bound and for `lo == hi`. | runtime |
+| R-13.29/b | 0 and −0 count as equal: `clamp(-0.0, 0.0, 1.0)` returns `x`, so −0, and a call with `lo` 0 and `hi` −0 is valid and returns the bound with its sign. | runtime |
+| R-13.29/c | If `lo` is greater than `hi`, the call is a program error (`FailError`) in both modes. | runtime |
+| R-13.29/d | If `lo` or `hi` is NaN, the call is a program error (`FailError`), also if `x` is NaN. | runtime |
+| R-13.29/e | If only `x` is NaN, the result is NaN. | runtime |
+| R-13.29/f | The message names `FailError`; the rest of its wording is not fixed. (F-84, open) | none: the wording is left open, so no test can refute it |
+
+### R-13.30 Text
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.30/a | `lines(s)` splits `s` at each `\n`; a `\r` immediately before that `\n` is dropped, of several only the last. | runtime |
+| R-13.30/b | No other character separates lines: a `\r` without a following `\n`, also at the end, and U+0085, U+2028, U+000C and `\0` stay in the line. | runtime |
+| R-13.30/c | `lines` keeps empty lines; a `\n` at the end of `s` does not create another one. So `"\n"` gives one empty line, `"\n\n"` two. | runtime |
+| R-13.30/d | `lines("")` is an empty vector. | runtime |
+| R-13.30/e | `removePrefix(s, prefix)` returns `s` without `prefix` at the beginning, removed once; if `s` does not start with `prefix` or `prefix` is empty, the result is `s`. | runtime |
+| R-13.30/f | `removeSuffix(s, suffix)` returns `s` without `suffix` at the end, removed once; if `s` does not end with `suffix` or `suffix` is empty, the result is `s`. | runtime |
+| R-13.30/g | `repeat(s, n)` joins `n` copies of `s`; with `n` equal to 0 the result is `""`, with an empty `s` for every `n >= 0`, also `i64::MAX`. | runtime |
+| R-13.30/h | `repeat(s, n)` with a non-empty `s` and `n < 0` is a program error (`FailError`) in both modes. | runtime |
+| R-13.30/i | `repeat("", n)` with `n < 0` is a program error (`FailError`) as well. (F-79, open) | runtime |
+| R-13.30/j | `splitLimit(s, sep, limit)` splits `s` from the left at `sep` into at most `limit` parts; the last part contains the rest with all further `sep`. | runtime |
+| R-13.30/k | `splitLimit` with `limit` equal to 1 and a non-empty `sep` returns `[s]`. If there are fewer parts than `limit`, it returns all of them, also with `limit` equal to `i64::MAX`. | runtime |
+| R-13.30/l | `splitLimit` keeps empty parts at the beginning, in the middle and at the end; for `s` equal to `""` the result is a vector with one empty part. | runtime |
+| R-13.30/m | `splitLimit` with `limit < 1` and `splitLimit` with an empty `sep` and `limit` greater than 1 are a program error (`FailError`) in both modes. | runtime |
+| R-13.30/n | `splitLimit` with an empty `sep` is a program error (`FailError`) also with `limit` equal to 1. (F-79, open) | runtime |
+| R-13.30/o | `lines` and `splitLimit` return a new vector on every call: what the program changes in one result is not seen by a second call with the same arguments. | runtime |
+
+### R-13.32 Deque
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.32/a | `new Deque<T>()` is empty. `length()` is the number of elements, `isEmpty()` tells whether it is 0; after `clear()` the deque is empty and can still be used. | runtime |
+| R-13.32/b | `pushBack(x)` appends `x` at the back, `pushFront(x)` at the front. Iteration goes from front to back: what `pushFront` inserted comes before the older elements. | runtime |
+| R-13.32/c | `popBack()` removes and returns the element at the back, `popFront()` the one at the front, no matter from which side the elements came. | runtime |
+| R-13.32/d | `popBack()` and `popFront()` on an empty deque are a program error (`IndexError`). | runtime |
+| R-13.32/e | `front()` and `back()` borrow the element at the front and at the back and return `null` for an empty deque. If `T` is nullable, an element that is `null` looks the same (R-6.20). | runtime |
+| R-13.32/f | `clear()` and the end of the deque release the elements from front to back, no matter from which side they came. | runtime |
+| R-13.32/g | `Deque<T>` is an `Iterable<T, i64>`: it fits a parameter of this type, and `for` and the methods of the mixin run from front to back. | runtime |
+| R-13.32/h | The elements are moved: `Deque` works for every element type, also for owned objects, and `popBack` and `popFront` hand ownership to the caller. | runtime |
+| R-13.32/i | The cursor is the index from the front, starting at 0; after `pushFront` the new element is at position 0. `at` with a cursor outside 0 to `length() - 1` is a program error (`IndexError`). | runtime |
+| R-13.32/j | `at` with a cursor outside 0 to `length() - 1` is a program error (`IndexError`); which number the message names is not laid down. (F-84, open) | runtime |
+| R-13.32/k | `done` and `next` take only cursors returned by `begin` or `next`; what they do with other values is not promised. (F-89, open) | runtime |
+| R-13.32/l | `pushFront`, `popFront`, `pushBack` and `popBack` take constant time on average over many calls. | none: no conformance test measures cost |
+
+### R-13.33 getOrPut
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.33/a | If the key is present, `getOrPut(key, factory)` returns a borrow of its value and does not call `factory`, even if the value is `null`. | runtime |
+| R-13.33/b | If the key is missing, `getOrPut` calls the factory once, inserts its value under the key and returns a borrow of it. The new entry comes last in insertion order (R-13.17). | runtime |
+| R-13.33/c | The result is a mutable borrow: changes through `ref mut`, as a `mut` argument or with a `mut` method are in the map afterwards. The call itself is not the target of an assignment (R-8.19). | rejected, runtime |
+| R-13.33/d | `getOrPut` also works with owned objects as keys: a new key goes into the map. If an equal one is already there, it stays, and the passed one is released with the call. | runtime |
+| R-13.33/e | `getOrPut` is a `mut` method: on a map borrowed only for reading the call is an error (R-5.10), and so is a factory that reads the map. If it reads the map through another `shared` holder, this is a `BorrowError`. | rejected, runtime |
+
+### R-13.37 Transcendental functions
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.37/a | `Math::pow(x, y)`, `Math::exp(x)`, `Math::log(x)`, `Math::sin(x)`, `Math::cos(x)` and `Math::tan(x)` take `f64` and return as `f64` an approximation of `x` to the power `y`, e to the power `x`, the natural logarithm, and the sine, cosine and tangent of `x` in radians. | runtime |
+| R-13.37/b | The results may differ between platforms and are not bit-identical. | none: a permission, which no program can refute |
+| R-13.37/c | On one platform the same call with the same arguments always returns the same value. | runtime |
+| R-13.37/d | On one platform debug and release mode compute the same. | none: the value depends on the platform, so no test can name it; comparing the modes takes a tool |
+| R-13.37/e | The special cases follow Annex F of the C standard: `pow(x, 0)` and `pow(1, y)` are 1, also with NaN, `log(0)` is −∞, `log(x)` with `x < 0` and `sin`, `cos`, `tan` of ±∞ are NaN. An overflow gives ±∞, and none of the functions throws or causes a program error. (F-78, open) | runtime |
+| R-13.37/f | How accurate a result is that does not fall under R-13.37/e is not promised. (F-78, open) | none: no program can distinguish it |
+
+### R-13.38 Counting
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.38/a | `Vectors::count(s, x)` returns how many elements of the slice are equal to `x` by `equals`. An empty slice and a value that does not occur give 0. | runtime |
+| R-13.38/b | `count` requires `T : Equatable<T>`; a call with a type that does not satisfy it is an error (R-7.26). | rejected |
+| R-13.38/c | `count` compares `f32` and `f64` by IEEE: the number of occurrences of NaN is always 0, and `-0.0` counts as `0.0`. (F-86, open) | runtime |
+| R-13.38/d | How `count` calls `equals` is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+
+### R-13.39 Predicates
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.39/a | `Vectors::any(s, predicate)` is `true` if the predicate is true for at least one element. It tests the elements from the front and stops at the first one for which it is true. | runtime |
+| R-13.39/b | `Vectors::all(s, predicate)` is `true` if the predicate is true for every element. It tests the elements from the front and stops at the first one for which it is false. | runtime |
+| R-13.39/c | `Vectors::none(s, predicate)` is `true` if the predicate is true for no element. It tests the elements from the front and stops at the first one for which it is true. | runtime |
+| R-13.39/d | For an empty slice `any` returns `false`, `all` returns `true` and `none` returns `true`, whatever the predicate. | runtime |
+
+### R-13.40 Text helpers
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.40/a | `isBlank(s)` is true if `s` is empty or consists only of white space as for `trim()`, also of U+00A0; otherwise it is false, also for U+200B and `\0`. | runtime |
+| R-13.40/b | `substringBefore(s, delimiter)` returns the part of `s` before the first occurrence of `delimiter`; if `delimiter` is missing, the result is `s`. | runtime |
+| R-13.40/c | `substringAfter(s, delimiter)` returns the part of `s` after the first occurrence of `delimiter`; if `delimiter` is missing, the result is `""`. | runtime |
+| R-13.40/d | `capitalize(s)` with a letter at the beginning returns it in upper case and all further letters in lower case; `capitalize("")` is `""`. | runtime |
+| R-13.40/e | At the beginning `capitalize` changes only the first character: if it is not a letter, it stays, and the rest becomes lower case (`"1ABC"` becomes `"1abc"`). (F-77, open) | runtime |
+| R-13.40/f | `capitalize` converts the first character like `toUpper()` of `string`, with the full mapping and not to title case: `"ßa"` becomes `"SSa"`. (F-77, open) | runtime |
+| R-13.40/g | `capitalize` puts the rest in lower case on its own, without looking at the first character: `"ΑΣ"` becomes `"Ασ"`, `"ΑΒΣ"` becomes `"Αβς"`. (F-77, open) | runtime |
+| R-13.40/h | `toUpperCase(s)` and `toLowerCase(s)` convert every letter with a mapping to one character into its upper or lower case form; all other characters stay, and `""` stays empty. | runtime |
+| R-13.40/i | `toUpperCase(s)` is `s.toUpper()` and `toLowerCase(s)` is `s.toLower()`, with the full mapping (R-13.13): `toUpperCase("straße")` is `"STRASSE"`. (F-77, open) | runtime |
+| R-13.40/j | `substringBefore` and `substringAfter` with an empty `delimiter` are a program error (`FailError`) in both modes. | runtime |
+
+### R-13.41 Additions to Math
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.41/a | `log10(x)` is the logarithm to base 10: about 3 for 1000 and about −2 for 0.01. | runtime |
+| R-13.41/b | `hypot(x, y)` is the root of `x² + y²`, whatever signs the arguments have. | runtime |
+| R-13.41/c | `hypot` does not overflow in intermediate values: `hypot(1.0e200, 1.0e200)` is finite. If an argument is ±∞, the result is +∞, also beside NaN. (F-78, open) | runtime |
+| R-13.41/d | `atan2(y, x)` takes `y` first and then `x` and returns the angle of the point (`x`, `y`) to the x-axis in radians, between −π and π and in the right quadrant. | runtime |
+| R-13.41/e | On the y-axis (`x` equal to 0) `atan2(y, x)` is about π/2 for `y > 0` and about −π/2 for `y < 0`. | runtime |
+| R-13.41/f | With ±0, ±∞ and NaN `atan2` follows IEEE 754, section 9.2: `atan2(0.0, 0.0)` is 0, `atan2(0.0, -1.0)` is about π and `atan2(-0.0, -1.0)` about −π. (F-78, open) | runtime |
+| R-13.41/g | `sinh(x)`, `cosh(x)` and `tanh(x)` are the hyperbolic sine, cosine and tangent of `x`. | runtime |
+| R-13.41/h | The special cases of `log10`, `sinh`, `cosh` and `tanh` follow Annex F of the C standard: `log10(0)` is −∞, `log10(x)` with `x < 0` is NaN, `tanh(±∞)` is ±1, and an overflow gives ±∞. None of the functions throws or causes a program error. (F-78, open) | runtime |
+| R-13.41/i | `toDegrees(x)` is exactly the value of `x * 180 / PI`, computed from left to right in `f64`, on every platform. | runtime |
+| R-13.41/j | `toRadians(x)` is exactly the value of `x * PI / 180`, computed from left to right in `f64`, on every platform. | runtime |
+| R-13.41/k | For `toDegrees` and `toRadians` the formula also holds at the edges: NaN stays NaN, ±∞ stays ±∞, ±0 stays ±0, and if the product overflows, the result is ±∞. | runtime |
+| R-13.41/l | The results of `log10`, `hypot`, `atan2`, `sinh`, `cosh` and `tanh` may differ between platforms and are not bit-identical. | none: a permission, which no program can refute |
+
+### R-13.42 Iter: helpers with eager evaluation
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.42/a | The results of `filter`, `take` and `chain` share the elements with the source: they are the same objects (`same`), and they live on when the source ends. | runtime |
+| R-13.42/b | The source is `Slice<shared T>`. A vector that owns its objects alone (`Box[]`) is no source; the call is an error (R-4.31). | rejected |
+| R-13.42/c | `map`, `filter`, `take`, `flatMap` and `chain` always return a new vector, even if it contains all elements of the source: a later change of one does not change the other. The lambdas run during the call, not when the result is read. | runtime |
+| R-13.42/d | In front of primitive values and `string`, `shared` means nothing: an `i64[]` or `string[]` is a source for `Slice<shared T>`, and the result contains the values. | runtime |
+| R-13.42/e | In front of the other copyable types (R-5.26) as well, that is tuples, `T?` and enums without data, `shared` changes nothing: an `(i64, string)[]` is a source for `Slice<shared T>`. | runtime |
+| R-13.42/f | A lambda `(i64 x) => x + 1` fits `Func<shared i64, shared i64>`, because `shared` changes nothing before a copyable type. A function value of type `Func<i64, i64>` does not fit: the two function types are different (R-4.43, R-10.14). | rejected, runtime |
+| R-13.42/g | `Iter::map(source, f)` returns the result of `f` for each element of the source, in the same order and number; the type of the result may be a different one. An empty source gives an empty vector. | runtime |
+| R-13.42/h | `Iter::filter(source, p)` returns the elements for which `p` is true, in their order, and an empty vector if there is none. | runtime |
+| R-13.42/i | `Iter::take(source, n)` returns the first `n` elements, all of them if the source has fewer (also with `i64::MAX`), and none for `n = 0` and a negative `n`. | runtime |
+| R-13.42/j | `Iter::flatMap(source, f)` concatenates the vectors `shared U[]` that `f` returns for the elements, in the order of the source. An empty vector contributes nothing. | runtime |
+| R-13.42/k | `Iter::chain(source, second)` returns the elements of `source`, then those of `second`. Either source may be empty. | runtime |
+| R-13.42/l | `map`, `filter` and `flatMap` call `f` or `p` exactly once per element, in the order of the source. (F-88, open) | runtime |
+
+### R-13.58 Base64
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.58/a | `EncodingException` is a `FormatException` with the public field `position` of type `i64`; its constructor takes the message and the position. | runtime |
+| R-13.58/b | `Base64::encode` returns the standard alphabet of RFC 4648 (with `+` and `/`) and pads the last group to four characters with `=`; without bytes the result is `""`. | runtime |
+| R-13.58/c | `Base64::encodeUrl` returns the URL alphabet, with `-` and `_` instead of `+` and `/`. | runtime |
+| R-13.58/d | `Base64::encodeUrl` does not pad: one byte gives two characters, two bytes give three. | runtime |
+| R-13.58/e | `Base64::decode` returns the same bytes from the result of `encode`, and `Base64::decodeUrl` from that of `encodeUrl`; from `""` an empty vector. | runtime |
+| R-13.58/f | `Base64::decode` rejects with an exception what `encode` does not produce: white space and line breaks, `-` and `_`, every other foreign character, missing, incomplete or surplus padding, `=` in the middle and text after the padding. | runtime |
+| R-13.58/g | `Base64::decodeUrl` rejects with an exception white space, `+` and `/`, every other foreign character, `=` in the middle and a last group of only one character. | runtime |
+| R-13.58/h | Both decoders reject a last group whose surplus bits are not zero (`"Zh=="`, `"Zm9="`, with `decodeUrl` also `"Zh"`). | runtime |
+| R-13.58/i | `Base64::decodeUrl` accepts a text without padding and with complete padding: `"Zg"` and `"Zg=="` give the same byte. | runtime |
+| R-13.58/j | `Base64::decodeUrl` rejects every other number of `=`: `"Zg="` and `"Zm9v="` are an `EncodingException`. (F-76, open) | runtime |
+| R-13.58/k | The exception of both decoders is an `EncodingException`. `position` is the place of the foreign character, of the misplaced `=` or of the character with the surplus bits; for an incomplete last group it is `text.length`, even if its last character carries surplus bits. Otherwise, of several errors the smallest position counts. (F-76, open) | runtime |
+| R-13.58/l | The wording of `message` of an `EncodingException` thrown by the library is not fixed. (F-84, open) | none: the wording is left open, so no test can refute it |
+
+### R-13.59 Hex
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.59/a | `Hex::encode` returns exactly two hex digits per byte, the higher one first and with lower-case letters; without bytes the result is `""`. | runtime |
+| R-13.59/b | `Hex::decode` reads two hex digits each as one byte and accepts upper-case and lower-case letters, also mixed; `""` becomes an empty vector. | runtime |
+| R-13.59/c | If the text contains a character that is not a hex digit, `Hex::decode` throws an `EncodingException` whose `position` is the place of that character, of the first one if there are several. This also holds if the number of characters is odd: `"00g"` reports 2. | runtime |
+| R-13.59/d | Hex digits are only `0` to `9`, `a` to `f` and `A` to `F`: white space, an `x` as in `0x00`, `\0` and digits outside ASCII are rejected. | runtime |
+| R-13.59/e | If all characters are hex digits and their number is odd, `Hex::decode` throws an `EncodingException` with `text.length` as `position`: `"abc"` reports 3. | runtime |
+| R-13.59/f | `Hex::encode` returns `string` and `Hex::decode` returns `byte[]`; neither method is `nodiscard`. (F-90, open) | accepted |
+
+### R-13.60 UTF-16
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.60/a | `Utf16::encode(text, bigEndian)` returns two bytes per code unit of `text`, with `true` the high one first, with `false` the low one. A character above U+FFFF gives two units, the high surrogate first. | runtime |
+| R-13.60/b | `Utf16::decode(data, bigEndian)` reads bytes in the same order back as text; without bytes the result is `""`. | runtime |
+| R-13.60/c | `Utf16::units(text)` returns the code units of `text` as `ui16[]`, and `Utf16::fromUnits` returns the text from them. | runtime |
+| R-13.60/d | `Utf16::decode` throws an `EncodingException` for an odd number of bytes, `decode` and `fromUnits` throw one for a high surrogate without a following low one and for a single low surrogate. | runtime |
+| R-13.60/e | For a surrogate without its partner `position` is the place of its unit, counted in units for `fromUnits` and in bytes for `decode`: `[0x41, 0xDC00]` reports 1, the same units as bytes report 2. | runtime |
+| R-13.60/f | For an odd number of bytes `position` is the place of the last byte, if there is no error before it. (F-76, open) | runtime |
+| R-13.60/g | If the input of `decode` or `fromUnits` contains several errors, the one with the smallest `position` counts. (F-76, open) | runtime |
+| R-13.60/h | `Utf16` writes no BOM and removes none: at the beginning of the input it is the character U+FEFF. | runtime |
+| R-13.60/i | `Utf16::encode` returns `byte[]`, `Utf16::decode` and `Utf16::fromUnits` return `string`; no method of `Utf16` is `nodiscard`. (F-90, open) | accepted |
+
+### R-13.61 Views
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.61/a | `Iter::chunked(source, size)` splits the source into consecutive chunks of `size` elements; only the last may be shorter. If `size` is at least the length, there is one chunk with all elements; an empty source gives none. | runtime |
+| R-13.61/b | `Iter::windowed(source, size, step)` returns the windows of exactly `size` elements that start at 0, `step`, 2 · `step`, … and lie completely in the source. `step` may be larger than `size`; a source shorter than `size` gives none. `i64::MAX` is allowed for both and does not overflow. | runtime |
+| R-13.61/c | `Iter::zip(first, second)` returns the pairs of the elements at the same index, as many as the shorter source has elements, whichever of the two it is. If one is empty, the result is empty. | runtime |
+| R-13.61/d | Chunks, windows and pairs share the elements with the source (`shared T`): they are the same objects, even if one appears in several windows. | runtime |
+| R-13.61/e | The results have the type with `shared` for copyable element types as well: `i64[][] c = Iter::chunked(n, 2);` and `(i64, string)[] z = Iter::zip(n, w);` are errors (R-4.31). | rejected |
+| R-13.61/f | A `size` or `step` below 1 is a program error (`FailError`) in `chunked` and `windowed`, even if the source is empty or shorter than `size`. | runtime |
+
+### R-13.98 string, StringView, StringBuilder
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.98/a | `string.lastIndexOf(part)` gives the position of the last occurrence of `part`, counted in characters, and `null` if there is none. The empty text is found at `length`, so at 0 in the empty text. | runtime |
+| R-13.98/b | `string.lastIndexOf(part, start)` gives the last occurrence that begins at or before `start`; it may end after `start`. If there is none, the result is `null`; the empty text is found at `start`. | runtime |
+| R-13.98/c | `string.lastIndexOf(part, start)` allows every `start` from 0 up to and including `length`. Any other value is an `IndexError`, even if `part` is empty or does not occur. | runtime |
+| R-13.98/d | `string.trimStart()` drops the whitespace at the start, `string.trimEnd()` that at the end; the other end stays. Whitespace is the same as for `trim()`: every character with `isWhitespace()`, U+00A0 too, but not U+200B. | runtime |
+| R-13.98/e | `string.isEmpty()` is true exactly when `length` is 0; a text of one space or one NUL character is not empty. | runtime |
+| R-13.98/f | `string.chars()` gives the characters of the text in their order as a new `char[]`, one element per character. A change to the vector does not change the text. | runtime |
+| R-13.98/g | `string.equalsIgnoreCase(other)` is true exactly when both texts have the same number of characters and the two characters at each position are equal after `char.toLower()`. The simple mapping applies, without language rules and without normalization: `ß` is not `SS`, `Σ` is not `ς`, but the Kelvin sign U+212A is `k`. | runtime |
+| R-13.98/h | `string.compareIgnoreCase(other)` gives −1, 0 or 1 by the first pair of characters that differ after `toLower()`, compared by their scalar value. If one text is an initial part of the other, it is smaller. | runtime |
+| R-13.98/i | `StringView.isEmpty()` is true exactly when the view has no character. `StringView.contains(part)` is true exactly when `part` occurs entirely within the view; text before and after it does not count, and the empty text always occurs. | runtime |
+| R-13.98/j | `StringView.indexOf(part, start)` searches the view from position `start` and gives the position of the first occurrence or `null`. `start` and the result count from the start of the view; the empty text is found at `start`. | runtime |
+| R-13.98/k | For `StringView.indexOf(part, start)`, a `start` outside 0 up to and including the length of the view is an `IndexError`, even if the source text still has characters there. | runtime |
+| R-13.98/l | `StringView.lastIndexOf(part)` gives the position of the last occurrence within the view, counted from its start, or `null`. The empty text is found at the length of the view. | runtime |
+| R-13.98/m | `StringView.trimStart()` drops the whitespace at the start of the view, the same as `string.trimStart()`; the end stays. | runtime |
+| R-13.98/n | The result of `StringView.trimStart()` is a `StringView` on the same source text, as for `trim()` and `trimEnd()` (R-13.148). (F-90, open) | runtime |
+| R-13.98/o | `StringBuilder.isEmpty()` is true exactly when `length()` is 0: at the beginning, after appending only empty texts, and after `truncate(0)` or `clear()`. | runtime |
+| R-13.98/p | `StringBuilder.appendInt(n)` and `appendFloat(x)` append the text of `n.toString()` and `x.toString()` at the end; what is already there stays (details in R-13.108). | runtime |
+| R-13.98/q | `appendInt` and `appendFloat` are `mut` methods like `append`: through a reading borrow the call is an error by R-5.10. (F-90, open) | rejected |
+| R-13.98/r | `StringBuilder.truncate(length)` keeps the first `length` characters and removes the rest; it counts characters, not bytes. With `length()` it changes nothing, with 0 the empty text remains, and appending continues afterwards. | runtime |
+| R-13.98/s | `StringBuilder.truncate(length)` with a `length` below 0 or above `length()` is an `IndexError`. | runtime |
+| R-13.98/t | `StringBuilder.truncate` is a `mut` method: through a reading borrow the call is an error by R-5.10. | rejected |
+| R-13.98/u | `StringBuilder.isEmpty()` is `nodiscard` like `length()` and `toString()`: `discard b.isEmpty();` is an error by R-8.15. (F-90, open) | rejected |
+
+### R-13.99 Vectors
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.99/a | `T[].isEmpty()` is true exactly when `length` is 0, and works for every element type. | runtime |
+| R-13.99/b | `T[].lastIndexOf(x)` gives the position of the last element equal to `x`, and `null` if none is equal, also for the empty vector. Equal means the same as for `indexOf`: by `equals` of the element type, for `shared P` by `equals` of `P` and not by identity. | runtime |
+| R-13.99/c | `T[].lastIndexOf` requires `T : Equatable<T>`: if the element type does not satisfy the bound, the call is an error by R-7.26. | rejected |
+| R-13.99/d | How often and on which element `lastIndexOf` calls `equals` is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.99/e | For `f32` and `f64`, `lastIndexOf` compares by IEEE 754 like `==`, `contains` and `indexOf` (R-13.17): a NaN is never found, and `0.0` finds `-0.0`. (F-86, open) | runtime |
+| R-13.99/f | `T[].append(other)` moves all elements of `other` in their order to the end of the receiver, also into an empty vector and from an empty one. It works for every element type, including owned objects and vectors. | runtime |
+| R-13.99/g | `append` takes over `other` (`own T[]`): a variable passed to it is moved afterwards, and reading it is an error by R-5.3. Passing the receiver itself is an error as well. | rejected |
+| R-13.99/h | `T[].reserve(capacity)` changes neither length nor elements, whether `capacity` is 0, smaller or larger than the length. More than the machine can provide has no effect and is not a program fault. | runtime |
+| R-13.99/i | `T[].reserve` with a negative `capacity` throws an `ArgumentException`; the vector stays as it was. | runtime |
+| R-13.99/j | `T[].swap(i, j)` exchanges the elements at `i` and `j`, for every element type and in either order of the two positions. With `i == j` it changes nothing. | runtime |
+| R-13.99/k | `T[].swap(i, j)` is an `IndexError` if `i` or `j` is below 0 or not below `length`, even if both are equal. | runtime |
+| R-13.99/l | `append`, `reserve` and `swap` are `mut` methods: through a reading borrow the call is an error by R-5.10. | rejected |
+| R-13.99/m | A vector has no method `slice`: `v.slice(0, 1)` is an error by R-7.1. A section is written `v[a..b]` (R-4.30). | rejected |
+
+### R-13.100 Copying elements; Vectors
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.100/a | `T[].addAll(other)` appends copies of the elements of `other` in their order; `other` is a vector, a section or a fixed array and stays unchanged. It works for every copyable element type: primitive values, `string`, `T?`, copyable tuples and `shared` elements. | runtime |
+| R-13.100/b | For `shared` elements the copy is the reference: after `addAll` both vectors share the same objects. | runtime |
+| R-13.100/c | If the element type is not copyable, such as an owned class or a vector, `addAll` is an error by R-7.26. | rejected |
+| R-13.100/d | In a generic body, `addAll` on a `T[]` is only allowed if `T` carries the bound `Copyable`, from the class or from a `where` clause; otherwise the call is an error by R-7.26. | rejected, runtime |
+| R-13.100/e | `other` must be neither the receiver itself nor a section of it: `v.addAll(v[0..1])` is an error by R-5.10. If a section is one of the receiver only at run time, through a second `shared` reference to the same object, the call is a `BorrowError` (chapter 5). | rejected, runtime |
+| R-13.100/f | `T[].addAll` is a `mut` method: through a reading borrow the call is an error by R-5.10. | rejected |
+| R-13.100/g | If `other` is at run time the same vector as the receiver, reached through a second `shared` reference, `addAll` appends the elements that the vector had before the call. (F-92, open) | runtime |
+| R-13.100/h | `Vectors::minIndex(s)` and `Vectors::maxIndex(s)` give the position of the smallest and of the largest element by `compareTo`, counted from the start of `s`. On a tie it is the smallest position, for an empty section `null`; the elements need not be copyable. | runtime |
+| R-13.100/i | `Vectors::minIndex` and `Vectors::maxIndex` require `T : Comparable<T>`; otherwise the call is an error by R-7.26. | rejected |
+| R-13.100/j | With NaN too, `minIndex` and `maxIndex` follow the order of `compareTo` (R-13.7): NaN is larger than every number, and `-0.0` and `0.0` are equal. (F-86, open) | runtime |
+| R-13.100/k | `Vectors::sumInt(s)` gives the sum of the elements, 0 for an empty section. | runtime |
+| R-13.100/l | If the sum does not fit into `i64`, `Vectors::sumInt` is an `OverflowError` in debug mode; in release mode it computes modulo 2⁶⁴. | runtime |
+| R-13.100/m | `Vectors::sumInt` adds from left to right, and each single addition follows R-4.14: an intermediate sum outside `i64` is an `OverflowError` in debug mode too. (F-94, open) | runtime |
+| R-13.100/n | `Vectors::sumFloat(s)` adds the elements from left to right and rounds after each addition; for an empty section the result is 0. | runtime |
+| R-13.100/o | The sum of `Vectors::sumFloat` starts at `0.0`: over nothing but `-0.0` it is `0.0` and not `-0.0`. (F-94, open) | runtime |
+| R-13.100/p | `Vectors::reverse(v)` reverses the order (R-13.27), and `Random.shuffle(v)` gives for a seed exactly the order of R-13.25; both work for every element type. | runtime |
+| R-13.100/q | `Random.shuffle` takes time proportional to the length of the vector. | none: a conformance test does not measure cost |
+
+### R-13.101 Numbers, char, Fmt, Math
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.101/a | On `f32` and `f64`, `isNaN()` is true only for NaN, `isInfinite()` only for plus and minus infinity, and `isFinite()` for every other value, including `-0.0` and `N::MAX`. Exactly one of them is true for each value. | runtime |
+| R-13.101/b | `f32` and `f64` have the constants `NAN`, `INFINITY` and `NEGATIVE_INFINITY` with the texts `NaN`, `Infinity` and `-Infinity`. | runtime |
+| R-13.101/c | `N::EPSILON` is the distance from 1 to the next larger value of `N`: 2⁻⁵² for `f64` and 2⁻²³ for `f32`. | runtime |
+| R-13.101/d | `N::parse(s, radix)` reads for every integer type `N` in base `radix`, with `a` to `z` and `A` to `Z` for the digits from 10 on. A `-` in front and leading zeros are allowed; the whole range of `N` can be read. | runtime |
+| R-13.101/e | `N::parse(s, radix)` throws a `FormatException` for empty text, `-` alone, a `+`, a prefix such as `0x`, whitespace, `_`, a digit that the base does not have, and a value outside `N`. In base 36 the `x` in `0x10` is a digit and not a prefix. | runtime |
+| R-13.101/f | `N::tryParse(s, radix)` gives what `parse(s, radix)` gives, and `null` where `parse` throws a `FormatException`. | runtime |
+| R-13.101/g | `n.toString(radix)` gives the value in base `radix` without leading zeros and without a prefix, digits from 10 on as lower-case letters. Negative values start with `-`, `N::MIN` too; 0 is `0`. | runtime |
+| R-13.101/h | `popCount()`, `leadingZeros()` and `trailingZeros()` count in the width of the type, negative values in two's complement: the set bits, the zero bits above the highest set bit and those below the lowest. For 0 the last two give the width; the result is an `i32`. | runtime |
+| R-13.101/i | `n.sign()` gives −1, 0 or 1 in the type of `n`, so 0 or 1 for an unsigned type. | runtime |
+| R-13.101/j | `N::parse(s, radix)` and `n.toString(radix)` accept every base from 2 to 36. Any other, including 0 and a negative one, throws an `ArgumentException`. | runtime |
+| R-13.101/k | `N::tryParse(s, radix)` too throws an `ArgumentException` for a base outside 2 to 36; `null` only replaces the `FormatException`. (F-80, open) | runtime |
+| R-13.101/l | `c.digitValue(radix)` gives the value of the digit for `0` to `9` if it is less than `radix`, otherwise `null`. A character that is neither a digit nor a letter also gives `null`. | runtime |
+| R-13.101/m | For `digitValue` as for `parse(s, radix)`, digits from 10 on are only the letters `a` to `z` and `A` to `Z`. Any other character, including a decimal digit or a letter outside ASCII, gives `null`. (F-80, open) | runtime |
+| R-13.101/n | `digitValue` with a base outside 2 to 36 throws an `ArgumentException`, even if the character is not a digit. (F-80, open) | runtime |
+| R-13.101/o | `Fmt::padLeft(s, width, fill)` and `Fmt::padRight(s, width, fill)` pad on the left and on the right with `fill` to `width` characters. A text that is already that long stays unchanged, also for a negative `width` (R-13.15). | runtime |
+| R-13.101/p | `Math::powInt(x, exponent)` gives `x` to the power `exponent`; with exponent 0 it is 1, also for `powInt(0, 0)`. If the result fits into `i64`, there is no overflow: `powInt(-2, 63)` is `i64::MIN`. | runtime |
+| R-13.101/q | `Math::powInt` with a negative exponent is a `FailError`, also for the base 1. | runtime |
+| R-13.101/r | If the result of `Math::powInt` does not fit into `i64`, it is an `OverflowError` in debug mode; in release mode it is the result modulo 2⁶⁴. | runtime |
+| R-13.101/s | `Math::gcd(a, b)` gives the greatest common divisor, not negative for any signs of `a` and `b`. `gcd(a, 0)` and `gcd(0, a)` are the absolute value of `a`, and `gcd(0, 0)` is 0; `i64::MIN` is allowed as an argument too if the result fits. | runtime |
+| R-13.101/t | `gcd(i64::MIN, 0)`, `gcd(0, i64::MIN)` and `gcd(i64::MIN, i64::MIN)` are an `OverflowError` in debug mode; in release mode the result is −2⁶³. | runtime |
+
+### R-13.102 Map and Set
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.102/a | `Map.isEmpty()` is true exactly when `length()` is 0: for a new map, after `clear()` and once the last entry is removed. | runtime |
+| R-13.102/b | `Set.isEmpty()` is true exactly when `length()` is 0: for a new set and after `clear()`, not while it has an element. | runtime |
+| R-13.102/c | `Map.isEmpty()` and `Set.isEmpty()` are `nodiscard` like `length()`: `discard m.isEmpty();` is an error by R-8.15. (F-90, open) | rejected |
+| R-13.102/d | A class that derives from `Map`, `Set` or `StringBuilder` and declares a method `nodiscard bool isEmpty()` itself is an error by R-7.13, even if it was valid before this section. | rejected |
+
+### R-13.103 Environment and files
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.103/a | `Env::currentDir()` gives the working directory as an absolute path with `/` as the separator: the same as `Path::absolute("")`, and a relative path names the same file below it. | runtime |
+| R-13.103/b | If the working directory no longer exists, `Env::currentDir()` throws an `IOException`. (proposal for F-98) | none: open, F-98 |
+| R-13.103/c | If the name of the working directory is not text, the result of `Env::currentDir()` contains U+FFFD where it is not, as for `Path::absolute` (R-13.20). (F-98, open) | none: no library function creates a directory whose name is not text |
+| R-13.103/d | `Env::tempDir()` gives the value of `TEMP` or `TMP` on Windows if one of them is set, and that of `TMPDIR` on Linux and macOS. It reads the variable at the call, so it sees what `Env::set` has set. | runtime |
+| R-13.103/e | If none of these variables is set, `Env::tempDir()` gives `C:/Windows/Temp` on Windows and `/tmp` otherwise. | runtime |
+| R-13.103/f | If both `TEMP` and `TMP` are set on Windows, `TEMP` applies. (F-98, open) | runtime |
+| R-13.103/g | `Env::tempDir()` is always absolute and written with `/`: a relative value of the variable is resolved as by `Path::absolute`, and an empty variable counts as missing. (proposal for F-98) | none: open, F-98 |
+| R-13.103/h | `Env::set(name, value)` sets a variable of the running process; `get` gives `value` afterwards, and a second `set` replaces it. | runtime |
+| R-13.103/i | `Env::unset(name)` removes the variable; afterwards `get` gives `null`, and it is missing from `vars()`. A variable that does not exist is not an error. | runtime |
+| R-13.103/j | `Env::vars()` gives all variables with their values as a `Map` that is iterated in ascending order of the names, including those set with `Env::set`, in whatever order. | runtime |
+| R-13.103/k | The order of the names in `vars()` is on every system that of `<` on `string` (R-4.20), also on Windows, where case does not count. (F-97, open) | runtime |
+| R-13.103/l | The hidden variables of Windows whose name starts with `=` (`=C:`) are missing from `vars()`. (F-97, open) | runtime |
+| R-13.103/m | `set` and `unset` affect every child process started afterwards: it sees a variable that was set and no longer sees one that was removed. | runtime |
+| R-13.103/n | `Env::set` and `Env::unset` throw an `ArgumentException` if the name is empty or contains a `=` or a NUL character at any position; the environment stays as it was. | runtime |
+| R-13.103/o | `Env::get` does not throw for an empty name or one with `=` but gives `null`, even if a hidden variable of that name exists on Windows (`=C:`). (proposal for F-97) | none: open, F-97 |
+| R-13.103/p | `Env::set` throws an `ArgumentException` for a NUL character in the value too. (F-97, open) | runtime |
+| R-13.103/q | `set`, `unset`, `get` and `vars` may be called by several threads at once; each call takes effect as a whole. | runtime |
+| R-13.103/r | C libraries that read the environment themselves are not protected by the lock. | none: it only says what the runtime does not protect |
+| R-13.103/s | On Windows `get`, `set` and `unset` find a variable in any combination of upper and lower case, and `set` keeps the spelling of an existing one. On Linux and macOS, names with other case are other variables. | runtime |
+| R-13.103/t | The `Map` from `vars()` contains the name in the spelling of the variable and finds it only that way, also on Windows. | runtime |
+| R-13.103/u | `File::readText(path)` and `File::readBytes(path)` give the whole content of a file, also of an empty one, like `open` with `readAllText` and `readAllBytes`. A missing file, a directory, the empty path and one with a NUL character are an `IOException` with the path, invalid UTF-8 a `FormatException` for `readText` and no error for `readBytes`. | runtime |
+| R-13.103/v | `Dir::remove(path)` removes exactly the empty directory `path`; the directories above it stay, even if they become empty. | runtime |
+| R-13.103/w | `Dir::remove` throws an `IOException` for a directory with content, even if that is only an empty directory, for a file, for a link, even to an empty directory, and for a missing path, including the empty one and one with a NUL character. It changes nothing then. | runtime |
+| R-13.103/x | With a separator after the link too, `Dir::remove` throws an `IOException`; link and target stay, as for `removeAll` (R-13.45). | runtime |
+| R-13.103/y | `Path::stem(p)` gives `fileName(p)` without its last extension: `b.tar` for `a/b.tar.gz`. If the name has no extension by `extension`, it stays whole, `.bashrc` too; if `p` ends with a separator, the result is empty. | runtime |
+| R-13.103/z | If the last dot is at the end of the name, the extension is empty and `stem` is the whole name: `a.` for `a.` and `..` for `..`. (F-99, open) | runtime |
+| R-13.103/aa | `Path::isAbsolute(p)` works purely on the text and the same on every system: `/x`, `//server/share` and `C:/x` are absolute, also with backslashes; `x`, `./x`, `C:x` and the empty path are not. | runtime |
+| R-13.103/ab | A path is absolute exactly if it begins with a separator, or with a letter `A` to `Z` or `a` to `z`, a colon and a separator; `1:/x` and `ä:/x` are not. (proposal for F-99) | none: open, F-99 |
+
+### R-13.104 Iter
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.104/a | The methods of `Iter` evaluate at the call and give a new vector that shares the objects with the source; the source stays unchanged. | runtime |
+| R-13.104/b | `Iter::map(source, f)` gives the results of `f` in the order of the source as `shared U[]`; `U` may be a type other than `T`. | runtime |
+| R-13.104/c | `Iter::flatMap(source, f)` joins the vectors that `f` gives, in the order of the source; an empty one contributes nothing, and `U` may be a type other than `T`. | runtime |
+| R-13.104/d | `Iter::skip(source, n)` gives everything after the first `n` elements: all for `n` equal to 0 or negative, none if `n` reaches or exceeds the length. | runtime |
+| R-13.104/e | `Iter::skipWhile(source, p)` gives the elements from the first for which `p` returns `false`, including it, and also later ones for which `p` is true again. If `p` is true for all, the result is empty. | runtime |
+| R-13.104/f | `Iter::takeWhile(source, p)` gives all elements if `p` returns `false` for none, also for an empty source. | runtime |
+| R-13.104/g | `Iter::takeWhile(source, p)` gives the elements before the first for which `p` returns `false`; that one is not included. (F-88, open) | runtime |
+| R-13.104/h | `Iter::sumInt(source, f)` and `Iter::sumFloat(source, f)` give the sum of `f` over the elements as `i64` and `f64`, added from left to right; an empty source gives 0. | runtime |
+| R-13.104/i | If an addition in `Iter::sumInt` does not fit into `i64`, R-4.14 applies: an `OverflowError` in debug mode, computation modulo 2⁶⁴ in release mode. | runtime |
+| R-13.104/j | `Iter::minBy(source, key)` and `Iter::maxBy(source, key)` give the element with the smallest and the largest key by `compareTo`, on a tie the first, and `null` for an empty source. It is the object of the source, not a copy. | runtime |
+| R-13.104/k | The key of `minBy` and `maxBy` satisfies `Comparable`; otherwise, for example with `bool`, the call is an error by R-7.26. | rejected |
+| R-13.104/l | If a key of `minBy` or `maxBy` is NaN, the order of `compareTo` applies (R-13.7): NaN is larger than every number. (F-86, open) | runtime |
+| R-13.104/m | `Iter::sortedBy(source, cmp)` gives a new vector, sorted in ascending order by `cmp`; elements for which `cmp` gives 0 keep their order. The source keeps its own. | runtime |
+| R-13.104/n | `Iter::groupBy(source, key)` gives a `Map` from the key to the vector of its elements. The keys are in the order of their first occurrence, the elements in that of the source; an empty source gives an empty `Map`. Keys are equal as in every `Map` (R-13.17), so all NaN are one key. | runtime |
+| R-13.104/o | The key of `groupBy` satisfies the bounds of `Map`, `Hashable` and `Equatable` (R-13.17); otherwise the call is an error by R-7.26. | rejected |
+| R-13.104/p | `minBy`, `maxBy` and `groupBy` call `key` exactly once per element in the order of the source; `takeWhile` and `skipWhile` do not call `p` again after the first `false`, and `sortedBy` calls `cmp` like `sortBy` (R-13.16). (F-88, open) | runtime |
+
+### R-13.105 Keys, values and elements as a vector
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.105/a | `Map.keys()` gives copies of the keys as a new `K[]` in insertion order, an empty one for an empty map. A `put` with an existing key does not change its position. | runtime |
+| R-13.105/b | `Map.values()` gives copies of the values as a new `V[]` in the order of `keys()`. For `shared` values the vector shares the objects with the map. | runtime |
+| R-13.105/c | `Set.toVector()` gives copies of the elements as a new `T[]` in insertion order, an empty one for an empty set. | runtime |
+| R-13.105/d | `Set.addAll(other)` takes up copies of the elements of `other` that are still missing, in their order; equal elements in `other` count once, NaN too (R-13.18). An element already in the set stays in its place with its object; `other` stays unchanged. | runtime |
+| R-13.105/e | If the set and `other` lie in the same `shared` object, `Set.addAll` is a `BorrowError`: it locks its arguments like a method of the program (chapter 5). | runtime |
+| R-13.105/f | The results of `keys`, `values` and `toVector` are independent: changes to the vector do not change the collection, and later changes to the collection do not change the vector. | runtime |
+| R-13.105/g | `keys` requires a copyable key type, `values` a copyable value type, `toVector` and `Set.addAll` a copyable element type. With any other, such as an owned class, the call is an error by R-7.26. | rejected |
+| R-13.105/h | In a generic body these calls are only allowed if the type parameter carries `Copyable`, from the class or from a `where` clause of the method itself; otherwise they are an error by R-7.26. | rejected, runtime |
+| R-13.105/i | `Set.addAll` is a `mut` method: through a reading borrow the call is an error by R-5.10. | rejected |
+| R-13.105/j | If `hash` or `equals` throws during `Set.addAll`, the elements already taken up stay in the set, as after one `add` per element. (F-91, open) | runtime |
+
+### R-13.106 Sections and fixed arrays
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.106/a | `isEmpty()` on `Slice<T>` and `T[N]` is true exactly when `length` is 0, so for an empty section of a full vector and for a fixed array of size 0. | runtime |
+| R-13.106/b | `lastIndexOf(x)` on `Slice<T>` searches only the section and counts the position from its start; `null` means that no element in it is equal, even if there is one outside. | runtime |
+| R-13.106/c | `lastIndexOf(x)` on `T[N]` gives the position of the last equal element or `null`, as on `T[]`. | runtime |
+| R-13.106/d | `lastIndexOf` on `Slice<T>` and `T[N]` requires `T : Equatable<T>`; otherwise the call is an error by R-7.26. | rejected |
+| R-13.106/e | `append`, `reserve`, `swap` and `addAll` exist only on `T[]` (R-13.99, R-13.100): on `Slice<T>`, also a `mut` parameter, and on `T[N]` the call is an error. | rejected |
+
+### R-13.107 Environment and character set
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.107/a | Names and values may contain every character except NUL on every system, also outside the BMP, whitespace at the ends, line breaks and, in the value, `=`. `get` and `vars` give them back unchanged and without normalization. | runtime |
+| R-13.107/b | The empty text is a value: after `Env::set(name, "")` the variable exists, `get` gives `""` and not `null`, and `vars()` contains it. | runtime |
+| R-13.107/c | A child process started afterwards reads name and value unchanged, also with characters outside ASCII. | runtime |
+| R-13.107/d | On Windows, C libraries that call `getenv` still see the view in the ANSI code page. | none: it describes what code outside Cres sees, which the ANSI code page decides |
+| R-13.107/e | On Windows, `Env::set` accepts names and values of at most 32,767 UTF-16 units each; a character outside the BMP counts as two. Beyond that it throws an `ArgumentException`, and an existing variable keeps its value; on Linux and macOS this limit does not apply. | runtime |
+| R-13.107/f | `Env::get` with a name that is too long on Windows gives `null` and does not throw. | runtime |
+| R-13.107/g | `Env::get` with a NUL character in the name gives `null` and does not throw; nor does it find the variable whose name stands before the NUL. (F-97, open) | runtime |
+| R-13.107/h | `Env::unset` with a name that is too long on Windows does nothing, as for a missing variable. (F-97, open) | runtime |
+| R-13.107/i | If another program has set a value that is not text, it contains U+FFFD where it is not; a variable whose name is not text is missing from `vars()`. | none: a test program cannot start with an environment that is not text |
+
+### R-13.108 Appending numbers
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.108/a | `StringBuilder.appendInt(n)` appends exactly the text of `n.toString()`, also for 0, negative values, `i64::MIN` and `i64::MAX`. A value of a smaller integer type is converted to `i64` first (R-4.6); a `ui64` is an error. | rejected, runtime |
+| R-13.108/b | `StringBuilder.appendFloat(x)` appends exactly the text of `x.toString()`: without an exponent, `2` for `2.0`, `-0` for `-0.0`, and `NaN`, `Infinity` and `-Infinity`. An `f32` is converted to `f64` first (R-4.6), and the text is that of the `f64`. | runtime |
+| R-13.108/c | `appendInt` and `appendFloat` create no intermediate string. | none: a conformance test does not measure allocations |
+
+### R-13.109 Chains
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.109/a | A chain starts with `seq()` without arguments, with `seqFrom(k)` on a source with `SortedIterable` at the first element whose key is not less than `k`, or with `Seq::range(from, to)` and `Seq::range(from, to, step)`, also written in full as `cres.core.Seq::range`. Parentheses around a piece of the chain change nothing. | runtime |
+| R-13.109/b | A source is anything that `for` can traverse without `mut`: a vector, a section, a fixed array, a `Map` (entries), a `Set`, a `string` (one character per Unicode scalar value) and a class with `Iterable<T, C>`, also when empty. Any other source and a nullable one (R-6.2) are an error, and so is `seqFrom` on a source without `SortedIterable` (R-13.125). | rejected, runtime |
+| R-13.109/c | The source may also be a field, an element, a section or a result `ref T` below a temporary value or a choice, before every stage. | runtime |
+| R-13.109/d | A chain is not a value: storing it in a variable (also with `var`), passing it to a method, returning it, writing it as a branch of `?:` and writing it as a statement without a terminal operation are errors. | rejected |
+| R-13.109/e | Without a terminal operation a chain stands only as the receiver of a stage or terminal operation, as the source of `for`, as the argument of `concat` and `zip` and as the body of the lambda of `flatMap`. | runtime |
+| R-13.109/f | `x.seq()` starts a chain exactly when the static type of `x` has no method `seq` without parameters (declared, inherited or, for a type parameter, from its constraints) and no field `seq` with a function type without parameters. Otherwise it is an ordinary call, whatever follows it; its visibility is checked as usual (R-7.2). A method `seq` with parameters does not count. | rejected, runtime |
+| R-13.109/g | `x.seqFrom(k)` is an ordinary call when the static type of `x` has a method `seqFrom` with one parameter of its own. | runtime |
+| R-13.109/h | `x.seqFrom(k)` is also an ordinary call when the static type of `x` has a field `seqFrom` with a function type with one parameter; R-13.125 does not apply to it. | runtime |
+| R-13.109/i | A field `seq` or `seqFrom` with a nullable function type counts as well: the call is an ordinary one and, without narrowing, an error (R-6.2). (F-100, open) | rejected |
+| R-13.109/j | `Seq::range` starts a chain exactly when `Seq` resolves to `cres.core.Seq`; with a class `Seq` of the program it is an ordinary call, and `cres.core.Seq::range` still starts a chain. | runtime |
+| R-13.109/k | Also under another name from `using S = cres.core.Seq;`, `S::range` starts a chain. (F-100, open) | runtime |
+| R-13.109/l | A link of a chain that is neither a stage nor a terminal operation, and one with a wrong number of arguments, are errors at that link. | rejected |
+| R-13.109/m | Behind `?.` a chain with a terminal operation has the type `R?` of its result `R` (with `void` it is only a statement). If the receiver is `null`, the result is `null`, and neither the source nor an argument of a stage is evaluated. | runtime |
+| R-13.109/n | Behind `?.` a chain without a terminal operation is an error, also as the source of `for`, `flatMap`, `concat` and `zip`. | rejected |
+
+### R-13.110 Evaluation
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.110/a | In a chain without a collecting stage each element passes through all stages and the terminal operation before the next one is read. A stage calls its lambda only for elements that reach it, so never for an empty source. | runtime |
+| R-13.110/b | With collecting stages (R-13.118) this holds per section: each element passes through all stages up to the next collecting one before the next one is read. | runtime |
+| R-13.110/c | After the `n`-th element of `take(n)` and as soon as `any`, `first` or `find` is decided, no further element is read from the source before it, and no lambda before it runs again. | runtime |
+| R-13.110/d | Only `any` (at the first true `p`), `all` and `none` (at the first counterexample), `first` and `find` end early; every other terminal operation reads each element, also `min` and `max` after a NaN. (F-102, open) | runtime |
+| R-13.110/e | After the first element for which `takeWhile` finds its `p` false, no further element is read from the source before it, and `p` is not called again. (F-102, open) | runtime |
+| R-13.110/f | `take`, `takeWhile` and `zip` only end the reading of the sources before them; a later `concat` yields its elements afterwards. (F-102, open) | runtime |
+| R-13.110/g | The source of the chain and those of `concat` and `zip` are evaluated exactly once, all before the first element, even if the chain reads no element from them (`take(0)`, an empty range). | runtime |
+| R-13.110/h | After the source, the arguments of the stages and of the terminal operation are evaluated in the order of the text, each once; the source of `concat` and `zip` with the arguments of its own stages stands at the place of that stage. | runtime |
+| R-13.110/i | Only after all arguments is the first element read, also behind a collecting stage: a `take(n)` reads the value `n` had before the chain, even if a lambda before it changes `n`. | runtime |
+| R-13.110/j | With `take(0)` the source is evaluated, but none of the methods `begin`, `done` and `at` of `Iterable` is called. If a collecting stage stands before it, that stage still reads everything that reaches it. | runtime |
+| R-13.110/k | The same holds for `take(n)` with every `n` below 0. (F-103, open) | runtime |
+| R-13.110/l | A chain reads a class with `Iterable` like `for` (R-13.10): `begin` once before the first element, then `done` and `at` once each per element, and `next` only when a further element is needed. (F-103, open) | runtime |
+| R-13.110/m | The source of the chain, those of `concat` and `zip` and a function value given as the argument of a stage are borrowed from their evaluation until the end of the chain, for a choice both sides. Changing them in a lambda or in the loop body is an error. | rejected |
+| R-13.110/n | Changing the source in an argument to its right is an error as well (`v.seq().take(grow(mut v))`), and so is changing it in `k` of `seqFrom(k)` (R-13.122). | rejected |
+| R-13.110/o | If the source lies in a `shared` object, the object is locked for reading until the end of the chain as in a loop; changing it through another reference is a program error (`BorrowError`). | runtime |
+| R-13.110/p | A `string` as source is borrowed until the end of the chain like every other source: setting its variable anew in a lambda or in the loop body is an error. (F-101, open) | rejected |
+| R-13.110/q | A function value given as the argument of the terminal operation is borrowed until the end of the chain as well. (F-101, open) | rejected |
+| R-13.110/r | The inner source of `flatMap` is borrowed from its evaluation until the end of the inner chain. (F-101, open) | rejected |
+| R-13.110/s | What a lambda of a chain captures it borrows only for its own call: another lambda of the same chain and a later argument may change it, and the current value is read. If a later argument moves a captured variable, the lambda that uses it is an error (R-5.3). (F-101, open) | rejected, runtime |
+| R-13.110/t | A temporary value that the source lies below lives at least until the end of the chain, also through the whole loop of `for`. If the inner source of `flatMap` lies below one, it ends with the inner chain, before the next outer element. | runtime |
+| R-13.110/u | The chain releases the temporary value under the source at its end, not only the statement: `new Store().items.seq().count() + g()` releases it before `g()`. For other temporary values of the statement V-7 applies. (F-104, open) | runtime |
+| R-13.110/v | A function value given as the argument of a stage or terminal operation is called exactly once per element that reaches it, like a lambda. | runtime |
+| R-13.110/w | The parameter of a lambda borrows the element, and locks a `shared` object in it, only until the end of the body of the lambda, whether the body is an expression or a block. (F-106, open) | runtime |
+| R-13.110/x | A lambda of a chain cannot move what it captures (R-10.7). | rejected |
+| R-13.110/y | If a lambda throws, the chain ends, and the elements it owns are dropped before a `catch` runs. A `throw` in a lambda is not part of a `finally` block around the chain and is allowed there. | runtime |
+| R-13.110/z | If the body of a lambda ends the narrowing of a variable, it holds neither after the chain nor at the start of that body. | rejected |
+| R-13.110/aa | A narrowing that one lambda of a chain ends holds in no lambda of the same chain, not even in an earlier one. (F-101, open) | rejected |
+| R-13.110/ab | `Seq::range(from, to, step)` yields `from`, `from + step`, … as `i64` while the value is less than `to`; `step` is 1 by default. With `from >= to` or `step <= 0` the range is empty. If the next value would lie beyond `i64`, the range ends without an overflow. | runtime |
+| R-13.110/ac | The body of the lambda of `flatMap`, that is the inner source and then the arguments of the inner stages, is evaluated exactly once per element that reaches `flatMap`, before the first inner element is read. | runtime |
+| R-13.110/ad | A `take`, `skip`, `takeWhile` or `skipWhile` of the inner chain starts afresh for every outer element. | runtime |
+| R-13.110/ae | Every other stage of the inner chain starts afresh for every outer element as well: `enumerate` counts from 0 again, `distinct` and `distinctBy` start with an empty set, and `zip` reads its right side from the start. (F-102, open) | runtime |
+| R-13.110/af | After a satisfied `take` behind `flatMap` or `concat`, or a decided terminal operation, neither a further inner nor a further outer element is read, and the source of `concat` is no longer traversed. | runtime |
+| R-13.110/ag | For each element that reaches it, `zip` reads the next element of the right side and passes it through its stages; the lambdas of the right side run only for elements that are read. If the right side ends, also through its `take` or `takeWhile`, the element of the chain already read is discarded and dropped, and neither side is read any further. | runtime |
+
+### R-13.111 Stages
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.111/a | `filter(p)` keeps, in their order, the elements for which `p` is true, also none or all. `p` returns `bool`; `bool?` is an error. | rejected, runtime |
+| R-13.111/b | `map(f)` replaces each element by `f(element)`. An `f` that returns nothing (R-4.45), only `null` (R-4.40) or a slice (R-4.51), or that gives back a borrowed element that is not copyable (R-5.3), is an error. | rejected, runtime |
+| R-13.111/c | `mapNotNull(f)` replaces each element by `f(element)` and drops `null` results; after it the element has the type `U`. If `f` returns a `U` that is never `null`, it works like `map`. | runtime |
+| R-13.111/d | `take(n)` yields the first `n` elements, none with `n <= 0` and all with an `n` from the length on. | runtime |
+| R-13.111/e | `skip(n)` yields all elements except the first `n`; an `n` below 0 counts as 0, and from the length on none remains. The lambdas before it also run for skipped elements. | runtime |
+| R-13.111/f | `takeWhile(p)` yields the elements before the first one for which `p` is false, `skipWhile(p)` the elements from that one on. If `p` is false for the first one already, `takeWhile` yields none and `skipWhile` all; if `p` is never false, it is the other way round. | runtime |
+| R-13.111/g | `skipWhile` does not call `p` again after the first element for which it is false. (F-102, open) | runtime |
+| R-13.111/h | `flatMap(f)` replaces each element by the elements of `f(element)` in their order; an empty inner source yields nothing. | runtime |
+| R-13.111/i | `concat(q)` yields the elements of `q` after all elements so far, also if one side is empty or both have the same source. The stages before it apply only to the first part, those after it to both. | runtime |
+| R-13.111/j | `enumerate()` puts a part of type `i64` before the parts of the element: its position from 0 among the elements that reach `enumerate`. An element that an earlier stage discards does not count; applied several times it adds a part each time. | runtime |
+| R-13.111/k | `zip(q)` appends the parts of the next element of `q` to the parts of the element; the two sides may have different types. It yields as many elements as the shorter side, none with an empty side. | runtime |
+| R-13.111/l | `unpack()` turns an element with one part of type `(T₁, …, Tₙ)` with 2 to 9 elements into its n parts, and an `Entry<K, V>` of a `Map`, a `SortedMap` or a class with `Iterable<Entry<K, V>, C>` into key and value. An element with several parts, another type, a nullable tuple and a tuple with more than 9 elements are errors at `unpack` (R-13.126). | rejected, runtime |
+| R-13.111/m | `unpack()` takes an `Entry<K, V>` from every source, also from a vector or after a `map`. | runtime |
+| R-13.111/n | `distinct()` drops each element that equals an earlier one and keeps the first. The element has one part, satisfies `Hashable & Equatable<T>` and is copyable; otherwise it is an error. | rejected, runtime |
+| R-13.111/o | For `distinct` elements, and for `distinctBy` keys, are equal as in a `Set` (R-13.18): all NaN are equal, and so are `-0.0` and `0.0`. | runtime |
+| R-13.111/p | `distinctBy(key)` drops each element whose key equals that of an earlier one; `key` runs exactly once per element that reaches the stage. The key satisfies `Hashable & Equatable<K>`, the element itself need not and may also be one that is not copyable. If `key`, `hash` or `equals` throws, the chain ends. | runtime |
+| R-13.111/q | `sorted()` orders the elements ascending, `sortedDescending()` descending by `compareTo`; both are stable, equal elements keep their order. For `f32` and `f64` NaN stands after all numbers (before them when descending), and `-0.0` and `0.0` are equal. | runtime |
+| R-13.111/r | `sortedBy(key)` and `sortedByDescending(key)` order by `key(element)`, both stable, also descending. `key` runs exactly once per element, in the order of the chain and before the first element leaves the stage. With several parts `key` has one parameter per part. | runtime |
+| R-13.111/s | `thenBy(key)` and `thenByDescending(key)` order elements with equal earlier keys by `key(element)`, stably; `key` runs exactly once per element, after the earlier keys of the same element. They stand only directly after `sortedBy`, `sortedByDescending`, `thenBy` or `thenByDescending`; otherwise it is an error at `thenBy` (R-13.127). | rejected, runtime |
+| R-13.111/t | `sortedWith(cmp)` orders the elements by the sign of `cmp`, stably; the size of the result does not count, not even for `i32::MIN` and `i32::MAX`. | runtime |
+| R-13.111/u | With which arguments and how often the sorting stages call `compareTo` and `cmp` is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.111/v | `reversed()` yields the elements in reverse order, with any number of parts. A borrow on an element of an inner source of `flatMap`, or after `concat`, that cannot be copied is an error at the stage, as with every collecting one (R-13.118). | rejected, runtime |
+| R-13.111/w | If `key`, `cmp` or `compareTo` throws in a collecting stage, all stored elements are dropped once each, and no element reaches a later stage (R-13.118). | runtime |
+| R-13.111/x | `chunked(size)` yields consecutive pieces of `size` elements as `Slice<T>`, the last one possibly shorter, one with a `size` from the length on and none for an empty chain. A `size` below 1 is a program error (`FailError`) right after its evaluation, also for an empty chain (R-13.119). A piece cannot leave the chain (R-4.51). | rejected, runtime |
+| R-13.111/y | `windowed(size, step)` yields only full windows of `size` elements as `Slice<T>`, each `step` elements further; `step` is 1 by default and may be greater than `size`. With fewer than `size` elements there is none. A `size` or `step` below 1 is a program error (`FailError`) right after its evaluation (R-13.119). | runtime |
+| R-13.111/z | Before the first `map` the element is a read borrow on the element of the source: one that is not copyable cannot be handed out (R-5.3). After `map` and `mapNotNull` it is a value of its own and can be moved. | rejected, runtime |
+| R-13.111/aa | A terminal operation gives out the characters of a `string` and the values of `Seq::range` as copies. A method with a result `ref T` may return a character of a `string` source that starts from `this`. (F-109, open) | runtime |
+| R-13.111/ab | After `flatMap` the element is that of the inner chain: a read borrow on the element of the inner source, after a `map` in the inner chain a value of its own. | rejected, runtime |
+| R-13.111/ac | After `concat` the element is a value of its own if both sides yield values of their own, otherwise a read borrow. A value of its own from one side is then dropped at the end of its iteration. | rejected, runtime |
+| R-13.111/ad | With several parts `concat` decides this per part: a part is a value of its own if it is one on both sides. (F-108, open) | rejected, runtime |
+| R-13.111/ae | The part from `enumerate` is a value of its own. The parts from `zip` are of the same kind as the element of `q`, so after a `map` in `q` values of their own. | runtime |
+| R-13.111/af | After `unpack` each part is a read borrow on the tuple or the entry and cannot be handed out if it is not copyable. If the tuple was a value of its own, it is dropped once at the end of the iteration (R-13.126). | rejected, runtime |
+| R-13.111/ag | `distinct`, `distinctBy` and the collecting stages do not change the kind of a part: a value of its own stays one and can be moved afterwards, a borrow on the source stays a borrow. Only a copy is a value of its own after a collecting stage. | rejected, runtime |
+| R-13.111/ah | A parameter that takes the element may have any type the element can be converted to as an argument: a wider number type, `T?`, a base class or a mixin, also for other function values, for `sortedBy` and for `sortedWith`. The element keeps its type. The first parameter of `fold` may stand without `own` and determines the type of the accumulator. | runtime |
+| R-13.111/ai | If the type of a parameter does not fit, it is an error at the argument. | rejected |
+| R-13.111/aj | A parameter `own T` of a lambda takes an element that is a value of its own at every place except in `flatMap`, where it is an error (R-13.114); if the element is still needed afterwards (for example after `filter`), that is the error R-5.3. A parameter `shared T` is an error on an object of its own. (F-107, open) | rejected, runtime |
+| R-13.111/ak | A value of its own that a later `map` replaces, `flatMap` consumes or `filter`, `takeWhile` and `skip` discard is dropped at the end of the iteration of its element. (F-104, open) | runtime |
+| R-13.111/al | Several parts of an element that are values of their own are dropped backwards, the last part first. (F-104, open) | runtime |
+| R-13.111/am | The keys of `sortedBy` and `thenBy` are released with the end of the chain, in the order in which they arrived, those of `distinctBy` then with their set. (F-105, open) | runtime |
+| R-13.111/an | If the element or the key does not satisfy what a stage requires, there is one error per violated constraint at that stage; for the key of `thenBy` that is `thenBy`. | rejected |
+
+### R-13.112 Terminal operations
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.112/a | `count()` returns the number of elements as an `i64`; for an empty chain that is 0. Like every result of a terminal operation it must not stay unused (R-8.13). | rejected, runtime |
+| R-13.112/b | `any(p)` is true if `p` is true for at least one element, `all(p)` if for every one, and `none(p)` if for none. For an empty chain `any` is false, `all` and `none` are true. | runtime |
+| R-13.112/c | `forEach(f)` calls `f` once per element in the order of the chain and returns no value. A lambda that returns a value, or one with a `mut` parameter, does not fit and is an error (R-10.14). | rejected, runtime |
+| R-13.112/d | `fold(acc, step)` replaces the accumulator per element, in the order of the chain, by `step(acc, element)` and returns the last one. Without an element it returns `acc` itself, also a value that can only be moved. | runtime |
+| R-13.112/e | The first parameter of the lambda of `fold` may be written without `own`; the accumulator is then borrowed read-only in the lambda. | runtime |
+| R-13.112/f | `sum()` returns the sum in the element type, 0 for an empty chain. If the sum does not fit this type, R-4.14 applies: an `OverflowError` in debug mode, the value modulo 2ⁿ in release mode. If a floating-point element is NaN, the sum is NaN. | runtime |
+| R-13.112/g | `sum()` computes `0 + e₁ + e₂ + …` in the order of the chain, each addition in the element type. An overflow in an intermediate value is therefore one by R-4.14 even if the whole sum would fit, and the sum of nothing but `-0.0` is `0.0`. (proposal for F-94) | none: open, F-94 |
+| R-13.112/h | `min()` and `max()` return the smallest and the largest element by `<` and `>`, for `string` by scalar values, and `null` for an empty chain. Of equal elements both return the first, also of `0.0` and `-0.0`. | runtime |
+| R-13.112/i | `min()` and `max()` return NaN as soon as one floating-point element is NaN, whether it stands at the start, in the middle or at the end. | runtime |
+| R-13.112/j | `min()` and `max()` read all elements even after the first NaN; only `any`, `all`, `none`, `first` and `find` end before the end of the chain. (F-102, open) | runtime |
+| R-13.112/k | `minBy(key)` and `maxBy(key)` call `key` exactly once per element and return the element with the smallest or largest key by `compareTo`, of equal keys the first, and `null` for an empty chain. It is the same element as with `sortedBy(key).first()` or `sortedByDescending(key).first()`. NaN keys stand after all numbers. | runtime |
+| R-13.112/l | `minBy` and `maxBy` release the losing key and the losing element, if it is a value of its own, before the next element is read: if the new one loses, first the key; if the best so far loses, first the element. The last key is released by the end of the chain. How they call `compareTo` is not promised, but the same in all runtimes (R-12.5). (F-105, open) | runtime |
+| R-13.112/m | `first()` returns the first element, `last()` the last one and `find(p)` the first for which `p` is true; if there is none, the result is `null`. For a nullable element type the type stays `T?`, and a found `null` cannot be told from a missing element. | runtime |
+| R-13.112/n | `toVector()` returns a new vector `T[]` with all elements in the order of the chain, an empty one for an empty chain. | runtime |
+| R-13.112/o | `partition(p)` calls `p` once per element and returns a tuple of two vectors: first the elements for which `p` is true, then the others, both in the order of the chain. A side without an element is an empty vector. | runtime |
+| R-13.112/p | `toSet()` returns a `Set<T>` with the elements in the order of the chain; of equal elements (by R-13.18, so also two NaN) the first stays. No `using` for `Set` is needed. | runtime |
+| R-13.112/q | `join(sep)` concatenates `string` elements in the order of the chain and puts `sep` only between two elements. A single element stays without a separator, an empty chain gives the empty text. | runtime |
+| R-13.112/r | `toMap()` on two parts (key, value) and `toMap(key, value)` on one part return a `Map<K, V>`; both lambdas run once per element, `key` first. An equal key replaces the value, and the keys are in the order of their first occurrence. No `using` for `Map` is needed. | runtime |
+| R-13.112/s | Of two equal keys the first stays in the map with `toMap`, `groupBy` and `countBy`; the later one is released. (F-88, open) | runtime |
+| R-13.112/t | `toSortedSet()` returns a `SortedSet<T>` with the elements ascending by `compareTo` (NaN after all numbers); of equal elements the first stays. No `using` is needed. | runtime |
+| R-13.112/u | `toSortedMap()` on two parts and `toSortedMap(key, value)` on one part return a `SortedMap<K, V>` ascending by `compareTo` of the keys. An equal key replaces the value, the key of the first stays. No `using` is needed. | runtime |
+| R-13.112/v | `groupBy(key)` returns a `Map<K, T[]>` with the elements, `groupBy(key, value)` a `Map<K, V[]>` with the values `value(element)`, in groups by `key`. The keys are in the order of their first occurrence, each group in that of the chain; `key` runs once per element and before `value`. An empty chain gives an empty map. | runtime |
+| R-13.112/w | `countBy(key)` returns a `Map<K, i64>` with the number of elements per key, the keys in the order of their first occurrence. The element is not copied, so it may be a non-copyable one of the source. | runtime |
+| R-13.112/x | How often and when `toSet`, `toMap`, `groupBy` and `countBy` call `hash` and `equals` is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.112/y | The constraints hold by R-7.26, otherwise the call is an error: `Comparable<K>` for the key of `minBy`, `maxBy` and `toSortedMap` and for the element of `toSortedSet`, `Hashable & Equatable` for the element of `toSet` and the key of `toMap`, `groupBy` and `countBy`. | rejected |
+| R-13.112/z | An operation that hands out an element copies it if it is a borrow from the source: the source stays unchanged, and the copy of an element `shared T` is another reference to the same object. | runtime |
+| R-13.112/aa | If an operation hands out a borrowed element that is not copyable (an object of a class, a vector, an `Entry`), that is an error by R-5.3. | rejected |
+| R-13.112/ab | Of `groupBy`, `toMap` and `toSortedMap` only `groupBy(key)`, `toMap()` and `toSortedMap()` hand out the element. The versions with `value` only read it and also work on borrowed elements that are not copyable. | runtime |
+| R-13.112/ac | After `map` the element is a value of its own and is moved into the result, also if it is not copyable. An element of its own that is not handed out is released exactly once, also if a lambda throws. | runtime |
+| R-13.112/ad | `sum` requires numbers, `min` and `max` numbers or `string`, `join` `string` elements. Every other element type (also `byte`, `char`, a tuple and a nullable type) is an error at the terminal operation. | rejected |
+| R-13.112/ae | On an element with n ≥ 2 parts, `first`, `last`, `find`, `minBy` and `maxBy` return a tuple `(T₁, …, Tₙ)?` and `toVector` a vector `(T₁, …, Tₙ)[]`. Each part is copied (borrow) or moved (value of its own) for it one by one. | runtime |
+
+### R-13.113 for over a chain
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.113/a | `for (T x : chain) S` runs `S` once per element of the chain, in its order, never for an empty chain. `T` may be a wider number type than that of the element. | runtime |
+| R-13.113/b | Before the first `map`, `x` is a read borrow on the element of the source and cannot be moved; `shared T x` over such an element of type `T` is an error. Directly after a `map`, `x` owns the element for one iteration: it can be moved or taken over as `shared T x`, otherwise it is dropped at the end of the iteration, also after `break` and an exception. | rejected, runtime |
+| R-13.113/c | Whether `x` owns the element depends on the kind of the element at the end of the chain (R-13.111), not on whether there is a `map` somewhere: after `concat` with a borrowing side, `flatMap` over a source and `unpack`, `x` is a borrow again. | rejected, runtime |
+| R-13.113/d | `x` is read-only, also if it owns the element, and so is each name of a decomposition: an assignment, `++` and `mut x` are errors (R-8.19). | rejected |
+| R-13.113/e | `break`, `continue` and `return` in `S` act on this loop, also after `flatMap` and `concat`: `break` ends the whole chain, `continue` goes on with the next element, also within the inner chain. | runtime |
+| R-13.113/f | `mut` before the loop variable over a chain is an error, `own` a syntax error (R-8.23). | rejected |
+| R-13.113/g | `mut` only before the chain (`for (T x : mut v.seq())`) is an error as well. (F-108, open) | rejected |
+| R-13.113/h | Over an element with n ≥ 2 parts, `for ((T₁ x₁, …, Tₙ xₙ) : chain) S` decomposes the element: `xᵢ` binds part i like `x`, as a borrow, a copy or a value of its own for one iteration. Each `Tᵢ` may be `var`. | runtime |
+| R-13.113/i | A name of type `shared D`, written or through `var`, holds a reference of its own and locks nothing, and so does a parameter of this type in the lambda of a stage or terminal operation: the object can be changed through another reference during the iteration. A name `D` over an element of type `shared D` locks the object for reading during the iteration; changing it is a `BorrowError` (R-8.23). | runtime |
+| R-13.113/j | If the element has n ≥ 2 parts, the decomposition has exactly n names; another number and a single variable are errors at `for` (R-13.116). | rejected |
+| R-13.113/k | If the element has one part of type `Entry<K, V>` or a tuple type, `for` decomposes it by R-8.23 with two names or one name per tuple element. | runtime |
+| R-13.113/l | In every decomposition of `for`, `Tᵢ` may be a wider type than the part, as for a single loop variable, also over tuples and entries. The decomposition `(T₁ x₁, …) = t;`, by contrast, does not convert (R-4.34). (F-108, open) | rejected, runtime |
+| R-13.113/m | Temporary values in the arguments of the stages in the head of `for` are dropped before the first iteration; only those that a source lies below live until the end of the loop. (F-104, open) | runtime |
+
+### R-13.114 Arguments of `flatMap` and `concat`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.114/a | The argument of `flatMap` is an ordinary lambda with an expression as its body; a lambda with a block body, an `own` lambda and another function value are errors. | rejected |
+| R-13.114/b | The body of the lambda and the argument of `concat` are a source, also a temporary value such as `s.split(",")`, or a chain without a terminal operation, also `Seq::range`. | runtime |
+| R-13.114/c | If the body or the argument cannot be traversed, the same error applies as for `for` over it (R-8.23). | rejected |
+| R-13.114/d | Both sides of `concat` have the same element type, without conversion: `i64` and `i32`, or `Box` and `Box?`, are an error at `concat`, also if the stages after it would be valid with both types. | rejected |
+| R-13.114/e | The left side does not give an array literal as the argument of `concat` an element type: next to `i64[] v`, `v.seq().concat([2, 3])` is an error at `concat`, because the literal is an `i32[]`, and `concat([])` is an error by R-4.32. | rejected, runtime |
+| R-13.114/f | With elements of several parts the lambda of `flatMap` has one parameter per part. Both sides of `concat` then have the same number of parts with the same type each; a different number is an error at `concat`. | rejected, runtime |
+| R-13.114/g | A collecting stage in the lambda of `flatMap` or in the argument of `concat` is an error at that stage (R-13.118). | rejected |
+| R-13.114/h | The ownership form does not count when the element types are compared: `Item[]` and `shared Item[]` can be joined. The element is then a reading borrow of `Item`; giving it to a shared or owning target is an error (R-5.3). (F-111, open) | rejected, runtime |
+
+### R-13.115 Format specifiers
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.115/a | In a placeholder, the first single `:` outside brackets starts the format specifier, made of `-`, `+`, `0`, width, `.n` and `x` in this order, each part optional. An empty specifier, an unknown character and a different order are an error at the specifier. | rejected |
+| R-13.115/b | A width `w` pads the text on the left with spaces to `w` characters (scalar values); longer text is not cut. It is allowed for every type that R-8.29 allows in a placeholder; a value of type `T?` remains an error also with a specifier. | rejected, runtime |
+| R-13.115/c | The width is between 1 and 999 and has no leading zero; any other width is an error. | rejected, runtime |
+| R-13.115/d | `-` pads on the right instead of the left, for every type of R-8.29. Without a width it is an error. | rejected, runtime |
+| R-13.115/e | `0` pads a number whose text starts with a decimal digit on the left with zeros, after a sign. Without a width and together with `-` it is an error. | rejected, runtime |
+| R-13.115/f | `0` also pads a hexadecimal text that starts with a letter with zeros: `{n:04x}` with 255 gives `00ff`, with −255 and width 5 it gives `-00ff`. (proposal for F-82) | none: open, F-82 |
+| R-13.115/g | With `0`, `NaN` and the infinite values are padded on the left with spaces, before a sign. (F-82, open) | runtime |
+| R-13.115/h | `+` puts `+` before a number whose text does not start with `-`, also before `0`; −0 keeps its `-`, and `NaN` stays without a sign. Together with `x` it is an error. | rejected, runtime |
+| R-13.115/i | `.n` writes `n` decimal places like `Fmt::fixed`, with 0 without a point. `n` has one to three decimal digits, also with leading zeros (`.007`); no or more digits, and `x` next to it, are an error. | rejected, runtime |
+| R-13.115/j | `x` writes an integer in hexadecimal with lowercase letters and without a prefix, a negative one as `-` and magnitude, also `N::MIN`. Next to `+` and `.n` it is an error. | rejected, runtime |
+| R-13.115/k | First the text is created (`toString()`, `.n` or `x`), then `+` applies, padding comes last: `{n:+05}` with 42 gives `+0042`. | runtime |
+| R-13.115/l | A `0` at the start (after `-` and `+`) is the padding and never a part of the width: `{n:03}` with 7 gives `007`, `{n:00}` and `{n:003}` are errors. | rejected, runtime |
+| R-13.115/m | A specifier on a type for which it is not allowed is an error: `0` and `+` exist only for numbers (not for `byte`), `.n` only for floating point types, and `x` only for integer types. | rejected |
+| R-13.115/n | Width and number of digits are literals; a name or an expression in their place is an error. | rejected |
+
+### R-13.116 Elements of several parts
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.116/a | An element has one or more parts, without an upper limit. Each part is a read borrow or a value of its own by itself: next to the position from `enumerate`, a value of its own, the object of the source stays a borrow of the same object. | runtime |
+| R-13.116/b | The parts of an element that are values of their own, and the elements that `map` has replaced, end at the end of the iteration, the value created last first and each exactly once. (F-104, open) | runtime |
+| R-13.116/c | The name of a part is read-only, in the lambda and in the decomposition of `for`, also for a value of its own; an assignment to it is an error (R-8.19). | rejected |
+| R-13.116/d | In the body of `for`, a part that is a value of its own can be moved (R-13.113) although its name is read-only; in the lambda of a stage or terminal operation it cannot. | runtime |
+| R-13.116/e | On n parts a lambda of `filter`, `map`, `mapNotNull`, `takeWhile`, `skipWhile`, `flatMap`, `distinctBy`, `sortedBy`, `sortedByDescending`, `thenBy`, `thenByDescending`, `any`, `all`, `none`, `find`, `minBy`, `maxBy`, `groupBy(key, value)`, `countBy` and `forEach` has exactly n parameters in the order of the parts. A parameter that decomposes a tuple (R-10.19) counts as one. | runtime |
+| R-13.116/f | On n parts the lambda of `fold` has n + 1 parameters: first the accumulator, then the parts in their order. | runtime |
+| R-13.116/g | A function value that is not a lambda in the text (such as a variable of type `Func<T₁, …, Tₙ, R>`) is called with the n parts as arguments, for `fold` with the accumulator before them. | runtime |
+| R-13.116/h | `take`, `skip`, `enumerate`, `zip`, `concat`, `reversed`, `sortedBy`, `sortedByDescending`, `thenBy`, `thenByDescending`, `count`, `first`, `last`, `minBy`, `maxBy`, `groupBy(key, value)`, `countBy` and `toVector` work with any number of parts and keep all of them; `enumerate` puts one in front, `zip` appends those of the right side. | runtime |
+| R-13.116/i | `sum`, `min`, `max`, `join`, `toSet`, `toSortedSet`, `distinct`, `sorted`, `sortedDescending`, `sortedWith`, `chunked`, `windowed`, `unpack`, `partition`, `groupBy(key)`, `toMap(key, value)` and `toSortedMap(key, value)` require one part; on several parts they are an error at this operation. | rejected |
+| R-13.116/j | `toMap()` and `toSortedMap()` require exactly two parts; on one part, also of the type of a pair, and on three parts they are an error at this operation. | rejected |
+| R-13.116/k | After `map` and `mapNotNull` the element has one part, after `flatMap` as many as an element of the inner source or chain, after `unpack` as many as the tuple has elements, and two for an `Entry`. | runtime |
+| R-13.116/l | Every stage of the inner chain of `flatMap` starts anew for each outer element: `enumerate` counts from 0 again, and `distinct` and `distinctBy` forget what they have seen. (F-102, open) | runtime |
+| R-13.116/m | A lambda with a different number of parameters on an element with several parts is an error at its stage or terminal operation, for `fold` also one that lacks one of the parts. | rejected |
+| R-13.116/n | Over an element with several parts, a decomposition with a different number of names and `for (T x : chain)` with only one name are errors at `for`. | rejected |
+| R-13.116/o | If the element has one part of a tuple type or `Entry`, `for` with several names counts the elements of this tuple, or key and value (R-8.23), not the one part. | runtime |
+
+### R-13.117 Argument of `zip`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.117/a | The argument of `zip` is a source, also a temporary value, or a chain without a terminal operation whose stages are only `filter`, `map`, `mapNotNull`, `take`, `skip`, `takeWhile`, `skipWhile` and `enumerate`, also starting with `seqFrom(k)` or `Seq::range`. | runtime |
+| R-13.117/b | `flatMap`, `concat`, `zip`, `distinct`, `distinctBy` and the collecting stages (R-13.118) in the argument are errors at `zip`. | rejected |
+| R-13.117/c | `unpack` in the argument is an error at `zip` as well. | rejected |
+| R-13.117/d | An expression with a terminal operation is a value and allowed as a source if it can be traversed (`toVector()`). An expression that cannot be traversed is an error at `zip`, also a result such as that of `count()`. | rejected, runtime |
+| R-13.117/e | The source of the argument stays borrowed until the end of the chain; changing it in the body of `for` or in a lambda is an error. | rejected |
+
+### R-13.118 Collecting stages
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.118/a | `sorted`, `sortedDescending`, `sortedBy`, `sortedByDescending`, `sortedWith`, `reversed`, `chunked` and `windowed` read every element that reaches them before the first one leaves them, also if `take(0)` stands behind them. A `take` before them limits what reaches them. | runtime |
+| R-13.118/b | `thenBy` and `thenByDescending` belong to the sorting stage before them: all keys of an element are computed in the order of the text before the next element is read. | runtime |
+| R-13.118/c | The order compares the keys one after the other, each in its own direction, and the first difference decides. Elements with all keys equal keep their order, also in descending order. | runtime |
+| R-13.118/d | Each collecting stage separates two sections; a section runs completely, with its lambdas and keys, before the first element of the next one is read. The arguments of all stages, also of the later ones, are evaluated before the first element of the chain. | runtime |
+| R-13.118/e | For which pairs the sorting stages call `cmp` and `compareTo`, also in descending order and with `thenBy`, is not promised, but the same in all runtimes (R-12.5). They do so before the first element leaves the stage. (F-87, open) | runtime |
+| R-13.118/f | A collecting stage stores a value of its own by moving it, also one that is not copyable and a `Slice<T>` from `chunked`, and a primitive value, a `string`, a character, a position from `enumerate` and a number from `Seq::range` as a copy. | runtime |
+| R-13.118/g | It stores a read borrow on an element of the source of the chain or of the source of `zip` as its position; afterwards it is the same borrow of the same object. The element need not be copyable for that. | runtime |
+| R-13.118/h | With a source with `Iterable` a collecting stage keeps only the cursor and calls `at` again when it needs the element. How often is not promised, but the same in all runtimes (R-12.5). (F-103, open) | runtime |
+| R-13.118/i | If the cursor type of a source with `Iterable<T, C>` is not copyable, a stage that stores an element as a position is an error at this stage. (F-103, open) | rejected |
+| R-13.118/j | Every other borrow, on an element of an inner source of `flatMap` or after `concat`, is copied and therefore outlives a temporary value as the inner source. If the element cannot be copied, that is an error at the stage. | rejected, runtime |
+| R-13.118/k | The source stays borrowed until the end of the chain also behind a collecting stage; changing it in the body of `for` or in a later lambda is an error, even if the elements are copies. | rejected |
+| R-13.118/l | Elements that are values of their own and that the later stages no longer reach (after `take`, `break` or a decided terminal operation) are released with the store at the end of the chain, each exactly once. | runtime |
+| R-13.118/m | What is left in the store of a sorting stage is released from back to front in the sorted order, in every other store and after an exception in the order of arrival. If an element has several parts that are values of their own, each lies in a store of its own, and that of the last part goes first. (F-105, open) | runtime |
+| R-13.118/n | The keys of `sortedBy` and `thenBy` end with the chain, those of the last stage first, each in the order in which they arrived. (F-105, open) | runtime |
+| R-13.118/o | An exception in a key, in `cmp` or in `compareTo` releases every element that is a value of its own exactly once, the current one and the stored ones, and no element reaches a later stage. | runtime |
+| R-13.118/p | A collecting stage of the chain that the lambda of `flatMap` yields, or that is the argument of `concat` or `zip`, is an error. | rejected |
+| R-13.118/q | If the expression in the lambda of `flatMap` or in the argument of `concat` or `zip` ends with a terminal operation (`w.seq().sorted().toVector()`), it is an ordinary source and may contain collecting stages. | runtime |
+
+### R-13.119 `chunked` and `windowed`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.119/a | Each piece and each window is a `Slice<T>` of consecutive elements read, in their order. Being a slice, it is not a result of the chain: `first()`, `minBy`, `toVector()` and a `map` that returns it are errors by R-4.51. | rejected, runtime |
+| R-13.119/b | Directly after `seq()` on a vector, a section or a fixed array they are slices of the source: their elements are those of the source itself and may be non-copyable. | runtime |
+| R-13.119/c | Otherwise (on a `string`, a `Set`, `Seq::range`, a class with `Iterable` or after another stage) they are slices of a store of their own: values of their own are moved into it, also non-copyable ones, and each is released exactly once; other elements are copied. | runtime |
+| R-13.119/d | If a borrowed element is not copyable and `chunked` or `windowed` does not stand directly after `seq()` on a vector, a section or a fixed array (such as after `filter` or on a `Map`), that is an error at the stage. (F-109, open) | rejected |
+| R-13.119/e | A non-copyable borrow on an element of an inner source of `flatMap` or after `concat` is an error at the stage before `chunked` and `windowed`, as before any collecting stage. | rejected |
+| R-13.119/f | `chunked(size)` yields ⌈n / size⌉ pieces from n elements: each has `size` elements, only the last one possibly fewer. If `size` is at least n, up to `i64::MAX`, it is one piece, and an empty chain yields none. | runtime |
+| R-13.119/g | `windowed(size, step)` yields ⌊(n − size) / step⌋ + 1 windows of `size` elements each for n ≥ `size`, each shifted by `step`, and none otherwise; `step` is 1 if not given. If `step` is larger than `size`, the elements between are in no window; with `i64::MAX` there is only one. | runtime |
+| R-13.119/h | `size` and `step` are evaluated once each, in the order of the text and before the first element, also for an empty chain. | runtime |
+| R-13.119/i | A value of `size` or `step` below 1 is a program error (`FailError`) right after its evaluation, also for an empty chain: no element is read and no later argument is evaluated, with a wrong `size` not even `step`. | runtime |
+| R-13.119/j | The store of its own keeps all elements until the end of the chain and then releases them from front to back, also the elements of pieces already delivered. (F-105, open) | runtime |
+| R-13.119/k | `chunked` and `windowed` may follow `chunked` and `windowed`: the store of a chain may contain slices, unlike a vector (R-4.51). The type of such a piece cannot be written, only `for (var s : …)`. (F-109, open) | rejected, runtime |
+| R-13.119/l | A method with the result `ref T` may return an element of a piece if the piece is a slice of the source and the source starts at `this`; from a store of its own that is an error (R-5.23). (F-109, open) | rejected, runtime |
+
+### R-13.120 `SortedMap`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.120/a | `SortedMap<K, V>` requires `K : Comparable<K>`; a key type that does not satisfy it is an error (R-7.26). There is no bound on `V`. | rejected |
+| R-13.120/b | Iterating over a `SortedMap` gives its entries `Entry<K, V>` in ascending order of the keys, whatever the order of insertion. In `for` the entry can be destructured into key and value. | runtime |
+| R-13.120/c | Two keys are equal if `compareTo` returns 0; `equals` is not asked. For `f32` and `f64`, `-0.0` and `0.0` are the same key, and all NaN are one key after all numbers. | runtime |
+| R-13.120/d | `length()` returns the number of entries, `isEmpty()` whether there are none, `contains(k)` whether there is a key equal to `k`. All three are `nodiscard`: `discard` on them is an error (R-8.15). | rejected, runtime |
+| R-13.120/e | `get(k)` returns a borrow of the value of the key equal to `k`, and `null` if there is none. | runtime |
+| R-13.120/f | `at(k)` returns a mutable borrow of the value: an assignment to the bound `ref mut` variable changes the value in the map. | runtime |
+| R-13.120/g | `at(k)` with a key that does not exist is a program error (`IndexError`). | runtime |
+| R-13.120/h | `put(k, v)` inserts the entry at its place. If there is an equal key, its value is replaced and the old one released at once; the existing key stays, the new one is released, and the length does not change. | runtime |
+| R-13.120/i | When `put` replaces a value, the old value is released first, then the new key. (F-91, open) | runtime |
+| R-13.120/j | `getOrPut(k, f)` returns a mutable borrow of the value for `k`. If the key is missing, `f()` is called once and its result inserted; otherwise `f` does not run. | runtime |
+| R-13.120/k | If the factory throws in `getOrPut`, the map stays as it was, and the key passed in is released. (F-91, open) | runtime |
+| R-13.120/l | `remove(k)` removes the entry with the equal key, releases that key and returns the value as an owned one. If there is none, the result is `null`, and the map stays as it is. | runtime |
+| R-13.120/m | `first()` and `last()` return a borrow of the entry with the smallest or largest key, `null` for an empty map. | runtime |
+| R-13.120/n | `floor(k)` returns the entry with the largest key that is at most `k`, `ceiling(k)` the one with the smallest that is at least `k`. If `k` exists, both return that entry; if there is no such entry, they return `null`. | runtime |
+| R-13.120/o | `lower(k)` returns the entry with the largest key below `k`, `higher(k)` the one with the smallest above `k`, so never the one with `k` itself. If there is no such entry, they return `null`. | runtime |
+| R-13.120/p | `popFirst()` and `popLast()` remove the entry with the smallest or largest key and return it as an owned one; it is released only with its variable. For an empty map the result is `null`. | runtime |
+| R-13.120/q | `SortedMaps::from(entries)` returns a new map with the pairs, inserted in their order as with `put`: of equal keys the first stays, with the value of the last pair. Keys and values are moved; an empty vector gives an empty map. | runtime |
+| R-13.120/r | The end of the map and `clear()` release the entries in ascending order of the keys, for each entry first the value, then the key. After `clear()` the map is empty and can still be used. | runtime |
+| R-13.120/s | For `K = i64`, `m.at(x)` means the key; through a type parameter with the bound `SortedIterable` one reaches the `at` of the cursor, which returns the entry. For another `K` the type of the argument decides: an `i64` is a cursor, and a number literal is ambiguous for another numeric type such as `ui64` (R-7.17). | rejected, runtime |
+| R-13.120/t | The value of a cursor of `SortedMap` and `SortedSet` is not promised, only the sequence of `begin`, `next`, `seek` and `done`. A cursor at which no element stands is a program error in `at` (`IndexError`). (F-89, open) | runtime |
+| R-13.120/u | The number, order and receiver of the calls of `compareTo` in `SortedMap`, `SortedSet` and `PriorityQueue` are not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+
+### R-13.121 `SortedSet`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.121/a | `SortedSet<T>` requires `T : Comparable<T>`; an element type that does not satisfy it is an error (R-7.26). | rejected |
+| R-13.121/b | A `SortedSet` holds each element once and gives them in ascending order by `compareTo` when iterated. For `f32` and `f64`, `-0.0` and `0.0` are one element, and all NaN are one after all numbers. | runtime |
+| R-13.121/c | `new SortedSet<T>()` returns an empty set. | runtime |
+| R-13.121/d | `add(x)` inserts `x`. If the set already contains an equal element, the existing one stays, and the new one is released at once, before the next statement. | runtime |
+| R-13.121/e | `add`, `remove` and `clear` have the result type `void`. `remove(x)` removes the equal element and releases it; if there is none, nothing changes. `contains`, `length` and `isEmpty` are `nodiscard` as in `SortedMap`. (F-90, open) | runtime |
+| R-13.121/f | `contains(x)` says whether there is an element equal to `x`, `length()` returns the number of elements and `isEmpty()` whether there are none. | runtime |
+| R-13.121/g | `clear()` removes all elements; afterwards the set is empty and can still be used. | runtime |
+| R-13.121/h | `first`, `last`, `floor`, `ceiling`, `lower` and `higher` return, as in `SortedMap`, the smallest, the largest, the largest one not greater, the smallest one not less, the next smaller and the next greater element, here as `ref T?`. If there is none, the result is `null`. | runtime |
+| R-13.121/i | `popFirst()` and `popLast()` remove the smallest or largest element and return it as an owned one, `null` for an empty set. | runtime |
+| R-13.121/j | `SortedSets::from(items)` returns a new set with the elements of `items`, equal ones only once. An empty vector gives an empty set. | runtime |
+| R-13.121/k | `SortedSets::from` inserts the elements in their order: of equal ones the first stays, the later ones are released at once. (F-91, open) | runtime |
+| R-13.121/l | `a == b` is true exactly when both sets have the same length and each element of one has an element in the other that is equal by `compareTo`, whatever the order of insertion; `a != b` is the opposite. Two empty sets are equal, and so are two sets with one NaN each. | runtime |
+| R-13.121/m | `a.intersect(b)`, `a.unite(b)` and `a.subtract(b)` return new sorted sets: the elements in both, in either, in `a` and not in `b`. Of equal elements the result contains the one from `a`. Both operands stay unchanged. | runtime |
+| R-13.121/n | `intersect`, `unite` and `subtract` require `T : Copyable`. On a set that owns its objects alone the call is an error (R-7.30); the set itself stays allowed. | rejected |
+| R-13.121/o | The end of the set and `clear()` release the elements in ascending order, not in the order of insertion. | runtime |
+
+### R-13.122 `SortedIterable` and `seqFrom`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.122/a | `SortedIterable<T, C, K>` is a mixin in `cres.core`, visible without `using`; it imports `Iterable<T, C>` and requires `nodiscard C seek(K key)`. A class of the program may import it; if it has no `seek`, that is an error (R-7.20). `SortedMap` and `SortedSet` import it and satisfy it as a bound. | rejected, runtime |
+| R-13.122/b | `seek` is `nodiscard`: `discard s.seek(k)` is an error (R-8.15). | rejected |
+| R-13.122/c | `seek(k)` of `SortedMap` and `SortedSet` returns the cursor of the first element whose key is not less than `k`, so also that of `k` itself. If there is none, `done` is true for the cursor. | runtime |
+| R-13.122/d | `c.seqFrom(k)` starts a chain like `c.seq()`, but at the cursor `c.seek(k)`; `begin` is not called. It gives all elements from there to the end, and none if all keys are less than `k` or the collection is empty. | runtime |
+| R-13.122/e | If the class has several matching methods `seek`, `c.seqFrom(k)` chooses like a call `c.seek(k)` in the program (R-7.17). If it is ambiguous, that is an error at `seqFrom`. (F-110, open) | runtime |
+| R-13.122/f | After `seqFrom(k)` all stages and terminal operations work as after `seq()`, including the collecting ones. The chain may be the source of `for` and the right side of `zip`. | runtime |
+| R-13.122/g | With `c.seqFrom(k)`, `c` is evaluated first, then `k`, and right after that `seek(k)` runs, before the arguments of the stages. Each of these happens exactly once, even with `take(0)`, which reads no element. | runtime |
+| R-13.122/h | The source is borrowed from its evaluation to the end of the chain. Changing it in the expression for `k` is an error (R-5.17). | rejected |
+| R-13.122/i | `c.seqFrom(lo).takeWhile(p)` gives the section from `lo` up to but not including the first element for which `p` is false. | runtime |
+| R-13.122/j | A section with `seqFrom` and `takeWhile` takes the time of `seek` and one step per element delivered. | none: no conformance test measures cost |
+
+### R-13.123 `PriorityQueue`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.123/a | `PriorityQueue<T>` requires `T : Comparable<T>`; an element type that does not satisfy it is an error (R-7.26). | rejected |
+| R-13.123/b | A queue created with `new PriorityQueue<T>()` always gives the smallest element present by `compareTo` with `pop()`, one created with `new PriorityQueue<T>(true)` the largest. NaN comes after all numbers. | runtime |
+| R-13.123/c | `new PriorityQueue<T>(false)` behaves like `new PriorityQueue<T>()`. (F-90, open) | runtime |
+| R-13.123/d | `push(x)` adds `x`, even if there is already an equal element. `pop()` removes the next element and returns it as an owned one; `push` and `pop` may alternate freely. | runtime |
+| R-13.123/e | `push` and `clear` have the result type `void`; `length` and `isEmpty` are `nodiscard`, `peek` with its borrow is not: `discard q.peek();` is allowed. (F-90, open) | accepted |
+| R-13.123/f | `pop()` on an empty queue is a program error (`IndexError`). | runtime |
+| R-13.123/g | `peek()` returns a borrow of the element that `pop()` gives next, without removing it, and `null` for an empty queue. `length()` and `isEmpty()` tell the number of elements; `clear()` empties the queue. | runtime |
+| R-13.123/h | In which order elements of equal rank come out is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.123/i | A `PriorityQueue` is iterable and gives each element exactly once without removing it. The order is the internal one of the heap. | runtime |
+| R-13.123/j | The inner order in which the queue is traversed is not promised, but the same in all runtimes (R-12.5). (F-87, open) | runtime |
+| R-13.123/k | The end of the queue and `clear()` release the elements in the same order in which an iteration immediately before gives them. | runtime |
+
+### R-13.124 Promises around comparison
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.124/a | If `compareTo` throws during `put`, `getOrPut`, `add` or `push`, the collection stays as it was, because the comparisons happen before any change. The owned argument already passed is released before a `catch` of the caller runs; the factory of `getOrPut` does not run. | runtime |
+| R-13.124/b | If `compareTo` throws during `remove`, `pop`, `floor`, `ceiling`, `lower`, `higher` or `seek`, the exception reaches the caller, and the collection afterwards contains the same elements as before. | runtime |
+| R-13.124/c | The same holds for all other operations that compare: `get`, `at`, `contains`, `==`, `intersect`, `unite` and `subtract`. A partly built result is released. (F-91, open) | runtime |
+| R-13.124/d | If `compareTo` throws during `SortedMaps::from` or `SortedSets::from`, all elements passed in are released exactly once, those already inserted and the rest, before a `catch` of the caller runs. | runtime |
+| R-13.124/e | First the current element is released, then the partial collection in its order, and last the elements not yet put in, from back to front (R-13.17). (F-91, open) | runtime |
+| R-13.124/f | If `compareTo` is not an order (not transitive, with changing answers, or never 0), that is not a program error. Every operation terminates, and every element is released exactly once. | runtime |
+| R-13.124/g | If `compareTo` is not an order, the sequence, the elements found and the number of entries are not promised. With the same answers of `compareTo` they are the same in all runtimes. (F-87, open) | runtime |
+| R-13.124/h | `compareTo` cannot change the collection. If it reaches it through a `shared` reference to its holder, a change during an operation is a `BorrowError`, and reading during an operation that only reads is allowed. | runtime |
+
+### R-13.125 `seqFrom` without `SortedIterable`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.125/a | `x.seqFrom(k)` is an error at `seqFrom` if the static type of `x` has neither `SortedIterable` nor its own method `seqFrom` with one parameter. This concerns vectors, slices, `Map`, `Set` and `string`, a class that imports only `Iterable`, even if it has a method `seek`, and one whose method `seqFrom` has a different number of parameters. | rejected |
+| R-13.125/b | If the static type of `x` has its own or an inherited method `seqFrom` with one parameter, `x.seqFrom(k)` is an ordinary call of this method and starts no chain. This also holds if the class imports `SortedIterable`; `seek` does not run then. | runtime |
+| R-13.125/c | If the static type has a field `seqFrom` with a function type with one parameter, `x.seqFrom(k)` is the call of this function value and not an error (R-13.109). | runtime |
+| R-13.125/d | `get`, `contains`, the neighbours, `seek`, `put`, `add`, `remove`, `push` and `pop` compare O(log n) times; a step of the cursor, `first`, `last` and `popLast` take constant time. `put`, `add` and `remove` move at most 512 entries and the references of O(n / 256) blocks. | none: no conformance test measures cost |
+
+### R-13.126 `unpack`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.126/a | `unpack()` turns one part of type `(T₁, …, Tₙ)` with 2 ≤ n ≤ 9 into the parts `T₁, …, Tₙ`, and an `Entry<K, V>` (from a `Map`, a `SortedMap` or a class with `Iterable`) into the parts `K` and `V`. An element that is itself a tuple stays one part; a shared tuple is decomposed too (R-4.53). | runtime |
+| R-13.126/b | Each part is a read borrow on the element of the tuple, or on key or value of the entry: nothing is moved or copied, and a non-copyable object in it is the same object. | runtime |
+| R-13.126/c | A method with a result `ref T` may return a part that is a borrow of an element of the source, also a primitive value and a `string`. (F-109, open) | runtime |
+| R-13.126/d | If the part before `unpack` was a value of its own, the tuple or entry lives until the element has passed the chain, also behind a later `map`, and is then released exactly once, before the next element is read. | runtime |
+| R-13.126/e | A terminal operation that hands out the parts copies them, also from a tuple of its own; the source stays whole. If a part is not copyable, that is an error by R-5.3. | rejected, runtime |
+| R-13.126/f | A collecting stage after `unpack` stores copies of the parts, also if the tuple lies in the source. If a part is not copyable, that is an error at the collecting stage. | rejected, runtime |
+| R-13.126/g | Errors at `unpack` are an element with several parts, a part of another type, also a nullable tuple, and a tuple with more than 9 elements. | rejected |
+| R-13.126/h | `unpack` also takes apart a shared entry (`shared Entry<K, V>`), which is locked for reading during the iteration; not an object of a subclass of `Entry<K, V>`. (F-109, open) | rejected, runtime |
+| R-13.126/i | `unpack` in the argument of `zip` is an error at `zip`, because R-13.117 allows only the stages named there. | rejected |
+
+### R-13.127 `thenBy`
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.127/a | `thenBy(key)` and `thenByDescending(key)` stand directly after `sortedBy`, after `sortedByDescending` and after another `thenBy` or `thenByDescending`, any number of times and in any mix of directions. Parentheses around the chain before them do not change that. | runtime |
+| R-13.127/b | They extend the order by another key: it orders, ascending or descending, only elements whose earlier keys are equal by `compareTo`, also two NaN or `0.0` and `-0.0`. On several parts its lambda has one parameter per part. | runtime |
+| R-13.127/c | Anywhere else, at the start of a chain, after `sorted`, `sortedDescending`, `sortedWith`, `reversed` or another stage such as `filter`, even if `sortedBy` stands further in front, `thenBy` and `thenByDescending` are an error at this stage. | rejected |
+
 ### R-13.142 Read limit of a connection
 
 | Statement | Content | Obligations |
@@ -600,6 +1789,36 @@ Decision: §24f (F-13, 17.12.2026).
 | R-13.142/i | `setReadTimeout` requires `mut`, and its argument is a `Duration` or `null`. | rejected |
 
 Decision: §24j (F-20, 21.12.2026).
+
+### R-13.143 Character sets
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.143/a | `Charset` is an enum without data with exactly the six variants `Utf8`, `Utf16Le`, `Utf16Be`, `Latin1`, `Windows1252` and `Ascii`, in this order. There are no further character sets and no code pages of the system. | runtime |
+| R-13.143/b | `Utf8` is UTF-8 as in RFC 3629. `decode` rejects overlong forms, encoded surrogates, values above U+10FFFF, truncated sequences and single continuation bytes with an `EncodingException`. | runtime |
+| R-13.143/c | `Utf16Le` and `Utf16Be` are UTF-16 with the low or the high byte of each unit first and read and write the same bytes as `Utf16` with `false` or `true`. | runtime |
+| R-13.143/d | In `Latin1` every byte with the value `v` is the character with the code point `v`, also 0x80 to 0x9F; exactly U+0000 to U+00FF can be represented. | runtime |
+| R-13.143/e | `Windows1252` reads and writes 0x00 to 0x7F and 0xA0 to 0xFF like `Latin1` and the other bytes by the table of Windows-1252, so 0x80 as `€`. | runtime |
+| R-13.143/f | In `Windows1252` the bytes 0x81, 0x8D, 0x8F, 0x90 and 0x9D mean nothing, and the characters U+0080 to U+009F cannot be represented; both are an `EncodingException`. | runtime |
+| R-13.143/g | `Ascii` knows exactly the bytes 0x00 to 0x7F and the characters with the same code point; a byte from 0x80 and a character from U+0080 are an `EncodingException`. | runtime |
+| R-13.143/h | If a byte or a sequence means nothing, `decode` throws an `EncodingException` and replaces nothing. `position` is the place of the first affected byte in `data`, so for a sequence that of its first byte. | runtime |
+| R-13.143/i | An odd number of bytes and a single surrogate in UTF-16 are an `EncodingException` in `decode` as well; for the surrogate `position` is the place of its first byte. | runtime |
+| R-13.143/j | If the number of bytes in UTF-16 is odd and there is no error before, `position` is the place of the last byte. (F-76, open) | runtime |
+| R-13.143/k | If the character set cannot represent a character, `encode` throws an `EncodingException` and replaces nothing. `position` is the place of the character in `text`, counted in characters. | runtime |
+| R-13.143/l | If several characters cannot be represented in `encode`, `position` is the place of the first. (F-76, open) | runtime |
+| R-13.143/m | For every text that `encode` accepts, `decode` returns it from the result, and for all bytes that `decode` accepts, `encode` returns them from the result. | runtime |
+| R-13.143/n | In `Utf8`, `Utf16Le` and `Utf16Be` `encode` accepts every text, also `\0`, characters above U+FFFF and U+10FFFF. | runtime |
+
+### R-13.144 BOM
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.144/a | `Charsets::detect(head)` returns `Utf8` if `head` begins with `EF BB BF`, `Utf16Le` for `FF FE` and `Utf16Be` for `FE FF`, whatever follows. | runtime |
+| R-13.144/b | Otherwise `detect` returns `null`: for empty and too short input, for other bytes and for a BOM that is not at the beginning. | runtime |
+| R-13.144/c | `Charsets::bom(charset)` returns for `Utf8`, `Utf16Le` and `Utf16Be` the bytes that `detect` recognizes, and for `Latin1`, `Windows1252` and `Ascii` an empty vector. | runtime |
+| R-13.144/d | In `Utf8`, `Utf16Le` and `Utf16Be` `Charsets::decode` reads the BOM of the character set as the character U+FEFF, and `Charsets::encode` writes none on its own; U+FEFF in the text gives its bytes. | runtime |
+| R-13.144/e | In `Latin1` and `Windows1252` the bytes of a BOM are ordinary bytes, in `Ascii` invalid ones. U+FEFF cannot be represented in any of the three. | runtime |
+| R-13.144/f | `detect` does not recognize UTF-32: `FF FE 00 00` gives `Utf16Le` and `00 00 FE FF` gives `null`. | runtime |
 
 ### R-13.145 Wrappers and exceptions
 
@@ -626,6 +1845,26 @@ Decision: §24j (V-13.94, 21.12.2026).
 | R-13.146/h | A BOM that the stream delivers in several pieces is recognised; a stream that ends with the start of a BOM or continues it differently is UTF-8. | runtime |
 
 Decision: §24j (F-21, 21.12.2026).
+
+### R-13.148 StringView
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.148/a | `new StringView(text)` creates a view of the string. It keeps its content even if the variable is assigned a new value or ends; the same holds for every view made from it. | runtime |
+| R-13.148/b | `length()`, `charAt(i)`, `indexOf(part)` and `slice(start, end)` count Unicode scalar values from the start of the view; the end of a range is exclusive. Without an occurrence `indexOf` returns `null`, and for the empty text it returns 0. | runtime |
+| R-13.148/c | `charAt` with an index outside 0 up to but not including `length()`, and `slice` with a range that begins before 0 or ends after `length()`, are an `IndexError`, even if the underlying text has characters there. | runtime |
+| R-13.148/d | `slice(start, end)` with `start` greater than `end` is an `IndexError`. (F-83, open) | runtime |
+| R-13.148/e | `slice`, `trim()`, `trimEnd()` and `split(sep)` return views again, with the same methods and with positions that start at 0 in each of them. | runtime |
+| R-13.148/f | These views use the memory of the underlying text and do not copy it. | none: shared memory is not observable in a program |
+| R-13.148/g | `trim()` and `trimEnd()` leave out the same white space as `trim()` of `string` (R-13.13), `trimEnd()` only at the end. | runtime |
+| R-13.148/h | `split(sep)` on a view keeps empty parts, at the edges and between two separators; without a match, also on the empty view, the result is one part. | runtime |
+| R-13.148/i | For `split`, the empty separator matches before every character and at the end: `"äb".split("")` gives `["", "ä", "b", ""]`, `"".split("")` gives `["", ""]`. This holds on `StringView` and on `string`. | runtime |
+| R-13.148/j | `startsWith` and `endsWith` check only the section: characters of the underlying text before and after it do not count. The empty text is always a start and an end. | runtime |
+| R-13.148/k | `toString()` returns the content of the view as a string of its own that outlives the view. | runtime |
+| R-13.148/l | `splitOnce(sep)` returns the views before and after the first match as a pair; further separators remain in the right part. | runtime |
+| R-13.148/m | Without a match, the result of `splitOnce` is `null`. A match at the end gives an empty right view, a match at the start an empty left view. | runtime |
+| R-13.148/n | With the empty separator, `splitOnce` matches at the beginning: the empty view is on the left, the whole text on the right, also for the empty view. | runtime |
+| R-13.148/o | The arguments `part` and `sep` and those of `startsWith` and `endsWith` have the type `string`; the results are `i64`, `char`, `i64?`, `StringView`, `StringView[]`, `bool`, `string` and `(StringView, StringView)?`. Every method is `nodiscard`. (F-90, open) | rejected, runtime |
 
 ### R-16.7 Transferable types (mixin types, `Map` and `Set`)
 
@@ -809,7 +2048,7 @@ Complete are one argument against one and against two variants, with and without
 
 ## 4. Questions on the specification
 
-F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 (§24t), F-43 and F-44 (§24u) on the same day, F-45 (§24v), F-46 (§24w) and F-47 (§24x) on 29.12.2026. F-48 to F-54 (§24y) and F-55 (§24z) were decided on 30.12.2026, F-56 on 31.12.2026 (§24ab). F-57 to F-70 were decided on 1.1.2027 (§24ad). F-71 to F-75 were decided on the same day (§24ae). F-112, F-113, F-115 and F-116 (§24ag) and F-114 (§24af) were decided on the same day. F-117 is open (M69); F-76 to F-111 are taken by M70.
+F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 (§24t), F-43 and F-44 (§24u) on the same day, F-45 (§24v), F-46 (§24w) and F-47 (§24x) on 29.12.2026. F-48 to F-54 (§24y) and F-55 (§24z) were decided on 30.12.2026, F-56 on 31.12.2026 (§24ab). F-57 to F-70 were decided on 1.1.2027 (§24ad). F-71 to F-75 were decided on the same day (§24ae). F-112, F-113, F-115 and F-116 (§24ag) and F-114 (§24af) were decided on the same day. F-76 to F-111 (M70) and F-117 (M69) are open.
 
 | Question | Case/statement | Class | Question | Proposal | Decision |
 |---|---|---|---|---|---|
@@ -885,9 +2124,61 @@ F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 o
 | F-73 | R-4.44 (stage 1), R-7.24; after F-60 | not laid down | In the body of `class K<T : Comparable<T>>`, does a value of type `T` name the type `U` for `g<U>(Comparable<U> x)`? It fits `Comparable<T>` (F-68), and a class and, since F-60, also a number name their type there. Today `g(x)` is the error R-4.44. | (a) Yes, `U = T`. (b) No, as today. Proposal: (a). | Decided on 1.1.2027: (a) (§24ae). |
 | F-74 | R-6.18 against R-8.9; case `static/elseobj/shape` | laid down contradictorily | May the fallback of `??` have a base class? With `Circle? c` and `Shape e`, `e` fits neither `Circle` nor `Circle?`; by R-6.18 `c ?? e` is therefore an error. The same sentence says "as for `?:`", and by R-8.9 `yes ? c : e` has the type `Shape`. Both checkers accept `c ?? e` with the type `Shape`; for numbers (`i8? q`, `q ?? 300`) it is an error. | (a) Allowed, with the type of the base class, added to the text. (b) An error. Proposal: (a), as today. | Decided on 1.1.2027: (a) (§24ae). |
 | F-75 | R-7.13, R-7.16, R-7.17; after F-69 | not laid down | What applies to static methods with equal parameter lists in a class and its base class? Today the one of the subclass hides the inherited one if the lists are also equal in their markers. If only `own` stands between them (`f(own Circle x)` beside `f(Circle x)`) or another order of the type parameters, both are visible and a call is ambiguous. R-7.13 only says that static methods are never virtual. | (a) Equal lists by R-7.16 hide, in these cases too. (b) They are an error at the declaration. (c) As today. Proposal: (a). | Decided on 1.1.2027: (a) (§24ae). |
+| F-76 | R-13.58, R-13.59, R-13.60, R-13.143 | not laid down | Which `position` does the `EncodingException` of an invalid text carry, and which of several errors is reported? Today it is, for `Base64`, the position of the first character that does not fit: a foreign character, a surplus `=` or characters behind the padding (`QQ==QQ==`: 4, `QUJD=`: 4, `====`: 0), with leftover bits that are set the last character before the padding (`QR==`: 1), with missing padding the length (`QQ`: 2, `QQ=`: 3), also if leftover bits are set at the same time (`QR`: 2). `decodeUrl` takes no padding or exactly the fitting one. In UTF-16 an odd number of bytes counts at the last byte. Otherwise the first error in the order of the input is reported everywhere. | (a) As today, added to the text. (b) Leave the position open. Proposal: (a); `position` is a value for programs. | Open since 1.1.2027. |
+| F-77 | R-13.13, R-13.40 | not laid down | How does a Σ become lower case, and what is the “first letter” of `capitalize`? Today the condition Final_Sigma of Unicode applies: `Σ` alone becomes `σ`, behind a letter with upper and lower case at the end of a word `ς`, also in `ΑΣ1`. `capitalize` puts the first character into upper case, even if it is no letter, with the full mapping (`ßA` becomes `SSa`, `ǆ` becomes `Ǆ`), and the rest into lower case on its own (`ΑΣ` becomes `Ασ`). | (a) As today. (b) `capitalize` looks for the first letter and keeps the context of the word (`ΑΣ` becomes `Ας`). Proposal: (a). | Open since 1.1.2027. |
+| F-78 | R-13.37, R-13.41 | not laid down | What do `exp`, `log`, `pow`, the trigonometric functions and `hypot` give for NaN, ±0, ±∞ and outside their domain? The chapter names none of it. Today they are the values of IEC 60559 (annex F of C): `pow(1, NaN)` and `pow(NaN, 0)` are 1, `log(0)` is −∞, `log(-1)` and `sin(∞)` are NaN, `atan2(0, -1)` is π, `atan2(-0.0, -1)` is −π, `hypot` does not overflow in an intermediate value, and `hypot(∞, NaN)` is ∞. | (a) Lay down these values and leave the accuracy of the others open explicitly (the last digits depend on the C library). (b) Leave everything open. Proposal: (a). | Open since 1.1.2027. |
+| F-79 | R-13.30 | laid down contradictorily | What takes precedence if an argument is forbidden and the result would be certain anyway? By one sentence `repeat("", -1)` is a program error, by the next one it is `""`; likewise `splitLimit(s, "", 1)` with an empty separator. Today both are a `FailError`. | (a) The program error takes precedence, as today. (b) The result. Proposal: (a). | Open since 1.1.2027. |
+| F-80 | R-13.101 | laid down contradictorily | What do `tryParse`, `digitValue` and `toString` do with a radix outside 2 to 36, and which characters are digits? By the table `tryParse` gives `null` instead of the exception, by the paragraph behind it every other value of the radix throws an `ArgumentException`. Today all three throw. Only `0` to `9`, `a` to `z` and `A` to `Z` are digits. | (a) As today: `null` only replaces the `FormatException`; a wrong radix is a mistake of the program. (b) `tryParse` and `digitValue` give `null`. Proposal: (a). | Open since 1.1.2027. |
+| F-81 | R-13.11 | not laid down | Which sign does zero have, and does `parse` read `-NaN`? Today `(-0.0).abs()` is 0, `min` and `max` give the receiver for `0.0` and `-0.0`, `f64::parse` reads `-0`, `-0x0` and a negative value that is too small (`-1.0e-400`) as −0 (as `toString` writes it, unlike the literal `-0`), and `-NaN`, `--Infinity` and `+5` are no numbers; `-Infinity` is one. | (a) As today. (b) `min` and `max` order −0 before 0. Proposal: (a), because both are equal (R-13.7). | Open since 1.1.2027. |
+| F-82 | R-13.15, R-13.115 | laid down contradictorily | With what does `{n:04x}` pad if the hexadecimal text begins with a letter? By R-13.115 with zeros, by the function `Fmt::padZero` named there with spaces, because `f` is no digit. Today `$"{255:04x}"` writes two spaces and `ff`, but `$"{16:04x}"` writes `0010`. Today spaces stand before the sign (`-Infinity` on 12: three spaces before it), and a width that is too small or negative changes nothing. | (a) Only `NaN`, `Infinity` and `-Infinity` are padded with spaces; `{255:04x}` is `00ff`, `{-255:05x}` is `-00ff`. This changes the output. (b) As today. Proposal: (a), the rest as today. | Open since 1.1.2027. |
+| F-83 | R-13.13, R-13.14, R-13.148 | not laid down | What do `split`, `join`, `substring` and `appendLine` give at their edges? Today `split` keeps empty parts (`",a,".split(",")` has three, `"".split(",")` one), `join` without parts is `""`, `substring` with `start < 0`, `end > length` or `start > end` is an `IndexError`, and `appendLine` appends an LF on every system. | (a) As today. (b) Other values. Proposal: (a). | Open since 1.1.2027. |
+| F-84 | R-13.5, R-13.11, R-13.29, R-13.32, R-13.58 | not laid down | Does the wording of `message` and of the report of a program error belong to the behaviour that is laid down? R-12.6 lays down the observable behaviour except for R-12.5, and a message is observable. Today the texts agree in all runtimes but are written nowhere. | (a) The wording is not promised, nor is a number in it (such as the position in the report for an invalid cursor of `Deque`); the class of the exception and its fields are. R-12.5 says so. (b) Lay down every text. Proposal: (a). | Open since 1.1.2027. |
+| F-85 | R-13.5 | not laid down | Which constructors do `FormatException`, `ArgumentException` and `IOException` have? Programs throw them and derive from them, but no chapter names them. Today they are `(string message)`, for `IOException` `(string message, string path)`; there is no version with `cause`. | (a) As today, as a declaration in the text. (b) In addition a version with `cause`. Proposal: (a); new methods do not belong to M70. | Open since 1.1.2027. |
+| F-86 | R-13.6, R-13.7, R-13.8, R-13.26, R-13.38, R-13.99, R-13.100, R-13.104, R-7.24 | laid down contradictorily | How does generic code compare, and what about NaN? R-7.24 lists only `==` and `!=` for `T : Comparable<T>`, R-13.7 also `<`, `<=`, `>`, `>=`. Today all six are allowed, also on a value whose type is a mixin that imports `Equatable` or `Comparable`. With `T = f64` the operators and `equals` compare by IEEE (`NaN <= NaN` and `NaN == NaN` are false, `0.0` equals `-0.0`; for a tuple R-4.50 applies), also on a value of type `Comparable<f64>`, likewise `Vectors::equals`, `count`, `dedup`, `contains`, `indexOf` and `lastIndexOf`; `compareTo` and `less` order NaN behind all numbers, likewise `minIndex`, `maxIndex`, `minBy` and `maxBy`. `compareTo` of a primitive type, a `string` and a tuple gives −1, 0 or 1. | (a) As today. (b) In generic code the order of `compareTo` applies to the operators. Proposal: (a), so that an expression with `T = f64` means the same as with `f64`. | Open since 1.1.2027. |
+| F-87 | R-12.5, R-12.6, R-13.16, R-13.17, R-13.18, R-13.26, R-13.104, R-13.111, R-13.118, R-13.123 | not laid down | How often, in which order and with whom as the receiver does the library call `hash`, `equals`, `compareTo`, the `cmp` of a sort and the predicate of `partitionPoint`? A program can observe it, so R-12.6 demands that it is laid down. R-13.16 and R-13.123 say for `sort` and `PriorityQueue` that it is equal in all implementations; for the other methods this is missing. Today it is equal everywhere, because all of them run the same source (`distinctBy`, for instance, computes the hash of a new key twice). | (a) One sentence for all: number, order and receiver of these calls and the inner order of `PriorityQueue` that depends on them are equal in all implementations and both modes, but they do not belong to the interface and may change with a version of the library; R-12.5 names it. (b) Lay down every sequence on its own. Proposal: (a). | Open since 1.1.2027. |
+| F-88 | R-13.9, R-13.42, R-13.104, R-13.105, R-13.112 | not laid down | How often and in which order do `any`, `all`, `fold`, `mapNotNull` and `countBy` of `Iterable`, the helpers in `Iter` and the terminal operations with a key call their lambdas? Today each runs like a `for` loop over the source: the lambda once per element in the order of the source, `any` and `all` end with the decision, `takeWhile` with the first element for which `p` is false (it is not included). `groupBy`, `countBy` and `toMap` call `key` and then `value` per element; of equal keys the first one stays. | (a) As today. (b) Leave it open. Proposal: (a). | Open since 1.1.2027. |
+| F-89 | R-13.9, R-13.16, R-13.17, R-13.18, R-13.32, R-13.120, R-13.121, R-13.123 | not laid down | What does the cursor of a collection mean, and what does a foreign one do? Only `Deque` says it. Today it is the position in the pass from 0 for `Map`, `Set`, `Deque` and `PriorityQueue`; `SortedMap` and `SortedSet` pack block and position into it (`seek` behind the last element gives 4294967296). `at` with a cursor without an element is an `IndexError` everywhere, `done` and `next` check nothing. Likewise `pop` on an empty vector and `insert` and `remove` outside are an `IndexError`. | (a) The value is promised only for `Map`, `Set`, `Deque` and `PriorityQueue` (position from 0), not for the sorted collections. `at` without an element is an `IndexError`; what `done` and `next` give for a foreign cursor is not promised. (b) The position from 0 everywhere. Proposal: (a), because (b) costs the sorted collections a search at every step. | Open since 1.1.2027. |
+| F-90 | R-13.18, R-13.59, R-13.60, R-13.98, R-13.99, R-13.102, R-13.121, R-13.123, R-13.148 | not laid down | Which declarations do the methods have that the chapter only names (`Set`, `SortedSet`, `PriorityQueue`, `Hex`, `Utf16`, `StringView`, `isEmpty`, `appendInt`, `appendFloat`)? Today `add`, `remove` and `push` give nothing, `remove` of a missing element changes nothing, `Set<T>` imports `Iterable<T, i64>`, `PriorityQueue(false)` is like the constructor without an argument, reading methods of the collections that do not return a borrow (so not `peek`) and all methods of `StringView` are `nodiscard`, as are `any`, `all`, `fold`, `mapNotNull` and `countBy` from `Iterable`. Not `nodiscard` are the methods of `Hex`, `Utf16`, `Fmt`, of the numbers, of `char` and `string` (except `parse`, R-8.15). Moreover, `StringView.trimStart()` and `trimEnd()` give views, and `appendInt` and `appendFloat` are `mut`. `partitionPoint` exists on vectors and slices, not on fixed arrays. | (a) As today, as declarations in the text. (b) `Set.add` and `remove` give `bool`. Proposal: (a); new results do not belong to M70. | Open since 1.1.2027. |
+| F-91 | R-13.16, R-13.17, R-13.18, R-13.105, R-13.120, R-13.121, R-13.124 | not laid down | In which order do the collections free, and what remains after an exception? Today: `put` on an existing key first frees the old value, then the new key, the old key stays; `remove` frees the key within the call; a vector is already empty when the first destructor runs in `clear()`; `addAll` acts per element (if the second one throws, the first one stays). If `hash`, `equals` or `compareTo` throws in a `from`, first the current element goes, then the partial collection, then the rest from back to front. `from` inserts in the order of `items`. If the factory of `getOrPut` throws, a `SortedMap`, too, stays as it was. | (a) As today, equal for all collections. (b) Leave the order after an exception open. Proposal: (a). | Open since 1.1.2027. |
+| F-92 | R-13.100, R-5.10 | laid down contradictorily | What does `v.addAll(w)` do if `w` is the same vector, reached through a second `shared` reference? R-13.100 calls it forbidden, by chapter 5 a built-in method without a lambda locks nothing. Today it doubles the content (`1, 2` becomes `1, 2, 1, 2`). | (a) As today: the elements that the vector had before the call are appended; written directly (`v.addAll(v)`) it stays an error at compile time. (b) A `BorrowError`. Proposal: (a). | Open since 1.1.2027. |
+| F-93 | R-13.26, R-13.27 | not laid down | What do the searches give for several hits and on an unsorted slice, what stays in `dedup`, and what does `sortOrderWith` do with a negative `n`? Today `binarySearch([1, 1, 1, 1], 1)` gives position 2; on an unsorted slice all of them give some position or `null`, without a program error; `dedup` compares with the last element kept, and of every group the first one stays; `sortOrderWith(-1, …)` gives an empty vector. | (a) As today: which position `binarySearch` gives for several hits, and what the three searches give on an unsorted slice, is not promised but equal everywhere (like F-87). (b) `binarySearch` gives the first hit. Proposal: (a); `lowerBound` gives the first one. | Open since 1.1.2027. |
+| F-94 | R-13.100, R-13.104, R-13.112 | laid down contradictorily | With what does a sum begin, and how is it added? Today `Vectors::sumFloat` and `Iter::sumFloat` begin with 0, `sum()` of a chain with the first element: `[-0.0]` gives `0` there and `-0` here. All of them add from the front in the element type, every addition by R-4.14: `[100, 100, -100]` as `i8` is an `OverflowError` in debug mode and 100 in release mode. | (a) All of them compute `0 + e₁ + e₂ + …`; `sum()` of `[-0.0]` is then `0`. This changes an edge case. (b) As today. Proposal: (a). | Open since 1.1.2027. |
+| F-95 | R-13.10, R-8.23 | not laid down | What does `for (T x : mut c)` with `mut` only before the source demand if `c` is a class? Today both checkers accept every class with `Iterable` (`Deque`, `Map`, `Set` and own ones), and every runtime ends with `InternalError: the class is not iterable`. With `MutIterable` the loop runs and calls `atMut`. | (a) `mut` before the source demands `MutIterable`, otherwise it is the error R-8.23 at the source; `x` stays read-only. (b) `Iterable` suffices; `c` is borrowed mutably, reading uses `at`. Proposal: (a), because in (b) `mut` would have no effect. | Open since 1.1.2027. |
+| F-96 | R-13.14, R-13.17, R-13.18, R-13.148 | laid down contradictorily | What may a class have that derives from a class of the library? For `StringBuilder`, `Map` and `Set` R-13.14 does not list a destructor among what is allowed, R-13.17 presupposes it. Today it is allowed and runs before the entries are freed. Allowed constants are only `static const`; a `const` field without `static` is a field and thus an error. One may derive from `StringView`, also with own fields. | (a) As today. (b) A destructor is an error. Proposal: (a). | Open since 1.1.2027. |
+| F-97 | R-13.103, R-13.107 | laid down contradictorily | What do `Env::get`, `set`, `unset` and `vars` do with names and values that the system does not know? Today `get` gives `null` for an empty name and one with NUL, but on Windows it finds the hidden variable `=C:` if it exists (for example after a start from `cmd`), although `vars` leaves it out and `set` and `unset` reject a name with `=`. `set` throws an `ArgumentException` also for a NUL in the value; `unset` with a name that is too long does nothing on Windows. `vars` sorts with `<`, also where the system ignores case. | (a) A name with `=` is a missing variable for `get`, too, as for `vars`; the rest as today. This changes `get("=C:")`. (b) Everything as today. (c) `get` throws as well. Proposal: (a). | Open since 1.1.2027. |
+| F-98 | R-13.20, R-13.103 | laid down contradictorily | What do `tempDir()` and `currentDir()` give if the environment does not fit? Today `tempDir()` takes `TEMP`, else `TMP`, on Windows and resolves the value against the working directory. But if `TEMP` is empty, it gives `C:/Windows/Temp`, even if `TMP` is set. If the working directory no longer exists (only possible on Linux and macOS), `currentDir()` and `Path::absolute` with a relative path give a wrong path without a report. A name that is no text contains U+FFFD. | (a) An empty variable counts as a missing one, also `TEMP` before `TMP`; without a working directory `currentDir()` and `Path::absolute` throw an `IOException`; otherwise as today. This changes both cases. (b) As today. Proposal: (a), because a wrong path can end up in `Dir::removeAll`. | Open since 1.1.2027. |
+| F-99 | R-13.20, R-13.103 | not laid down | Which characters are a drive, and what is the stem of `a.`? `Path::isAbsolute` is described only by examples. Today every letter of Unicode is a drive (`ä:/x` is absolute), a digit is not. `stem("a.")` is `a.`, because the extension is empty. | (a) A drive is a letter `A` to `Z` or `a` to `z`; `stem` is the file name if `extension` is empty. This changes `isAbsolute("ä:/x")`. (b) As today. Proposal: (a). | Open since 1.1.2027. |
+| F-100 | R-13.109, R-11.7, R-10.17 | not laid down | Does `S::range(0, 3)` after `using S = cres.core.Seq;` begin a chain, and does a nullable field `Func<R>? seq` count as a field with a function type? Today both yes: `S::range` begins a chain, and `x.seq()` with the nullable field is a call of the field, thus without a check the error R-6.2. | (a) As today. (b) A nullable field does not count. Proposal: (a), because otherwise `x.seq()` would mean something else after a narrowing. | Open since 1.1.2027. |
+| F-101 | R-13.110, R-10.7, R-6.13, R-5.3 | not laid down | What does a chain borrow, and for how long? The text names the sources of the chain, of `concat` and of `zip` and a function value as the argument of a stage. Today also: the inner source of `flatMap` is borrowed until the end of the inner chain, a `string` as the source like any other, a function value also as the argument of the terminal operation. What a lambda captures it borrows only for its own call: `filter((i64 x) => { n++; … }).map((i64 x) => x + n)` is allowed and reads the current value. If a later argument moves a captured variable or another lambda ends a narrowing, the lambda that uses it is an error (R-5.3, R-6.2). | (a) As today. (b) Every lambda borrows what it captures until the end of the chain; counting in one stage and reading in the next would be an error. Proposal: (a). | Open since 1.1.2027. |
+| F-102 | R-13.110, R-13.111, R-13.112, R-13.122 | laid down contradictorily | Which stages and terminal operations stop early, and what ends then? The text names `take` and an open list. Today only `any`, `all`, `none`, `first` and `find` end early, `min` and `max` read on after a NaN. `take`, `takeWhile` and `zip` read no further in their source, a `concat` behind them runs all the same (`[1, 2, 3].seq().take(2).concat([9])` has three elements). `skipWhile` does not call `p` any more after the first `false`. In the inner chain of `flatMap` every stage begins anew for every outer element, also `enumerate`, `distinct` and `zip`. | (a) As today. (b) After `take` the whole chain ends. Proposal: (a). | Open since 1.1.2027. |
+| F-103 | R-13.110, R-13.118, R-13.9 | not laid down | When does a chain call `begin`, `done`, `at` and `next` of a source with `Iterable`? Today like the loop of R-13.10, `at` once per element, even if `count()` or `skip` do not need it. After the last element of `take(n)`, `takeWhile` and a decided terminal operation neither `next` nor `done` follows; with `take(n)` and `n <= 0` none of the four. `zip` begins on the right first, then on the left, reads the left before the right per element, and moves on with the right before the left. A collecting stage stores only the cursor and calls `at` again later, several times while comparing. If the cursor cannot be copied, this is an error at the stage (today with the message for R-5.3). | (a) As today; how often a collecting stage calls `at` is not promised, as in F-87. (b) `at` exactly once per element, there too. Proposal: (a), because (b) would keep borrows across foreign calls. | Open since 1.1.2027. |
+| F-104 | R-13.110, R-13.111, R-13.116, R-12.11, V-7 | laid down contradictorily | When does an intermediate value of a chain end? V-7 says: with the statement; R-13.110: with the chain. Today the value under which the source lies ends with the chain (`new Store().items.seq().count() + g()` frees it before `g()`), the intermediate value of an argument (`take(new Lim(2).n)`) before the first element. An own element that `map` replaces, `filter` drops or `flatMap` uses up ends with its pass, several own values of a pass in reverse order, also the parts of an element. | (a) As today, named as an exception in V-7 and R-12.11. (b) Everything until the end of the statement. Proposal: (a), because the source, too, is borrowed only that long. | Open since 1.1.2027. |
+| F-105 | R-13.111, R-13.112, R-13.118, R-13.119 | not laid down | When and in which order does a chain free what it keeps: the keys of `sortedBy`, `thenBy`, `distinctBy`, `minBy` and `maxBy`, the store of a collecting stage? Today with the end of the chain. The keys go in the order in which they arrived, those of `thenBy` before those of `sortedBy`, those of `distinctBy` like a `Set`; `minBy` and `maxBy` free the losing key at once, before the element if the new one loses, otherwise after it. What is left in the store goes from back to front in the sorted order for the sorting stages, otherwise and after an exception in the order of arrival; of elements with several parts all last parts go first. `chunked` and `windowed` keep own values until the end of the chain. | (a) As today. (b) Promise only the end of the chain, leave the order among them open. Proposal: (a), so that R-12.6 stays without an exception. | Open since 1.1.2027. |
+| F-106 | R-13.110, R-5.17 | not laid down | How long does the inserted lambda of a stage lock a `shared` element? R-13.110 binds the parameter as `ref T p = element;`, and such a binding otherwise holds until the end of the block. Today it ends with the body of the lambda: after `filter((D d) => d.ok)`, `forEach((shared D e) => { e.bump(); })` may change the object, in both spellings of the lambda. | (a) As today. (b) Until the end of the pass. Proposal: (a), because the insertion should not be visible. | Open since 1.1.2027. |
+| F-107 | R-13.111, R-10.14, V-9 | not laid down | May a parameter of a stage's lambda be `own T` or `shared T` if the element is an own value? Today `own T` takes the element at every place except in `flatMap`, where it is an error by R-13.114; if it is still needed afterwards (`filter((own Box b) => eat(b)).toVector()`), this is the error R-5.3. `shared T` is an error as long as the element is an own object, although `for (shared T x : chain)` accepts it. | (a) As today; sharing works with `own` and an assignment to a shared target, or with `map`. (b) `shared T` is allowed at the last use as well. Proposal: (a). | Open since 1.1.2027. |
+| F-108 | R-13.111, R-13.113, R-13.116 | not laid down | Three questions about elements with several parts and about `mut`. Does `concat` decide per part whether it is an own value? Today yes. May a name of the destructuring have a wider type than the part (`for ((i64 i, i64 x) : v.seq().enumerate())` over `i32[] v`)? Today yes, also in `for` over tuples and entries (`for ((i64 a, i64 b) : t)` over `(i32, i32)[] t`), although R-4.34 allows no conversion when a tuple is taken apart; `(i64 a, i64 b) = t[0];` is an error. Is `mut` before the chain an error, even if the loop variable has no `mut`? Today yes (R-13.113), likewise `concat(mut w)` (R-13.109). | (a) As today; R-4.34 and R-8.23 say that it holds only in `for`. (b) The destructuring does not convert, not in `for` either. Proposal: (a), because every part is bound on its own like a loop variable. | Open since 1.1.2027. |
+| F-109 | R-13.118, R-13.119, R-13.126, R-4.51, R-5.23 | laid down contradictorily | Four questions about `chunked` and `unpack`. Does `chunked` behind another stage store an element that cannot be copied? R-13.118 says yes (as a position), R-13.119 no; today an error at the stage. May `chunked` follow `chunked`, although R-4.51 forbids a slice as an element? Today yes. May a borrow method return a part from `unpack()` or an element of a piece directly behind `seq()`? Today yes, also a primitive value, a `string` and a character of a `string`. Does `unpack` take apart a shared entry? Today yes, an object of a subclass of `Entry` not (R-13.126). | (a) As today; R-4.51 names the store of a chain as an exception. (b) `chunked` behind `chunked` is an error. Proposal: (a); the slices live as long as the chain. | Open since 1.1.2027. |
+| F-110 | R-13.122, R-7.17 | not laid down | Which method does `c.seqFrom(k)` take if a class imports `SortedIterable` with two key types or overloads `seek`? Today `seek(k)` is resolved like a written call (R-7.17). | (a) As today. (b) An error at `seqFrom`. Proposal: (a). | Open since 1.1.2027. |
+| F-111 | R-13.114, R-4.34, R-4.52 | not laid down | Is the element type for `concat` the same if one side gives `Item` and the other `shared Item`? R-13.114 demands the same type “without conversion” and does not say whether the ownership form belongs to it. Today both checkers accept `items.seq().concat(others)` with `Item[]` and `shared Item[]`, likewise `i64[]` with `shared i64[]`: the element is then a reading borrow of `Item`, and giving it to a `shared Item` is the error R-5.3. `Item` and `Item?` are different. | (a) As today, added to the text: the ownership form does not count. (b) Different ownership forms are an error at `concat`. Proposal: (a), because for reading both are the same, and every other use is reported at its place. | Open since 1.1.2027. |
 | F-112 | R-4.44 (stage 2), R-4.40; after F-62; cases `static/l-pnulln/Tvp`, `static/f-pnulln/Tfpv` | not laid down | Does a tuple literal without a type of its own name anything if it stands in an array literal or is the result of a lambda? With `i64 l`, `[(l, null)]` has no type without a context (R-4.40), and by R-4.44 an argument without a type of its own names none. That the elements of `(l, null)` still count one by one is only said for a tuple literal that is the argument itself. Both checkers accept `f([(l, null)])` with `f<T>((T, T[]?)[] x)` and `f(() => (l, null))` with `f<T>(Func<(T, T[]?)> x)`, with `T = i64`. | (a) Yes, as today: for a tuple type the elements count one by one wherever the literal stands. (b) No. Proposal: (a), because `f((l, null))` and `f([(1, null)])` are allowed. | Decided on 1.1.2027: (a) (§24ag). |
 | F-113 | R-7.20, R-7.2, R-7.14; from a mutant of `methods_with` | not laid down | What applies in an abstract class if a method that is not public has the same signature as the requirement of a mixin? By R-7.20 the method that satisfies a requirement is `public`. In a concrete class it is therefore an error. With `mixin Named { i32 f(); }` and `abstract class Base { abstract i32 f(); }`, both checkers accept `abstract class K : Base { import Named; }`, and also an abstract class with a private `abstract i32 f();` of its own. The call `k.f()` from outside is then R-7.2, because it means `Base::f`; through `Named` it works. Yet by R-7.20 an open requirement counts as an abstract method of the class, and mixin methods are always `public` (R-7.2). | (a) An error at the class as in a concrete one: the method that is not public does not satisfy the requirement and must not stand beside it. (b) Allowed, and `k.f()` means the requirement; `base.f()` in a subclass stays the version of `Base`. (c) As today. Proposal: (a), because only a public method resolves the contradiction, and it can stand in `K` as well. | Decided on 1.1.2027: (a) (§24ag). |
 | F-114 | R-14.5, V-14.4; from the TLS tests that stopped under load | laid down, change proposed | Should a runtime test without `Höchstdauer` have a limit too? By R-14.5 there is none without this line. A program that hangs then holds up the whole test run, and nobody learns which test it is. The network and TLS tests that wait for a peer have had a `Höchstdauer` since 1.1.2027; most of the other tests with threads, channels, locks and processes have none. | (a) Yes, 600 s if none is given; the test runner stops the program and names the test. `Höchstdauer` can also allow a longer time. (b) No, as today; every test that can wait gets the line. Proposal: (a), because the line is always missing where nobody expects a hang. | Decided on 1.1.2027: (a) (§24af). |
 | F-115 | R-7.20, R-7.16, R-7.14; from the neighbours of F-113 | not laid down | What applies in an abstract class if a method differs from an open requirement only in its return type, in the `mut` of the receiver, in the ownership form or borrow marker of a parameter or in the number or constraints of the type parameters? In a concrete class the requirement is then not satisfied (R-7.20), and R-7.16 forbids two such methods of its own. With `mixin Named { i32 f(); }`, both checkers accept `abstract class A { import Named; public: abstract string f(); }`, and also if `f` is inherited or a second mixin demands `string f();`. `a.f()` then means the method of the class, with two mixins that of the first. No subclass can satisfy both. | (a) An error at the class, at the method if it is its own, otherwise at the import. (b) As today: the error only shows at the first concrete subclass. Proposal: (a), because the class can never be used and the fault lies with it. | Decided on 1.1.2027: (a) (§24ag). |
 | F-116 | R-7.18, R-7.20, R-7.2, R-7.14; from the neighbours of F-113 | not laid down | What applies in an abstract class if the base class has an abstract method that is not public and a mixin has one with the same signature and a body, without any mixin demanding it? With `mixin Body { i32 f() { return 1; } }` and `abstract class Base { abstract i32 f(); }`, both checkers accept `abstract class G : Base { import Body; }`. From outside `g.f()` is R-7.2 because it means `Base::f`, although mixin methods are always `public` (R-7.18). In a concrete class it is an error (R-7.14), for the body of the mixin does not replace `Base::f`. | (a) An error at the import as in F-113. (b) As today. Proposal: (a), because otherwise `g.f()` hides the method that everybody may call. | Decided on 1.1.2027: (a) (§24ag). |
 | F-117 | R-7.13, R-7.14, R-7.16, R-7.20; from the neighbours of F-115 and F-116 | not laid down | In two more cases no class can satisfy both methods. (1) An abstract class inherits an abstract method and imports one with the same parameter list and a body, but a different signature: `abstract class K : Base { import Body; }` with `abstract string f();` in `Base` and `i32 f() { return 1; }` in `Body`. Every concrete subclass must override `Base::f`, and its version does not fit `Body::f` (R-7.13). (2) A mixin imports a method and has or imports beside it one with the same parameter list and a different signature: `mixin M { import Named; string f(); }` with `i32 f();` in `Named`. R-7.16 forbids this among the methods of a mixin, but does not mention imported ones. Every class that imports `M` is an error. Both checkers accept `K` and `M`. | (a) An error at `K` and at `M`, at the method if it is their own, otherwise at the import, with two at the later one. (b) As today: the error only shows at the subclass and at the class that imports `M`. Proposal: (a), for the same reason as in F-115. | Open since 1.1.2027. The checkers behave like (b). |
+
+## 5. Definitions in one place
+
+Each of these definitions stands in exactly one rule, the normative one. The other places name at most the consequence for their case and refer to it (M70, Q06). `spec_check.py` checks in both languages that every place listed names its normative rule. Whoever finds another double definition chooses the normative rule, shortens the other places and enters them here.
+
+| Definition | Normative rule | Places that refer to it |
+|---|---|---|
+| `shared` before a copyable type changes nothing | R-4.52 | R-4.31, R-4.43, R-5.26, R-7.3, R-7.28, R-8.18, R-8.23, R-13.42, R-16.7 |
+| Which types are copyable | R-5.26 | R-4.52, R-7.29, R-13.8, R-13.111 |
+| Overflow of integers in both modes | R-4.14 | R-8.8, R-12.7, R-13.11, R-13.23, R-13.47, R-13.100, R-13.101, R-13.112, R-16.44 |
+| Order of the floating-point numbers with NaN and `-0.0` | R-13.7 | R-4.50, R-13.16, R-13.17, R-13.111 |
+| Equal keys and elements in collections with hash values | R-13.17 | R-13.8, R-13.9, R-13.18 |
+| Equal elements of a set, also for `distinct` and `toSet` | R-13.18 | R-13.111, R-13.112 |
+| Stable sorting | R-13.16 | R-13.26, R-13.104, R-13.111 |
+| White space at the edge of a text | R-13.13 | R-13.40, R-13.148 |
+| Duration and kind of the loan of a source during a traversal | R-13.10 | R-13.109, R-13.110, R-13.117 |

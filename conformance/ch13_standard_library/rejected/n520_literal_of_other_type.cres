@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114, R-4.32
+// Aussage: R-13.114/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// [2, 3] ist ein i32[], die linke Seite gibt ihm keinen Elementtyp vor; neben i64 ist das ein Fehler an concat.
+
+i32 main(string[] args) {
+    i32[] w = [1];
+    i64[] v = [1];
+    i64 a = w.seq().concat([2, 3]).count();
+    i64 b = v.seq()
+        .concat([2, 3])  // FEHLER
+        .count();
+    print($"{a} {b}");
+    return 0;
+}

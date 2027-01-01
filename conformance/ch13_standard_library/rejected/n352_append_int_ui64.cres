@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.6, R-7.17, R-13.108
+// Aussage: R-13.108/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// ui64 wird nicht automatisch nach i64 umgewandelt (R-4.6); ui32 in der Zeile davor schon.
+
+using cres.text.StringBuilder;
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    ui32 small = 1;
+    ui64 big = 1;
+    b.appendInt(small);
+    b.appendInt(big);  // FEHLER
+    print(b.toString());
+    return 0;
+}

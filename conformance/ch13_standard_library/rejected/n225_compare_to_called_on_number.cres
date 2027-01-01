@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.8
+// Aussage: R-13.8/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// i64 erfüllt Comparable<i64>, hat außerhalb eines generischen Rumpfs aber keine Methode compareTo.
+i32 main(string[] args) {
+    i64 n = 5;
+    i32 c = n.compareTo(7);  // FEHLER
+    return 0;
+}

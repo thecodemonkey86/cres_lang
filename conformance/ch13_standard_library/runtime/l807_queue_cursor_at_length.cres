@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120, R-13.123, R-13.9
+// Aussage: R-13.120/t
+// Erwartet: Ausgabe "1 2\n1 2\ntrue"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Der Cursor einer PriorityQueue ist die Stelle im Durchlauf ab 0 (F-89), und ihre Länge bezeichnet kein Element mehr:
+// done ist wahr, at ein Programmfehler.
+using cres.collections.PriorityQueue;
+
+i32 main(string[] args) {
+    PriorityQueue<i64> q = new PriorityQueue<i64>();
+    q.push(2);
+    q.push(1);
+    string line = "";
+    for (i64 c = q.begin(); !q.done(c); c = q.next(c)) {
+        line += $"{q.at(c)} ";
+    }
+    print(line.trim());
+    print($"{q.at(0)} {q.at(1)}");
+    print($"{q.done(q.length())}");
+    print($"{q.at(q.length())}");
+    return 0;
+}

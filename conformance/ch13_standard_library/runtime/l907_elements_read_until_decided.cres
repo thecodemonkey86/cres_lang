@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.110
+// Aussage: R-13.112/j
+// Erwartet: Ausgabe "min 3 NaN\nmax 3 NaN\nany 1\nall 1\nnone 1\nfirst 1\nfind 1\nlast 3\ncount 3\nsum 3\nfold 3\ntoVector 3\ntoSet 3\nminBy 3\nany 3\nall 3"; Exit-Code 0
+// Hinter dem Namen steht, wie viele der drei Elemente die Kette gelesen hat. Das erste ist NaN: `min` und `max` stehen
+// damit fest und lesen trotzdem weiter. Nur `any`, `all`, `none`, `first` und `find` enden mit der Entscheidung, und ohne
+// Entscheidung lesen auch sie alles.
+
+i32 main(string[] args) {
+    f64[] f = [f64::NAN, 1.0, 2.0];
+    i64 n = 0;
+    f64? lo = f.seq().map((f64 x) => { n++; return x; }).min();
+    print($"min {n} {lo ?? 0.0}");
+    n = 0;
+    f64? hi = f.seq().map((f64 x) => { n++; return x; }).max();
+    print($"max {n} {hi ?? 0.0}");
+    n = 0;
+    bool any = f.seq().map((f64 x) => { n++; return x; }).any((f64 x) => x != x);
+    print($"any {n}");
+    n = 0;
+    bool all = f.seq().map((f64 x) => { n++; return x; }).all((f64 x) => x == x);
+    print($"all {n}");
+    n = 0;
+    bool none = f.seq().map((f64 x) => { n++; return x; }).none((f64 x) => x != x);
+    print($"none {n}");
+    n = 0;
+    f64? first = f.seq().map((f64 x) => { n++; return x; }).first();
+    print($"first {n}");
+    n = 0;
+    f64? find = f.seq().map((f64 x) => { n++; return x; }).find((f64 x) => x != x);
+    print($"find {n}");
+    n = 0;
+    f64? last = f.seq().map((f64 x) => { n++; return x; }).last();
+    print($"last {n}");
+    n = 0;
+    i64 count = f.seq().map((f64 x) => { n++; return x; }).count();
+    print($"count {n}");
+    n = 0;
+    f64 sum = f.seq().map((f64 x) => { n++; return x; }).sum();
+    print($"sum {n}");
+    n = 0;
+    f64 start = 0.0;
+    f64 fold = f.seq().map((f64 x) => { n++; return x; }).fold(start, (f64 a, f64 x) => a + x);
+    print($"fold {n}");
+    n = 0;
+    f64[] vector = f.seq().map((f64 x) => { n++; return x; }).toVector();
+    print($"toVector {n}");
+    n = 0;
+    var set = f.seq().map((f64 x) => { n++; return x; }).toSet();
+    print($"toSet {n}");
+    n = 0;
+    f64? least = f.seq().map((f64 x) => { n++; return x; }).minBy((f64 x) => x);
+    print($"minBy {n}");
+
+    n = 0;
+    any = f.seq().map((f64 x) => { n++; return x; }).any((f64 x) => x > 5.0);
+    print($"any {n}");
+    n = 0;
+    all = f.seq().map((f64 x) => { n++; return x; }).all((f64 x) => x < 5.0 || x != x);
+    print($"all {n}");
+    return 0;
+}

@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.121
+// Aussage: R-13.121/c, R-13.121/e, R-13.121/k
+// Erwartet: Ausgabe "0 true true\nfrei 2b\nentfernt 2\nnichts 2\n1a 3c\nfrei 1a\nfrei 3c\nleer 0\nfrei 2c\nfrei 1d\ngebaut 2\n1b 2a\nEnde\nfrei 1b\nfrei 2a\nfrei 9y\nfrei 2x"; Exit-Code 0
+// Der Konstruktor liefert eine leere Menge. add, remove und clear stehen als Anweisung, sie liefern also nichts
+// (R-8.13). remove gibt das Element der Menge frei, nicht das Argument, und ändert ohne gleiches Element nichts. from
+// behält von gleichen das erste, die späteren enden vor der Rückkehr.
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+using cres.collections.Vectors;
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 k;
+    string id;
+
+    constructor(i64 k, string id) {
+        this.k = k;
+        this.id = id;
+    }
+
+    bool equals(Item o) { return k == o.k; }
+    i32 compareTo(Item o) { return Vectors::compare(k, o.k); }
+
+    destructor() { print($"frei {k}{id}"); }
+}
+
+class Demo {
+public:
+    static string list(SortedSet<Item> s) {
+        string r = "";
+        for (Item x : s) {
+            r += $"{x.k}{x.id} ";
+        }
+        return r.trim();
+    }
+}
+
+i32 main(string[] args) {
+    Item two = new Item(2, "x");
+    Item nine = new Item(9, "y");
+    {
+        SortedSet<Item> s = new SortedSet<Item>();
+        bool none = true;
+        for (Item x : s) {
+            none = false;
+        }
+        print($"{s.length()} {s.isEmpty()} {none && s.first() == null}");
+        s.add(new Item(3, "c"));
+        s.add(new Item(2, "b"));
+        s.add(new Item(1, "a"));
+        s.remove(two);
+        print($"entfernt {s.length()}");
+        s.remove(nine);
+        print($"nichts {s.length()}");
+        print(Demo::list(s));
+        s.clear();
+        print($"leer {s.length()}");
+    }
+    Item[] items = [new Item(2, "a"), new Item(1, "b"), new Item(2, "c"), new Item(1, "d")];
+    SortedSet<Item> t = SortedSets::from(items);
+    print($"gebaut {t.length()}");
+    print(Demo::list(t));
+    print("Ende");
+    return 0;
+}

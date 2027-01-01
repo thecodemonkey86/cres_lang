@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.112, R-5.26
+// Aussage: R-13.112/aa
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Für das Tupel wird jeder Teil kopiert oder verschoben; der zweite ist ein Borrow auf ein nicht kopierbares `Item`.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2)];
+    (i64, Item)? last = items.seq().enumerate().last();      // FEHLER
+    if (last != null) { print(last.0.toString()); }
+    return 0;
+}

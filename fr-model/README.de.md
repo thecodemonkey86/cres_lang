@@ -34,6 +34,7 @@ py -X utf8 compare.py 2000 --run        # zusätzlich Ausführung mit crescc run
 | `places/` | Referenzmodell für Orte, Schreibrecht und Leihen; `cres-compiler/combos.py` leitet daraus die Urteile der Entscheidungstabellen ab (V-14.8) |
 | `transfer/` | Referenzmodell für die Übertragbarkeit (R-16.7 bis R-16.10, M68), siehe unten |
 | `calls/` | Referenzmodell für die Auflösung überladener Methoden und die Ableitung der Typargumente (R-4.44, R-7.16, R-7.17, R-7.28, R-10.18, M69), siehe unten |
+| `library/` | Referenzmodell für die reinen Funktionen der Standardbibliothek (Kapitel 13, M70), siehe unten |
 | [Vergleichsbericht](comparison-report.de.txt) · [English](comparison-report.txt) | Ausgabe des ersten Vergleichs (21.11.2026, noch gegen `cresc`) |
 
 ## Übertragbarkeit (`transfer/`)
@@ -73,6 +74,23 @@ py -X utf8 ../cres-compiler/combos.py --calls --show static/i8,v32/T.Tv
 | `calls/table.py` | Argumente, Parametertypen, Aufrufarten und Fälle der Entscheidungstabelle; ihr Programmtext und ihre Ausgabe |
 | `calls/model.py` | das Modell; an jeder Stelle steht die Aussage, der sie folgt. `READINGS` nennt die offenen Fragen mit der anderen Lesart (zurzeit keine; F-57 bis F-75 und F-112 sind entschieden) |
 | `calls/test_model.py`, `calls/crosscheck.txt` | Prüfung des Modells; 270 Urteile von zwei Lesern, die nur die Kapitel kannten |
+
+## Standardbibliothek (`library/`)
+
+Die Funktionen aus Kapitel 13, die nur von ihren Argumenten abhängen: die Methoden der Zahlen, von `char` und `string`, `Math`, `Text`, `Fmt`, `Base64`, `Hex`, `Utf16` und die Zeichensätze (M70). Das Modell ist in Python nach dem Wortlaut der Regeln geschrieben, ohne einen Blick in die Umsetzung. Wo Python selbst eine Norm kennt (Unicode, IEEE 754, RFC 4648), dient sie als zweite Meinung. Die transzendenten Funktionen fehlen mit Begründung, weil ihre letzten Stellen von der Plattform abhängen (R-13.37).
+
+```
+py -X utf8 library/test_model.py                          # Modell gegen Beispiele der Kapitel, Python und Rechengesetze
+py -X utf8 library/compare.py --count 1000                # Zufallswerte gegen cresc, cresi und native Programme in beiden Modi
+py -X utf8 library/compare.py --only Base64 --impls cresc # nur diese Funktionen
+```
+
+| Pfad | Zweck |
+|---|---|
+| `library/model.py` | das Modell; an jeder Funktion steht ihre Regel |
+| `library/table.py` | je Funktion Regel, Arten der Argumente, Art des Ergebnisses, der Ausdruck in Cres und die Funktion des Modells; `Draw` zieht die Argumente, Ränder bevorzugt |
+| `library/compare.py` | Vergleich mit den Laufzeiten; Programmfehler laufen einzeln und müssen mit ihrem Namen enden |
+| `library/test_model.py` | Prüfung des Modells und der Vollständigkeit: Jede Funktion dieser Klassen steht in der Tabelle oder mit Grund in `LEFT_OUT` |
 
 ## Textform
 

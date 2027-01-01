@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.14
+// Aussage: R-13.16/x
+// Erwartet: Ausgabe "before\n3-2\n2-1\n3 2 1 end"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// compareTo scheitert, nachdem 3 und 2 schon getauscht sind. Der Destruktor von w läuft beim Aufräumen und liest den
+// Vektor über seinen eigenen Verweis in der bisherigen Reihenfolge; die Sperre durch sort ist dann aufgehoben.
+
+class Num {
+public:
+    i64 n;
+    import Comparable<Num>;
+    constructor(i64 n) { this.n = n; }
+    bool equals(Num o) { return n == o.n; }
+    i32 compareTo(Num o) {
+        print($"{n}-{o.n}");
+        if (o.n == 1) { fail("one"); }
+        return n < o.n ? -1 : (n > o.n ? 1 : 0);
+    }
+}
+
+class Home {
+public:
+    Num[] nums = [new Num(3), new Num(2), new Num(1)];
+}
+
+class Watch {
+public:
+    shared Home home;
+    constructor(shared Home home) { this.home = home; }
+    destructor() {
+        string s = "";
+        for (Num x : home.nums) { s += $"{x.n} "; }
+        print(s + "end");
+    }
+}
+
+i32 main(string[] args) {
+    shared Home h = new Home();
+    Watch w = new Watch(h);
+    print("before");
+    h.nums.sort();
+    print("not reached");
+    return 0;
+}

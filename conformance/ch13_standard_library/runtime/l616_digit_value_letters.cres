@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/m
+// Erwartet: Ausgabe "10 35 10 35\n15 15 null null\n62 1215\n0\nnull null null null null null\nnull null"; Exit-Code 0
+// Unter den 128 Zeichen von ASCII sind genau 62 Ziffern zur Basis 36, mit der Summe 45 + 2 · 585. Danach folgt bis
+// U+2FFF keine mehr. Auch arabische und breite Ziffern, breite Buchstaben, ß und das Kelvinzeichen sind keine.
+
+class Show {
+public:
+    static string digit(char c, i32 radix) {
+        i32? d = c.digitValue(radix);
+        return d == null ? "null" : d.toString();
+    }
+    static string number(i64? n) { return n == null ? "null" : n.toString(); }
+}
+
+i32 main(string[] args) {
+    print($"{Show::digit('a', 36)} {Show::digit('z', 36)} {Show::digit('A', 36)} {Show::digit('Z', 36)}");
+    print($"{Show::digit('f', 16)} {Show::digit('F', 16)} {Show::digit('g', 16)} {Show::digit('G', 16)}");
+    i64 digits = 0;
+    i64 sum = 0;
+    for (i32 i = 0; i < 128; i++) {
+        i32? d = cast<char>(i).digitValue(36);
+        if (d != null) {
+            digits++;
+            sum += d;
+        }
+    }
+    print($"{digits} {sum}");
+    i64 beyond = 0;
+    for (i32 i = 128; i < 0x3000; i++) {
+        if (cast<char>(i).digitValue(36) != null) { beyond++; }
+    }
+    print($"{beyond}");
+    print($"{Show::digit('\u{0663}', 36)} {Show::digit('\u{FF13}', 36)} {Show::digit('\u{FF21}', 36)} {Show::digit('\u{00DF}', 36)} {Show::digit('\u{212A}', 36)} {Show::digit('\u{1D7D9}', 36)}");
+    // parse urteilt ebenso
+    print($"{Show::number(i64::tryParse("\u{FF13}", 36))} {Show::number(i64::tryParse("\u{212A}", 36))}");
+    return 0;
+}

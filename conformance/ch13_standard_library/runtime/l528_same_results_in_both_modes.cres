@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.28, R-13.29, R-13.37, R-13.41, R-13.101
+// Aussage: R-13.28/n
+// Erwartet: Ausgabe "1.4142135623730951 -3 -2 -2 -3\ntrue Infinity\n10 0 NaN\n0.841471 0.540302 1.557408 2.718282 1.000000\n8.000000 2.000000 5.000000 0.785398\nInfinity -Infinity\n4611686018427387904 -9223372036854775808 4052555153018976267\n6 4611686018427387904"; Exit-Code 0
+// Eine Erwartung für beide Modi: Kein Ergebnis hängt vom Modus ab, auch nicht bei einem Überlauf von f64.
+// powInt und gcd kommen hier bis an die Grenzen von i64, laufen aber nicht über; (-2) hoch 63 passt noch.
+using cres.fmt.Fmt;
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print($"{Math::sqrt(2.0)} {Math::floor(-2.5)} {Math::ceil(-2.5)} {Math::trunc(-2.5)} {Math::round(-2.5)}");
+    f64 big = 1.0e300;
+    print($"{Math::round(big) == big} {Math::toDegrees(f64::MAX)}");
+    print($"{Math::clamp(11.0, 0.0, 10.0)} {Math::clamp(-1.0, 0.0, 10.0)} {Math::clamp(f64::NAN, 0.0, 10.0)}");
+    print(Fmt::fixed(Math::sin(1.0), 6) + " " + Fmt::fixed(Math::cos(1.0), 6) + " " + Fmt::fixed(Math::tan(1.0), 6)
+        + " " + Fmt::fixed(Math::exp(1.0), 6) + " " + Fmt::fixed(Math::log(Math::E), 6));
+    print(Fmt::fixed(Math::pow(2.0, 3.0), 6) + " " + Fmt::fixed(Math::log10(100.0), 6) + " "
+        + Fmt::fixed(Math::hypot(3.0, 4.0), 6) + " " + Fmt::fixed(Math::atan2(1.0, 1.0), 6));
+    print($"{Math::pow(10.0, 400.0)} {Math::sinh(-1000.0)}");
+    print($"{Math::powInt(2, 62)} {Math::powInt(-2, 63)} {Math::powInt(3, 39)}");
+    i64 half = 4611686018427387904;
+    print($"{Math::gcd(-12, 18)} {Math::gcd(i64::MIN, half)}");
+    return 0;
+}

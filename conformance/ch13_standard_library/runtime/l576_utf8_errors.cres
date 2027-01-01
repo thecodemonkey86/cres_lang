@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.143
+// Aussage: R-13.143/b, R-13.143/h
+// Erwartet: Ausgabe "0 Zeichen\nStelle 0\nStelle 2\nStelle 0\nStelle 2\nStelle 1\nStelle 1\nStelle 0\nStelle 1\nStelle 0\nStelle 0\n1 Zeichen\nStelle 1\n1 Zeichen\nStelle 0\n1 Zeichen\n1 Zeichen\nStelle 0\nStelle 1\n1 Zeichen\n1 Zeichen\nStelle 0\nStelle 0"; Exit-Code 0
+// Ungültiges UTF-8 nach RFC 3629. Die Stelle ist das erste Byte der Folge, die nichts bedeutet, auch wenn erst ein späteres Byte
+// sie ungültig macht oder fehlt. Die gültigen Nachbarn jeder Grenze werden angenommen.
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.EncodingException;
+
+class Strict {
+public:
+    static string decode(Charset charset, ui8[] values) {
+        byte[] data = [];
+        for (ui8 u : values) {
+            data.push(cast<byte>(u));
+        }
+        try {
+            string s = Charsets::decode(charset, data);
+            return $"{s.length} Zeichen";
+        } catch (EncodingException e) {
+            return $"Stelle {e.position}";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Charset utf8 = Charset::Utf8;
+    print(Strict::decode(utf8, []));   // → 0 Zeichen
+
+    // einzelnes Folgebyte, unmögliche Bytes
+    print(Strict::decode(utf8, [0x80]));   // → Stelle 0
+    print(Strict::decode(utf8, [0x41, 0x42, 0xBF]));   // → Stelle 2
+    print(Strict::decode(utf8, [0xFF]));   // → Stelle 0
+    print(Strict::decode(utf8, [0xC3, 0xA9, 0xA9]));   // → Stelle 2
+
+    // abgeschnitten, am Ende und vor einem anderen Zeichen
+    print(Strict::decode(utf8, [0x41, 0xC3]));   // → Stelle 1
+    print(Strict::decode(utf8, [0x41, 0xE2, 0x82]));   // → Stelle 1
+    print(Strict::decode(utf8, [0xF0, 0x9F, 0x98]));   // → Stelle 0
+    print(Strict::decode(utf8, [0x41, 0xE2, 0x82, 0x41]));   // → Stelle 1
+
+    // überlang
+    print(Strict::decode(utf8, [0xC0, 0x80]));   // → Stelle 0
+    print(Strict::decode(utf8, [0xC1, 0xBF]));   // → Stelle 0
+    print(Strict::decode(utf8, [0xC2, 0x80]));   // → 1 Zeichen
+    print(Strict::decode(utf8, [0x41, 0xE0, 0x9F, 0xBF]));   // → Stelle 1
+    print(Strict::decode(utf8, [0xE0, 0xA0, 0x80]));   // → 1 Zeichen
+    print(Strict::decode(utf8, [0xF0, 0x8F, 0xBF, 0xBF]));   // → Stelle 0
+    print(Strict::decode(utf8, [0xF0, 0x90, 0x80, 0x80]));   // → 1 Zeichen
+
+    // kodierte Surrogate
+    print(Strict::decode(utf8, [0xED, 0x9F, 0xBF]));   // → 1 Zeichen
+    print(Strict::decode(utf8, [0xED, 0xA0, 0x80]));   // → Stelle 0
+    print(Strict::decode(utf8, [0x41, 0xED, 0xBF, 0xBF]));   // → Stelle 1
+    print(Strict::decode(utf8, [0xEE, 0x80, 0x80]));   // → 1 Zeichen
+
+    // über U+10FFFF
+    print(Strict::decode(utf8, [0xF4, 0x8F, 0xBF, 0xBF]));   // → 1 Zeichen
+    print(Strict::decode(utf8, [0xF4, 0x90, 0x80, 0x80]));   // → Stelle 0
+    print(Strict::decode(utf8, [0xF5, 0x80, 0x80, 0x80]));   // → Stelle 0
+    return 0;
+}

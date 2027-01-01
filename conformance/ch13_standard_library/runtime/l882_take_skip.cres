@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/d, R-13.111/e
+// Erwartet: Ausgabe "0 0 0 1 4 4 4\n4 4 4 3 0 0 0\n1,2\n3,4\n2,3\nm1\nm2\nm3\ne3"; Exit-Code 0
+// take(n) und skip(n) für n = i64::MIN, -1, 0, 1, 4, 5, i64::MAX an vier Elementen; ein Lambda vor skip
+// läuft auch für die übersprungenen Elemente.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3, 4];
+    i64[] counts = [i64::MIN, -1, 0, 1, 4, 5, i64::MAX];
+    print(counts.seq().map((i64 n) => $"{v.seq().take(n).count()}").join(" "));
+    print(counts.seq().map((i64 n) => $"{v.seq().skip(n).count()}").join(" "));
+    print(v.seq().take(2).map((i64 x) => $"{x}").join(","));
+    print(v.seq().skip(2).map((i64 x) => $"{x}").join(","));
+    print(v.seq().skip(1).take(2).map((i64 x) => $"{x}").join(","));
+    v[..3].seq().map((i64 x) => { print($"m{x}"); return x; }).skip(2).forEach((i64 x) => print($"e{x}"));
+    return 0;
+}

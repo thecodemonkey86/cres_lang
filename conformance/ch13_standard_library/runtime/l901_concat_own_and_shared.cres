@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.114, R-5.17
+// Aussage: R-13.114/h
+// Erwartet: Ausgabe "1 2 3\n3 1 2\n2\n3\n~3\nende\n~1\n~2"; Exit-Code 0
+// Item[] und shared Item[] lassen sich in beiden Reihenfolgen verbinden, zum Lesen. Jedes Objekt wird einmal
+// freigegeben: das geteilte, wenn sein letzter Verweis geht, die beiden eigenen am Ende von main.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"~{n}"); }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2)];
+    {
+        shared Item[] others = [new Item(3)];
+        print(items.seq().concat(others).map((Item i) => i.n.toString()).join(" "));
+        print(others.seq().concat(items).map((Item i) => i.n.toString()).join(" "));
+        print(items.seq().concat(others).filter((Item i) => i.n > 1).count().toString());
+        i64 sum = 0;
+        for (Item i : others.seq().concat(items)) {
+            sum += i.n;
+            if (sum == 3) { break; }
+        }
+        print(sum.toString());
+    }
+    print("ende");
+    return 0;
+}

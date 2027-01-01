@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.111
+// Aussage: R-13.118/n
+// Erwartet: Ausgabe "s1 s2 -b2 -b1 -a2 -a1"; Exit-Code 0
+// Mit `thenBy` hat jedes Element zwei Schlüssel. Mit der Kette enden erst die von `thenBy` (`b`), dann die von `sortedBy`
+// (`a`), jeweils in der Reihenfolge, in der sie ankamen.
+
+using cres.collections.Vectors;
+
+class Trace {
+public:
+    string text = "";
+    void flush() mut { print(text.trim()); text = ""; }
+}
+
+class Key {
+    import Comparable<Key>;
+    shared Trace trace;
+    string tag;
+public:
+    i64 n;
+    constructor(string tag, i64 n, shared Trace trace) { this.tag = tag; this.n = n; this.trace = trace; }
+    bool equals(Key other) { return n == other.n; }
+    i32 compareTo(Key other) { return Vectors::compare(n, other.n); }
+    destructor() { trace.text += $"-{tag}{n} "; }
+}
+
+i32 main(string[] args) {
+    shared Trace t = new Trace();
+    i64[] w = [2, 1];
+    w.seq().sortedBy((i64 x) => new Key("a", x, t)).thenBy((i64 x) => new Key("b", x, t))
+        .forEach((i64 x) => { t.text += $"s{x} "; });
+    t.flush();
+    return 0;
+}

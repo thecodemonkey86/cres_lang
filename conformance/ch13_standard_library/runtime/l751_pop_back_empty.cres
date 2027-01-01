@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.32, R-9.2
+// Aussage: R-13.32/d
+// Erwartet: Ausgabe "1"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// popBack auf einer leeren Deque ist ein Programmfehler, auch wenn sie vorher Elemente hatte.
+
+using cres.collections.Deque;
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    d.pushBack(1);
+    print($"{d.popBack()}");
+    i64 x = d.popBack();
+    print($"{x}");
+    return 0;
+}

@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Aussage: R-13.110/y
+// Erwartet: Ausgabe "e1\nfree 1\nstop\nbody\nfinally\nthrown"; Exit-Code 0
+// Ein throw im Lambda beendet die Kette; ihr eigenes Element wird vor dem catch freigegeben, und das
+// zweite entsteht nicht. In einem finally-Block ist das throw erlaubt, denn der Rumpf gehört nicht zum Block.
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+i32 main(string[] args) {
+    try {
+        [1, 2].seq().map((i32 x) => new Box(x)).forEach((Box b) => {
+            print($"e{b.n}");
+            if (b.n == 1) { throw new Exception("stop"); }
+        });
+    } catch (Exception e) {
+        print(e.message);
+    }
+
+    try {
+        try {
+            print("body");
+        } finally {
+            print("finally");
+            [1].seq().forEach((i32 x) => { if (x == 1) { throw new Exception("thrown"); } });
+        }
+    } catch (Exception e) {
+        print(e.message);
+    }
+    return 0;
+}

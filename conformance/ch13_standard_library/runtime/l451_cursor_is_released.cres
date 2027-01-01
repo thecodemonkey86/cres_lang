@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-13.9, R-9.11
+// Aussage: R-13.10/a, R-13.10/m
+// Erwartet: Ausgabe "body 4\nfrei 0\nbody 5\nfrei 1\nfrei 2\n--\nbody 4\nfrei 0\n--\nbody 4\nfrei 0\nfrei 1\nat 1"; Exit-Code 0
+// cur = k.next(cur) ersetzt den Cursor und gibt den alten frei; der letzte endet mit der Schleife, am
+// normalen Ende, bei break und wenn at eine Exception wirft. Jeder wird genau einmal freigegeben.
+class Position {
+public:
+    i64 index;
+    constructor(i64 start) { index = start; }
+    destructor() { print("frei " + index.toString()); }
+}
+
+class Steps {
+    import Iterable<i64, Position>;
+    i64[] items = [4, 5];
+    i64 broken;
+public:
+    constructor(i64 index) { broken = index; }
+    Position begin() { return new Position(0); }
+    bool done(Position c) { return c.index >= items.length; }
+    Position next(Position c) { return new Position(c.index + 1); }
+    ref i64 at(Position c) {
+        if (c.index == broken) { throw new Exception("at " + c.index.toString()); }
+        return items[c.index];
+    }
+}
+
+i32 main(string[] args) {
+    Steps steps = new Steps(-1);
+    for (i64 x : steps) { print("body " + x.toString()); }
+    print("--");
+    for (i64 x : steps) {
+        print("body " + x.toString());
+        break;
+    }
+    print("--");
+    Steps failing = new Steps(1);
+    try {
+        for (i64 x : failing) { print("body " + x.toString()); }
+    } catch (Exception e) {
+        print(e.message);
+    }
+    return 0;
+}

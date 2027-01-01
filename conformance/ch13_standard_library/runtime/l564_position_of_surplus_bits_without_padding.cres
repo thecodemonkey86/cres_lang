@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.58
+// Aussage: R-13.58/k
+// Erwartet: Ausgabe "2 3 3\n3\n1 2 3"; Exit-Code 0
+// Der letzten Gruppe fehlt Auffüllung (Stelle text.length), und ihr letztes Zeichen trägt überzählige Bits
+// (seine Stelle). Die fehlende Auffüllung geht vor, bei decode wie bei decodeUrl. Die letzte Zeile zeigt jeden der
+// beiden Fehler für sich.
+using cres.encoding.Base64;
+using cres.encoding.EncodingException;
+
+class Where {
+public:
+    static string standard(string s) {
+        try {
+            return $"ok {Base64::decode(s).length}";
+        } catch (EncodingException e) {
+            return e.position.toString();
+        }
+    }
+    static string url(string s) {
+        try {
+            return $"ok {Base64::decodeUrl(s).length}";
+        } catch (EncodingException e) {
+            return e.position.toString();
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Where::standard("QR") + " " + Where::standard("QR=") + " " + Where::standard("QUJ"));
+    print(Where::url("QR="));
+    print(Where::standard("QR==") + " " + Where::standard("QQ") + " " + Where::standard("QQ="));
+    return 0;
+}

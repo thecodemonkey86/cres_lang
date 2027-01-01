@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114
+// Aussage: R-13.114/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// i64 und i32 sind verschieden; dass map danach mit beiden ginge, ändert nichts.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i32[] w = [3];
+    i64 n = v.seq()
+        .concat(w)  // FEHLER
+        .map((i64 x) => x + 1)
+        .count();
+    print($"{n}");
+    return 0;
+}

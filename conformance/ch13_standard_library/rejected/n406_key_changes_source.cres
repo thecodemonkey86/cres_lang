@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.122, R-13.110
+// Aussage: R-13.122/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Quelle ist bis zum Ende der Kette geliehen, schon während der Schlüssel berechnet wird.
+using cres.collections.SortedSet;
+
+class Demo {
+public:
+    static i64 emptied(mut SortedSet<i64> s) {
+        s.clear();
+        return 1;
+    }
+
+    static i64 count(mut SortedSet<i64> s) {
+        return s.seqFrom(Demo::emptied(mut s)).count();    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

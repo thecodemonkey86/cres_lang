@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.148
+// Aussage: R-13.148/o
+// Erwartet: Ausgabe "6 , 1 null\n[,b] [a,b,c] [ a,b,c]\n3 c\ntrue true false\n[a] [b,c]\nnull"; Exit-Code 0
+// Jedes Ergebnis steht in einer Variable seines Typs: i64, char, i64?, StringView, StringView[], bool,
+// string und (StringView, StringView)?. Die Argumente sind string, hier auch aus einer Sicht gewonnen.
+using cres.text.StringView;
+
+i32 main(string[] args) {
+    StringView v = new StringView(" a,b,c").slice(0, 6);
+    i64 length = v.length();
+    char second = v.charAt(2);
+    string comma = v.slice(2, 3).toString();
+    StringView rest = v.slice(1, 6);
+    i64? found = rest.indexOf(comma);
+    i64? missing = v.indexOf("x");
+    print($"{length} {second} {found ?? -1} {(missing == null ? "null" : "da")}");
+
+    StringView part = v.slice(2, 4);
+    StringView trimmed = v.trim();
+    StringView right = v.trimEnd();
+    print($"[{part.toString()}] [{trimmed.toString()}] [{right.toString()}]");
+
+    StringView[] parts = v.split(comma);
+    print($"{parts.length} {parts[2].toString()}");
+
+    bool starts = trimmed.startsWith("a,");
+    bool ends = v.endsWith("c");
+    bool other = v.startsWith("a");
+    print($"{starts} {ends} {other}");
+
+    (StringView, StringView)? pair = trimmed.splitOnce(comma);
+    if (pair != null) { print($"[{pair.0.toString()}] [{pair.1.toString()}]"); }
+    (StringView, StringView)? none = trimmed.splitOnce(";");
+    print(none == null ? "null" : "Paar");
+    return 0;
+}

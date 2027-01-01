@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.114
+// Aussage: R-13.114/b, R-13.114/f
+// Erwartet: Ausgabe "a+b+c\n0,1,0,1,2\nx+a+b\n1,2,7,8\n5,6,7\n0a,1b,0c\n08,09,17\n05,16,01"; Exit-Code 0
+// Im Lambda von flatMap und als Argument von concat stehen Quellen, auch Zwischenwerte, und Ketten ohne
+// Endoperation. Bei zwei Teilen hat das Lambda zwei Parameter, und concat verlangt auf beiden Seiten zwei.
+
+i32 main(string[] args) {
+    string[] lines = ["a,b", "c"];
+    print(lines.seq().flatMap((string s) => s.split(",")).join("+"));
+    i64[] sizes = [2, 3];
+    print(sizes.seq().flatMap((i64 n) => Seq::range(0, n)).map((i64 x) => $"{x}").join(","));
+    string[] names = ["x"];
+    print(names.seq().concat("a,b".split(",")).join("+"));
+    i64[] v = [1, 2];
+    print(v.seq().concat(Seq::range(5, 9).skip(2)).map((i64 x) => $"{x}").join(","));
+    i64[][] rows = [[5, 1], [6, 7]];
+    print(rows.seq().flatMap((i64[] r) => r.seq().filter((i64 x) => x > 1)).map((i64 x) => $"{x}").join(","));
+    // die innere Kette bestimmt die Zahl der Teile
+    print(lines.seq().flatMap((string s) => s.split(",").seq().enumerate())
+        .map((i64 i, string t) => $"{i}{t}").join(","));
+    i64[][] more = [[8, 9], [7]];
+    print(more.seq().enumerate().flatMap((i64 i, i64[] r) => r.seq().map((i64 x) => $"{i}{x}")).join(","));
+    i64[] w = [5, 6];
+    print(w.seq().enumerate().concat(v[..1].seq().enumerate()).map((i64 i, i64 x) => $"{i}{x}").join(","));
+    return 0;
+}

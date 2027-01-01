@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/l
+// Erwartet: Ausgabe "1a,2b\n1-1,2-4\nb6,a7\n1x,2y\np3,q4\n45"; Exit-Code 0
+// unpack zerlegt ein Tupel aus der Quelle, eines aus map und die Einträge einer Map, einer SortedMap
+// und einer Klasse mit Iterable; neun Elemente sind die Obergrenze.
+
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.SortedMap;
+
+class Pairs {
+    import Iterable<Entry<string, i64>, i64>;
+    Entry<string, i64>[] v = [new Entry<string, i64>("p", 3), new Entry<string, i64>("q", 4)];
+public:
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= v.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref Entry<string, i64> at(i64 c) { return v[c]; }
+}
+
+i32 main(string[] args) {
+    (i64, string)[] t = [(1, "a"), (2, "b")];
+    print(t.seq().unpack().map((i64 n, string s) => $"{n}{s}").join(","));
+    i64[] v = [1, 2];
+    print(v.seq().map((i64 x) => (x, x * x)).unpack().map((i64 a, i64 b) => $"{a}-{b}").join(","));
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("b", 6);
+    m.put("a", 7);
+    print(m.seq().unpack().map((string k, i64 n) => $"{k}{n}").join(","));
+    SortedMap<i64, string> sm = new SortedMap<i64, string>();
+    sm.put(2, "y");
+    sm.put(1, "x");
+    print(sm.seq().unpack().map((i64 k, string s) => $"{k}{s}").join(","));
+    print(new Pairs().seq().unpack().map((string k, i64 n) => $"{k}{n}").join(","));
+    (i64, i64, i64, i64, i64, i64, i64, i64, i64)[] nine = [(1, 2, 3, 4, 5, 6, 7, 8, 9)];
+    i64 total = nine.seq().unpack()
+        .map((i64 a, i64 b, i64 c, i64 d, i64 e, i64 f, i64 g, i64 h, i64 i) => a + b + c + d + e + f + g + h + i)
+        .sum();
+    print($"{total}");
+    return 0;
+}

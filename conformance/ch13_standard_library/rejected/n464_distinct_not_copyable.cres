@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.111
+// Aussage: R-13.111/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Key erfüllt Hashable und Equatable, lässt sich aber nicht kopieren; distinctBy ginge.
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    nodiscard bool equals(Key other) { return n == other.n; }
+    nodiscard i64 hash() { return n; }
+}
+
+i32 main(string[] args) {
+    Key[] keys = [new Key(1), new Key(1)];
+    i64 n = keys.seq().distinct().count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

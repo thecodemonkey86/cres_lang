@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.13, R-13.98, R-13.102
+// Aussage: R-13.102/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// override hilft nicht, denn isEmpty() des StringBuilder ist nicht virtual.
+
+using cres.text.StringBuilder;
+
+class Lines : StringBuilder {
+public:
+    bool hasText() { return !isEmpty(); }
+    nodiscard override bool isEmpty() { return length() == 0; }  // FEHLER
+}
+
+i32 main(string[] args) {
+    Lines l = new Lines();
+    print($"{l.hasText()}");
+    return 0;
+}

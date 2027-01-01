@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.29, R-13.8
+// Aussage: R-13.8/q
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Copyable erfüllt ein Typ durch seine Form, nicht durch import.
+class Point { import Copyable; }  // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.14
+// Aussage: R-13.14/d
+// Erwartet: Ausgabe "2 [97 10]\n3 [97 10 10]\n6 [97 10 10 98 13 10]"; Exit-Code 0
+// appendLine hängt auf jedem System genau ein LF (10) an und kein CR (13); ein CR im Text selbst bleibt.
+using cres.text.StringBuilder;
+
+class Show {
+public:
+    static string codes(StringBuilder b) {
+        string[] parts = [];
+        for (char c : b.toString()) { parts.push(cast<i64>(c).toString()); }
+        return $"{b.length()} [{string::join(" ", parts)}]";
+    }
+}
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    b.appendLine("a");
+    print(Show::codes(b));
+    b.appendLine("");
+    print(Show::codes(b));
+    b.appendLine("b\r");
+    print(Show::codes(b));
+    return 0;
+}

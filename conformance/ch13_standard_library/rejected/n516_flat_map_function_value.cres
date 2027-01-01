@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114
+// Aussage: R-13.114/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch ein Funktionswert, der einen Vektor liefert, ist für flatMap nicht erlaubt.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    Func<i64, i64[]> f = own (i64 x) => [x, x];
+    i64 n = v.seq().flatMap(f).count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

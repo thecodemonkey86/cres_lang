@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.148
+// Aussage: R-13.148/a, R-13.148/e, R-13.148/k
+// Erwartet: Ausgabe "first value, second\nlocal text\n[text][a b][ a b]\nlocal"; Exit-Code 0
+// Eine Sicht hält ihren Text am Leben: wenn die Variable neu belegt wird, wenn sie endet und wenn nur noch ein Ausschnitt da ist.
+// toString liefert einen eigenen String, der die Sicht überlebt.
+
+using cres.text.StringView;
+
+class Make {
+public:
+    static own StringView local() {
+        string text = "local" + " text";
+        return new StringView(text);
+    }
+}
+
+i32 main(string[] args) {
+    string text = "first" + " value";
+    StringView view = new StringView(text);
+    text = "second";
+    print(view.toString() + ", " + text);
+    print(Make::local().toString());
+
+    StringView word = Make::local().slice(6, 10);
+    StringView trimmed = new StringView(" a b ").trim();
+    StringView trimmedEnd = new StringView(" a b ").trimEnd();
+    print("[" + word.toString() + "][" + trimmed.toString() + "][" + trimmedEnd.toString() + "]");
+
+    string kept = "";
+    {
+        StringView inner = Make::local();
+        kept = inner.slice(0, 5).toString();
+    }
+    print(kept);
+    return 0;
+}

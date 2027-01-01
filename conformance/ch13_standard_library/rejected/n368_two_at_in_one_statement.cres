@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.24, R-13.17
+// Aussage: R-13.17/ag
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// at leiht die Map veränderbar, bis die Anweisung endet; der zweite Zugriff fällt in diese Zeit.
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    m.put("b", 2);
+    i64 sum = m.at("a") + (m.get("b") ?? 0); // FEHLER
+    print($"{sum}");
+    return 0;
+}

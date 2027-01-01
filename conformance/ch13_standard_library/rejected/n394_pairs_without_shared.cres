@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.31, R-13.61, R-13.42, R-4.43
+// Aussage: R-13.61/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// zip liefert (shared i64, shared string)[]; als Vektor ist das ein anderer Typ als (i64, string)[], obwohl ein
+// einzelnes Paar in beide Richtungen passt (R-4.52).
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    i64[] n = [1, 2, 3];
+    string[] w = ["a", "b"];
+    (shared i64, shared string)[] a = Iter::zip(n, w);
+    (i64, string) first = a[0];
+    (i64, string)[] b = Iter::zip(n, w);    // FEHLER
+    print($"{first.0} {b.length}");
+    return 0;
+}

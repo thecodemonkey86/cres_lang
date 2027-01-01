@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/o
+// Erwartet: Ausgabe "007 7**\n-äö äö-\n3 true\nabc abc\nabc abc\nxx yy"; Exit-Code 0
+// Gezählt werden Zeichen, nicht Bytes, auch beim Füllzeichen. Ein Text, der schon lang genug ist, bleibt, wie er ist,
+// auch bei negativer Breite (R-13.15).
+
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    print(Fmt::padLeft("7", 3, '0') + " " + Fmt::padRight("7", 3, '*'));
+    print(Fmt::padLeft("äö", 3, '-') + " " + Fmt::padRight("äö", 3, '-'));
+    string wide = Fmt::padLeft("a", 3, '\u{1F600}');
+    print(wide.length.toString() + " " + (wide == "\u{1F600}\u{1F600}a").toString());
+    print(Fmt::padLeft("abc", 2, '0') + " " + Fmt::padRight("abc", 3, '0'));
+    print(Fmt::padLeft("abc", -1, '0') + " " + Fmt::padRight("abc", -1, '0'));
+    print(Fmt::padLeft("", 2, 'x') + " " + Fmt::padRight("", 2, 'y'));
+    return 0;
+}

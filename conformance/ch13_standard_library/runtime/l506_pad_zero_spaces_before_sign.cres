@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15
+// Aussage: R-13.15/l
+// Erwartet: Ausgabe "|   -Infinity|   +Infinity|    Infinity|  NaN|\n|-0042|+0042|00042|"; Exit-Code 0
+// Hinter dem Vorzeichen steht keine Ziffer: aufgefüllt wird mit Leerzeichen, und zwar vor dem Vorzeichen. Mit einer
+// Ziffer stehen Nullen dahinter.
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    print("|" + Fmt::padZero("-Infinity", 12) + "|" + Fmt::padZero("+Infinity", 12) + "|" + Fmt::padZero("Infinity", 12)
+        + "|" + Fmt::padZero("NaN", 5) + "|");
+    print("|" + Fmt::padZero("-42", 5) + "|" + Fmt::padZero("+42", 5) + "|" + Fmt::padZero("42", 5) + "|");
+    return 0;
+}

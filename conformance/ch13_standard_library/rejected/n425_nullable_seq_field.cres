@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.2, R-13.109
+// Aussage: R-13.109/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch das nullbare Feld seq geht der Kette vor: Der Aufruf gilt dem Feld und verlangt eine Prüfung,
+// obwohl die Klasse Iterable erfüllt. Ohne das Feld (Plain) ist derselbe Text eine Kette.
+
+class Plain {
+    import Iterable<i64, i64>;
+    i64[] v = [1, 2, 3];
+public:
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= v.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+}
+
+class WithField {
+    import Iterable<i64, i64>;
+    i64[] v = [1, 2, 3];
+public:
+    Func<i64[]>? seq = own () => [7, 8];
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= v.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+}
+
+i32 main(string[] args) {
+    Plain p = new Plain();
+    for (i64 x : p.seq()) { print($"{x}"); }
+    WithField f = new WithField();
+    for (i64 x : f.seq()) {  // FEHLER
+        print($"{x}");
+    }
+    return 0;
+}

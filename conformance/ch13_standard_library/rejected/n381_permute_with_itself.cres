@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.9, R-5.10, R-13.26
+// Aussage: R-13.26/t
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Derselbe Vektor wäre zugleich veränderbar und lesend geliehen.
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    i64[] v = [1, 0];
+    Vectors::permute(mut v, v);    // FEHLER
+    print(v[0].toString());
+    return 0;
+}

@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/q
+// Erwartet: Ausgabe "-3,1,2\n2,1,-3\n\nZ,a,b\n-1,0,-0,1,NaN\nNaN,1,0,-0,-1\n-1,1,NaN\n1b,1d,2a,2c\n2a,2c,1b,1d"; Exit-Code 0
+// Aufsteigend und absteigend, beide stabil: 0.0 steht vor -0.0 wie in der Quelle, und gleiche P behalten
+// ihre Reihenfolge auch absteigend. NaN steht hinter allen Zahlen, absteigend davor.
+
+class P {
+    import Comparable<P>;
+public:
+    i64 n;
+    string name;
+    constructor(i64 n, string name) {
+        this.n = n;
+        this.name = name;
+    }
+    nodiscard bool equals(P other) { return n == other.n; }
+    nodiscard i32 compareTo(P other) { return n < other.n ? -1 : (n > other.n ? 1 : 0); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [2, -3, 1];
+    i64[] none = [];
+    string[] s = ["b", "a", "Z"];
+    f64[] f = [0.0, -0.0, f64::NAN, 1.0, -1.0];
+    f32[] g = [f32::NAN, 1.0, -1.0];
+    P[] p = [new P(2, "a"), new P(1, "b"), new P(2, "c"), new P(1, "d")];
+    print(v.seq().sorted().map((i64 x) => $"{x}").join(","));
+    print(v.seq().sortedDescending().map((i64 x) => $"{x}").join(","));
+    print(none.seq().sorted().map((i64 x) => $"{x}").join(","));
+    print(s.seq().sorted().join(","));
+    print(f.seq().sorted().map((f64 x) => $"{x}").join(","));
+    print(f.seq().sortedDescending().map((f64 x) => $"{x}").join(","));
+    print(g.seq().sorted().map((f32 x) => $"{x}").join(","));
+    print(p.seq().sorted().map((P x) => $"{x.n}{x.name}").join(","));
+    print(p.seq().sortedDescending().map((P x) => $"{x.n}{x.name}").join(","));
+    return 0;
+}

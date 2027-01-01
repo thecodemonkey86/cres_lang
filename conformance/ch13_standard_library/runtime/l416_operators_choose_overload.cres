@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-4.24, R-7.17
+// Aussage: R-13.7/d, R-13.7/e
+// Erwartet: Ausgabe "i64\ntrue\nValue\nfalse\ni64\nfalse"; Exit-Code 0
+// Der rechte Operand ist das Argument von compareTo: Importiert die Klasse Comparable zweimal, wählt er
+// unter den Fassungen wie bei ==, und ein Literal passt sich an i64 an.
+class Value {
+    import Comparable<Value>;
+    import Comparable<i64>;
+    i64 n;
+public:
+    constructor(i64 start) { n = start; }
+    bool equals(Value other) { return n == other.n; }
+    bool equals(i64 other) { return n == other; }
+    i32 compareTo(Value other) {
+        print("Value");
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+    i32 compareTo(i64 other) {
+        print("i64");
+        return n < other ? -1 : (n > other ? 1 : 0);
+    }
+}
+
+i32 main(string[] args) {
+    Value a = new Value(1);
+    Value b = new Value(2);
+    print((a < 5).toString());
+    print((a >= b).toString());
+    i64 five = 5;
+    print((a > five).toString());
+    return 0;
+}

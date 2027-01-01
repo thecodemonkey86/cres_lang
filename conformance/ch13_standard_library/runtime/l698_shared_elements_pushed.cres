@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-5.26
+// Aussage: R-13.16/a, R-13.16/b
+// Erwartet: Ausgabe "7\n7 0\nbye 7\nend"; Exit-Code 0
+// Ein geteiltes Objekt steht nach push im Vektor und in der Variablen, pop gibt den Verweis zurück.
+// Freigegeben wird es erst mit dem letzten Halter.
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"bye {n}"); }
+}
+
+i32 main(string[] args) {
+    shared Box[] v = [];
+    {
+        shared Box b = new Box(1);
+        v.push(b);
+        b.n = 7;
+    }
+    print($"{v[0].n}");
+    {
+        shared Box c = v.pop();
+        print($"{c.n} {v.length}");
+    }
+    print("end");
+    return 0;
+}

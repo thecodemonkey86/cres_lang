@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.18
+// Aussage: R-13.111/o
+// Erwartet: Ausgabe "NaN,0,1\n-0\nNaN,0,1\nNaN,-0\n3\n3"; Exit-Code 0
+// Wie in einem Set sind alle NaN gleich, auch eines aus 0/0, ebenso -0.0 und 0.0; das erste von gleichen bleibt.
+
+using cres.collections.Set;
+
+i32 main(string[] args) {
+    f64 zero = 0.0;
+    f64 other = zero / zero;
+    f64[] f = [f64::NAN, 0.0, other, -0.0, 1.0];
+    f64[] z = [-0.0, 0.0];
+    f32[] g = [f32::NAN, -0.0, f32::NAN, 0.0];
+    print(f.seq().distinct().map((f64 x) => $"{x}").join(","));
+    print(z.seq().distinct().map((f64 x) => $"{x}").join(","));
+    print(f.seq().distinctBy((f64 x) => x).map((f64 x) => $"{x}").join(","));
+    print(g.seq().distinct().map((f32 x) => $"{x}").join(","));
+    // dieselbe Gleichheit in einem Set
+    Set<f64> s = new Set<f64>();
+    for (f64 x : f) { s.add(x); }
+    print($"{s.length()}");
+    print($"{f.seq().toSet().length()}");
+    return 0;
+}

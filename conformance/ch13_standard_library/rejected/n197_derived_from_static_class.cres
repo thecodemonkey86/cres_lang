@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.1
+// Aussage: R-13.1/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von einer Klasse, die nur statische Member hat, lässt sich nicht ableiten: Ihr Konstruktor ist privat.
+using cres.env.Env;
+
+class MyEnv : Env { }  // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

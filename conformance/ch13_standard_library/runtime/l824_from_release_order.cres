@@ -1,0 +1,86 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124, V-7
+// Aussage: R-13.124/e
+// Erwartet: Ausgabe "99 1 2 5 4 neunundneunzig\nW99 99 W1 1 W2 2 W5 5 W4 4 neunundneunzig\n1 2 4 5\n1 2 4 5"; Exit-Code 0
+// Bei 2 1 99 4 5 wirft das Einfügen der 99. Nach F-91 (a) endet zuerst das laufende Element, dann die Teilsammlung in
+// ihrer Reihenfolge, dann der Rest von hinten nach vorn; in jedem Paar der Wert vor dem Schlüssel. Ohne die 99 ist die
+// Sammlung fertig.
+using cres.collections.SortedMap;
+using cres.collections.SortedMaps;
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+using cres.collections.Vectors;
+
+class Book {
+public:
+    string text = "";
+}
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 k;
+    shared Book book;
+
+    constructor(i64 k, shared Book book) {
+        this.k = k;
+        this.book = book;
+    }
+
+    bool equals(Item o) { return k == o.k; }
+
+    i32 compareTo(Item o) {
+        if (k == 99 || o.k == 99) {
+            throw new ArgumentException("neunundneunzig");
+        }
+        return Vectors::compare(k, o.k);
+    }
+
+    destructor() { book.text += $"{k} "; }
+}
+
+class Val {
+public:
+    i64 k;
+    shared Book book;
+
+    constructor(i64 k, shared Book book) {
+        this.k = k;
+        this.book = book;
+    }
+
+    destructor() { book.text += $"W{k} "; }
+}
+
+class Demo {
+public:
+    static void set(Slice<i64> keys, shared Book book) {
+        Item[] items = keys.seq().map((i64 k) => new Item(k, book)).toVector();
+        SortedSet<Item> s = SortedSets::from(items);
+        print(s.seq().map((Item x) => x.k.toString()).join(" "));
+    }
+
+    static void map(Slice<i64> keys, shared Book book) {
+        (Item, Val)[] pairs = keys.seq().map((i64 k) => (new Item(k, book), new Val(k, book))).toVector();
+        SortedMap<Item, Val> m = SortedMaps::from(pairs);
+        print(m.seq().unpack().map((Item x, Val v) => x.k.toString()).join(" "));
+    }
+}
+
+i32 main(string[] args) {
+    shared Book book = new Book();
+    try {
+        Demo::set([2, 1, 99, 4, 5], book);
+    } catch (ArgumentException e) {
+        print(book.text + e.message);
+    }
+    book.text = "";
+    try {
+        Demo::map([2, 1, 99, 4, 5], book);
+    } catch (ArgumentException e) {
+        print(book.text + e.message);
+    }
+    Demo::set([2, 1, 4, 5], book);
+    Demo::map([2, 1, 4, 5], book);
+    return 0;
+}

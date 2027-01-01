@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.1, R-10.14, R-13.111
+// Aussage: R-13.111/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// filter verlangt ein Lambda mit Ergebnis bool, hier ist es bool?.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    bool? flag = args.length == 0 ? true : null;
+    i64 n = v.seq().filter((i64 x) => flag).count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

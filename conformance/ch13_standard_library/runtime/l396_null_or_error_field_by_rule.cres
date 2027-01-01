@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.4, R-13.71, R-13.22, R-13.11
+// Aussage: R-13.4/f
+// Erwartet: Ausgabe "127.0.0.1 null null null\nok 1 true\nFeld error\nFeld error\n12 FormatException"; Exit-Code 0
+// IpAddress::parse und CommandLineParser.parse werfen bei ungültigem Text nicht, weil ihre eigene Regel
+// null bzw. das Feld error nennt. Ohne eine solche Regel bleibt es bei der Exception, hier i64::parse.
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
+using cres.net.IpAddress;
+
+class Check {
+public:
+    static string address(string s) {
+        try {
+            IpAddress? a = IpAddress::parse(s);
+            return a == null ? "null" : a.toString();
+        } catch (Exception e) {
+            return "Exception";
+        }
+    }
+    static string command(string[] words) {
+        CommandLineParser p = new CommandLineParser("kopiere", "kopiert eine Datei");
+        p.addPositional("quelle");
+        p.addFlag("--force", "überschreibt");
+        try {
+            CommandLineResult r = p.parse(words);
+            if (r.error != null) { return "Feld error"; }
+            return $"ok {r.positional.length} {r.isSet("--force")}";
+        } catch (Exception e) {
+            return "Exception";
+        }
+    }
+    static string number(string s) {
+        try {
+            return i64::parse(s).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Check::address("127.0.0.1") + " " + Check::address("1.2.3") + " " + Check::address("") + " "
+        + Check::address("256.1.1.1"));
+    print(Check::command(["a", "--force"]));
+    print(Check::command([]));
+    print(Check::command(["a", "--gibtesnicht"]));
+    print(Check::number("12") + " " + Check::number("1.2.3"));
+    return 0;
+}

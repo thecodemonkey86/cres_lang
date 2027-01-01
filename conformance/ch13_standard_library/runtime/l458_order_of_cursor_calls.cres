@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-13.9
+// Aussage: R-13.10/a, R-13.10/b, R-13.10/h
+// Erwartet: Ausgabe "begin\ndone 0\nat 0\nbody 10\nnext 0\ndone 1\nat 1\nbody 20\n--\nbegin\ndone 0\n--\nbegin\ndone 0\natMut 0\nbody 10\nnext 0\ndone 1\natMut 1\nbody 20\nnext 1\ndone 2"; Exit-Code 0
+// Die Schleife ruft begin, dann je Durchlauf done, at, den Rumpf und next. continue läuft über next, break
+// nicht. Über eine leere Sammlung laufen nur begin und done. Mit mut tritt atMut an die Stelle von at.
+class Trace {
+    import MutIterable<i64, i64>;
+    i64[] items;
+public:
+    constructor(own i64[] values) { items = values; }
+    i64 begin() {
+        print("begin");
+        return 0;
+    }
+    bool done(i64 c) {
+        print("done " + c.toString());
+        return c >= items.length;
+    }
+    i64 next(i64 c) {
+        print("next " + c.toString());
+        return c + 1;
+    }
+    ref i64 at(i64 c) {
+        print("at " + c.toString());
+        return items[c];
+    }
+    ref mut i64 atMut(i64 c) mut {
+        print("atMut " + c.toString());
+        return mut items[c];
+    }
+}
+
+i32 main(string[] args) {
+    Trace trace = new Trace([10, 20, 30]);
+    for (i64 x : trace) {
+        print("body " + x.toString());
+        if (x == 10) { continue; }
+        break;
+    }
+    print("--");
+    Trace empty = new Trace([]);
+    for (i64 x : empty) { print("body " + x.toString()); }
+    print("--");
+    Trace two = new Trace([10, 20]);
+    for (mut i64 x : mut two) { print("body " + x.toString()); }
+    return 0;
+}

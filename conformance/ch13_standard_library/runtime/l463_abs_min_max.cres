@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11, R-13.112
+// Aussage: R-13.11/d, R-13.11/g, R-13.11/s, R-13.11/t
+// Erwartet: Ausgabe "5 5 9223372036854775807\n0 0 18446744073709551615\n2.5 0.5 Infinity NaN\ntrue true\n-5 -5 5 5 5\n1 18446744073709551615 127\n-5 5\n-2.5 1.5 1.5 1.5\nNaN NaN NaN NaN\nNaN NaN NaN NaN\n0 -0 0 -0\nNaN NaN\n0 0 -0 -0"; Exit-Code 0
+// Betrag, Minimum und Maximum an Ganzzahlen und Gleitkommazahlen. NaN setzt sich auf jeder Seite durch,
+// und von gleichen Werten ist das Ergebnis der Empfänger: bei 0 und -0 zeigt es der Text. Eine Kette rechnet ebenso.
+
+i32 main(string[] args) {
+    i32 minusFive = -5;
+    i32 five = 5;
+    i64 almost = i64::MIN + 1;
+    print($"{minusFive.abs()} {five.abs()} {almost.abs()}");
+    print($"{ui8::MIN.abs()} {ui64::MIN.abs()} {ui64::MAX.abs()}");
+    f64 minusHalf = -2.5;
+    f32 narrow = -0.5;
+    print($"{minusHalf.abs()} {narrow.abs()} {f64::NEGATIVE_INFINITY.abs()} {f64::NAN.abs()}");
+    print($"{f64::MIN.abs() == f64::MAX} {f32::MIN.abs() == f32::MAX}");
+
+    print($"{five.min(minusFive)} {minusFive.min(five)} {five.max(minusFive)} {minusFive.max(five)} {five.min(five)}");
+    print($"{ui64::MAX.min(1)} {ui64::MAX.max(1)} {i8::MIN.max(i8::MAX)}");
+    // ein schmaleres Argument wird umgewandelt
+    i64 wide = 3;
+    print($"{wide.min(minusFive)} {wide.max(five)}");
+    f64 x = 1.5;
+    print($"{x.min(minusHalf)} {x.max(minusHalf)} {x.min(f64::INFINITY)} {x.max(f64::NEGATIVE_INFINITY)}");
+
+    f64 nan = f64::NAN;
+    print($"{x.min(nan)} {nan.min(x)} {x.max(nan)} {nan.max(x)}");
+    f32 narrowNan = f32::NAN;
+    print($"{narrow.min(narrowNan)} {narrowNan.min(narrow)} {narrow.max(narrowNan)} {narrowNan.max(narrow)}");
+
+    f64 plus = 0.0;
+    f64 minus = -0.0;
+    print($"{plus.min(minus)} {minus.min(plus)} {plus.max(minus)} {minus.max(plus)}");
+
+    // min() und max() einer Kette: NaN an jeder Stelle, sonst das erste von gleichen
+    f64[] withNan = [1.0, f64::NAN, 0.5];
+    print($"{withNan.seq().min() ?? 7.0} {withNan.seq().max() ?? 7.0}");
+    f64[] plusFirst = [plus, minus];
+    f64[] minusFirst = [minus, plus];
+    print($"{plusFirst.seq().min() ?? 7.0} {plusFirst.seq().max() ?? 7.0} {minusFirst.seq().min() ?? 7.0} {minusFirst.seq().max() ?? 7.0}");
+    return 0;
+}

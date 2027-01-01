@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.3
+// Aussage: R-13.3/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// MIN und MAX stehen nur bei den Zahltypen, und byte ist keiner; es hat nur toString().
+i32 main(string[] args) {
+    byte b = byte::MAX;  // FEHLER
+    return 0;
+}

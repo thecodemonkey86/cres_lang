@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.126, R-13.111
+// Aussage: R-13.111/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// unpack verlangt ein Tupel oder einen Eintrag.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq()
+        .unpack()  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

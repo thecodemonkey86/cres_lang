@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.105
+// Aussage: R-13.105/c, R-13.105/d, R-13.105/f
+// Erwartet: Ausgabe "0\nb a\nb a c d\nc a d c\n4 false\nb a c d x\nalt neu 2\n2 true true"; Exit-Code 0
+// Doppelte und vorhandene Elemente zählen nicht noch einmal, die neuen kommen in der Reihenfolge von other hinzu.
+// Ein gleicher Schlüssel, der schon da ist, bleibt mit seinem Objekt: das tag ist weiter alt.
+
+using cres.collections.Set;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    string tag;
+    constructor(i64 id, string tag) {
+        this.id = id;
+        this.tag = tag;
+    }
+    i64 hash() { return this.id; }
+    bool equals(Key other) { return this.id == other.id; }
+}
+
+i32 main(string[] args) {
+    Set<string> s = new Set<string>();
+    print(s.toVector().length.toString());
+    string[] first = ["b", "a", "b"];
+    s.addAll(first);
+    print(string::join(" ", s.toVector()));
+    string[] more = ["c", "a", "d", "c"];
+    s.addAll(more);
+    s.addAll(more[1..3]);
+    string[] all = s.toVector();
+    print(string::join(" ", all));
+    print(string::join(" ", more));
+    all.push("x");
+    print(s.length().toString() + " " + s.contains("x").toString());
+    s.clear();
+    print(string::join(" ", all));
+    Set<shared Key> keys = new Set<shared Key>();
+    shared Key[] old = [new Key(1, "alt")];
+    shared Key[] young = [new Key(1, "neu"), new Key(2, "neu")];
+    keys.addAll(old);
+    keys.addAll(young);
+    shared Key[] k = keys.toVector();
+    print(k[0].tag + " " + k[1].tag + " " + k.length.toString());
+    // höchstens ein NaN, und -0.0 ist 0.0
+    Set<f64> f = new Set<f64>();
+    f64[] numbers = [f64::NAN, 0.0, f64::NAN, -0.0];
+    f.addAll(numbers);
+    print(f.length().toString() + " " + f.contains(f64::NAN).toString() + " " + f.contains(-0.0).toString());
+    return 0;
+}

@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-8.16, R-8.23, R-4.6
+// Aussage: R-13.10/g
+// Erwartet: Ausgabe "4294967294\n1.5\n1\nnull\n6 6 true"; Exit-Code 0
+// x darf einen weiteren Zahltyp haben als das Element und hält dann den umgewandelten Wert. Ein Element
+// i64? bleibt nullbar. Über shared-Elementen hält shared Item x einen eigenen Verweis auf dasselbe Objekt.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 start) { n = start; }
+}
+
+i32 main(string[] args) {
+    Items<i32> ints = new Items<i32>([i32::MAX]);
+    for (i64 x : ints) { print((x + x).toString()); }
+    Items<f32> halves = new Items<f32>([1.5]);
+    for (f64 x : halves) { print(x.toString()); }
+    i64? one = i64::tryParse("1");
+    i64? none = i64::tryParse("x");
+    i64?[] values = [one, none];
+    Items<i64?> maybe = new Items<i64?>(values);
+    for (i64? x : maybe) { print(x == null ? "null" : x.toString()); }
+    shared Item item = new Item(5);
+    shared Item[] list = [item];
+    Items<shared Item> things = new Items<shared Item>(list);
+    shared Item[] kept = [];
+    for (shared Item x : things) {
+        kept.push(x);
+        x.n = 6;
+    }
+    print(item.n.toString() + " " + kept[0].n.toString() + " " + same(item, kept[0]).toString());
+    return 0;
+}

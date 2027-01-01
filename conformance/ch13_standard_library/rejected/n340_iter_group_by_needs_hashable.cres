@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.17, R-13.104
+// Aussage: R-13.104/o
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Tag ist nur Equatable, nicht Hashable, also kein Schlüssel einer Map (R-13.17).
+
+using cres.iter.Iter;
+
+class Tag {
+    import Equatable<Tag>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    bool equals(Tag other) { return n == other.n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    var groups = Iter::groupBy(v, (i64 n) => new Tag(n));  // FEHLER
+    print(groups.length().toString());
+    return 0;
+}

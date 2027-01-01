@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.20, R-13.9
+// Aussage: R-13.9/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Iterable<i64, i64> verlangt begin, done, next und at; at fehlt.
+class Box { import Iterable<i64, i64>; public: i64 begin() { return 0; } bool done(i64 c) { return c > 0; } i64 next(i64 c) { return c + 1; } }  // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

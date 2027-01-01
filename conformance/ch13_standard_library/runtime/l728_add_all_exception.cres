@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, R-13.105
+// Aussage: R-13.18/u
+// Erwartet: Ausgabe "hash: 1.0 2.0 3.0 end\nequals: 1.0 2.0 3.0 4.0 end\n1.0 2.0 3.0 4.0 5.0 end\n4 3"; Exit-Code 0
+// Was addAll vor der Ausnahme aufgenommen hat, bleibt, und der Rest kommt nicht hinzu. Danach arbeitet die Menge weiter.
+// Die Elemente sind Tupel mit einem geteilten Objekt; ihr hash und equals rufen die von K.
+
+using cres.collections.Set;
+
+class K {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() {
+        if (n == 99) { throw new Exception("hash"); }
+        return 0;
+    }
+    bool equals(K o) {
+        if (n == 98 || o.n == 98) { throw new Exception("equals"); }
+        return n == o.n;
+    }
+}
+
+class Show {
+public:
+    static string text(Set<(shared K, i64)> s) {
+        string r = "";
+        for ((shared K k, i64 x) : s) { r += $"{k.n}.{x} "; }
+        return r + "end";
+    }
+}
+
+i32 main(string[] args) {
+    Set<(shared K, i64)> s = new Set<(shared K, i64)>();
+    s.add((new K(1), 0));
+    (shared K, i64)[] first = [(new K(2), 0), (new K(1), 0), (new K(3), 0), (new K(99), 0), (new K(7), 0)];
+    try {
+        s.addAll(first[0..5]);
+    } catch (Exception e) {
+        print($"{e.message}: {Show::text(s)}");
+    }
+    (shared K, i64)[] second = [(new K(4), 0), (new K(98), 0), (new K(5), 0)];
+    try {
+        s.addAll(second);
+    } catch (Exception e) {
+        print($"{e.message}: {Show::text(s)}");
+    }
+    s.addAll(second[2..3]);
+    print(Show::text(s));
+    print($"{first.length - 1} {second.length}");
+    return 0;
+}

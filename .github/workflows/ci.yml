@@ -40,6 +40,7 @@ jobs:
           python -X utf8 fr-model/places/test_model.py
           python -X utf8 fr-model/transfer/test_model.py
           python -X utf8 fr-model/calls/test_model.py
+          python -X utf8 fr-model/library/test_model.py
       - name: Build cresc
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Run syntax tests with cresc
@@ -101,17 +102,22 @@ jobs:
     name: Self-hosted compiler (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
     # All steps together take more than 120 minutes. The job runs in parts with their own bootstrap:
-    # tests, tools (debugger, formatter, language server, threads, stack, debug information) and
-    # cache (build cache; on Ubuntu together with the tools, on Windows in three parts). A step
-    # without a condition runs in every part.
+    # native (the conformance tests in native programs), interpreter (the same in cresi, and the
+    # short checks), tools (debugger, formatter, language server, threads, stack, debug information)
+    # and cache (build cache; on Windows in three parts). A step without a condition runs in every
+    # part. Up to M70 native and interpreter were one part, on Ubuntu also tools and cache: 104
+    # and 101 minutes with 3,270 tests.
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, part: tests }
-          - { os: ubuntu-24.04, part: tools and cache }
-          - { os: windows-2025, part: tests }
+          - { os: ubuntu-24.04, part: native }
+          - { os: ubuntu-24.04, part: interpreter }
+          - { os: ubuntu-24.04, part: tools }
+          - { os: ubuntu-24.04, part: cache }
+          - { os: windows-2025, part: native }
+          - { os: windows-2025, part: interpreter }
           - { os: windows-2025, part: tools }
           - { os: windows-2025, part: cache-1, options: --part 1 }
           - { os: windows-2025, part: cache-2, options: --part 2 }
@@ -128,12 +134,12 @@ jobs:
         shell: cmd
         run: cres-compiler\bootstrap\bootstrap.cmd --check-seed
       - name: Run the grammar tests
-        if: matrix.part == 'tests'
+        if: matrix.part == 'interpreter'
         run: |
           python -m pip install antlr4-python3-runtime==4.13.2
           python -X utf8 cres-grammar/tools/run_tests.py
       - name: Run the conformance tests with grouping parentheses around subexpressions in cresi
-        if: matrix.part == 'tests'
+        if: matrix.part == 'interpreter'
         shell: pwsh
         run: |
           python -X utf8 cres-grammar/tools/variants.py parens
@@ -146,10 +152,10 @@ jobs:
           }
           exit $LASTEXITCODE
       - name: Check English CLI output, forwarding to cresi and interactive console I/O
-        if: matrix.part == 'tests'
+        if: matrix.part == 'interpreter'
         run: python .github/scripts/check.py cli
       - name: Compare native smoke tests with the interpreter
-        if: matrix.part == 'tests'
+        if: matrix.part == 'interpreter'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -158,7 +164,7 @@ jobs:
           python .github/scripts/check.py native
           exit $LASTEXITCODE
       - name: Run the conformance tests natively in debug and release mode
-        if: matrix.part == 'tests'
+        if: matrix.part == 'native'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -169,7 +175,7 @@ jobs:
           }
           exit $LASTEXITCODE
       - name: Check publish, withdraw and cres.lock with a registry in the file system
-        if: matrix.part == 'tests'
+        if: matrix.part == 'interpreter'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -178,7 +184,7 @@ jobs:
           python .github/scripts/check.py registry
           exit $LASTEXITCODE
       - name: Check the registry on the network over HTTP and HTTPS
-        if: matrix.part == 'tests'
+        if: matrix.part == 'interpreter'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -187,7 +193,7 @@ jobs:
           python .github/scripts/check.py registry-net
           exit $LASTEXITCODE
       - name: Run the conformance tests in the interpreter cresi (debug and release mode; under Linux with access checking, T-4.8)
-        if: matrix.part == 'tests'
+        if: matrix.part == 'interpreter'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -199,16 +205,16 @@ jobs:
           }
           exit $LASTEXITCODE
       - name: Check the debugger crescc dap (cresi dap)
-        if: startsWith(matrix.part, 'tools')
+        if: matrix.part == 'tools'
         run: python .github/scripts/check.py dap
       - name: Check crescc fmt (syntax trees unchanged, cres-compiler formatted)
-        if: startsWith(matrix.part, 'tools')
+        if: matrix.part == 'tools'
         run: python .github/scripts/check.py fmt
       - name: Check the language server crescc lsp
-        if: startsWith(matrix.part, 'tools')
+        if: matrix.part == 'tools'
         run: python .github/scripts/check.py lsp
       - name: Check that results do not depend on the number of threads (CRES_JOBS)
-        if: startsWith(matrix.part, 'tools')
+        if: matrix.part == 'tools'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -217,7 +223,7 @@ jobs:
           python .github/scripts/check.py jobs
           exit $LASTEXITCODE
       - name: Check the depth of calls (10,000 nested calls per thread, stack overflow in both modes) and the memory of ended threads
-        if: startsWith(matrix.part, 'tools')
+        if: matrix.part == 'tools'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -226,7 +232,7 @@ jobs:
           python .github/scripts/check.py stack
           exit $LASTEXITCODE
       - name: Check the build cache (changes, damaged entries, concurrent builds, size limit, small parts)
-        if: contains(matrix.part, 'cache')
+        if: startsWith(matrix.part, 'cache')
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -235,10 +241,10 @@ jobs:
           python .github/scripts/check.py cache ${{ matrix.options }}
           exit $LASTEXITCODE
       - name: Install gdb
-        if: runner.os == 'Linux' && startsWith(matrix.part, 'tools')
+        if: runner.os == 'Linux' && matrix.part == 'tools'
         run: sudo apt-get update && sudo apt-get install -y gdb
       - name: Check crescc build -g (gdb stops at a .cres line on Linux)
-        if: startsWith(matrix.part, 'tools')
+        if: matrix.part == 'tools'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -252,11 +258,11 @@ jobs:
     name: Sanitizers (${{ matrix.part }})
     runs-on: ubuntu-24.04
     # the runners differ: the same bootstrap takes between 5 and 9 minutes
-    timeout-minutes: 50
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: [tests-1, tests-2, tests-3, tests-4, interp-1, interp-2, interp-3, interp-4, threads, compare-1, compare-2, compare-3, fuzz-1, fuzz-2, compiler, tsan, profiles]
+        part: [tests-1, tests-2, tests-3, tests-4, interp-1, interp-2, interp-3, interp-4, threads, compare-1, compare-2, compare-3, compare-4, fuzz-1, fuzz-2, compiler, tsan, profiles]
     env:
       CRES_BUILD_CACHE: off
     steps:
@@ -285,10 +291,11 @@ jobs:
       - name: Run chapter 16 and the tests of processes and network under ThreadSanitizer
         if: matrix.part == 'threads'
         run: sh .github/scripts/sanitized-compiler.sh threads
-      - name: Compare native programs under the sanitizers with the interpreter (runtime tests up to chapter 12, of chapter 13, or of 15 and 16 and 50 FCres programs)
-        # three parts since 25.12.2026: chapters 13 to 16 together took between 18 and more than 40 minutes
+      - name: Compare native programs under the sanitizers with the interpreter (runtime tests up to chapter 12, one half of chapter 13, or of 15 and 16 and 50 FCres programs)
+        # three parts since 25.12.2026: chapters 13 to 16 together took between 18 and more than 40 minutes;
+        # four since M70, which more than doubled the runtime tests of chapter 13
         if: startsWith(matrix.part, 'compare-')
-        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined ${{ matrix.part == 'compare-1' && '--skip ch13 --skip ch15 --skip ch16' || matrix.part == 'compare-2' && 'ch13' || '--fr 50 ch15 ch16' }}
+        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined ${{ matrix.part == 'compare-1' && '--skip ch13 --skip ch15 --skip ch16' || matrix.part == 'compare-2' && '--part 1/2 ch13' || matrix.part == 'compare-3' && '--part 2/2 ch13' || '--fr 50 ch15 ch16' }}
       # The fuzzer checks as many seeds as fit into 25 minutes (--max-time); with the build cache
       # the runtime is compiled once per mode instead of twice per seed
       - name: Fuzz the collections (seeds from 0, native under the sanitizers against cresi)
@@ -340,6 +347,13 @@ jobs:
           - { part: locks, limit: 75 }
           - { part: operands, limit: 60 }
           - { part: steps, limit: 75 }
+          # the variants of the suite took up to 31 minutes before M70 added 30 % more tests
+          - { part: variants-cresi-rename, limit: 60 }
+          - { part: variants-cresi-order, limit: 60 }
+          - { part: variants-cresi-fmt, limit: 60 }
+          - { part: variants-cresc-rename, limit: 60 }
+          - { part: variants-cresc-order, limit: 60 }
+          - { part: variants-cresc-fmt, limit: 60 }
           # the mutants of the checkers and of the code generators and the catalogue of old faults run
           # only at night and by hand (night). A part with mutants builds one compiler with all of them,
           # which takes 5 to 15 minutes after the bootstrap, and then checks every one of them
@@ -451,6 +465,12 @@ jobs:
         run: python3 -X utf8 cres-compiler/combos.py --calls --jobs 4 --part "$PART" --impls cresc,crescc,cresi,native
         env:
           PART: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'push' }}
+      - name: Pure functions of the standard library with random arguments against the reference model (Chapter 13)
+        # numbers, char, string, Math, Text, Fmt and the encodings: cresc, cresi and natively in both modes (M70)
+        if: matrix.part == ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'transfer' || 'world')
+        run: python3 -X utf8 fr-model/library/compare.py --count "$COUNT" --first "$FUZZ_SEED"
+        env:
+          COUNT: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '10000' || '500' }}
       - name: Decision table for places and write permissions against the reference model (cresc, crescc, cresi)
         if: matrix.part == 'combos'
         # cresi with access checking (M58): a reference that is released too early is a finding even

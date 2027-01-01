@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.16
+// Aussage: R-13.118/e
+// Erwartet: Ausgabe "3-1 2-5 1-2 3-2 3-5 1-4 2-4 3-4 5-4 s1 s2 s3 s4 s5\n3-1 2-5 1-2 3-2 3-5 1-4 2-4 3-4 5-4 s1 s2 s3 s4 s5\n3-1 2-5 1-2 3-2 3-5 1-4 2-4 3-4 5-4 s1 s2 s3 s4 s5\n3-1 2-5 1-2 3-2 3-5 1-4 2-4 3-4 5-4 0\n1-1 2-1 1-0 s0 s11 s12"; Exit-Code 0
+// 3 1 2 5 4 mit `sortedWith`, `sorted`, `sortedBy` und mit `take(0)` dahinter: dieselben Paare wie `sort` in R-13.16, links
+// das frühere Element, alle vor dem ersten `s`. Mit `thenBy` folgt bei gleichem ersten Schlüssel gleich der zweite.
+
+using cres.collections.Vectors;
+
+class Trace {
+public:
+    string text = "";
+    void flush() mut { print(text.trim()); text = ""; }
+}
+
+class Num {
+    import Comparable<Num>;
+    shared Trace trace;
+public:
+    i64 n;
+    constructor(i64 n, shared Trace trace) { this.n = n; this.trace = trace; }
+    bool equals(Num other) { return n == other.n; }
+    i32 compareTo(Num other) {
+        shared Trace t = trace;
+        t.text += $"{n}-{other.n} ";
+        return Vectors::compare(n, other.n);
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2, 5, 4];
+    shared Trace t = new Trace();
+    v.seq().sortedWith((i64 a, i64 b) => {
+        t.text += $"{a}-{b} ";
+        return Vectors::compare(a, b);
+    }).forEach((i64 x) => { t.text += $"s{x} "; });
+    t.flush();
+    v.seq().map((i64 x) => new Num(x, t)).sorted().forEach((Num x) => { t.text += $"s{x.n} "; });
+    t.flush();
+    v.seq().sortedBy((i64 x) => new Num(x, t)).forEach((i64 x) => { t.text += $"s{x} "; });
+    t.flush();
+    i64 none = v.seq().sortedBy((i64 x) => new Num(x, t)).take(0).count();
+    t.text += $"{none}";
+    t.flush();
+
+    // Zehner und Einer: 12 11 00
+    i64[] w = [12, 11, 0];
+    w.seq().sortedBy((i64 x) => new Num(x / 10, t)).thenBy((i64 x) => new Num(x % 10, t))
+        .forEach((i64 x) => { t.text += $"s{x} "; });
+    t.flush();
+    return 0;
+}

@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.2, R-13.10
+// Aussage: R-13.10/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// maybe kann null sein; erst nach einer Prüfung lässt sich darüber laufen.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+class Check {
+public:
+    static Items<i64>? make(bool yes) {
+        if (yes) { return new Items<i64>([1]); }
+        return null;
+    }
+}
+
+i32 main(string[] args) {
+    Items<i64>? maybe = Check::make(true);
+    for (i64 x : maybe) {  // FEHLER
+        print(x.toString());
+    }
+    return 0;
+}

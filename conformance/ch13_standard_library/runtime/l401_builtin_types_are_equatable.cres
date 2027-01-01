@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-4.17, R-4.20, R-4.26, R-4.50
+// Aussage: R-13.6/i
+// Erwartet: Ausgabe "true false false true\ntrue false false true\ntrue true false true\ntrue false true false\ntrue false false false\ntrue false true false\ntrue false false false"; Exit-Code 0
+// Die Paare laufen durch die Schranke T : Equatable<T>. Strings vergleichen ihre Skalarwerte ohne
+// Normalisierung, -0.0 ist gleich 0.0. Die letzte Zeile nutzt ==: Ein Tupel mit NaN ist sich nicht gleich.
+enum Level { low = 1, high = 10 }
+
+class Check {
+public:
+    static bool eq<T : Equatable<T>>(T a, T b) { return a.equals(b); }
+}
+
+i32 main(string[] args) {
+    i8 small = i8::MIN;
+    ui64 big = ui64::MAX;
+    ui64 none = 0;
+    i64 zero = 0;
+    print($"{Check::eq(small, i8::MIN)} {Check::eq(small, i8::MAX)} {Check::eq(big, none)} {Check::eq(big, ui64::MAX)}");
+    print($"{Check::eq(i64::MIN, i64::MIN)} {Check::eq(i64::MIN, i64::MAX)} {Check::eq(zero, i64::MAX)} {Check::eq(zero, zero)}");
+    f64 minus = -0.0;
+    f64 plus = 0.0;
+    f32 half = 0.5;
+    print($"{Check::eq(minus, plus)} {Check::eq(f64::INFINITY, f64::INFINITY)} {Check::eq(f64::INFINITY, f64::NEGATIVE_INFINITY)} {Check::eq(half, half)}");
+    ui8 raw = 200;
+    byte b = cast<byte>(raw);
+    ui8 other = 201;
+    byte c = cast<byte>(other);
+    print($"{Check::eq(b, b)} {Check::eq(b, c)} {Check::eq('x', 'x')} {Check::eq(true, false)}");
+    string empty = "";
+    print($"{Check::eq(empty, "")} {Check::eq(empty, "\0")} {Check::eq("a", "a\0")} {Check::eq("\u{E4}", "a\u{308}")}");
+    (i64, string) t = (1, "a");
+    (i64, string) u = (1, "a");
+    (i64, string) w = (1, "b");
+    print($"{Check::eq(Level::low, Level::low)} {Check::eq(Level::low, Level::high)} {Check::eq(t, u)} {Check::eq(t, w)}");
+    (f64, i64) n = (f64::NAN, 1);
+    (f64, i64) m = (1.5, 1);
+    print($"{m == m} {n == n} {n == m} {m == n}");
+    return 0;
+}

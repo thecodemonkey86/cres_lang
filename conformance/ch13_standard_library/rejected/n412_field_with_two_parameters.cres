@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109, R-13.125
+// Aussage: R-13.125/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Funktionstyp des Felds hat zwei Parameter; x.seqFrom(k) ist deshalb kein Aufruf des Felds, und die Klasse
+// importiert kein SortedIterable.
+class Steps {
+    import Iterable<i64, i64>;
+public:
+    i64[] items = [1, 3];
+    Func<i64, i64, i64> seqFrom = own (i64 k, i64 n) => k + n;
+
+    i64 begin() { return 0; }
+    bool done(i64 cursor) { return cursor >= items.length; }
+    i64 next(i64 cursor) { return cursor + 1; }
+    ref i64 at(i64 cursor) { return items[cursor]; }
+}
+
+i32 main(string[] args) {
+    Steps s = new Steps();
+    print($"{s.seqFrom(1, 2)}");
+    print($"{s.seqFrom(3)}");    // FEHLER
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.31, R-13.61, R-13.42, R-4.43
+// Aussage: R-13.61/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Geschachtelte Vektoren, die sich nur in shared vor einem kopierbaren Typ unterscheiden, sind nach R-13.42
+// verschiedene Typen: chunked liefert shared i64[][].
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    i64[] n = [1, 2, 3];
+    shared i64[][] a = Iter::chunked(n, 2);
+    i64[][] b = Iter::chunked(n, 2);    // FEHLER
+    print($"{a.length} {b.length}");
+    return 0;
+}

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.44, R-13.17
+// Aussage: R-13.17/z
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Typargumente folgen aus dem Argument; ein leeres Literal nennt keine.
+
+using cres.collections.Maps;
+
+i32 main(string[] args) {
+    i64 n = Maps::from([]).length(); // FEHLER
+    print($"{n}");
+    return 0;
+}

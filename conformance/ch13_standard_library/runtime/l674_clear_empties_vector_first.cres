@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/d
+// Erwartet: Ausgabe "bye 1 0\nbye 2 1\n2: 10 20\nbye 10 0\nbye 20 0\n0:"; Exit-Code 0
+// Schon der erste Destruktor sieht den Vektor leer, obwohl das zweite Element noch nicht freigegeben ist. Was die
+// Destruktoren über home anfügen, steht nach clear im Vektor; erst das zweite clear gibt es frei.
+
+class Home {
+public:
+    Item[] v = [];
+}
+
+class Item {
+public:
+    weak Home home;
+    i64 n;
+    constructor(weak Home home, i64 n) {
+        this.home = home;
+        this.n = n;
+    }
+    destructor() {
+        shared Home? h = home.lock();
+        if (h != null) {
+            print($"bye {n} {h.v.length}");
+            if (n < 10) { h.v.push(new Item(home, n * 10)); }
+        }
+    }
+    static string list(Slice<Item> v) {
+        string s = $"{v.length}:";
+        for (Item x : v) { s += $" {x.n}"; }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    shared Home h = new Home();
+    Item first = new Item(h, 1);
+    Item second = new Item(h, 2);
+    h.v.push(first);
+    h.v.push(second);
+    h.v.clear();
+    print(Item::list(h.v));
+    h.v.clear();
+    print(Item::list(h.v));
+    return 0;
+}

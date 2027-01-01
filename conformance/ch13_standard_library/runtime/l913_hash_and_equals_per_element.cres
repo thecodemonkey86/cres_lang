@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.17
+// Aussage: R-13.112/x
+// Erwartet: Ausgabe "toSet: r1 h1 r2 h2 r1 h1 =\ntoMap: r1 k1 v1 h1 r2 k2 v2 h2 r1 k1 v1 h1 =\ngroupBy: r1 k1 h1 r2 k2 h2 r1 k1 h1 =\ngroupBy value: r1 k1 v1 h1 r2 k2 v2 h2 r1 k1 v1 h1 =\ncountBy: r1 k1 h1 r2 k2 h2 r1 k1 h1 ="; Exit-Code 0
+// Elemente 1, 2, 1. `r` liest das Element, `k` und `v` sind die Lambdas für Schlüssel und Wert. `hash` (`h`) läuft je
+// Element einmal, nach `value`, dann bei gleichem Hash `equals` (`=`), und erst danach wird das nächste Element gelesen.
+
+class Trace {
+public:
+    string text = "";
+}
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+    shared Trace trace;
+public:
+    i64 n;
+    constructor(i64 n, shared Trace trace) { this.n = n; this.trace = trace; }
+    i64 hash() {
+        shared Trace t = trace;
+        t.text += $" h{n}";
+        return n;
+    }
+    bool equals(Key other) {
+        shared Trace t = trace;
+        t.text += " =";
+        return n == other.n;
+    }
+}
+
+class Show {
+public:
+    static i64 log(shared Trace t, string what, i64 x) {
+        t.text += $" {what}{x}";
+        return x;
+    }
+    static void flush(string name, shared Trace t) {
+        print($"{name}:{t.text}");
+        t.text = "";
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 1];
+    shared Trace t = new Trace();
+    var s = v.seq().map((i64 x) => new Key(Show::log(t, "r", x), t)).toSet();
+    Show::flush("toSet", t);
+    var m = v.seq().map((i64 x) => Show::log(t, "r", x))
+        .toMap((i64 x) => new Key(Show::log(t, "k", x), t), (i64 x) => Show::log(t, "v", x));
+    Show::flush("toMap", t);
+    var g = v.seq().map((i64 x) => Show::log(t, "r", x)).groupBy((i64 x) => new Key(Show::log(t, "k", x), t));
+    Show::flush("groupBy", t);
+    var h = v.seq().map((i64 x) => Show::log(t, "r", x))
+        .groupBy((i64 x) => new Key(Show::log(t, "k", x), t), (i64 x) => Show::log(t, "v", x));
+    Show::flush("groupBy value", t);
+    var c = v.seq().map((i64 x) => Show::log(t, "r", x)).countBy((i64 x) => new Key(Show::log(t, "k", x), t));
+    Show::flush("countBy", t);
+    return 0;
+}

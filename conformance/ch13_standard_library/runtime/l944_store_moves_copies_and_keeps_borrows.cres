@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118
+// Aussage: R-13.118/f, R-13.118/g, R-13.118/j
+// Erwartet: Ausgabe "1 true\n2 false\n3 false\n30 2 true\n20 1 true\n10 3 true\n2,3\nab\nabc\n321\na1 b2 c0\n0x\n30,20,10\n3,2,1\n1,2,3\nabcd\na,b"; Exit-Code 0
+// Ein Borrow auf die Quelle der Kette oder von `zip` bleibt derselbe Borrow (`same`), auch bei nicht kopierbaren Elementen;
+// Zeichen, Zahlen und Stellen werden kopiert, eigene Werte nach `map` verschoben. Borrows aus `flatMap` und `concat` werden
+// kopiert und überleben so den inneren Zwischenwert.
+
+using cres.collections.Entry;
+using cres.collections.Map;
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Show {
+public:
+    static string list(i64[] s) { return s.seq().map((i64 x) => x.toString()).join(","); }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(3), new Item(1), new Item(2)];
+    items.seq().sortedBy((Item i) => i.n).forEach((Item i) => { bool eq = same(i, items[1]); print($"{i.n} {eq}"); });
+    i64[] v = [10, 20, 30];
+    v.seq().zip(items.seq()).reversed().forEach((i64 a, Item b) => {
+        bool eq = same(b, items[a / 10 - 1]);
+        print($"{a} {b.n} {eq}");
+    });
+    print(Show::list(items.seq().filter((Item i) => i.n > 1).reversed().map((Item i) => i.n).toVector()));
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("b", 2);
+    m.put("a", 1);
+    print(m.seq().sortedBy((Entry<string, i64> x) => x.value).map((Entry<string, i64> x) => x.key).join(""));
+
+    string text = "cab";
+    print(text.seq().sorted().map((char c) => c.toString()).join(""));
+    print(Seq::range(1, 4).reversed().map((i64 x) => x.toString()).join(""));
+    print(text.seq().enumerate().sortedBy((i64 i, char c) => c).map((i64 i, char c) => $"{c}{i}").join(" "));
+    string[] one = ["x"];
+    print(one.seq().enumerate().reversed().map((i64 i, string s) => $"{i}{s}").join(" "));
+
+    print(Show::list(v.seq().map((i64 x) => new Item(x)).sortedByDescending((Item i) => i.n).map((Item i) => i.n).toVector()));
+    i64[] lo = [1];
+    i64[] hi = [2, 3];
+    print(Show::list(lo.seq().map((i64 x) => new Item(x)).concat(hi.seq().map((i64 x) => new Item(x))).reversed()
+        .map((Item i) => i.n).toVector()));
+    i64[][] deep = [[3], [], [2, 1]];
+    print(Show::list(deep.seq().flatMap((i64[] r) => r.seq()).sorted().toVector()));
+    string[] lines = ["b,a", "d,c"];
+    print(lines.seq().flatMap((string s) => s.split(",")).sorted().join(""));
+    string[] left = ["b"];
+    string[] right = ["a"];
+    print(left.seq().concat(right.seq()).sorted().join(","));
+    return 0;
+}

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.17, R-13.14
+// Aussage: R-13.14/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Eine Klasse, die von Map ableitet, hat keine eigenen Felder.
+
+using cres.collections.Map;
+
+class Tagged : Map<string, i64> { public: i64 tag = 0; }    // FEHLER
+
+i32 main(string[] args) {
+    Tagged t = new Tagged();
+    t.put("a", 1);
+    print($"{t.length()}");
+    return 0;
+}

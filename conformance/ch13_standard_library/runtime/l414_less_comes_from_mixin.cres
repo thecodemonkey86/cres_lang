@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-7.20, R-7.21
+// Aussage: R-13.7/a, R-13.7/b, R-13.7/c
+// Erwartet: Ausgabe "compare 1 2\ntrue\ncompare 2 1\nfalse\ncompare 1 1\nfalse\ncompare 1 2\nfalse true\nown less\nfalse\nown less\nfalse\ncompare 3 4\ntrue"; Exit-Code 0
+// less bringt das Mixin mit und ruft compareTo auf; discard darf sein Ergebnis verwerfen. Comparable
+// bringt Equatable mit, == geht also auch. Eine eigene Fassung mit override ersetzt less, < nicht.
+class Plain {
+    import Comparable<Plain>;
+public:
+    i64 n;
+    constructor(i64 start) { n = start; }
+    bool equals(Plain other) { return n == other.n; }
+    i32 compareTo(Plain other) {
+        print($"compare {n} {other.n}");
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+}
+
+class Own {
+    import Comparable<Own>;
+public:
+    i64 n;
+    constructor(i64 start) { n = start; }
+    bool equals(Own other) { return n == other.n; }
+    i32 compareTo(Own other) {
+        print($"compare {n} {other.n}");
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+    override bool less(Own other) {
+        print("own less");
+        return false;
+    }
+}
+
+class Check {
+public:
+    static bool eq<T : Equatable<T>>(T a, T b) { return a == b; }
+    static bool less<T : Comparable<T>>(T a, T b) { return a.less(b); }
+}
+
+i32 main(string[] args) {
+    Plain a = new Plain(1);
+    Plain b = new Plain(2);
+    Plain c = new Plain(1);
+    print(a.less(b).toString());
+    print(b.less(a).toString());
+    print(a.less(c).toString());
+    discard a.less(b);
+    print((a == b).toString() + " " + Check::eq(a, c).toString());
+    Own x = new Own(3);
+    Own y = new Own(4);
+    print(x.less(y).toString());
+    print(Check::less(x, y).toString());
+    print((x < y).toString());
+    return 0;
+}

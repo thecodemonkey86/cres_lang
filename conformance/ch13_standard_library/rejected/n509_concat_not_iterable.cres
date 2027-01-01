@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.23, R-13.114
+// Aussage: R-13.114/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Eine Zahl ist keine Quelle.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq().concat(5).count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

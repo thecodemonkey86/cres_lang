@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.9
+// Aussage: R-13.9/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Callback leiht das Element nur lesend; sein Parameter ist kein Ziel einer Zuweisung.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+i32 main(string[] args) {
+    Items<i64> items = new Items<i64>([1, 2]);
+    bool b = items.any((i64 x) => {
+        x = 1;  // FEHLER
+        return true;
+    });
+    return 0;
+}

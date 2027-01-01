@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110
+// Aussage: R-13.110/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Funktionswert als Argument einer Stufe ist bis zum Ende der Kette geliehen.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    Func<i64, i64> f = own (i64 a) => a + 1;
+    for (i64 x : v.seq().map(f)) {
+        print($"{x}");
+        f = own (i64 b) => b + 2;  // FEHLER
+    }
+    return 0;
+}

@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.123, R-8.13
+// Aussage: R-13.123/e
+// Erwartet: keine Fehler
+// push und clear haben kein Ergebnis: Sie stehen allein als Anweisung und passen als Rumpf eines Lambdas Func<void>.
+// peek, length und isEmpty werden hier verwendet; sie zu verwerfen ist ein Fehler (n123_discard_peek und weitere).
+using cres.collections.PriorityQueue;
+
+class Demo {
+public:
+    static void run(Func<void> f) { f(); }
+}
+
+i32 main(string[] args) {
+    PriorityQueue<string> q = new PriorityQueue<string>();
+    q.push("b");
+    Demo::run(() => q.push("a"));
+    string next = q.peek() ?? "-";
+    print($"{next} {q.length()} {q.isEmpty()}");
+    q.clear();
+    Demo::run(() => q.clear());
+    return 0;
+}

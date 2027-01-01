@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.6, R-4.42
+// Aussage: R-13.6/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Nur Enums ohne Daten erfüllen Equatable von selbst.
+class Same<T : Equatable<T>> {
+public:
+    bool ready = true;
+}
+
+enum Shape { Dot, Circle(f64 r) }
+
+i32 main(string[] args) {
+    var s = new Same<Shape>();  // FEHLER
+    return 0;
+}

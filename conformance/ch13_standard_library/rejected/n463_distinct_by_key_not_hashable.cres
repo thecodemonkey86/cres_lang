@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.111
+// Aussage: R-13.111/an
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Schlüssel erfüllt Equatable, aber nicht Hashable: ein Fehler an distinctBy.
+
+class Key {
+    import Equatable<Key>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    nodiscard bool equals(Key other) { return n == other.n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [2, 1];
+    i64 n = v.seq()
+        .distinctBy((i64 x) => new Key(x))  // FEHLER
+        .map((i64 x) => x + 1)
+        .sum();
+    print($"{n}");
+    return 0;
+}

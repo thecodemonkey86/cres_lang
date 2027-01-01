@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.4, R-9.2, R-9.14
+// Aussage: R-13.4/c
+// Erwartet: Ausgabe "3\nvorher"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Ein Index gleich der Länge verstößt gegen eine Vorbedingung: ein Programmfehler in beiden Modi, den auch
+// catch (Exception e) nicht fängt.
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    print(v[2].toString());
+    i64 i = 3;
+    print("vorher");
+    try {
+        print(v[i].toString());
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    print("nachher");
+    return 0;
+}

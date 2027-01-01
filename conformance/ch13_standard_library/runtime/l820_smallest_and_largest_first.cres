@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.123
+// Aussage: R-13.123/b, R-13.123/d, R-13.123/g
+// Erwartet: Ausgabe "0 true true\n1 5 false\n1 1 2 3 5\n5 3 2 1 1\n-1 2.5 NaN\nNaN 2.5 -1\n4 5\n6 1\n0 true true"; Exit-Code 0
+// Eingestellt 3 1 2 1 5: pop liefert das kleinste zuerst, mit true das größte; gleiche Elemente kommen alle heraus.
+// Die Ordnung ist compareTo, also steht NaN hinter allen Zahlen. peek zeigt das nächste, ohne es zu entnehmen.
+using cres.collections.PriorityQueue;
+
+class Demo {
+public:
+    static void fill(mut PriorityQueue<i64> q) {
+        q.push(3);
+        q.push(1);
+        q.push(2);
+        q.push(1);
+        q.push(5);
+    }
+
+    static string drain(mut PriorityQueue<i64> q) {
+        string r = "";
+        while (!q.isEmpty()) {
+            r += $"{q.pop()} ";
+        }
+        return r.trim();
+    }
+}
+
+i32 main(string[] args) {
+    PriorityQueue<i64> q = new PriorityQueue<i64>();
+    print($"{q.length()} {q.isEmpty()} {q.peek() == null}");
+    Demo::fill(mut q);
+    print($"{q.peek() ?? 0} {q.length()} {q.isEmpty()}");
+    print(Demo::drain(mut q));
+
+    PriorityQueue<i64> largest = new PriorityQueue<i64>(true);
+    Demo::fill(mut largest);
+    print(Demo::drain(mut largest));
+
+    f64 zero = 0.0;
+    f64 nan = zero / zero;
+    PriorityQueue<f64> f = new PriorityQueue<f64>();
+    f.push(nan);
+    f.push(2.5);
+    f.push(-1.0);
+    print($"{f.pop()} {f.pop()} {f.pop()}");
+    PriorityQueue<f64> g = new PriorityQueue<f64>(true);
+    g.push(2.5);
+    g.push(nan);
+    g.push(-1.0);
+    print($"{g.pop()} {g.pop()} {g.pop()}");
+
+    // nach pop wieder einstellen
+    q.push(7);
+    q.push(4);
+    i64 a = q.pop();
+    q.push(5);
+    print($"{a} {q.peek() ?? 0}");
+    q.push(6);
+    discard q.pop();
+    i64 b = q.pop();
+    print($"{b} {q.length()}");
+    q.clear();
+    print($"{q.length()} {q.isEmpty()} {q.peek() == null}");
+    return 0;
+}

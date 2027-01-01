@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17
+// Aussage: R-13.17/t
+// Erwartet: Ausgabe "a.equals(b)\na.equals(c)\nb.equals(c)\ncontains\na.equals(x)\nb.equals(x)\nget\na.equals(x)\nb.equals(x)\nat\na.equals(x)\nb.equals(x)\nput\na.equals(y)\nb.equals(y)\ngetOrPut\na.equals(y)\nb.equals(y)\nremove\na.equals(x)\nb.equals(x)\ntrue 2 2 9 9 2"; Exit-Code 0
+// Alle Schlüssel haben denselben Hashwert. Empfänger ist immer der Schlüssel in der Map. Nach dem Treffer b wird c nicht
+// mehr verglichen; nur beim Einfügen neuer Schlüssel gibt es keinen Treffer, dann kommen alle vorhandenen dran.
+
+using cres.collections.Map;
+
+class K {
+public:
+    i64 n;
+    string tag;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n, string tag) {
+        this.n = n;
+        this.tag = tag;
+    }
+    i64 hash() { return 0; }
+    bool equals(K o) {
+        print($"{tag}.equals({o.tag})");
+        return n == o.n;
+    }
+}
+
+i32 main(string[] args) {
+    Map<K, i64> m = new Map<K, i64>();
+    m.put(new K(1, "a"), 1);
+    m.put(new K(2, "b"), 2);
+    m.put(new K(3, "c"), 3);
+    K x = new K(2, "x");
+    print("contains");
+    bool has = m.contains(x);
+    print("get");
+    i64 got = m.get(x) ?? -1;
+    print("at");
+    i64 there = m.at(x);
+    print("put");
+    m.put(new K(2, "y"), 9);
+    print("getOrPut");
+    i64 old = m.getOrPut(new K(2, "y"), () => 5);
+    print("remove");
+    i64 gone = m.remove(x) ?? -1;
+    print($"{has} {got} {there} {old} {gone} {m.length()}");
+    return 0;
+}

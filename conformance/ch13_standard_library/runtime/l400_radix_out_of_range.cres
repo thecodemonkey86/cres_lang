@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.5, R-13.11, R-13.101
+// Aussage: R-13.5/b, R-13.5/d
+// Erwartet: Ausgabe "argument 1\nargument 37\nformat\nz\n11"; Exit-Code 0
+// Eine Basis außerhalb von 2 bis 36 ist ein ungültiges Argument (ArgumentException), ein Zeichen, das
+// keine Ziffer der Basis ist, ein ungültiger Text (FormatException). 35 ist zur Basis 36 "z".
+class Check {
+public:
+    static void read(string s, i32 radix) {
+        try {
+            i64 n = i64::parse(s, radix);
+            print(n.toString());
+        } catch (ArgumentException e) {
+            print("argument " + radix.toString());
+        } catch (FormatException e) {
+            print("format");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Check::read("1", 1);
+    Check::read("1", 37);
+    Check::read("2", 2);
+    i64 n = 35;
+    print(n.toString(36));
+    Check::read("b", 36);
+    return 0;
+}

@@ -1,0 +1,79 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17
+// Aussage: R-13.17/w
+// Erwartet: Ausgabe "true true true\n8\ntrue true\n0 23\n23"; Exit-Code 0
+// equals ist hier keine Gleichheit, und der Hashwert eines Schlüssels ändert sich in der Map. Beides ist kein
+// Programmfehler: Jede Operation endet, und jeder erzeugte Schlüssel wird genau einmal freigegeben. Was gefunden wird,
+// ist unbestimmt und wird nicht ausgegeben.
+
+using cres.collections.Map;
+
+class Count {
+public:
+    i64 n = 0;
+}
+
+class Odd {
+public:
+    shared Count freed;
+    i64 n;
+    import Hashable;
+    import Equatable<Odd>;
+    constructor(shared Count freed, i64 n) {
+        this.freed = freed;
+        this.n = n;
+    }
+    i64 hash() { return n; }
+    bool equals(Odd o) { return false; }
+    destructor() { freed.n += 1; }
+}
+
+class Moving {
+public:
+    shared Count freed;
+    shared Count shift;
+    i64 n;
+    import Hashable;
+    import Equatable<Moving>;
+    constructor(shared Count freed, shared Count shift, i64 n) {
+        this.freed = freed;
+        this.shift = shift;
+        this.n = n;
+    }
+    i64 hash() { return n + shift.n; }
+    bool equals(Moving o) { return n == o.n; }
+    destructor() { freed.n += 1; }
+}
+
+i32 main(string[] args) {
+    shared Count odd = new Count();
+    {
+        Map<Odd, i64> m = new Map<Odd, i64>();
+        for (i64 i = 0; i < 5; i++) { m.put(new Odd(odd, i % 2), i); }   // 5 Schlüssel
+        bool a = m.contains(new Odd(odd, 0));
+        bool b = m.get(new Odd(odd, 1)) == null;
+        discard m.remove(new Odd(odd, 1));
+        i64 seen = 0;
+        for ((Odd k, i64 v) : m) { seen++; }
+        print($"{seen == m.length()} {a || !a} {b || !b}");
+    }
+    print($"{odd.n}");
+
+    shared Count moved = new Count();
+    shared Count shift = new Count();
+    {
+        Map<Moving, i64> m = new Map<Moving, i64>();
+        for (i64 i = 0; i < 20; i++) { m.put(new Moving(moved, shift, i), i); }
+        shift.n = 1000;
+        bool a = m.get(new Moving(moved, shift, 3)) == null;
+        discard m.remove(new Moving(moved, shift, 4));
+        m.put(new Moving(moved, shift, 5), 50);
+        i64 seen = 0;
+        for ((Moving k, i64 v) : m) { seen++; }
+        print($"{seen == m.length()} {a || !a}");
+        m.clear();
+        print($"{m.length()} {moved.n}");
+    }
+    print($"{moved.n}");
+    return 0;
+}

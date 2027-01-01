@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.99
+// Aussage: R-13.99/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Einen Abschnitt schreibt man v[0..1]; eine Methode slice hat ein Vektor nicht.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    Slice<i64> a = v[0..1];
+    print(a.length.toString());
+    Slice<i64> b = v.slice(0, 1);  // FEHLER
+    print(b.length.toString());
+    return 0;
+}

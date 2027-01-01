@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-8.23
+// Aussage: R-13.10/m
+// Erwartet: Ausgabe "1 1\n2 1\n3 1\n2\n-1\nstop 2\n1 2 3 4"; Exit-Code 0
+// break, continue und return wirken wie in jeder Schleife, auch wenn zwei Schleifen dieselbe Sammlung
+// lesen. Nach dem Ende, auch durch eine Exception, ist sie nicht mehr geliehen.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+class Check {
+public:
+    static i64 firstOver(Items<i64> c, i64 limit) {
+        for (i64 x : c) {
+            if (x > limit) { return x; }
+        }
+        return -1;
+    }
+}
+
+i32 main(string[] args) {
+    Items<i64> items = new Items<i64>([1, 2, 3]);
+    for (i64 x : items) {
+        for (i64 y : items) {
+            if (y == 1) {
+                print(x.toString() + " " + y.toString());
+                continue;
+            }
+            break;
+        }
+    }
+    print(Check::firstOver(items, 1).toString());
+    print(Check::firstOver(items, 9).toString());
+    try {
+        for (i64 x : items) {
+            if (x == 2) { throw new Exception("stop " + x.toString()); }
+        }
+    } catch (Exception e) {
+        print(e.message);
+    }
+    items.add(4);
+    print(items.seq().map((i64 x) => x.toString()).join(" "));
+    return 0;
+}

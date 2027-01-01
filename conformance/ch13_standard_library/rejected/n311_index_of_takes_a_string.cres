@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-13.148
+// Aussage: R-13.148/o
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Argument von indexOf ist ein string; eine Sicht wird nicht umgewandelt, ihr toString() passt.
+using cres.text.StringView;
+
+i32 main(string[] args) {
+    StringView v = new StringView("a,b");
+    StringView comma = v.slice(1, 2);
+    i64? found = v.indexOf(comma.toString());
+    i64? again = v.indexOf(comma);  // FEHLER
+    print($"{found ?? -1} {again ?? -1}");
+    return 0;
+}

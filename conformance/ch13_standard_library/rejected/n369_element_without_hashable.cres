@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.18
+// Aussage: R-13.18/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Element einer Menge muss Hashable und Equatable erfüllen; Half importiert nur Equatable.
+
+using cres.collections.Set;
+
+class Half {
+public:
+    i64 n = 0;
+    import Equatable<Half>;
+    bool equals(Half o) { return n == o.n; }
+}
+
+class Holder { public: Set<Half>? all; } // FEHLER
+
+i32 main(string[] args) {
+    print("x");
+    return 0;
+}

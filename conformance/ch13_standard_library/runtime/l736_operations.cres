@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18
+// Aussage: R-13.18/m, R-13.18/n
+// Erwartet: Ausgabe "2 4 end\n4 2 end\n1 2 3 4 6 end\n6 4 2 1 3 end\n1 3 end\n6 end\nend, 6 4 2 end, 1 2 3 4 end, 6 4 2 end\n6 4 2 end, 6 4 2 end, end\n2 3 4 6 9 end, 1 2 3 4 5 end, 6 4 2 end\na2 end, a1 a2 b3 end, b2 end"; Exit-Code 0
+// intersect und subtract folgen der Reihenfolge von a, unite hängt an a an, was nur b hat. Beide Operanden bleiben,
+// und Änderungen am Ergebnis berühren sie nicht. Bei gleichen Elementen steht im Ergebnis das Objekt aus a.
+
+using cres.collections.Set;
+using cres.collections.Sets;
+
+class Sets64 {
+public:
+    static Set<i64> of(own i64[] items) { return Sets::from(items); }
+    static string text(Set<i64> s) {
+        string r = "";
+        for (i64 x : s) { r += x.toString() + " "; }
+        return r + "end";
+    }
+}
+
+class K {
+public:
+    i64 n;
+    string tag;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n, string tag) {
+        this.n = n;
+        this.tag = tag;
+    }
+    i64 hash() { return n; }
+    bool equals(K o) { return n == o.n; }
+    static string tags(Set<shared K> s) {
+        string r = "";
+        for (shared K k : s) { r += k.tag + " "; }
+        return r + "end";
+    }
+}
+
+i32 main(string[] args) {
+    Set<i64> a = Sets64::of([1, 2, 3, 4]);
+    Set<i64> b = Sets64::of([6, 4, 2]);
+    Set<i64> none = new Set<i64>();
+    print(Sets64::text(a.intersect(b)));
+    print(Sets64::text(b.intersect(a)));
+    print(Sets64::text(a.unite(b)));
+    print(Sets64::text(b.unite(a)));
+    print(Sets64::text(a.subtract(b)));
+    print(Sets64::text(b.subtract(a)));
+    print($"{Sets64::text(a.intersect(none))}, {Sets64::text(none.unite(b))}, {Sets64::text(a.unite(none))}, {Sets64::text(b.subtract(none))}");
+    print($"{Sets64::text(b.intersect(b))}, {Sets64::text(b.unite(b))}, {Sets64::text(b.subtract(b))}");
+
+    Set<i64> u = a.unite(b);
+    u.add(9);
+    u.remove(1);
+    a.add(5);
+    print($"{Sets64::text(u)}, {Sets64::text(a)}, {Sets64::text(b)}");
+
+    shared K[] left = [new K(1, "a1"), new K(2, "a2")];
+    shared K[] right = [new K(3, "b3"), new K(2, "b2")];
+    Set<shared K> p = Sets::from(left);
+    Set<shared K> q = Sets::from(right);
+    print($"{K::tags(p.intersect(q))}, {K::tags(p.unite(q))}, {K::tags(q.intersect(p))}");
+    return 0;
+}

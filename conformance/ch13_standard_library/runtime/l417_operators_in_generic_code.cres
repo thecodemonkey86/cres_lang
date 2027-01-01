@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-4.17, R-7.24
+// Aussage: R-13.7/l
+// Erwartet: Ausgabe "compareTo\ncompareTo\ncompareTo\ncompareTo\ntrue true false false\nfalse true false true\nfalse false true true\ntrue true false false\nfalse true false true\nfalse false false false\nfalse false false false\nfalse false false false\ntrue true\ntrue false"; Exit-Code 0
+// Mit T : Comparable<T> sind alle vier Operatoren erlaubt. Steht T für eine Klasse, rufen sie compareTo
+// auf; steht T für f64 oder f32, heißen sie dasselbe wie an der Zahl und sind mit NaN falsch (F-86).
+// Nur compareTo und less ordnen NaN hinter alle Zahlen: die letzten beiden Zeilen.
+class Mark {
+    import Comparable<Mark>;
+    i64 n;
+public:
+    constructor(i64 start) { n = start; }
+    bool equals(Mark other) { return n == other.n; }
+    i32 compareTo(Mark other) {
+        print("compareTo");
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+}
+
+class Check {
+public:
+    static string all<T : Comparable<T>>(T a, T b) { return $"{a < b} {a <= b} {a > b} {a >= b}"; }
+    static string order<T : Comparable<T>>(T a, T b) { return $"{a.compareTo(b) <= 0} {a.less(b)}"; }
+}
+
+i32 main(string[] args) {
+    Mark one = new Mark(1);
+    Mark two = new Mark(2);
+    print(Check::all(one, two));
+    i64 three = 3;
+    print(Check::all(three, three));
+    print(Check::all("b", "a"));
+    f64 half = 0.5;
+    f64 nan = f64::NAN;
+    f64 zero = 0.0;
+    f64 minus = -0.0;
+    print(Check::all(zero, half));
+    print(Check::all(minus, zero));
+    print(Check::all(half, nan));
+    print(Check::all(nan, nan));
+    f32 half32 = 0.5;
+    f32 nan32 = f32::NAN;
+    print(Check::all(half32, nan32));
+    print(Check::order(half, nan));
+    print(Check::order(nan, nan));
+    return 0;
+}

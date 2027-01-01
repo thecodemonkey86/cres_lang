@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.27
+// Aussage: R-13.27/b, R-13.27/f, R-13.27/h
+// Erwartet: Ausgabe "sieht 1\nfrei 1\nsieht 2\nsieht 3\nfrei 3\nsieht 4\nsieht 5\nfrei 5\n2 4\nfrei 2\nfrei 4\n0\n0\n1 2\nEnde\nfrei 1\nfrei 2"; Exit-Code 0
+// keep läuft einmal je Element von vorn; ein verworfenes Element wird sofort frei, noch vor dem nächsten Aufruf.
+// Verworfen werden alle (Länge 0), keines oder die ungeraden; beim leeren Vektor läuft keep nicht.
+using cres.collections.Vectors;
+
+class Num {
+    import Equatable<Num>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Num o) {
+        return k == o.k;
+    }
+
+    destructor() { print($"frei {k}"); }
+}
+
+class Demo {
+public:
+    static string list(Slice<Num> v) {
+        string s = "";
+        for (Num x : v) {
+            s += $"{x.k} ";
+        }
+        return s.trim();
+    }
+}
+
+i32 main(string[] args) {
+    Num[] v = [new Num(1), new Num(2), new Num(3), new Num(4), new Num(5)];
+    Vectors::retain(mut v, (Num x) => { print($"sieht {x.k}"); return x.k % 2 == 0; });
+    print(Demo::list(v));
+    Vectors::retain(mut v, (Num x) => false);
+    print(v.length.toString());
+    Vectors::retain(mut v, (Num x) => { print("leer"); return true; });
+    print(v.length.toString());
+
+    Num[] all = [new Num(1), new Num(2)];
+    Vectors::retain(mut all, (Num x) => true);
+    print(Demo::list(all));
+    print("Ende");
+    return 0;
+}

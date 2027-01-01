@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109
+// Aussage: R-13.109/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Eine Kette ist auch als Zweig von ?: kein Wert.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    bool b = args.length == 0;
+    i64[] w = b ? [3] : v.seq();  // FEHLER
+    print($"{w.length}");
+    return 0;
+}

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.23, R-13.10
+// Aussage: R-13.10/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Mit mut ist x der Ort des Elements und hat genau dessen Typ.
+class Cells {
+    import MutIterable<i64, i64>;
+    i64[] items;
+public:
+    constructor(own i64[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+    ref mut i64 atMut(i64 c) mut { return mut items[c]; }
+    string text() { return items.seq().map((i64 x) => x.toString()).join(" "); }
+}
+
+i32 main(string[] args) {
+    Cells cells = new Cells([1, 2]);
+    for (mut f64 x : mut cells) {  // FEHLER
+        print(x.toString());
+    }
+    return 0;
+}

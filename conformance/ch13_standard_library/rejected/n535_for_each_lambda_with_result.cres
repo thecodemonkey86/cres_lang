@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.14, R-13.112
+// Aussage: R-13.112/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `forEach` verlangt `Func<T, void>`; ein Lambda, das einen Wert liefert, passt nicht dazu.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    v.seq().forEach((i64 x) => x + 1);      // FEHLER
+    return 0;
+}

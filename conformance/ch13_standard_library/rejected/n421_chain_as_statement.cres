@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109
+// Aussage: R-13.109/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ohne Endoperation ist eine Kette auch als Anweisung ein Fehler.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    v.seq().map((i64 x) => x + 1);  // FEHLER
+    return 0;
+}

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-5.26, R-13.100
+// Aussage: R-13.100/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Vektor ist kein kopierbarer Elementtyp (R-5.26), auch nicht einer aus Zahlen.
+
+i32 main(string[] args) {
+    i64[][] v = [[1]];
+    i64[][] w = [[2]];
+    v.addAll(w);  // FEHLER
+    print(v.length.toString());
+    return 0;
+}

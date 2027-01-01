@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.20, R-13.9, R-13.122
+// Aussage: R-13.9/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// SortedIterable verlangt zusätzlich zu Iterable die Methode seek.
+class Box { import SortedIterable<i64, i64, i64>; i64[] v = [1]; public: i64 begin() { return 0; } bool done(i64 c) { return c >= v.length; } i64 next(i64 c) { return c + 1; } ref i64 at(i64 c) { return v[c]; } }  // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

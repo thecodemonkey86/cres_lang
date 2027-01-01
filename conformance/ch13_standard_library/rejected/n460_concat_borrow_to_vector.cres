@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111
+// Aussage: R-13.111/ac
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Nur die linke Seite liefert eigene Werte; nach concat ist das Element deshalb ein Borrow.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    Item[] items = [new Item(1), new Item(2)];
+    Item[] a = v.seq().map((i64 x) => new Item(x)).concat(items).toVector();  // FEHLER
+    print($"{a.length}");
+    return 0;
+}

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-9.2
+// Aussage: R-13.13/b
+// Erwartet: Ausgabe "[]"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Beide Grenzen liegen im String, aber start hinter end ist ein IndexError und kein leerer Text.
+i32 main(string[] args) {
+    string s = "äbc";
+    print("[" + s.substring(2, 2) + "]");
+    print("[" + s.substring(2, 1) + "]");
+    return 0;
+}

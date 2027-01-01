@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Aussage: R-13.116/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `toSortedMap()` verlangt zwei Teile; nach `enumerate` und `zip` sind es drei.
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    var m = w.seq().enumerate().zip(w.seq()).toSortedMap();      // FEHLER
+    return 0;
+}

@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Aussage: R-13.110/ab
+// Erwartet: Ausgabe "0,3,6,9\n1,2,3\n2,3,4\n-2,-1,0\n\n\n\n\n\n9223372036854775806\n9223372036854775802,9223372036854775806\n-9223372036854775808,-1,9223372036854775806"; Exit-Code 0
+// Ein Bereich läuft bis vor to; mit from >= to oder step <= 0 ist er leer. Läge der nächste Wert jenseits
+// von i64, endet er ohne Überlauf, in beiden Modi.
+
+class Help {
+public:
+    static void show(i64 from, i64 to, i64 step) {
+        print(Seq::range(from, to, step).map((i64 x) => $"{x}").join(","));
+    }
+}
+
+i32 main(string[] args) {
+    Help::show(0, 10, 3);
+    print(Seq::range(1, 4).map((i64 x) => $"{x}").join(","));
+    i32 a = 2;
+    i32 b = 5;
+    print(Seq::range(a, b).map((i64 x) => $"{x}").join(","));   // engere Zahlen werden umgewandelt
+    Help::show(-2, 1, 1);
+
+    // leer
+    Help::show(3, 3, 1);
+    Help::show(5, 1, 1);
+    Help::show(0, 5, 0);
+    Help::show(0, 5, -1);
+    Help::show(5, 0, i64::MIN);
+
+    // am Ende von i64
+    Help::show(i64::MAX - 1, i64::MAX, 1);
+    Help::show(i64::MAX - 5, i64::MAX, 4);
+    Help::show(i64::MIN, i64::MAX, i64::MAX);
+    return 0;
+}

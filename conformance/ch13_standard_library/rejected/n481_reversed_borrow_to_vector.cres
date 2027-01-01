@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111, R-13.118
+// Aussage: R-13.111/ag
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// reversed merkt sich die Stelle in der Quelle; das Element bleibt ein Borrow.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2)];
+    Item[] a = items.seq().reversed().toVector();  // FEHLER
+    print($"{a.length}");
+    return 0;
+}

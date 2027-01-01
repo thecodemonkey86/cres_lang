@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118
+// Aussage: R-13.118/l
+// Erwartet: Ausgabe "e1\n~\n~\n~\nb1\n~\n~\n~\n~\n~\nf3\n~\n~\n~\n~\ntrue\n~\n~\n~\n0"; Exit-Code 0
+// Drei eigene Werte liegen in der Ablage. Nach `take(1)`, `break`, `first`, `any` und `take(0)` wird jeder genau einmal
+// freigegeben (`~`), die nicht erreichten mit der Ablage, also nach dem Element, das die Kette verlassen hat.
+
+class Noisy {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [2, 1, 3];
+    v.seq().map((i64 x) => new Noisy(x)).sortedBy((Noisy a) => a.n).take(1).forEach((Noisy a) => print($"e{a.n}"));
+    for (Noisy b : v.seq().map((i64 x) => new Noisy(x)).sortedBy((Noisy a) => a.n)) {
+        print($"b{b.n}");
+        break;
+    }
+    {
+        Noisy? f = v.seq().map((i64 x) => new Noisy(x)).reversed().first();
+        if (f != null) { print($"f{f.n}"); }
+    }
+    bool hit = v.seq().map((i64 x) => new Noisy(x)).sortedBy((Noisy a) => a.n).any((Noisy a) => a.n == 2);
+    print($"{hit}");
+    i64 c = v.seq().map((i64 x) => new Noisy(x)).reversed().take(0).count();
+    print(c.toString());
+    return 0;
+}

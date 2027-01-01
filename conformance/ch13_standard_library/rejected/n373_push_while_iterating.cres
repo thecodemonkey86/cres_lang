@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.10, R-5.10, R-13.32
+// Aussage: R-13.32/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Während der Schleife ist die Deque geliehen und lässt sich nicht ändern.
+
+using cres.collections.Deque;
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    d.pushBack(1);
+    for (i64 x : d) {
+        d.pushBack(x); // FEHLER
+    }
+    print($"{d.length()}");
+    return 0;
+}

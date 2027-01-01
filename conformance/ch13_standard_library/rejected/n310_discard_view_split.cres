@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.148
+// Aussage: R-13.148/o
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// split an einer Sicht ist nodiscard, anders als split an einem string (F-90): Die Zeile davor ist erlaubt.
+using cres.text.StringView;
+
+i32 main(string[] args) {
+    StringView v = new StringView("a,b");
+    discard "a,b".split(",");
+    discard v.split(",");  // FEHLER
+    return 0;
+}

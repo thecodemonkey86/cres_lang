@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100
+// Aussage: R-13.100/e
+// Erwartet: Ausgabe "3\n3"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// a und b halten zwei Objekte, dann dasselbe. Der Abschnitt sperrt sein Objekt lesend, bis addAll endet, und addAll
+// verlangt das Objekt des Empfängers frei (Kapitel 5, Sperren für Bereiche).
+
+class Row {
+public:
+    i64[] v = [1, 2];
+}
+
+i32 main(string[] args) {
+    shared Row a = new Row();
+    shared Row b = new Row();
+    a.v.addAll(b.v[0..1]);
+    print(a.v.length.toString());
+    b = a;
+    print(b.v.length.toString());
+    a.v.addAll(b.v[0..1]);
+    print(a.v.length.toString());
+    return 0;
+}

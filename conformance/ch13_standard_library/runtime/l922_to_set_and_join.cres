@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.18
+// Aussage: R-13.112/p, R-13.112/q
+// Erwartet: Ausgabe "3\n3,1,2\n0\n-0\nNaN\n1\n2\n[a, b]\n[a]\n[]\n[ab]\n[-]"; Exit-Code 0
+// `toSet` ohne `using`: Reihenfolge der Kette, von gleichen Elementen bleibt das erste (`-0.0` vor `0.0`, ein NaN,
+// der Schlüssel mit `tag` 1 vor dem gleichen mit 11). `join` setzt `sep` nur zwischen die Elemente.
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 tag;
+    constructor(i64 tag) { this.tag = tag; }
+    i64 hash() { return tag % 10; }
+    bool equals(Key other) { return tag % 10 == other.tag % 10; }
+}
+
+class Show {
+public:
+    static void joined(string[] s, string sep) {
+        string t = s.seq().join(sep);
+        print($"[{t}]");
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 3, 2, 1];
+    var s = v.seq().toSet();
+    print(s.length().toString());
+    print(s.seq().map((i64 x) => x.toString()).join(","));
+    i64[] e = [];
+    print(e.seq().toSet().length().toString());
+    f64[] z = [-0.0, 0.0, f64::NAN, f64::NAN];
+    for (f64 x : z.seq().toSet()) { print(x.toString()); }
+    i64[] tags = [1, 11, 2];
+    for (Key k : tags.seq().map((i64 x) => new Key(x)).toSet()) { print(k.tag.toString()); }
+
+    Show::joined(["a", "b"], ", ");
+    Show::joined(["a"], ", ");
+    Show::joined([], ", ");
+    Show::joined(["a", "b"], "");
+    Show::joined(["", ""], "-");
+    return 0;
+}

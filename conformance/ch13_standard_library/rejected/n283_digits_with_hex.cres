@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/i, R-13.115/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Stellenzahl gibt es nicht zusammen mit x.
+
+i32 main(string[] args) {
+    i32 n = 42;
+    print($"{n:.2x}");    // FEHLER
+    return 0;
+}

@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113, R-8.23
+// Aussage: R-13.113/i
+// Erwartet: Ausgabe "in 0 0"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Auch ein Teil einer Zerlegung mit dem Typ D sperrt sein geteiltes Objekt für den Durchlauf lesend.
+
+class Store {
+public:
+    i64 n = 0;
+    void add() mut { n++; }
+}
+
+i32 main(string[] args) {
+    shared Store a = new Store();
+    shared Store b = a;
+    shared Store[] v = [a];
+    for ((i64 i, Store x) : v.seq().enumerate()) {
+        print($"in {i} {x.n}");
+        b.add();
+        print("never");
+    }
+    return 0;
+}

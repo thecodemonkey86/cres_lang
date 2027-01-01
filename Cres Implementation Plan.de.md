@@ -175,7 +175,7 @@ Was ein Review findet, kommt in `reviews/findings.json`, mit der Phase, die es h
 | M67 | Tempo von `cresi` (geplant am 27.12.2026): Umwandlungen und Arithmetik aller Ganzzahltypen in Registern, rohe Plätze für Grundwerte in Objekten, Vektoren, Tupeln und `Map`-Einträgen (nach einer Probe), Konstruktoren in der Schleife statt in einem geschachtelten Lauf, eingebaute Methoden über Nummern statt über Namen; die Sprache ändert sich nicht | `bench/` in `cresi` höchstens das 0,6-Fache; kein gemessener Vorgang langsamer als in `cresc run` (Release-Build); alle Tests und Gegenproben ohne Abweichung; CI grün |
 | M68 | Übertragbarkeit und generische Belegungen absichern (geplant und umgesetzt am 31.12.2026): ein Referenzmodell zu R-16.7 bis R-16.10 in `fr-model/transfer`, die Entscheidungstabelle `combos.py --transfer`, Mutanten der Prüffunktionen in beiden Prüfern, eine Gegenlesung nur aus der Spezifikation; der feste Ablauf gilt auch für Korrekturen, mit `AGENTS.md` und einer Befundliste; die Sprache ändert sich nur durch entschiedene Fragen | 20.000 Zufallsprogramme je Art ohne falsche Annahme; die Tabelle ohne ungeklärte Abweichung; CRES-051 bis CRES-054 und CRES-065 an den alten Ständen ohne Hinweis gefunden; mindestens 90 % der Mutanten; CI grün |
 | M69 | Überladung und Typableitung absichern (geplant am 31.12.2026, umgesetzt am 1.1.2027): Aussagen zu R-4.44, R-7.16, R-7.17, R-7.28 und R-10.18, das Referenzmodell `fr-model/calls`, die Entscheidungstabelle `combos.py --calls`, die Invariante INV-10 (jeder angenommene Aufruf hat genau ein Ziel), Überladungen im Generator, Mutanten der Auflösung | die Tabelle ohne ungeklärte Abweichung in allen Laufzeiten; dasselbe Ziel in jeder Reihenfolge der Varianten und Argumente; CRES-016 und CRES-047 an den alten Ständen ohne Hinweis gefunden; mindestens 90 % der Mutanten; CI grün |
-| M70 | Verträge der Standardbibliothek (geplant am 31.12.2026): Kapitel 13 in vier Gruppen gelesen, in Aussagen zerlegt und mit unabhängigen Erwartungen an allen Rändern geprüft; jede mehrfach genannte Festlegung mit einer normativen Stelle; nach den ersten zwei Gruppen wird entschieden, ob die übrigen folgen | die Probe findet mindestens 12 von 17 bekannten Befunden; alle 68 Regeln der Gruppen (a) und (b) mit Aussagen und erfüllten Pflichten; alle Fragen entschieden; CI grün |
+| M70 | Verträge der Standardbibliothek (geplant am 31.12.2026, Gruppen (a) und (b) umgesetzt am 1.1.2027): Kapitel 13 in vier Gruppen gelesen, in Aussagen zerlegt und mit unabhängigen Erwartungen an allen Rändern geprüft; jede mehrfach genannte Festlegung mit einer normativen Stelle; nach den ersten zwei Gruppen wird entschieden, ob die übrigen folgen | die Probe findet mindestens 12 von 17 bekannten Befunden; alle 68 Regeln der Gruppen (a) und (b) mit Aussagen und erfüllten Pflichten; alle Fragen entschieden; CI grün |
 | M71 | Übertragbarkeit in Lean 4 (geplant am 31.12.2026): Belegungen mit `?`, Vererbung, Mixins und Schranken und R-16.7 als Relation, dazu eine ausführbare Prüfung als viertes Urteil; Korrektheit für jedes Programm, Vollständigkeit für geschlossene Typen, die nicht wachsen; nach M68 | fünf Sätze ohne `sorry`, nur mit Standardaxiomen; vier Gegenproben bewiesen; 10.000 Programme ohne ungeklärte Abweichung zwischen Lean, Modell und beiden Prüfern; die Beweise aus M56 und M57 unverändert; CI grün |
 
 Der Releasemodus entsteht aus dem C-Codegenerator (entschieden am 24.11.2026); seit M8 prüft `crescc test` die Konformität auch für ihn (R-14.7). Ein JIT für den Debugmodus ist zurückgestellt.
@@ -7497,6 +7497,48 @@ Ziele:
 | Python rundet oder zählt anders als Cres | die Abweichung gehört in die Beschreibung des Programms, nicht in eine Ausnahmeliste |
 
 Nicht in M70: neue Methoden; Mutanten der Bibliothek; die Bibliotheken außerhalb des Compilers (`creslib.http` und andere).
+
+**M70 umgesetzt, Gruppen (a) und (b) (1.1.2027).** Die 68 Regeln beider Gruppen sind in 899 Aussagen zerlegt, jede mit Tests oder mit einem Grund, warum es keinen gibt. Das Lesen und das Testen ergaben 85 Befunde: 38 Lücken und Widersprüche im Text, 11 Fehler der Umsetzung und der Werkzeuge und 36 Fragen, zu denen die Spezifikation nichts oder zweierlei sagt (F-76 bis F-111). Der Text ist berichtigt, zehn der elf Fehler sind behoben. Der elfte hängt an F-95. Bis zur Entscheidung der Fragen bleibt das heutige Verhalten.
+
+- **Probe.** Der lesende Kontext bekam die Regeln der 17 bekannten Befunde und ebenso viele andere in den alten Fassungen, ohne Hinweis. Er fand 15 der 17.
+- **Lesen.** Acht Leser haben je einen Teil der beiden Gruppen nur nach den Kapiteln beurteilt, mit den sieben Fragen aus Abschnitt 4 und der achten zu den Rändern. Von ihren 196 Meldungen sind nach der Zusammenfassung und nach Proben in allen Laufzeiten die oben genannten übrig.
+- **Fragen.** Jede steht mit dem Verhalten der drei Laufzeiten und einem Vorschlag im Katalog. 30 Vorschläge schreiben das heutige Verhalten in den Text. Sechs ändern es: F-82 (`{255:04x}` mit Nullen), F-94 (`sum()` beginnt mit 0), F-95 (`mut` vor einer Klasse ohne `MutIterable`), F-97 (`get("=C:")`), F-98 (leere Variable `TEMP`, fehlendes Arbeitsverzeichnis) und F-99 (Laufwerk nur `A` bis `Z`).
+- **Aussagen.** 175 der 899 nennen eine offene Frage. 30 haben keinen Test: acht beschreiben einen der sechs Vorschläge, der vom heutigen Verhalten abweicht, 22 kann kein Programm prüfen.
+- **Modell** (`fr-model/library/`). Es rechnet 250 Funktionen für Zahlen, Text, Formate und Kodierungen in Python nach, geschrieben nach dem Regeltext. `compare.py` erzeugt ein Programm in Cres, das dieselben Eingaben liest, und vergleicht jede Zeile.
+- **Fehler.** Gefunden vom Modell:
+  1. Die Laufzeiten benutzten drei Fassungen von Unicode (15, 15.1 und 16). Jetzt erzeugt `gen_unicode.js` alle Tabellen mit 16.0.
+  2. `equalsIgnoreCase` hielt deshalb andere Zeichen für gleich als Unicode 16.0.
+
+  Gefunden beim Lesen und beim Schreiben der Tests:
+  3. Die Schlüssel von `distinct`, `distinctBy`, `minBy` und `maxBy` lebten bis zum Ende des umgebenden Blocks statt bis zum Ende der Kette.
+  4. `for (T x : mut c)` mit einer Klasse ohne `MutIterable` nehmen beide Prüfer an, und jede Laufzeit endet mit einem internen Fehler (F-95, offen).
+  5. Setzte ein Programm unter Windows eine vorhandene Variable auf den leeren Text, schrieb `Env::vars` ihren Namen in `cresi` und nativ groß.
+  6. `crescc` endete mit einem internen Fehler bei `forEach` mit zerlegendem Parameter und einem Ausdruck ohne Wert.
+  7. `return print(x);` in einem Lambda mit abgeleitetem Ergebnistyp nahm `cresc` an.
+  8. Ein unbenutztes Ergebnis einer Kette meldete R-10.17 statt R-8.13.
+  9. `sum`, `min` und `max` über nullbaren Elementen gaben zwei Fehler für eine Ursache.
+  10. Ein Schlüssel von `thenBy` ohne `Comparable` wurde an `sortedBy` gemeldet.
+  11. `run_tests.py` lehnte einen Test mit einem Syntaxfehler in einem Platzhalter ab, weil es dessen Zeile für die der Datei hielt.
+- **Jede Festlegung an einer Stelle.** Der Katalog hat einen neuen Abschnitt 5 mit neun Festlegungen, ihrer normativen Regel und den Stellen, die auf sie verweisen. `spec_check.py` prüft in beiden Sprachen, dass jede dieser Stellen die Regel nennt.
+- **Tests.** 1.012 neue: 588 mit Ausgabe, 418 abgelehnte und 6 angenommene. Die Suite hat damit 4.330 Tests. Die Erwartung stand jeweils fest, bevor eine Ausgabe zu sehen war. Wich das Verhalten ab, ist der Fall einzeln geklärt: als Fehler, als Frage oder als ungenaue Aussage.
+- **CI.** Die Suite ist um 30 % größer. Die Konformitätstests laufen deshalb in zwei Teilen (`native` und `interpreter`), auch unter Ubuntu sind Werkzeuge und Bau-Cache getrennt, und die Sanitizer teilen Kapitel 13 mit `compare_c.py --part`. Das Modell läuft bei jedem Push.
+- **Gruppen (c) und (d).** Die Grenze für ihre Fortsetzung waren sieben Befunde. Mit 85 ist sie deutlich überschritten: Beide Gruppen sollen folgen, als eigener Auftrag und nach der Entscheidung der Fragen.
+
+Messung am 1.1.2027 (Windows, 24 Kerne):
+
+| Messung | Ziel | Ergebnis |
+|---|---|---|
+| (1) Probe | mindestens 12 von 17 | erreicht: 15 |
+| (2) Zerlegte Regeln in (a) und (b) | 68, jede mit Aussagen und erfüllten Pflichten | erreicht: 68 mit 899 Aussagen. Acht Aussagen warten mit ihren Tests auf F-82, F-94, F-95 und F-97 bis F-99 |
+| (3) Ränder | jeder zutreffende festgelegt und geprüft oder mit Grund ausgelassen | erreicht, soweit der Text etwas festlegt; die übrigen stehen als F-76 bis F-111 im Katalog |
+| (4) Nachrechnung in Python | jede reine Funktion aus (a), 10.000 Eingaben ohne Abweichung | erreicht: 250 Funktionen mit 2,5 Millionen Eingaben in `cresc`, `cresi` und nativ in beiden Modi, 0 Abweichungen |
+| (5) Fragen | alle entschieden, bevor die Umsetzung sich ändert | offen: 36 Fragen mit Vorschlag. An keiner von ihnen hat sich die Umsetzung geändert |
+| (6) Doppelte Festlegungen | jede eingetragene mit einer normativen Regel; beide Sprachfassungen gleich | erreicht: neun |
+| (7) CI | grün unter Ubuntu und Windows | folgt nach dem ersten Lauf |
+
+Geprüft außerdem: alle 4.330 Tests in `cresc`, `cresi` und nativ; der Fixpunkt vom neuen Startpunkt aus; `compare.py --cresc` und `compare_c.py` mit und ohne `--interp` ohne Unterschied; die Mutanten beider Prüfer, keiner überlebt ohne eingetragenen Grund; alle vier Referenzmodelle, `spec_check.py`, `run_tests.py`, `cargo test`, `check.py` für `fmt`, `cli` und `lsp`; je 300 Zufallsprogramme der Profile `default` und `forms` und 50 für Sammlungen, 0 Unterschiede.
+
+Abweichungen vom Entwurf: (1) Die Fragen sind gesammelt und nicht entschieden, wie bei M69; eine Entscheidung ergänzt danach die Kapitel und die Aussagen und ändert in sechs Fällen die Umsetzung. (2) Ein fester Ablauf von Aufrufen, den die Regeln nicht zusagen (Vergleiche beim Sortieren, Aufrufe von `hash`), steht in den Tests so, wie er heute ist: Solche Tests binden nur die Laufzeiten aneinander und sagen das in ihrem Kopf.
 
 ### M71. Übertragbarkeit in Lean 4: Belegungen und R-16.7, korrekt für jedes Programm und vollständig, wo die Prüfung nicht kürzt
 

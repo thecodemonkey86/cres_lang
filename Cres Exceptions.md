@@ -22,7 +22,7 @@ All decisions are final (see “Cres Design Decisions”, Sections 11 and 22). E
 
 | Kind | Trigger | Mode | Name in the message (V-9.1) |
 |---|---|---|---|
-| Index | an index or range outside the bounds (arrays, vectors, slices, strings) | both | `IndexError` |
+| Index | an index or range outside the bounds (arrays, vectors, slices, strings), a missing key with `at` (R-13.17, R-13.120) | both | `IndexError` |
 | Overflow | integer overflow, shift width outside the range | debug only (release: wraparound or modulo) | `OverflowError` |
 | Division | integer division or integer `%` by 0 (R-4.15) | both | `DivisionError` |
 | Conversion | `cast` outside the target range, NaN to an integer | debug only (release: truncation or saturation) | `CastError` |

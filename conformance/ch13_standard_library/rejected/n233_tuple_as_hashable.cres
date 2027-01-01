@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.34, R-13.8
+// Aussage: R-13.8/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Tupel genügt der Schranke Hashable, wird aber nicht in den Mixin-Typ umgewandelt.
+i32 main(string[] args) {
+    (i64, i64) t = (1, 2);
+    Hashable h = t;  // FEHLER
+    return 0;
+}

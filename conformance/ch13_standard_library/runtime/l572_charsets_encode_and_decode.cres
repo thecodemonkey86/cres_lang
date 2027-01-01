@@ -1,0 +1,100 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.143
+// Aussage: R-13.143/a, R-13.143/c, R-13.143/d, R-13.143/e, R-13.143/g, R-13.143/n
+// Erwartet: Ausgabe "Utf8 0\nUtf16Le 1\nUtf16Be 2\nLatin1 3\nWindows1252 4\nAscii 5\n[65 0 195 169 226 130 172 240 159 152 128 244 143 191 191]\n[65 0 0 0 233 0 172 32 61 216 0 222 255 219 255 223]\n[0 65 0 0 0 233 32 172 216 61 222 0 219 255 223 255]\ntrue\ntrue\n[65 233 8364 128512]\n[8364 128512]\n[8364 128512]\n[0 65 128 159 160 255]\n[0 65 128 159 160 255]\n[0 65 128 159 160 255]\n[0 65 127 160 233 255]\n[8364 8218 402 8222 8230 8224 8225 710]\n[8240 352 8249 338 381 8216 8217 8220]\n[8221 8226 8211 8212 732 8482 353 8250]\n[339 382 376]\n[0 65 126 127]\n[0 65 126 127]"; Exit-Code 0
+// Die Variante und dann ihre Nummer, danach Bytes und Codepunkte je Zeichensatz nach der Tabelle. Das switch ohne default
+// übersetzt nur, wenn Charset genau diese sechs Varianten hat (R-8.24). Die Werte zu Windows-1252 sind dessen Tabelle.
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.Utf16;
+
+class Bytes {
+public:
+    static byte[] of(ui8[] values) {
+        byte[] r = [];
+        for (ui8 u : values) {
+            r.push(cast<byte>(u));
+        }
+        return r;
+    }
+
+    // die Bytes dezimal, in Klammern
+    static string text(Slice<byte> data) {
+        string[] parts = [];
+        for (byte b : data) {
+            parts.push(b.toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+
+    static bool same(Slice<byte> a, Slice<byte> b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (i64 i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // die Codepunkte eines Texts
+    static string codes(string s) {
+        string[] parts = [];
+        for (char c : s) {
+            parts.push(cast<i32>(c).toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+
+    static string name(Charset c) {
+        string r = "";
+        switch (c) {
+            case Charset::Utf8: r = "Utf8";
+            case Charset::Utf16Le: r = "Utf16Le";
+            case Charset::Utf16Be: r = "Utf16Be";
+            case Charset::Latin1: r = "Latin1";
+            case Charset::Windows1252: r = "Windows1252";
+            case Charset::Ascii: r = "Ascii";
+        }
+        return $"{r} {cast<i32>(c)}";
+    }
+}
+
+i32 main(string[] args) {
+    print(Bytes::name(Charset::Utf8));   // → Utf8 0
+    print(Bytes::name(Charset::Utf16Le));   // → Utf16Le 1
+    print(Bytes::name(Charset::Utf16Be));   // → Utf16Be 2
+    print(Bytes::name(Charset::Latin1));   // → Latin1 3
+    print(Bytes::name(Charset::Windows1252));   // → Windows1252 4
+    print(Bytes::name(Charset::Ascii));   // → Ascii 5
+
+    // UTF-8 und UTF-16: jeder Text, auch \0 und U+10FFFF
+    string wide = "A\0é€\u{1F600}\u{10FFFF}";
+    print(Bytes::text(Charsets::encode(Charset::Utf8, wide)));   // → [65 0 195 169 226 130 172 240 159 152 128 244 143 191 191]
+    print(Bytes::text(Charsets::encode(Charset::Utf16Le, wide)));   // → [65 0 0 0 233 0 172 32 61 216 0 222 255 219 255 223]
+    print(Bytes::text(Charsets::encode(Charset::Utf16Be, wide)));   // → [0 65 0 0 0 233 32 172 216 61 222 0 219 255 223 255]
+    print(Bytes::same(Charsets::encode(Charset::Utf16Le, wide), Utf16::encode(wide, false)).toString());   // → true
+    print(Bytes::same(Charsets::encode(Charset::Utf16Be, wide), Utf16::encode(wide, true)).toString());   // → true
+    print(Bytes::codes(Charsets::decode(Charset::Utf8, Bytes::of([0x41, 0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80]))));   // → [65 233 8364 128512]
+    print(Bytes::codes(Charsets::decode(Charset::Utf16Le, Bytes::of([0xAC, 0x20, 0x3D, 0xD8, 0x00, 0xDE]))));   // → [8364 128512]
+    print(Bytes::codes(Charsets::decode(Charset::Utf16Be, Bytes::of([0x20, 0xAC, 0xD8, 0x3D, 0xDE, 0x00]))));   // → [8364 128512]
+
+    // Latin-1: Byte und Codepunkt sind gleich
+    print(Bytes::text(Charsets::encode(Charset::Latin1, "\0A\u0080\u009F\u00A0ÿ")));   // → [0 65 128 159 160 255]
+    print(Bytes::codes(Charsets::decode(Charset::Latin1, Bytes::of([0, 65, 0x80, 0x9F, 0xA0, 0xFF]))));   // → [0 65 128 159 160 255]
+
+    // Windows-1252
+    print(Bytes::text(Charsets::encode(Charset::Windows1252, "\0A€\u0178\u00A0ÿ")));   // → [0 65 128 159 160 255]
+    print(Bytes::codes(Charsets::decode(Charset::Windows1252, Bytes::of([0, 65, 0x7F, 0xA0, 0xE9, 0xFF]))));   // → [0 65 127 160 233 255]
+    print(Bytes::codes(Charsets::decode(Charset::Windows1252, Bytes::of([0x80, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88]))));   // → [8364 8218 402 8222 8230 8224 8225 710]
+    print(Bytes::codes(Charsets::decode(Charset::Windows1252, Bytes::of([0x89, 0x8A, 0x8B, 0x8C, 0x8E, 0x91, 0x92, 0x93]))));   // → [8240 352 8249 338 381 8216 8217 8220]
+    print(Bytes::codes(Charsets::decode(Charset::Windows1252, Bytes::of([0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B]))));   // → [8221 8226 8211 8212 732 8482 353 8250]
+    print(Bytes::codes(Charsets::decode(Charset::Windows1252, Bytes::of([0x9C, 0x9E, 0x9F]))));   // → [339 382 376]
+
+    // ASCII
+    print(Bytes::text(Charsets::encode(Charset::Ascii, "\0A~\u007F")));   // → [0 65 126 127]
+    print(Bytes::codes(Charsets::decode(Charset::Ascii, Bytes::of([0, 65, 126, 127]))));   // → [0 65 126 127]
+    return 0;
+}

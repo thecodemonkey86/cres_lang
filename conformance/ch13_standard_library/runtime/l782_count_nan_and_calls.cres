@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.38, R-13.7
+// Aussage: R-13.38/c, R-13.38/d
+// Erwartet: Ausgabe "0 2 2 1\n0 1\n0 1\na1=x2\nb2=x2\nc3=x2\nd2=x2\n2"; Exit-Code 0
+// Ein NaN kommt nie vor, auch nicht in einem Tupel, und -0.0 zählt als 0.0. equals läuft je Element einmal, in der
+// Reihenfolge der Stellen, mit dem Element als Empfänger.
+using cres.collections.Vectors;
+
+class Num {
+    import Equatable<Num>;
+public:
+    string id;
+    i64 k;
+
+    constructor(string id, i64 k) {
+        this.id = id;
+        this.k = k;
+    }
+
+    bool equals(Num o) {
+        print($"{id}{k}={o.id}{o.k}");
+        return k == o.k;
+    }
+}
+
+i32 main(string[] args) {
+    f64[] f = [0.0, f64::NAN, -0.0, 1.0, f64::NAN];
+    print($"{Vectors::count(f, f64::NAN)} {Vectors::count(f, 0.0)} {Vectors::count(f, -0.0)} {Vectors::count(f, 1.0)}");
+    f32 nan = f32::NAN;
+    f32 one = 1.0;
+    f32[] g = [nan, one];
+    print($"{Vectors::count(g, nan)} {Vectors::count(g, one)}");
+    (f64, i64)[] t = [(f64::NAN, 1), (2.0, 1)];
+    print($"{Vectors::count(t, t[0])} {Vectors::count(t, t[1])}");
+
+    Num[] v = [new Num("a", 1), new Num("b", 2), new Num("c", 3), new Num("d", 2)];
+    i64 n = Vectors::count(v, new Num("x", 2));
+    print($"{n}");
+    return 0;
+}

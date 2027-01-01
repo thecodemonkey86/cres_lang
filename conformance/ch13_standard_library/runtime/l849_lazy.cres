@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Aussage: R-13.110/a, R-13.110/c, R-13.110/v
+// Erwartet: Ausgabe "m1\nf1\nm2\nf2\ne2\nm3\nf3\nm4\nf4\ne4\ntake\nm1\ne1\nm2\ne2\nany\nm1\nm2\ntrue\nfirst\nm1\n1\nfind\nm1\nm2\nm3\n3\nnone\n0\nvalue\ng1\nr2\ng2\nr4"; Exit-Code 0
+// Jedes Element läuft durch die ganze Kette, bevor das nächste gelesen wird; nach take(2), any, first
+// und find wird nichts mehr gelesen. Ein Funktionswert läuft wie ein Lambda je Element einmal.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3, 4];
+    i64[] none = [];
+    v.seq()
+        .map((i64 x) => { print($"m{x}"); return x; })
+        .filter((i64 x) => { print($"f{x}"); return x % 2 == 0; })
+        .forEach((i64 x) => print($"e{x}"));
+
+    print("take");
+    v.seq().map((i64 x) => { print($"m{x}"); return x; }).take(2).forEach((i64 x) => print($"e{x}"));
+
+    print("any");
+    bool b = v.seq().map((i64 x) => { print($"m{x}"); return x; }).any((i64 x) => x == 2);
+    print($"{b}");
+
+    print("first");
+    i64? f = v.seq().map((i64 x) => { print($"m{x}"); return x; }).first();
+    print($"{f ?? -1}");
+
+    print("find");
+    i64? g = v.seq().map((i64 x) => { print($"m{x}"); return x; }).find((i64 x) => x > 2);
+    print($"{g ?? -1}");
+
+    print("none");
+    i64 n = none.seq().map((i64 x) => { print("never"); return x; }).count();
+    print($"{n}");
+
+    print("value");
+    Func<i64, i64> twice = own (i64 x) => { print($"g{x}"); return x * 2; };
+    v[..2].seq().map(twice).forEach((i64 x) => print($"r{x}"));
+    return 0;
+}

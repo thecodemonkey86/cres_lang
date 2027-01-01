@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.100
+// Aussage: R-13.100/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// addAll ist als mut-Methode deklariert, v ist nur lesend geliehen.
+
+class More {
+public:
+    static void of(i64[] v, i64[] w) {
+        v.addAll(w);  // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1];
+    i64[] w = [2];
+    More::of(v, w);
+    return 0;
+}

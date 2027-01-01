@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/k
+// Erwartet: Ausgabe "null"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Die Sicht hat 3 Zeichen: start 3 ist erlaubt, 4 ein IndexError, obwohl der Quelltext dort noch Zeichen hat.
+
+using cres.text.StringView;
+
+class Show {
+public:
+    static string pos(i64? p) {
+        return p == null ? "null" : p.toString();
+    }
+}
+
+i32 main(string[] args) {
+    StringView whole = new StringView("abcdef");
+    StringView view = whole.slice(0, 3);
+    print(Show::pos(view.indexOf("c", 3)));
+    print(Show::pos(view.indexOf("e", 4)));
+    return 0;
+}

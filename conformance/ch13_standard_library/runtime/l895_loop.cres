@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113
+// Aussage: R-13.113/a, R-13.113/e, R-13.113/h
+// Erwartet: Ausgabe "1\n2\n-\n6\n-\n1\n3\n-\n1\n2\n4\n5\n7\n8\n-\n1\n2\n4\n-\n1\n2\n9\n-\n7\n-\n0:5\n1:6\n-\n005\n116\n-\n5a1\n6b2\n-\n0=5\n1=6"; Exit-Code 0
+// for läuft je Element einmal, bei einer leeren Kette nie. continue und break gelten der ganzen Kette,
+// auch hinter flatMap und concat; ein Element mit mehreren Teilen wird in Namen zerlegt.
+
+class Help {
+public:
+    static i64 firstAbove(i64[] v, i64 limit) {
+        for (i64 x : v.seq().concat(v)) {
+            if (x > limit) { return x; }
+        }
+        return -1;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[] none = [];
+    i64[][] rows = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+    for (i64 x : v.seq()) { print($"{x}"); }
+    print("-");
+    // breiterer Typ der Variable
+    i32[] narrow = [3];
+    for (i64 x : narrow.seq().map((i32 n) => n * 2)) { print($"{x}"); }
+    for (i64 x : none.seq().map((i64 y) => y)) { print("never"); }
+    print("-");
+    for (i64 x : rows[0].seq()) {
+        if (x == 2) { continue; }
+        print($"{x}");
+    }
+    print("-");
+    // continue in der inneren Kette geht zum nächsten inneren Element
+    for (i64 x : rows.seq().flatMap((i64[] r) => r)) {
+        if (x % 3 == 0) { continue; }
+        print($"{x}");
+    }
+    print("-");
+    // break beendet auch die äußere
+    for (i64 x : rows.seq().flatMap((i64[] r) => r.seq().take(2))) {
+        if (x == 5) { break; }
+        print($"{x}");
+    }
+    print("-");
+    for (i64 x : v.seq().concat(rows[2].seq().skip(2)).concat(v)) {
+        print($"{x}");
+        if (x == 9) { break; }
+    }
+    print("-");
+    i64 found = Help::firstAbove(rows[2], 6);
+    print($"{found}");
+    print("-");
+
+    i64[] w = [5, 6];
+    string[] s = ["a", "b"];
+    for ((i64 i, i64 x) : w.seq().enumerate()) { print($"{i}:{x}"); }
+    print("-");
+    for ((i64 k, i64 i, i64 x) : w.seq().enumerate().enumerate()) { print($"{k}{i}{x}"); }
+    print("-");
+    for ((i64 x, string t, i64 y) : w.seq().zip(s).zip(v)) { print($"{x}{t}{y}"); }
+    print("-");
+    for ((var i, var x) : w.seq().enumerate()) { print($"{i}={x}"); }
+    return 0;
+}

@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.58
+// Aussage: R-13.58/k
+// Erwartet: Ausgabe "2 1 4 0\n4 8 0 1 4\n1 2\n2 3 1 5\n0 2\n2 1 5\n4 0 3\n1 1\n1 1\nok 1 ok 1"; Exit-Code 0
+// position ist die Stelle des ersten Zeichens, das nicht passt: ein fremdes Zeichen, ein = an falscher Stelle
+// oder Text hinter der Auffüllung; bei überzähligen Bits das Zeichen, das sie trägt, bei einer unvollständigen
+// letzten Gruppe text.length. Gezählt wird in Zeichen, und von mehreren Fehlern gilt die kleinste Stelle (F-76).
+using cres.encoding.Base64;
+using cres.encoding.EncodingException;
+
+class Where {
+public:
+    static string standard(string s) {
+        try {
+            return $"ok {Base64::decode(s).length}";
+        } catch (EncodingException e) {
+            return e.position.toString();
+        }
+    }
+    static string url(string s) {
+        try {
+            return $"ok {Base64::decodeUrl(s).length}";
+        } catch (EncodingException e) {
+            return e.position.toString();
+        }
+    }
+}
+
+i32 main(string[] args) {
+    // fremde Zeichen, auch Leerraum, - und ein Zeichen aus zwei Bytes
+    print(Where::standard("QU!D") + " " + Where::standard("Q-==") + " " + Where::standard("QUJD QUJD") + " " + Where::standard("éUJD"));
+    // überzähliges = und Text hinter der Auffüllung; = am Anfang und in der Mitte
+    print(Where::standard("QQ==QQ==") + " " + Where::standard("QUJDQQ==\n") + " " + Where::standard("====") + " "
+        + Where::standard("Q=Q=") + " " + Where::standard("QUJD="));
+    // gesetzte Restbits: das letzte Zeichen vor der Auffüllung
+    print(Where::standard("QR==") + " " + Where::standard("QUJ="));
+    // unvollständige letzte Gruppe: die Länge
+    print(Where::standard("QQ") + " " + Where::standard("QQ=") + " " + Where::standard("Q") + " " + Where::standard("QUJDQ"));
+    // mehrere Fehler
+    print(Where::standard("!Q!=") + " " + Where::standard("QQ!QR=="));
+
+    // dasselbe bei decodeUrl
+    print(Where::url("QU+D") + " " + Where::url("Q") + " " + Where::url("QUJDQ"));
+    print(Where::url("QUJD=") + " " + Where::url("=") + " " + Where::url("QQ="));
+    print(Where::url("QR") + " " + Where::url("QR=="));
+    print(Where::url("Q/+") + " " + Where::url("Q=Q"));
+    print(Where::standard("QQ==") + " " + Where::url("QQ"));
+    return 0;
+}

@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.108
+// Aussage: R-13.108/a, R-13.108/b
+// Erwartet: Ausgabe "0 -1 42 -9223372036854775808 9223372036854775807\n-5 200 4294967295\n2 -0 0.1 -2.5 100000000000000000000000\nNaN Infinity -Infinity\n0.10000000149011612 0.1\ntrue true true"; Exit-Code 0
+// Der Text ist der von toString() (R-13.11). Ein f32 mit dem Wert 0.1 ist nach der Umwandlung in f64 ein anderer als 0.1,
+// und sein Text hat deshalb mehr Ziffern. Die letzte Zeile vergleicht Werte mit sehr langem Text.
+
+using cres.text.StringBuilder;
+
+class Show {
+public:
+    static string ints(Slice<i64> v) {
+        StringBuilder b = new StringBuilder();
+        for (i64 n : v) {
+            if (!b.isEmpty()) {
+                b.append(" ");
+            }
+            b.appendInt(n);
+        }
+        return b.toString();
+    }
+    static string floats(Slice<f64> v) {
+        StringBuilder b = new StringBuilder();
+        for (f64 x : v) {
+            if (!b.isEmpty()) {
+                b.append(" ");
+            }
+            b.appendFloat(x);
+        }
+        return b.toString();
+    }
+    static string equal(f64 x) {
+        StringBuilder b = new StringBuilder();
+        b.appendFloat(x);
+        return (b.toString() == x.toString()).toString();
+    }
+}
+
+i32 main(string[] args) {
+    i64[] n = [0, -1, 42, i64::MIN, i64::MAX];
+    print(Show::ints(n));
+    i8 a = -5;
+    ui8 b = 200;
+    ui32 c = 4294967295;
+    StringBuilder mixed = new StringBuilder();
+    mixed.appendInt(a);
+    mixed.append(" ");
+    mixed.appendInt(b);
+    mixed.append(" ");
+    mixed.appendInt(c);
+    print(mixed.toString());
+    f64[] x = [2.0, -0.0, 0.1, -2.5, 1.0e23];
+    print(Show::floats(x));
+    f64[] special = [f64::NAN, f64::INFINITY, f64::NEGATIVE_INFINITY];
+    print(Show::floats(special));
+    f32 tenth = 0.1;
+    StringBuilder t = new StringBuilder();
+    t.appendFloat(tenth);
+    print(t.toString() + " " + tenth.toString());
+    print(Show::equal(5.0e-324) + " " + Show::equal(f64::MAX) + " " + Show::equal(1.0 / 3.0));
+    return 0;
+}

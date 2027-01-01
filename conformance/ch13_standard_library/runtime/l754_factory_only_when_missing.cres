@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.33, R-13.17
+// Aussage: R-13.33/a, R-13.33/b, R-13.33/c
+// Erwartet: Ausgabe "z=0 a=16 b=20 20 0 calls 2\ng2 h1 end\ntrue calls 2\n1 1 1"; Exit-Code 0
+// Die Factory läuft nur, wenn der Schlüssel fehlt, und dann einmal; der neue Eintrag steht am Ende. Der Borrow ist
+// veränderbar: gebunden, als mut-Argument und als Empfänger von push. Ein vorhandener Wert null fehlt nicht, und
+// NaN ist ein Schlüssel.
+
+using cres.collections.Map;
+
+class Change {
+public:
+    static void inc(mut i64 n) { n += 1; }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("z", 0);
+    i64 calls = 0;
+    {
+        ref mut i64 n = mut m.getOrPut("a", () => { calls++; return 10; });
+        n += 5;
+    }
+    Change::inc(mut m.getOrPut("a", () => { calls++; return 99; }));
+    i64 b = m.getOrPut("b", () => { calls++; return 20; });
+    i64 z = m.getOrPut("z", () => { calls++; return 99; });
+    string s = "";
+    for ((string k, i64 v) : m) { s += $"{k}={v} "; }
+    print($"{s}{b} {z} calls {calls}");
+
+    Map<string, i64[]> groups = new Map<string, i64[]>();
+    groups.getOrPut("g", () => []).push(1);
+    groups.getOrPut("g", () => []).push(2);
+    groups.getOrPut("h", () => []).push(3);
+    string t = "";
+    for ((string k, i64[] v) : groups) { t += $"{k}{v.length} "; }
+    print(t + "end");
+
+    Map<string, i64?> maybe = new Map<string, i64?>();
+    maybe.put("n", null);
+    i64? kept = maybe.getOrPut("n", () => { calls++; return 1; });
+    print($"{kept == null} calls {calls}");
+
+    Map<f64, i64> floats = new Map<f64, i64>();
+    i64 x = floats.getOrPut(f64::NAN, () => 1);
+    i64 y = floats.getOrPut(f64::NAN, () => 2);
+    print($"{x} {y} {floats.length()}");
+    return 0;
+}

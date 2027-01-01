@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120
+// Aussage: R-13.120/b, R-13.120/d, R-13.120/e, R-13.120/m, R-13.120/n, R-13.120/o, R-13.120/p
+// Erwartet: Ausgabe "1a 3c 5e 9i\n1a 3c 5e 9i\n4 false true false\nc -\n1 9\n3 5 -1\n5 5 1 -1\n3 -1\n9 1 -1\n1a 9i\n3 5 2\ntrue true true true\ntrue true true true\n0 true false -"; Exit-Code 0
+// Eingefügt als 5 1 9 3, durchlaufen nach Schlüsseln. -1 und - stehen für null: kein Schlüssel auf dieser Seite.
+// Nach popFirst und popLast bleiben 3 und 5; eine leere Map liefert überall null.
+using cres.collections.Entry;
+using cres.collections.SortedMap;
+
+i32 main(string[] args) {
+    SortedMap<i64, string> m = new SortedMap<i64, string>();
+    m.put(5, "e");
+    m.put(1, "a");
+    m.put(9, "i");
+    m.put(3, "c");
+
+    string line = "";
+    for (Entry<i64, string> e : m) {
+        line += $"{e.key}{e.value} ";
+    }
+    print(line.trim());
+    line = "";
+    for ((i64 k, string v) : m) {
+        line += $"{k}{v} ";
+    }
+    print(line.trim());
+    print($"{m.length()} {m.isEmpty()} {m.contains(3)} {m.contains(4)}");
+    string three = m.get(3) ?? "-";
+    string four = m.get(4) ?? "-";
+    print($"{three} {four}");
+
+    print($"{m.first()?.key ?? 0} {m.last()?.key ?? 0}");
+    print($"{m.floor(4)?.key ?? -1} {m.floor(5)?.key ?? -1} {m.floor(0)?.key ?? -1}");
+    print($"{m.ceiling(4)?.key ?? -1} {m.ceiling(5)?.key ?? -1} {m.ceiling(0)?.key ?? -1} {m.ceiling(10)?.key ?? -1}");
+    print($"{m.lower(5)?.key ?? -1} {m.lower(1)?.key ?? -1}");
+    print($"{m.higher(5)?.key ?? -1} {m.higher(0)?.key ?? -1} {m.higher(9)?.key ?? -1}");
+
+    Entry<i64, string>? a = m.popFirst();
+    Entry<i64, string>? b = m.popLast();
+    if (a != null && b != null) {
+        print($"{a.key}{a.value} {b.key}{b.value}");
+    }
+    print($"{m.first()?.key ?? 0} {m.last()?.key ?? 0} {m.length()}");
+
+    SortedMap<i64, string> none = new SortedMap<i64, string>();
+    bool noFirst = none.popFirst() == null;
+    bool noLast = none.popLast() == null;
+    print($"{none.first() == null} {none.last() == null} {noFirst} {noLast}");
+    print($"{none.floor(1) == null} {none.ceiling(1) == null} {none.lower(1) == null} {none.higher(1) == null}");
+    string missing = none.get(1) ?? "-";
+    print($"{none.length()} {none.isEmpty()} {none.contains(1)} {missing}");
+    return 0;
+}

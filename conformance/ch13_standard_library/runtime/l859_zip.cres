@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Aussage: R-13.110/ag
+// Erwartet: Ausgabe "l1\nr10\ne1+10\nl2\nr20\ne2+20\nl1\nr10\ne1+10\nl2\nl1\nr10\ne1+10\nl2\nr20\nl1\ne1\nfree 1\nfree 2\nend"; Exit-Code 0
+// Je linkes Element wird ein rechtes gelesen. Endet links, wird rechts nicht mehr gelesen; endet rechts,
+// auch durch takeWhile oder take(0), wird das schon gelesene linke Element verworfen und freigegeben.
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 2, 3];
+    i64[] b = [10, 20, 30];
+    // links kürzer
+    a[..2].seq().map((i64 x) => { print($"l{x}"); return x; })
+        .zip(b.seq().map((i64 y) => { print($"r{y}"); return y; }))
+        .forEach((i64 x, i64 y) => print($"e{x}+{y}"));
+
+    // rechts kürzer
+    a.seq().map((i64 x) => { print($"l{x}"); return x; })
+        .zip(b[..1].seq().map((i64 y) => { print($"r{y}"); return y; }))
+        .forEach((i64 x, i64 y) => print($"e{x}+{y}"));
+
+    // rechts endet mit dem ersten Element, für das takeWhile falsch ist
+    a.seq().map((i64 x) => { print($"l{x}"); return x; })
+        .zip(b.seq().map((i64 y) => { print($"r{y}"); return y; }).takeWhile((i64 y) => y < 15))
+        .forEach((i64 x, i64 y) => print($"e{x}+{y}"));
+
+    // rechts leer
+    a.seq().map((i64 x) => { print($"l{x}"); return x; })
+        .zip(b.seq().take(0))
+        .forEach((i64 x, i64 y) => print($"e{x}+{y}"));
+
+    // das verworfene Element wird freigegeben
+    a.seq().map((i64 x) => new Box(x)).zip(b[..1]).forEach((Box x, i64 y) => print($"e{x.n}"));
+    print("end");
+    return 0;
+}

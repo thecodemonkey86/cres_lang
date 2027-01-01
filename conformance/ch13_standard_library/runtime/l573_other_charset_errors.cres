@@ -1,0 +1,96 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.143
+// Aussage: R-13.143/d, R-13.143/f, R-13.143/g, R-13.143/h, R-13.143/i, R-13.143/k
+// Erwartet: Ausgabe "256\n251\n128\n256\n232\n128\nStelle 1\nStelle 0\nStelle 2\nStelle 0\nStelle 0\nStelle 1\nStelle 0\nStelle 2\nStelle 0\nStelle 2\nStelle 0\nfalse\nfalse\nStelle 1\nStelle 0\nStelle 2\nStelle 2\nStelle 2\nStelle 0\nStelle 1\nStelle 0"; Exit-Code 0
+// decode nennt die Stelle des ersten betroffenen Bytes, encode die des Zeichens, gezählt in Zeichen: In „é€“ ist das € das Zeichen
+// 1, obwohl é in UTF-8 zwei Bytes hat. Windows-1252 kennt 251 Bytes und keines der 32 Zeichen U+0080 bis U+009F.
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.EncodingException;
+
+class Strict {
+public:
+    static string decode(Charset charset, ui8[] values) {
+        byte[] data = [];
+        for (ui8 u : values) {
+            data.push(cast<byte>(u));
+        }
+        try {
+            string s = Charsets::decode(charset, data);
+            return $"{s.length} Zeichen";
+        } catch (EncodingException e) {
+            return $"Stelle {e.position}";
+        }
+    }
+
+    static string encode(Charset charset, string s) {
+        try {
+            byte[] data = Charsets::encode(charset, s);
+            return $"{data.length} Bytes";
+        } catch (EncodingException e) {
+            return $"Stelle {e.position}";
+        }
+    }
+
+    // wie viele der 256 Bytes decode annimmt
+    static i64 accepted(Charset charset) {
+        i64 n = 0;
+        for (i64 i = 0; i < 256; i++) {
+            ui8[] one = [cast<ui8>(i)];
+            if (Strict::decode(charset, one) == "1 Zeichen") {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    // wie viele der Zeichen U+0000 bis U+01FF encode annimmt
+    static i64 representable(Charset charset) {
+        i64 n = 0;
+        for (i32 i = 0; i < 512; i++) {
+            if (Strict::encode(charset, cast<char>(i).toString()) == "1 Bytes") {
+                n++;
+            }
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    print(Strict::accepted(Charset::Latin1).toString());   // → 256
+    print(Strict::accepted(Charset::Windows1252).toString());   // → 251
+    print(Strict::accepted(Charset::Ascii).toString());   // → 128
+
+    // U+0000 bis U+01FF: bei Windows-1252 224 wie Latin-1 und U+0152, 0153, 0160, 0161, 0178, 017D, 017E, 0192
+    print(Strict::representable(Charset::Latin1).toString());   // → 256
+    print(Strict::representable(Charset::Windows1252).toString());   // → 232
+    print(Strict::representable(Charset::Ascii).toString());   // → 128
+
+    // Bytes, die nichts bedeuten
+    print(Strict::decode(Charset::Windows1252, [0x41, 0x81]));   // → Stelle 1
+    print(Strict::decode(Charset::Windows1252, [0x8D]));   // → Stelle 0
+    print(Strict::decode(Charset::Windows1252, [0x80, 0x80, 0x8F]));   // → Stelle 2
+    print(Strict::decode(Charset::Windows1252, [0x90]));   // → Stelle 0
+    print(Strict::decode(Charset::Windows1252, [0x9D, 0x41]));   // → Stelle 0
+    print(Strict::decode(Charset::Ascii, [0x41, 0x80]));   // → Stelle 1
+    print(Strict::decode(Charset::Ascii, [0xFF, 0x41, 0xFF]));   // → Stelle 0
+
+    // UTF-16: Surrogat ohne Partner, ungerade Zahl von Bytes hinter einem Fehler
+    print(Strict::decode(Charset::Utf16Be, [0, 0x41, 0xDC, 0]));   // → Stelle 2
+    print(Strict::decode(Charset::Utf16Be, [0xD8, 0]));   // → Stelle 0
+    print(Strict::decode(Charset::Utf16Le, [0x41, 0, 0, 0xD8, 0x42, 0]));   // → Stelle 2
+    print(Strict::decode(Charset::Utf16Be, [0xDC, 0, 0x41]));   // → Stelle 0
+    print((Strict::decode(Charset::Utf16Be, [0, 0x41, 0]) == "1 Zeichen").toString());   // → false
+    print((Strict::decode(Charset::Utf16Le, [0x41]) == "1 Zeichen").toString());   // → false
+
+    // nicht darstellbare Zeichen
+    print(Strict::encode(Charset::Latin1, "é€"));   // → Stelle 1
+    print(Strict::encode(Charset::Latin1, "\u0100"));   // → Stelle 0
+    print(Strict::encode(Charset::Latin1, "aé\u{1F600}b"));   // → Stelle 2
+    print(Strict::encode(Charset::Ascii, "ab\u0080"));   // → Stelle 2
+    print(Strict::encode(Charset::Windows1252, "€€\u0080"));   // → Stelle 2
+    print(Strict::encode(Charset::Windows1252, "\u0081"));   // → Stelle 0
+    print(Strict::encode(Charset::Windows1252, "a\u009F"));   // → Stelle 1
+    print(Strict::encode(Charset::Windows1252, "漢"));   // → Stelle 0
+    return 0;
+}

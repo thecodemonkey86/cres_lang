@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15, R-13.115
+// Aussage: R-13.15/a
+// Erwartet: Ausgabe "[   ab][ab   ]\n[  ][  ]\n[ab][ab][abc][abc]\n[ab][ab][ab][ab]\n[][]\n[ ä😀][ä😀 ]\n3 2 5000"; Exit-Code 0
+// padLeft füllt links, padRight rechts mit Leerzeichen auf width Zeichen auf; gezählt werden Zeichen, nicht Bytes.
+// Ein Text, der schon so lang ist, bleibt unverändert, auch bei 0 und bei negativem width.
+
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    print("[" + Fmt::padLeft("ab", 5) + "][" + Fmt::padRight("ab", 5) + "]");
+    print("[" + Fmt::padLeft("", 2) + "][" + Fmt::padRight("", 2) + "]");
+    print("[" + Fmt::padLeft("ab", 2) + "][" + Fmt::padRight("ab", 2) + "][" + Fmt::padLeft("abc", 2) + "][" + Fmt::padRight("abc", 2) + "]");
+    print("[" + Fmt::padLeft("ab", 0) + "][" + Fmt::padRight("ab", 0) + "][" + Fmt::padLeft("ab", -3) + "][" + Fmt::padRight("ab", -3) + "]");
+    print("[" + Fmt::padLeft("", 0) + "][" + Fmt::padRight("", -1) + "]");
+    print("[" + Fmt::padLeft("ä\u{1F600}", 3) + "][" + Fmt::padRight("ä\u{1F600}", 3) + "]");
+    print($"{Fmt::padLeft("e\u{301}", 3).length} {Fmt::padLeft("e\u{301}", 2).length} {Fmt::padLeft("x", 5000).length}");
+    return 0;
+}

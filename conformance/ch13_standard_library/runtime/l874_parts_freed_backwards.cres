@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.116
+// Aussage: R-13.111/al
+// Erwartet: Ausgabe "e1-5\nfree 5\nfree 1\nthree\ne1-5-7\nfree 7\nfree 5\nfree 1\nfilter\nfree 5\nfree 1\ne2-6\nfree 6\nfree 2\nfor\ne1-5\nfree 5\nfree 1\nend"; Exit-Code 0
+// Mehrere eigene Teile eines Elements enden am Ende des Durchlaufs rückwärts, der letzte Teil zuerst: nach forEach,
+// nach einem filter, der das Element verwirft, und in der Schleife.
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+i32 main(string[] args) {
+    Seq::range(1, 2).map((i64 x) => new Box(x)).zip(Seq::range(5, 6).map((i64 x) => new Box(x)))
+        .forEach((Box a, Box b) => print($"e{a.n}-{b.n}"));
+    print("three");
+    Seq::range(1, 2).map((i64 x) => new Box(x)).zip(Seq::range(5, 6).map((i64 x) => new Box(x)))
+        .zip(Seq::range(7, 8).map((i64 x) => new Box(x)))
+        .forEach((Box a, Box b, Box c) => print($"e{a.n}-{b.n}-{c.n}"));
+    print("filter");
+    Seq::range(1, 3).map((i64 x) => new Box(x)).zip(Seq::range(5, 7).map((i64 x) => new Box(x)))
+        .filter((Box a, Box b) => a.n > 1)
+        .forEach((Box a, Box b) => print($"e{a.n}-{b.n}"));
+    print("for");
+    for ((Box a, Box b) : Seq::range(1, 2).map((i64 x) => new Box(x)).zip(Seq::range(5, 6).map((i64 x) => new Box(x)))) {
+        print($"e{a.n}-{b.n}");
+    }
+    print("end");
+    return 0;
+}

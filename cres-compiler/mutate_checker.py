@@ -109,7 +109,9 @@ TARGETS = {
                   # F-57 to F-70: nullable values, where clauses, what an argument names, choices of numbers
                   "rank_left", "weak_nullable", "where_fails", "named_by", "number_choice", "widest_number",
                   # F-71 to F-75: numbers in tuple literals, ?? (R-6.18)
-                  "widest_named", "coalesce"],
+                  "widest_named", "coalesce",
+                  # M70, R-13.112: the operands of sum, min and max that are already reported
+                  "unfit_operands"],
         # was kopierbar ist (R-7.11)
         "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]},
                  {"file": "cresc/crates/cres-sema/src/defs.rs",
@@ -156,7 +158,10 @@ TARGETS = {
                   "checkWhere",
                   "rankLeft", "weakNullable", "whereFails", "whereHolds", "namedBy", "numberChoice",
                   # F-71 to F-75: numbers in tuple literals, ?? (R-6.18)
-                  "widestNamed", "coalesce"],
+                  "widestNamed", "coalesce",
+                  # M70, R-13.112: the operands of sum, min and max that are already reported; R-8.26: return in a
+                  # lambda
+                  "unfitOperands", "returnStmt"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",

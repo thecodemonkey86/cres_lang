@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-9.11
+// Aussage: R-13.118/o
+// Erwartet: Ausgabe "~\n~\n~\ncaught key\n~\n~\ncaught then\n~\n~\n~\ncaught cmp\n~\n~\n~\ncaught compareTo"; Exit-Code 0
+// Eine Ausnahme im Schlüssel, in `cmp` oder in `compareTo` gibt alle schon entstandenen Elemente genau einmal frei (`~`), bevor
+// `catch` läuft; `late` erscheint nie, denn kein Element erreicht die Stufe dahinter.
+
+class Noisy {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~"); }
+}
+
+class Bad {
+    import Comparable<Bad>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    bool equals(Bad other) { return n == other.n; }
+    i32 compareTo(Bad other) { throw new Exception("compareTo"); }
+}
+
+class Show {
+public:
+    static i64 key(i64 n, i64 bad, string text) {
+        if (n == bad) { throw new Exception(text); }
+        return n;
+    }
+    static i32 cmp(i64 a, i64 b) { throw new Exception("cmp"); }
+    static i64 late(i64 n) { print("late"); return n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    try {
+        print(v.seq().map((i64 x) => new Noisy(x)).sortedBy((Noisy a) => Show::key(a.n, 3, "key"))
+            .map((Noisy a) => Show::late(a.n)).sum().toString());
+    } catch (Exception e) { print($"caught {e.message}"); }
+    try {
+        print(v.seq().map((i64 x) => new Noisy(x)).sortedBy((Noisy a) => a.n).thenBy((Noisy a) => Show::key(a.n, 2, "then"))
+            .map((Noisy a) => Show::late(a.n)).sum().toString());
+    } catch (Exception e) { print($"caught {e.message}"); }
+    try {
+        print(v.seq().map((i64 x) => new Noisy(x)).sortedWith((Noisy a, Noisy b) => Show::cmp(a.n, b.n))
+            .map((Noisy a) => Show::late(a.n)).sum().toString());
+    } catch (Exception e) { print($"caught {e.message}"); }
+    try {
+        print(v.seq().map((i64 x) => new Noisy(x)).sortedBy((Noisy a) => new Bad(a.n))
+            .map((Noisy a) => Show::late(a.n)).sum().toString());
+    } catch (Exception e) { print($"caught {e.message}"); }
+    return 0;
+}

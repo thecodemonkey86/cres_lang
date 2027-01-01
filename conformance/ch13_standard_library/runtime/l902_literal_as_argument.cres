@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.114, R-4.32
+// Aussage: R-13.114/e
+// Erwartet: Ausgabe "1,2,3\n4,5,6\na,b\n0.5,1.5\n4,0"; Exit-Code 0
+// Die linke Seite gibt einem Array-Literal keinen Elementtyp vor: [2, 3] ist ein i32[], [n, 6] mit einem i64 n ein
+// i64[]. Beides passt, wenn die linke Seite denselben Elementtyp hat.
+
+i32 main(string[] args) {
+    i32[] w = [1];
+    print(w.seq().concat([2, 3]).map((i32 x) => $"{x}").join(","));
+    i64[] v = [4];
+    i64 n = 5;
+    print(v.seq().concat([n, 6]).map((i64 x) => $"{x}").join(","));
+    string[] s = ["a"];
+    print(s.seq().concat(["b"]).join(","));
+    f64[] f = [0.5];
+    print(f.seq().concat([1.5]).map((f64 x) => $"{x}").join(","));
+    print(v.seq().flatMap((i64 x) => [x, 0]).map((i64 x) => $"{x}").join(","));
+    return 0;
+}

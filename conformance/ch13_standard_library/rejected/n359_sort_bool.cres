@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.16, R-7.26, R-13.7
+// Aussage: R-13.16/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// sort verlangt Comparable; bool erfüllt es nicht (R-13.7).
+
+i32 main(string[] args) {
+    bool[] v = [true, false];
+    v.sort(); // FEHLER
+    print($"{v.length}");
+    return 0;
+}

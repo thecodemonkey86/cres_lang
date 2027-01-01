@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.98
+// Aussage: R-13.98/u
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// StringBuilder.isEmpty() ist nodiscard, string.isEmpty() ist es nicht (F-90).
+
+using cres.text.StringBuilder;
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    string s = "";
+    discard s.isEmpty();
+    discard b.isEmpty();  // FEHLER
+    return 0;
+}

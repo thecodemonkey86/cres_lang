@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.116
+// Aussage: R-13.116/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Name eines Teils ist nur lesbar, auch bei dem eigenen Wert aus `enumerate`.
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    w.seq().enumerate().forEach((i64 i, string s) => {
+        i = 5;      // FEHLER
+        print(s);
+    });
+    return 0;
+}

@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113, R-8.23
+// Aussage: R-13.113/i
+// Erwartet: Ausgabe "in 0"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Ein Name vom Typ D über einem Element vom Typ shared D sperrt das Objekt für den Durchlauf lesend;
+// es über den zweiten Verweis zu ändern ist ein Programmfehler.
+
+class Store {
+public:
+    i64 n = 0;
+    void add() mut { n++; }
+}
+
+i32 main(string[] args) {
+    shared Store a = new Store();
+    shared Store b = a;
+    shared Store[] v = [a];
+    for (Store x : v.seq()) {
+        print($"in {x.n}");
+        b.add();
+        print("never");
+    }
+    return 0;
+}

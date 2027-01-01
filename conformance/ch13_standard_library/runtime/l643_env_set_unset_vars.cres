@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/h, R-13.103/i, R-13.103/j
+// Erwartet: Ausgabe "fehlt\neins\nzwei\nCRES_PROBE=p CRES_PROBE_A=zwei CRES_PROBE_B=b\nfehlt false\n2"; Exit-Code 0
+// Gesetzt wird in anderer Reihenfolge als der von vars(). CRES_PROBE ist ein Anfangsstück der beiden anderen Namen
+// und steht deshalb davor. Eine fehlende Variable zu entfernen ist erlaubt.
+
+using cres.collections.Map;
+using cres.env.Env;
+
+class Show {
+public:
+    // die Variablen dieses Tests in der Reihenfolge von vars()
+    static string probes() {
+        string r = "";
+        Map<string, string> all = Env::vars();
+        for ((string name, string value) : all) {
+            if (name.startsWith("CRES_PROBE")) {
+                r = (r == "" ? "" : r + " ") + name + "=" + value;
+            }
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    Env::unset("CRES_PROBE_A");
+    print(Env::get("CRES_PROBE_A") ?? "fehlt");
+    Env::set("CRES_PROBE_B", "b");
+    Env::set("CRES_PROBE_A", "eins");
+    Env::set("CRES_PROBE", "p");
+    print(Env::get("CRES_PROBE_A") ?? "fehlt");
+    Env::set("CRES_PROBE_A", "zwei");
+    print(Env::get("CRES_PROBE_A") ?? "fehlt");
+    print(Show::probes());
+    Env::unset("CRES_PROBE_A");
+    Map<string, string> all = Env::vars();
+    print((Env::get("CRES_PROBE_A") ?? "fehlt") + " " + all.contains("CRES_PROBE_A").toString());
+    i64 count = 0;
+    for ((string name, string value) : all) {
+        if (name.startsWith("CRES_PROBE")) {
+            count++;
+        }
+    }
+    print(count.toString());
+    return 0;
+}

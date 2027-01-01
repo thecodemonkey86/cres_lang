@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.99
+// Aussage: R-13.99/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// append nimmt own T[]; b ist nach dem Aufruf verschoben.
+
+i32 main(string[] args) {
+    i64[] a = [1];
+    i64[] b = [2];
+    a.append(b);
+    print(b.length.toString());  // FEHLER
+    return 0;
+}

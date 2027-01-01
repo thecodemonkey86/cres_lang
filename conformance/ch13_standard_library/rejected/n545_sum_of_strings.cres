@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112
+// Aussage: R-13.112/ad
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `sum` verlangt Zahlen.
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    var s = w.seq().sum();      // FEHLER
+    return 0;
+}

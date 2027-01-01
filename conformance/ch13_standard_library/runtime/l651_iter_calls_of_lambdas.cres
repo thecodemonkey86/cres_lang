@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104, R-13.16
+// Aussage: R-13.104/p
+// Erwartet: Ausgabe "minBy 3 1 2 5 4 = 1\nmaxBy 3 1 2 5 4 = 5\ngroupBy 3 1 2 5 4 = 2\ntakeWhile 3 1 2 5 = 3\nskipWhile 3 1 2 5 = 2\ntakeWhile 3 1 2 5 4 = 5\nsortedBy 3-1 2-5 1-2 3-2 3-5 1-4 2-4 3-4 5-4 = 1\nsortBy 3-1 2-5 1-2 3-2 3-5 1-4 2-4 3-4 5-4 = 1"; Exit-Code 0
+// key läuft einmal je Element in der Reihenfolge der Quelle. p läuft nach dem ersten false, hier an der 5, nicht mehr;
+// die Gegenprobe ohne false läuft ganz durch. sortedBy vergleicht dieselben Paare in derselben Folge wie sortBy.
+
+using cres.iter.Iter;
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2, 5, 4];
+    string trace = "";
+    i64? low = Iter::minBy(v, (i64 n) => { trace += $"{n} "; return n; });
+    print($"minBy {trace}= {low ?? -1}");
+    trace = "";
+    i64? high = Iter::maxBy(v, (i64 n) => { trace += $"{n} "; return n; });
+    print($"maxBy {trace}= {high ?? -1}");
+    trace = "";
+    Map<i64, shared i64[]> groups = Iter::groupBy(v, (i64 n) => { trace += $"{n} "; return n % 2; });
+    print($"groupBy {trace}= {groups.length()}");
+    trace = "";
+    shared i64[] first = Iter::takeWhile(v, (i64 n) => { trace += $"{n} "; return n < 4; });
+    print($"takeWhile {trace}= {first.length}");
+    trace = "";
+    shared i64[] rest = Iter::skipWhile(v, (i64 n) => { trace += $"{n} "; return n < 4; });
+    print($"skipWhile {trace}= {rest.length}");
+    trace = "";
+    shared i64[] all = Iter::takeWhile(v, (i64 n) => { trace += $"{n} "; return n < 9; });
+    print($"takeWhile {trace}= {all.length}");
+    trace = "";
+    shared i64[] sorted1 = Iter::sortedBy(v, (i64 a, i64 b) => { trace += $"{a}-{b} "; return a < b ? -1 : 1; });
+    print($"sortedBy {trace}= {sorted1[0]}");
+    trace = "";
+    v.sortBy((i64 a, i64 b) => { trace += $"{a}-{b} "; return a < b ? -1 : 1; });
+    print($"sortBy {trace}= {v[0]}");
+    return 0;
+}

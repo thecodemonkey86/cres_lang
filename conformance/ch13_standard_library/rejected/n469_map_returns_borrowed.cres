@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111
+// Aussage: R-13.111/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// b leiht das Element der Quelle; map müsste es aus dem Vektor verschieben.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2)];
+    i64 n = items.seq().map((Item b) => b).count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

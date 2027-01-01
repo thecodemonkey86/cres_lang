@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11, R-4.7
+// Aussage: R-13.11/f, R-13.11/m
+// Erwartet: Ausgabe "-0 -Infinity\n0 Infinity\n0 Infinity\n-0 -0 -0 -0 -0 -0\n-0 -0 -0\n0 0 0\n0 0\ntrue"; Exit-Code 0
+// Der Betrag von -0.0 hat kein Vorzeichen; 1 geteilt durch ihn zeigt es. parse liest ein - vor null als -0,
+// auch vor Ganzzahl- und Hextext und vor einem Wert, der zu klein ist. Das Literal -0 und parse eines
+// Ganzzahltyps ergeben dagegen 0.
+class Show {
+public:
+    static string wide(string s) { return f64::parse(s).toString(); }
+    static string narrow(string s) { return f32::parse(s).toString(); }
+}
+
+i32 main(string[] args) {
+    f64 minus = -0.0;
+    f32 minus32 = -0.0;
+    print($"{minus} {1.0 / minus}");
+    print($"{minus.abs()} {1.0 / minus.abs()}");
+    print($"{minus32.abs()} {1.0 / minus32.abs()}");
+
+    print(Show::wide("-0") + " " + Show::wide("-000") + " " + Show::wide("-0x0") + " " + Show::wide("-0.0") + " "
+        + Show::wide("-0.0e5") + " " + Show::wide("-1.0e-400"));
+    print($"{Show::narrow("-0")} {Show::narrow("-1.0e-60")} {f64::tryParse("-0") ?? 1.0}");
+    print(Show::wide("0") + " " + Show::wide("0x0") + " " + Show::wide("1.0e-400"));
+
+    f64 literal = -0;
+    print($"{literal} {i64::parse("-0")}");
+    print((f64::parse("-0") == 0.0).toString());
+    return 0;
+}

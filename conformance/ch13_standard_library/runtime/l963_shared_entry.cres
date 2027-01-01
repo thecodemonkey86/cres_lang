@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.126, R-13.113
+// Aussage: R-13.126/h
+// Erwartet: Ausgabe "a1 b2\na:1\n3\na11 b2"; Exit-Code 0
+// `unpack` zerlegt auch einen geteilten Eintrag in Schlüssel und Wert, in einem Lambda, in `for` und vor `toMap`. Nach der
+// Kette lässt er sich über einen anderen Verweis ändern.
+
+using cres.collections.Entry;
+
+i32 main(string[] args) {
+    shared Entry<string, i64> first = new Entry<string, i64>("a", 1);
+    shared Entry<string, i64>[] rows = [first, new Entry<string, i64>("b", 2)];
+    print(rows.seq().unpack().map((string k, i64 n) => $"{k}{n}").join(" "));
+    for ((string k, i64 n) : rows.seq().take(1).unpack()) { print($"{k}:{n}"); }
+    print(rows.seq().unpack().map((string k, i64 n) => n).sum().toString());
+    first.value = 11;
+    string line = "";
+    for ((string k, i64 n) : rows.seq().unpack().toMap()) { line += $"{k}{n} "; }
+    print(line.trim());
+    return 0;
+}

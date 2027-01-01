@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12
+// Aussage: R-13.12/e
+// Erwartet: Ausgabe "a7cb a7cb 264\n264 a7cb 264\na7cd a7cc a7cd\na7da a7da a7db\n19b a7dc 19b\n1c89 1c89 1c8a\n1c8a 1c89 1c8a\n10d50 10d50 10d70\n10d85 10d65 10d85\na7d3 a7d3 a7d3\na7ce a7ce a7ce\n16ebb 16ebb 16ebb"; Exit-Code 0
+// Zeichen, großes, kleines, je als Codepunkt. Die ersten neun Paare kamen mit Unicode 16.0, darunter zwei
+// kleine Buchstaben, die es schon gab (U+0264, U+019B). Die letzten drei haben erst in 17.0 einen Partner.
+i32 main(string[] args) {
+    char[] chars = [
+        '\u{A7CB}', '\u{264}', '\u{A7CD}', '\u{A7DA}', '\u{19B}', '\u{1C89}', '\u{1C8A}', '\u{10D50}',
+        '\u{10D85}', '\u{A7D3}', '\u{A7CE}', '\u{16EBB}'
+    ];
+    for (char c : chars) {
+        i64 code = cast<i64>(c);
+        i64 upper = cast<i64>(c.toUpper());
+        i64 lower = cast<i64>(c.toLower());
+        print($"{code:x} {upper:x} {lower:x}");
+    }
+    return 0;
+}

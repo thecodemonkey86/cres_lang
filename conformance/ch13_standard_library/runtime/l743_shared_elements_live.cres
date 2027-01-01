@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, V-9
+// Aussage: R-13.18/p
+// Erwartet: Ausgabe "a cleared 0 2\nbye x\nbye y\nb cleared\nc cleared\nbye t\nd cleared"; Exit-Code 0
+// Ein geteiltes Objekt lebt, solange eine der Mengen es hält, auch in einem Tupel; mit dem letzten Eintrag endet es.
+
+using cres.collections.Set;
+using cres.collections.Sets;
+
+class P {
+public:
+    i64 n;
+    string tag;
+    import Hashable;
+    import Equatable<P>;
+    constructor(i64 n, string tag) {
+        this.n = n;
+        this.tag = tag;
+    }
+    i64 hash() { return n; }
+    bool equals(P o) { return n == o.n; }
+    destructor() { print("bye " + tag); }
+}
+
+i32 main(string[] args) {
+    shared P[] items = [new P(1, "x"), new P(2, "y")];
+    Set<shared P> a = Sets::from(items);
+    Set<shared P> b = a.unite(a);
+    a.clear();
+    print($"a cleared {a.length()} {b.length()}");
+    b.clear();
+    print("b cleared");
+
+    (shared P, i64)[] pairs = [(new P(3, "t"), 1)];
+    Set<(shared P, i64)> c = Sets::from(pairs);
+    Set<(shared P, i64)> d = c.unite(c);
+    c.clear();
+    print("c cleared");
+    d.clear();
+    print("d cleared");
+    return 0;
+}

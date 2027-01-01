@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12
+// Aussage: R-13.12/f, R-13.12/g
+// Erwartet: Ausgabe "a\n1 1 true\n1 4 true\ntrue false"; Exit-Code 0
+// toString an char ist der Text aus diesem einen Zeichen, auch bei NUL und jenseits von U+FFFF; an bool ist es true oder false.
+
+i32 main(string[] args) {
+    char a = 'a';
+    char nul = '\0';
+    char face = '\u{1F600}';
+    print(a.toString());
+    print($"{nul.toString().length} {nul.toString().byteLength} {nul.toString() == "\0"}");
+    print($"{face.toString().length} {face.toString().byteLength} {face.toString() == "\u{1F600}"}");
+    bool yes = true;
+    bool no = false;
+    print(yes.toString() + " " + no.toString());
+    return 0;
+}

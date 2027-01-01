@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/j, R-13.111/k
+// Erwartet: Ausgabe "0:6,1:8\n005,127\n5a,6b\n05a,16b\n05a,16b\n50a,61b\n0\n0\n2"; Exit-Code 0
+// enumerate zählt nur, was es erreicht, und stellt seinen Teil vor die anderen; zip hängt die Teile der
+// rechten Seite an und endet mit der kürzeren Seite.
+
+i32 main(string[] args) {
+    i64[] v = [5, 6, 7, 8];
+    string[] names = ["a", "b"];
+    string[] none = [];
+    print(v.seq().filter((i64 x) => x % 2 == 0).enumerate()
+        .map((i64 i, i64 x) => $"{i}:{x}").join(","));
+    // der zweite Zähler steht vorn: 0 und 1 zählen, was der Filter durchlässt
+    print(v.seq().enumerate().filter((i64 i, i64 x) => x == 5 || x == 7)
+        .enumerate().map((i64 k, i64 i, i64 x) => $"{k}{i}{x}").join(","));
+    print(v.seq().zip(names).map((i64 x, string s) => $"{x}{s}").join(","));
+    print(v.seq().enumerate().zip(names).map((i64 i, i64 x, string s) => $"{i}{x}{s}").join(","));
+    print(v.seq().zip(names).enumerate().map((i64 i, i64 x, string s) => $"{i}{x}{s}").join(","));
+    print(v.seq().zip(names.seq().enumerate()).map((i64 x, i64 i, string s) => $"{x}{i}{s}").join(","));
+    i64 a = v.seq().zip(none).count();
+    i64 b = none.seq().zip(v).count();
+    i64 c = names.seq().zip(v).count();
+    print($"{a}");
+    print($"{b}");
+    print($"{c}");
+    return 0;
+}

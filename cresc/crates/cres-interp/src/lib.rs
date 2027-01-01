@@ -27,6 +27,7 @@ pub mod memory;
 mod stdlib;
 mod save_file;
 mod sync;
+mod unicode;
 pub mod value;
 mod world;
 
@@ -96,49 +97,8 @@ fn borrow_base(e: &ast::Expr) -> Option<&ast::Expr> {
     }
 }
 
-/// Dezimalziffern nach Unicode 16.0 (Kategorie Nd, R-13.12): Anfänge der Läufe von je zehn Ziffern
-const DIGIT0: [u32; 76] = [
-    0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6,
-    0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
-    0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80,
-    0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900,
-    0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x10D40,
-    0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650,
-    0x116C0, 0x116D0, 0x116DA, 0x11730, 0x118E0, 0x11950, 0x11BF0, 0x11C50,
-    0x11D50, 0x11DA0, 0x11F50, 0x16130, 0x16A60, 0x16AC0, 0x16B50, 0x16D70,
-    0x1CCF0, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0,
-    0x1E4F0, 0x1E5F1, 0x1E950, 0x1FBF0,
-];
-
-fn is_unicode_digit(c: char) -> bool {
-    let c = c as u32;
-    DIGIT0.iter().any(|&z| c >= z && c < z + 10)
-}
-
 /// Meldung von `OutputError`, wenn niemand mehr liest, was das Programm schreibt (geschlossene Pipe)
 const OUTPUT_CLOSED: &str = "standard output is closed";
-
-/// Einfache Abbildung eines Zeichens auf Großschreibung (R-13.12): Hat die volle Abbildung mehrere
-/// Zeichen (`ß` → `SS`), bleibt es, wie es ist; nur griechische Buchstaben mit Iota darunter haben
-/// daneben eine einfache, ihre Titelform.
-fn simple_upper(c: char) -> char {
-    let mut full = c.to_uppercase();
-    let first = full.next().unwrap_or(c);
-    if full.next().is_none() {
-        return first;
-    }
-    match c {
-        '\u{1F80}'..='\u{1FAF}' if c as u32 & 8 == 0 => char::from_u32(c as u32 + 8).unwrap_or(c),
-        '\u{1FB3}' | '\u{1FC3}' | '\u{1FF3}' => char::from_u32(c as u32 + 9).unwrap_or(c),
-        _ => c,
-    }
-}
-
-/// Einfache Abbildung auf Kleinschreibung; mehrteilig ist die volle nur bei `İ`, dessen einfache
-/// Abbildung ihr erstes Zeichen ist.
-fn simple_lower(c: char) -> char {
-    c.to_lowercase().next().unwrap_or(c)
-}
 
 pub struct Fatal {
     pub name: &'static str,
@@ -5804,12 +5764,12 @@ impl Interp {
             let arg_str = |i: usize| args.get(i).and_then(|a| a.as_str().map(str::to_string)).unwrap_or_default();
             return Ok(match name {
                 "toString" => recv.clone(),
-                "trim" => s(st.trim().to_string()),
-                "toUpper" => s(st.to_uppercase()),
-                "toLower" => s(st.to_lowercase()),
+                "trim" => s(unicode::trim_end(unicode::trim_start(st)).to_string()),
+                "toUpper" => s(unicode::to_upper(st)),
+                "toLower" => s(unicode::to_lower(st)),
                 // M36 (R-13.98)
-                "trimStart" => s(st.trim_start().to_string()),
-                "trimEnd" => s(st.trim_end().to_string()),
+                "trimStart" => s(unicode::trim_start(st).to_string()),
+                "trimEnd" => s(unicode::trim_end(st).to_string()),
                 "isEmpty" => Value::Bool(st.is_empty()),
                 "chars" => {
                     let cs: Vec<Value> = st.chars().map(Value::Char).collect();
@@ -5818,7 +5778,7 @@ impl Interp {
                 "equalsIgnoreCase" | "compareIgnoreCase" => {
                     // Zeichen für Zeichen nach char.toLower() (R-13.12), ohne Sprachregeln
                     let other = arg_str(0);
-                    let ord = st.chars().map(simple_lower).cmp(other.chars().map(simple_lower));
+                    let ord = st.chars().map(unicode::simple_lower).cmp(other.chars().map(unicode::simple_lower));
                     if name == "equalsIgnoreCase" {
                         Value::Bool(ord == std::cmp::Ordering::Equal)
                     } else {
@@ -5898,13 +5858,13 @@ impl Interp {
         if let Value::Char(c) = recv {
             return Ok(match name {
                 "toString" => s(c.to_string()),
-                "isLetter" => Value::Bool(c.is_alphabetic()),
-                "isDigit" => Value::Bool(is_unicode_digit(*c)),
-                "isWhitespace" => Value::Bool(c.is_whitespace()),
-                "isUpper" => Value::Bool(c.is_uppercase()),
-                "isLower" => Value::Bool(c.is_lowercase()),
-                "toUpper" => Value::Char(simple_upper(*c)),
-                "toLower" => Value::Char(simple_lower(*c)),
+                "isLetter" => Value::Bool(unicode::is_letter(*c)),
+                "isDigit" => Value::Bool(unicode::is_digit(*c)),
+                "isWhitespace" => Value::Bool(unicode::is_whitespace(*c)),
+                "isUpper" => Value::Bool(unicode::is_upper(*c)),
+                "isLower" => Value::Bool(unicode::is_lower(*c)),
+                "toUpper" => Value::Char(unicode::simple_upper(*c)),
+                "toLower" => Value::Char(unicode::simple_lower(*c)),
                 "digitValue" => {
                     let radix = self.radix_arg(&args[0])?;
                     match c.to_digit(36) {

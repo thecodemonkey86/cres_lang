@@ -1,0 +1,76 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.42, R-9.11
+// Aussage: R-13.42/g, R-13.42/h, R-13.42/j
+// Erwartet: Ausgabe "map: drei 2\nfilter: drei 0\nflatMap: drei 2\n1 2 3"; Exit-Code 0
+// Das Lambda wirft am dritten Element. Hinter dem Text steht, wie viele Objekte bis zum catch frei wurden: bei map
+// und flatMap die zwei des angefangenen Ergebnisses, bei filter keines, weil die Quelle ihre Elemente behält.
+using cres.iter.Iter;
+
+class Log {
+public:
+    i64 freed = 0;
+}
+
+class P {
+public:
+    i64 n;
+    shared Log log;
+
+    constructor(i64 n, shared Log log) {
+        this.n = n;
+        this.log = log;
+    }
+
+    destructor() { log.freed++; }
+}
+
+class Demo {
+public:
+    static void attempt(string name, shared Log log, Func<void> f) {
+        i64 before = log.freed;
+        try {
+            f();
+            print($"{name}: ohne Ausnahme");
+        } catch (ArgumentException e) {
+            print($"{name}: {e.message} {log.freed - before}");
+        }
+    }
+
+    static void check(i64 n) {
+        if (n == 3) {
+            throw new ArgumentException("drei");
+        }
+    }
+
+    static shared P[] one(shared P p, shared Log log) {
+        Demo::check(p.n);
+        shared P[] r = [new P(p.n * 10, log)];
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    shared Log log = new Log();
+    shared P[] v = [new P(1, log), new P(2, log), new P(3, log)];
+    Demo::attempt("map", log, () => {
+        shared P[] r = Iter::map(v, (shared P p) => {
+            Demo::check(p.n);
+            shared P q = new P(p.n * 10, log);
+            return q;
+        });
+        print($"{r.length}");
+    });
+    Demo::attempt("filter", log, () => {
+        shared P[] r = Iter::filter(v, (shared P p) => {
+            Demo::check(p.n);
+            return true;
+        });
+        print($"{r.length}");
+    });
+    Demo::attempt("flatMap", log, () => {
+        shared P[] r = Iter::flatMap(v, (shared P p) => Demo::one(p, log));
+        print($"{r.length}");
+    });
+    print($"{v[0].n} {v[1].n} {v[2].n}");
+    return 0;
+}

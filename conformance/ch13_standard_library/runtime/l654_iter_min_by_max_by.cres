@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104
+// Aussage: R-13.104/j
+// Erwartet: Ausgabe "a bb\na d\nnull null\ntrue true"; Exit-Code 0
+// Kürzestes Wort ist zuerst a, längstes zuerst bb; cc und d sind gleich lang und stehen dahinter.
+// Nach dem Wort selbst sind es a und d. Das Ergebnis ist das Objekt aus der Quelle.
+
+using cres.iter.Iter;
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    string[] words = ["bb", "a", "cc", "d"];
+    string[] none = [];
+    print((Iter::minBy(words, (string s) => s.length) ?? "null") + " "
+          + (Iter::maxBy(words, (string s) => s.length) ?? "null"));
+    print((Iter::minBy(words, (string s) => s) ?? "null") + " " + (Iter::maxBy(words, (string s) => s) ?? "null"));
+    print((Iter::minBy(none, (string s) => s.length) ?? "null") + " "
+          + (Iter::maxBy(none, (string s) => s.length) ?? "null"));
+    shared Item[] items = [new Item(2), new Item(1), new Item(1), new Item(2)];
+    shared Item? low = Iter::minBy(items, (shared Item x) => x.n);
+    shared Item? high = Iter::maxBy(items, (shared Item x) => x.n);
+    if (low != null && high != null) {
+        print(same(low, items[1]).toString() + " " + same(high, items[0]).toString());
+    }
+    return 0;
+}

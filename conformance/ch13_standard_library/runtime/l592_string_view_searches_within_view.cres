@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/i, R-13.98/j, R-13.98/l, R-13.98/m
+// Erwartet: Ausgabe "8 false true\ntrue false true\n2 2 5 null\n8 null null\n5 7 4\nnull 8\ntrue 7 true"; Exit-Code 0
+// Die Sicht umfasst die Zeichen 2 bis 9 von xx äbcäbc xx: ein Leerzeichen, äbcäbc, ein Leerzeichen.
+// Stellen zählen von ihrem Anfang, und Text außerhalb der Sicht wird nie gefunden, auch nicht halb.
+
+using cres.text.StringView;
+
+class Show {
+public:
+    static string pos(i64? p) {
+        return p == null ? "null" : p.toString();
+    }
+}
+
+i32 main(string[] args) {
+    StringView whole = new StringView("xx äbcäbc xx");
+    StringView view = whole.slice(2, 10);
+    print(view.length().toString() + " " + view.isEmpty().toString() + " " + view.slice(3, 3).isEmpty().toString());
+    print(view.contains("cä").toString() + " " + view.contains("x").toString() + " " + view.contains("").toString());
+    print(Show::pos(view.indexOf("bc", 0)) + " " + Show::pos(view.indexOf("bc", 2)) + " "
+          + Show::pos(view.indexOf("bc", 3)) + " " + Show::pos(view.indexOf("bc", 6)));
+    print(Show::pos(view.indexOf("", 8)) + " " + Show::pos(view.indexOf("x", 0)) + " "
+          + Show::pos(view.indexOf(" x", 0)));
+    print(Show::pos(view.lastIndexOf("bc")) + " " + Show::pos(view.lastIndexOf(" ")) + " "
+          + Show::pos(view.lastIndexOf("ä")));
+    print(Show::pos(view.lastIndexOf(" x")) + " " + Show::pos(view.lastIndexOf("")));
+    string rest = view.trimStart().toString();
+    StringView blank = new StringView("\u{00A0} \t");
+    print((rest == "äbcäbc ").toString() + " " + rest.length.toString() + " "
+          + (blank.trimStart().toString() == "").toString());
+    return 0;
+}

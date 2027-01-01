@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.117
+// Aussage: R-13.117/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Eine Zahl lässt sich nicht durchlaufen.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq()
+        .zip(5)  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

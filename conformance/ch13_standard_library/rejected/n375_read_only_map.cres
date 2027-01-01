@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.33
+// Aussage: R-13.33/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// getOrPut ist eine mut-Methode; der Parameter m ist nur lesend geliehen.
+
+using cres.collections.Map;
+
+class Look {
+public:
+    static i64 one(Map<string, i64> m) {
+        return m.getOrPut("a", () => 1); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    print($"{Look::one(m)}");
+    return 0;
+}

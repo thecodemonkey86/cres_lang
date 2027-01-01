@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.99
+// Aussage: R-13.99/k
+// Erwartet: Ausgabe "3"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Gleiche Stellen sind nur innerhalb des Vektors erlaubt.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    print(v.length.toString());
+    v.swap(3, 3);
+    print(v[0].toString());
+    return 0;
+}

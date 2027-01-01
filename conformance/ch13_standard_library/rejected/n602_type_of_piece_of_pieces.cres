@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.51, R-13.119
+// Aussage: R-13.119/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Stück aus Stücken hat den Typ Slice<Slice<i64>>. Den darf man nicht hinschreiben, auch nicht als Parameter; mit
+// var geht es.
+
+class Pieces {
+public:
+    static i64 count(Slice<i64> piece) { return piece.length; }
+    static i64 countAll(Slice<Slice<i64>> pieces) {  // FEHLER
+        return pieces.length;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3, 4];
+    for (var pieces : v.seq().chunked(1).chunked(2)) {
+        print($"{pieces.length} {Pieces::count(pieces[0])}");
+    }
+    return 0;
+}

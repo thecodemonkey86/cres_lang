@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.102
+// Aussage: R-13.102/a, R-13.102/b
+// Erwartet: Ausgabe "true\nfalse\nfalse\ntrue\nfalse true\ntrue\nfalse\ntrue"; Exit-Code 0
+// isEmpty() folgt length(): nach put, nach dem Entfernen des letzten Eintrags und nach clear().
+
+using cres.collections.Map;
+using cres.collections.Set;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    print(m.isEmpty().toString());
+    m.put("", 0);
+    print(m.isEmpty().toString());
+    m.put("b", 1);
+    discard m.remove("");
+    print(m.isEmpty().toString());
+    discard m.remove("b");
+    print(m.isEmpty().toString());
+    m.put("c", 2);
+    bool before = m.isEmpty();
+    m.clear();
+    print(before.toString() + " " + m.isEmpty().toString());
+    Set<i64> s = new Set<i64>();
+    print(s.isEmpty().toString());
+    i64[] v = [0];
+    s.addAll(v);
+    print(s.isEmpty().toString());
+    s.clear();
+    print(s.isEmpty().toString());
+    return 0;
+}

@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.119
+// Aussage: R-13.111/x, R-13.111/y
+// Erwartet: Ausgabe "1+2 3+4 5\n1+2+3+4+5\n1+2+3+4+5\n1 2 3 4 5\n\n1+3 5\n1+2+3 2+3+4 3+4+5\n1+2 3+4\n1+2 4+5\n1 3 5\n1+2+3+4+5\n\n\n\n3+4+5"; Exit-Code 0
+// Stücke: das letzte darf kürzer sein. Fenster: nur volle, je step versetzt, auch mit step größer als
+// size; der Rest entfällt. i64::MAX als Größe läuft nicht über.
+
+class Help {
+public:
+    static string text(Slice<i64> s) { return s.seq().map((i64 x) => $"{x}").join("+"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3, 4, 5];
+    i64[] none = [];
+    print(v.seq().chunked(2).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().chunked(5).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().chunked(i64::MAX).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().chunked(1).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(none.seq().chunked(2).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().filter((i64 x) => x % 2 == 1).chunked(2).map((Slice<i64> s) => Help::text(s)).join(" "));
+
+    print(v.seq().windowed(3).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().windowed(2, 2).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().windowed(2, 3).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().windowed(1, 2).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().windowed(5).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().windowed(6).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().windowed(i64::MAX).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(none.seq().windowed(1).map((Slice<i64> s) => Help::text(s)).join(" "));
+    print(v.seq().windowed(3, 1).skip(2).map((Slice<i64> s) => Help::text(s)).join(" "));
+    return 0;
+}

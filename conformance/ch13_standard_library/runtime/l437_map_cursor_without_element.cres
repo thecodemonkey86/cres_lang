@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.17, R-9.2
+// Aussage: R-13.9/y
+// Erwartet: Ausgabe "a\ntrue"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// at mit dem Cursor hinter dem letzten Eintrag einer Map ist der Programmfehler IndexError.
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    i64 c = m.begin();
+    print(m.at(c).key);
+    c = m.next(c);
+    print(m.done(c).toString());
+    print(m.at(c).key);
+    return 0;
+}

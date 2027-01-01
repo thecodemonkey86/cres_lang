@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.30, R-13.105
+// Aussage: R-13.105/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Menge besitzt ihre Key-Objekte allein; ein Vektor mit Kopien davon ist nicht möglich.
+
+using cres.collections.Set;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    string tag;
+    constructor(i64 id, string tag) {
+        this.id = id;
+        this.tag = tag;
+    }
+    i64 hash() { return this.id; }
+    bool equals(Key other) { return this.id == other.id; }
+}
+
+i32 main(string[] args) {
+    Set<Key> s = new Set<Key>();
+    print(s.toVector().length.toString());  // FEHLER
+    return 0;
+}

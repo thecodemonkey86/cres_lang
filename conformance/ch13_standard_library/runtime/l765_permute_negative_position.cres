@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26, R-9.14
+// Aussage: R-13.26/u
+// Erwartet: Ausgabe "frei a\nfrei b\nfrei c"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Die Stelle -1 gibt es nicht. Der FailError kommt, bevor sich
+// etwas ändert: Beim Aufräumen gibt der Vektor die Objekte noch in der alten Reihenfolge frei (V-7).
+using cres.collections.Vectors;
+
+class Part {
+public:
+    string id;
+
+    constructor(string id) { this.id = id; }
+
+    destructor() { print($"frei {id}"); }
+}
+
+i32 main(string[] args) {
+    Part[] v = [new Part("a"), new Part("b"), new Part("c")];
+    i64[] order = [2, 0, -1];
+    Vectors::permute(mut v, order);
+    print("nicht erreicht");
+    return 0;
+}

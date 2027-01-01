@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109
+// Aussage: R-13.109/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch zu viele Argumente sind ein Fehler an dem Glied.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq()
+        .enumerate(1)  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

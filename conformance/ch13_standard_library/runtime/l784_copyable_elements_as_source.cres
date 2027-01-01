@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.42, R-4.52, R-5.26
+// Aussage: R-13.42/e
+// Erwartet: Ausgabe "2 1a 2b\n9 1\n2 1a 3c\n4 1 null 3 null\n1 true\n1b 2b 3b"; Exit-Code 0
+// Vor Tupeln, i64? und einem Enum ohne Daten ändert shared nichts: Die Vektoren sind Quellen für Slice<shared T>. Das
+// Ergebnis enthält unabhängige Kopien; es zu ändern lässt die Quelle, wie sie ist.
+using cres.iter.Iter;
+
+enum Color { Red, Blue }
+
+class Demo {
+public:
+    static string text(i64? x) { return x == null ? "null" : x.toString(); }
+}
+
+i32 main(string[] args) {
+    (i64, string)[] t = [(1, "a"), (2, "b"), (3, "c")];
+    var two = Iter::take(t, 2);
+    print($"{two.length} {two[0].0}{two[0].1} {two[1].0}{two[1].1}");
+    two[0].0 = 9;
+    print($"{two[0].0} {t[0].0}");
+    var odd = Iter::filter(t, (shared (i64, string) x) => x.0 % 2 == 1);
+    print($"{odd.length} {odd[0].0}{odd[0].1} {odd[1].0}{odd[1].1}");
+
+    i64?[] n = [1, null, 3];
+    var c = Iter::chain(n, n[1..2]);
+    print($"{c.length} {Demo::text(c[0])} {Demo::text(c[1])} {Demo::text(c[2])} {Demo::text(c[3])}");
+
+    Color[] colors = [Color::Red, Color::Blue];
+    var blue = Iter::filter(colors, (shared Color x) => x == Color::Blue);
+    print($"{blue.length} {blue[0] == Color::Blue}");
+
+    shared string[] names = Iter::map(t, (shared (i64, string) x) => $"{x.0}b");
+    print($"{names[0]} {names[1]} {names[2]}");
+    return 0;
+}

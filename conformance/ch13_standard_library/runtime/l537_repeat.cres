@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.30
+// Aussage: R-13.30/g
+// Erwartet: Ausgabe "[ababab]\n[ab]\n[]\n[]\n[]\n6 18\ntrue\n1000"; Exit-Code 0
+// repeat hängt den Text n-mal aneinander; n = 0 und ein leerer Text ergeben den leeren Text.
+using cres.text.Text;
+
+i32 main(string[] args) {
+    print("[" + Text::repeat("ab", 3) + "]");   // → [ababab]
+    print("[" + Text::repeat("ab", 1) + "]");   // → [ab]
+    print("[" + Text::repeat("ab", 0) + "]");   // → []
+    print("[" + Text::repeat("", 5) + "]");   // → []
+    print("[" + Text::repeat("", 0) + "]");   // → []
+    string wide = Text::repeat("ä€\u{1F600}", 2);
+    print($"{wide.length} {wide.byteLength}");   // → 6 18
+    print((wide == "ä€\u{1F600}ä€\u{1F600}").toString());   // → true
+    print(Text::repeat("x", 1000).length.toString());   // → 1000
+    return 0;
+}

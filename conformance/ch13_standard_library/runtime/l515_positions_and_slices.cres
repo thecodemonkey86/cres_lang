@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.148, R-13.13
+// Aussage: R-13.148/b, R-13.148/e, R-13.148/g, R-13.148/j
+// Erwartet: Ausgabe "4 97 128512 98\n3 -1 0\naä 2 4 0 0\n3 228 2 -1 b\n0 [] 0 -1\ntrue true false false true\ntrue true false false true\n6 [ab] 4 2\n0 0 1"; Exit-Code 0
+// length, charAt, indexOf und slice zählen Skalarwerte, in einem Ausschnitt von dessen Anfang an; das Ende ist exklusiv.
+// startsWith und endsWith sehen nur den Ausschnitt, nicht den Text davor und dahinter; trim lässt denselben Leerraum weg wie an string.
+
+using cres.text.StringView;
+
+i32 main(string[] args) {
+    StringView v = new StringView("aä\u{1F600}b");
+    print($"{v.length()} {cast<i64>(v.charAt(0))} {cast<i64>(v.charAt(2))} {cast<i64>(v.charAt(3))}");
+    print($"{v.indexOf("b") ?? -1} {v.indexOf("x") ?? -1} {v.indexOf("") ?? -1}");
+    print($"{v.slice(0, 2).toString()} {v.slice(1, 3).length()} {v.slice(0, 4).length()} {v.slice(2, 2).length()} {v.slice(4, 4).length()}");
+
+    StringView tail = v.slice(1, 4);
+    print($"{tail.length()} {cast<i64>(tail.charAt(0))} {tail.indexOf("b") ?? -1} {tail.indexOf("a") ?? -1} {tail.slice(2, 3).toString()}");
+
+    StringView empty = new StringView("");
+    print($"{empty.length()} [{empty.toString()}] {empty.indexOf("") ?? -1} {empty.indexOf("a") ?? -1}");
+
+    StringView middle = new StringView("abcdef").slice(1, 4);
+    print($"{middle.startsWith("bc")} {middle.startsWith("bcd")} {middle.startsWith("bcde")} {middle.startsWith("ab")} {middle.startsWith("")}");
+    print($"{middle.endsWith("cd")} {middle.endsWith("bcd")} {middle.endsWith("abcd")} {middle.endsWith("ef")} {middle.endsWith("")}");
+
+    StringView spaced = new StringView("x\u{A0} ab\t\u{3000}y").slice(1, 7);
+    print($"{spaced.length()} [{spaced.trim().toString()}] {spaced.trimEnd().length()} {spaced.trim().length()}");
+    StringView blank = new StringView(" \n\u{A0}");
+    print($"{blank.trim().length()} {blank.trimEnd().length()} {new StringView("\u{200B}").trim().length()}");
+    return 0;
+}

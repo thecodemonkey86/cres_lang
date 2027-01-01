@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-13.16, R-13.17, R-13.18, R-13.26, R-4.50
+// Aussage: R-13.6/g
+// Erwartet: Ausgabe "true false\n1 null\ntrue false\n2\n2 20\ntrue false"; Exit-Code 0
+// contains, indexOf, Vectors::equals, Set, Map und == von Tupeln rufen equals(Value). Die Fassung zu
+// i64, die jeden Aufruf ausgäbe, bleibt stumm.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Vectors;
+
+class Value {
+    import Equatable<i64>;
+    import Equatable<Value>;
+    import Hashable;
+    i64 n;
+public:
+    constructor(i64 start) { n = start; }
+    bool equals(i64 other) {
+        print("falsche Fassung");
+        return false;
+    }
+    bool equals(Value other) { return n == other.n; }
+    i64 hash() { return n; }
+}
+
+i32 main(string[] args) {
+    Value one = new Value(1);
+    Value two = new Value(2);
+    Value nine = new Value(9);
+    Value[] v = [new Value(1), new Value(2)];
+    Value[] w = [new Value(1), new Value(2)];
+    Value[] x = [new Value(1), new Value(3)];
+    print(v.contains(two).toString() + " " + v.contains(nine).toString());
+    i64? at = v.indexOf(two);
+    i64? missing = v.indexOf(nine);
+    print((at == null ? "null" : at.toString()) + " " + (missing == null ? "null" : missing.toString()));
+    print(Vectors::equals(v, w).toString() + " " + Vectors::equals(v, x).toString());
+    Set<Value> s = new Set<Value>();
+    s.add(new Value(1));
+    s.add(new Value(2));
+    s.add(new Value(1));
+    print(s.length().toString());
+    Map<Value, i64> m = new Map<Value, i64>();
+    m.put(new Value(1), 10);
+    m.put(new Value(2), 15);
+    m.put(new Value(1), 20);
+    i64? found = m.get(one);
+    print(m.length().toString() + " " + (found == null ? "null" : found.toString()));
+    (Value, i64) t = (new Value(1), 5);
+    (Value, i64) u = (new Value(1), 5);
+    (Value, i64) z = (new Value(2), 5);
+    print((t == u).toString() + " " + (t == z).toString());
+    return 0;
+}

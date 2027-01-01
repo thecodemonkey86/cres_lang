@@ -315,7 +315,7 @@ public:
 
 **R-16.43 (Requesting again).** If a thread requests a lock that it already holds, this is a program error `ThreadError` (V-16.27): a call of `lock`, `lockWhen`, `lockWhenWithin`, `read` or `write` on the same lock through any handle in `body` or `ready`, including `read` within `read`.
 
-**R-16.44 (Atomics).** Every method of an atomic is indivisible. `load()` returns the state, `store(value)` replaces it. `add(delta)` adds `delta` and returns the new value; overflow behaves as with `+` (R-9.2), and in debug mode the state is then left unchanged. `swap(value)` replaces the state and returns the old one. `compareSet(expected, value)` replaces the state only if it equals `expected`, and returns whether it did. All methods are sequentially consistent (V-16.28).
+**R-16.44 (Atomics).** Every method of an atomic is indivisible. `load()` returns the state, `store(value)` replaces it. `add(delta)` adds `delta` and returns the new value; overflow behaves as with `+` (R-4.14), and in debug mode the state is then left unchanged. `swap(value)` replaces the state and returns the old one. `compareSet(expected, value)` replaces the state only if it equals `expected`, and returns whether it did. All methods are sequentially consistent (V-16.28).
 
 **R-16.45 (Transferable).** Locks and atomics are transferable (R-16.7); by R-16.38 their type parameter always is. A handle reaches another thread like any transferable value: as a capture of an `own` lambda, through `spawnWith` or a channel, usually as the result of `clone()`.
 

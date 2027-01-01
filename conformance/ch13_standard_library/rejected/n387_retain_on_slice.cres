@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-4.31, R-13.27
+// Aussage: R-13.27/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// retain nimmt mut T[] und nicht mut Slice<T>, weil ein Abschnitt seine Länge nicht ändern darf.
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    Vectors::retain(mut v[0..2], (i64 x) => x > 1);    // FEHLER
+    print(v[0].toString());
+    return 0;
+}

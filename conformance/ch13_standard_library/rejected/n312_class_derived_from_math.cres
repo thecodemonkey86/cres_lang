@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.1, R-13.28
+// Aussage: R-13.28/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von einer Klasse der Bibliothek, die nur statische Member hat, lässt sich nicht ableiten.
+using cres.math.Math;
+
+class Geometry : Math {   // FEHLER
+public:
+    static f64 circle(f64 radius) {
+        return 2.0 * Math::PI * radius;
+    }
+}
+
+i32 main(string[] args) {
+    print("nie");
+    return 0;
+}

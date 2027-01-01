@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.23, R-13.10, R-13.32
+// Aussage: R-13.32/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Deque importiert Iterable, nicht MutIterable; eine Schleife mit mut gibt es über sie nicht.
+
+using cres.collections.Deque;
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    d.pushBack(1);
+    for (mut i64 x : mut d) { x += 1; } // FEHLER
+    print($"{d.length()}");
+    return 0;
+}

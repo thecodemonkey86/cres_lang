@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.17, R-13.15, R-4.6, R-4.7
+// Aussage: R-13.15/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Literal ist um eins größer als ui64::MAX und passt in keinen der drei Parametertypen.
+
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    print(Fmt::hex(18446744073709551616));    // FEHLER
+    return 0;
+}

@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111
+// Aussage: R-13.111/ab
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Nach flatMap ist das Element ein Borrow auf das Element der inneren Quelle.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Order {
+public:
+    Item[] lines = [new Item(1)];
+}
+
+i32 main(string[] args) {
+    Order[] orders = [new Order()];
+    Item[] a = orders.seq().flatMap((Order o) => o.lines).toVector();  // FEHLER
+    print($"{a.length}");
+    return 0;
+}

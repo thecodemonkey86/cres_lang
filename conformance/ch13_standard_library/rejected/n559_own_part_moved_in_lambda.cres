@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.116
+// Aussage: R-13.116/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Im Lambda einer Endoperation leiht der Parameter den Teil nur; verschieben lässt er sich allein im Rumpf von `for`.
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [5, 6];
+    Box[] all = [];
+    for ((i64 i, Box b) : v.seq().map((i64 x) => new Box(x)).enumerate()) { all.push(b); }
+    v.seq().map((i64 x) => new Box(x)).enumerate().forEach((i64 i, Box b) => {
+        all.push(b);      // FEHLER
+    });
+    print($"{all.length}");
+    return 0;
+}

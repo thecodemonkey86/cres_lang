@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-9.19
+// Aussage: R-13.119/i
+// Erwartet: Ausgabe "start"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Ein negatives `size` ist ein Programmfehler vor dem ersten Element: `m1` erscheint nicht.
+
+class Show {
+public:
+    static i64 arg(string name, i64 n) { print(name); return n; }
+    static i64 see(i64 x) { print($"m{x}"); return x; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    print("start");
+    i64 n = v.seq().map((i64 x) => Show::see(x)).chunked(-1).count();
+    print(n.toString());
+    print("never");
+    return 0;
+}

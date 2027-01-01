@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.107
+// Aussage: R-13.107/g
+// Erwartet: Ausgabe "a\nnull null null null"; Exit-Code 0
+// CRES_GET_NUL gibt es; mit einem NUL-Zeichen im oder hinter dem Namen ist es ein anderer Name, und den gibt es nicht.
+
+using cres.env.Env;
+
+class Show {
+public:
+    static string get(string name) { return Env::get(name) ?? "null"; }
+}
+
+i32 main(string[] args) {
+    Env::set("CRES_GET_NUL", "a");
+    print(Show::get("CRES_GET_NUL"));
+    print($"{Show::get("CRES_GET_NUL\0")} {Show::get("CRES_GET_NUL\0x")} {Show::get("\0CRES_GET_NUL")} {Show::get("\0")}");
+    Env::unset("CRES_GET_NUL");
+    return 0;
+}

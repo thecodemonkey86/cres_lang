@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.29, R-7.30, R-13.100
+// Aussage: R-13.100/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// T trägt Copyable weder aus der Klasse noch aus einer where-Klausel; dass main nur i64 einsetzt, zählt nicht.
+
+class Box<T> {
+public:
+    T[] items = [];
+    void fill(Slice<T> other) mut {
+        this.items.addAll(other);  // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1];
+    Box<i64> box = new Box<i64>();
+    box.fill(v);
+    return 0;
+}

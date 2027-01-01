@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.3, R-13.8
+// Aussage: R-13.8/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// bool erfüllt Comparable nicht, also gibt es auch keine Umwandlung.
+i32 main(string[] args) {
+    bool yes = true;
+    Comparable<bool> c = yes;  // FEHLER
+    return 0;
+}

@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-10.19, R-10.3
+// Aussage: R-13.112/c
+// Erwartet: Ausgabe "a\nb\n0 1 a\n1 2 b\n1 a\n2 b\n3\nq"; Exit-Code 0
+// Ein Lambda mit zerlegendem Parameter und einem Ausdruck ohne Wert als Rumpf, an forEach und sofort
+// gerufen; daneben derselbe Aufruf mit einem Block. crescc endete daran mit einem internen Fehler (M70).
+
+i32 main(string[] args) {
+    (i64, string)[] t = [(1, "a"), (2, "b")];
+    t.seq().forEach(((i64 n, string s)) => print(s));
+    t.seq().enumerate().forEach((i64 i, (i64 n, string s)) => print($"{i} {n} {s}"));
+    t.seq().forEach(((i64 n, string s)) => { print($"{n} {s}"); });
+    i64[] out = [];
+    t.seq().forEach(((i64 n, string s)) => out.push(n));
+    print(out.seq().sum().toString());
+    (((i64 n, string s)) => print(s))((3, "q"));
+    return 0;
+}

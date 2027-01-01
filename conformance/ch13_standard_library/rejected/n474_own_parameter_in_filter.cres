@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111
+// Aussage: R-13.111/aj
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// filter reicht das Element an toVector weiter; ein Parameter own hätte es schon verbraucht. In map ersetzt das
+// Ergebnis das Element, dort ist own erlaubt.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Help {
+public:
+    static bool eat(own Item i) { return i.n > 1; }
+}
+
+i32 main(string[] args) {
+    bool[] a = Seq::range(0, 3).map((i64 x) => new Item(x)).map((own Item i) => Help::eat(i)).toVector();
+    Item[] b = Seq::range(0, 3).map((i64 x) => new Item(x)).filter((own Item i) => Help::eat(i)).toVector();  // FEHLER
+    print($"{a.length} {b.length}");
+    return 0;
+}

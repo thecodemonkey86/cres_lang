@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.112
+// Aussage: R-13.112/y
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Schlüssel ist `bool` und erfüllt `Comparable<K>` nicht (R-13.7).
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    string? s = w.seq().minBy((string x) => x.isEmpty());      // FEHLER
+    print(s ?? "-");
+    return 0;
+}

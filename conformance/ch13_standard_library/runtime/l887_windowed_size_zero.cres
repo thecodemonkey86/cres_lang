@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.119
+// Aussage: R-13.111/y
+// Erwartet: Ausgabe "size"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Ein size unter 1 ist auch bei windowed ein Programmfehler gleich nach seiner Auswertung,
+// auch bei einer leeren Kette.
+
+class Help {
+public:
+    static i64 val(string name, i64 n) {
+        print(name);
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [];
+    i64 n = v.seq().windowed(Help::val("size", 0)).take(Help::val("take", 1)).count();
+    print($"never {n}");
+    return 0;
+}

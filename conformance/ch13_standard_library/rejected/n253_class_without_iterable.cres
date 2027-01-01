@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.23, R-13.10
+// Aussage: R-13.10/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die vier Methoden allein genügen nicht: Die Klasse importiert Iterable nicht.
+class Box {
+    i64[] items = [1];
+public:
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+}
+
+i32 main(string[] args) {
+    Box box = new Box();
+    for (i64 x : box) {  // FEHLER
+        print(x.toString());
+    }
+    return 0;
+}

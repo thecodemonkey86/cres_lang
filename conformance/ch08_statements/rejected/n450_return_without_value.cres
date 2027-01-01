@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.26
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// In einer void-Methode steht return ohne Wert, in einer mit Ergebnis nicht.
+
+class Counter {
+    i64 n = 0;
+
+public:
+    void step() mut {
+        if (n > 3) {
+            return;
+        }
+        n++;
+    }
+
+    i64 value() {
+        if (n > 3) {
+            return;  // FEHLER
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    Counter c = new Counter();
+    c.step();
+    print($"{c.value()}");
+    return 0;
+}

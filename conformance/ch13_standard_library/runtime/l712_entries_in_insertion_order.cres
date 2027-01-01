@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, V-13.2
+// Aussage: R-13.17/b, R-13.17/c, R-13.17/g, R-13.17/i, R-13.17/k, R-13.17/m, R-13.17/ag
+// Erwartet: Ausgabe "0 false true\ntrue end\n3 a=1 b=20 c=3 end\ntrue false 3 -1\n21\n1 -1 b=20 c=3 end\n3 b=20 c=3 a=4 end\n0 false end\n1 z=9 end\nz 9\nk 8"; Exit-Code 0
+// Die Map durchläuft ihre Einträge in Einfügereihenfolge; put mit einem vorhandenen Schlüssel ersetzt den Wert und
+// behält die Position, ein entfernter und neu eingefügter Schlüssel steht am Ende. Fehlt ein Schlüssel, liefern get
+// und remove null.
+
+using cres.collections.Map;
+using cres.collections.Entry;
+
+class Show {
+public:
+    static string map(Map<string, i64> m) {
+        string s = "";
+        for (Entry<string, i64> e : m) { s += $"{e.key}={e.value} "; }
+        return s + "end";
+    }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    print($"{m.length()} {m.contains("a")} {m.get("a") == null}");
+    print($"{m.remove("a") == null} {Show::map(m)}");
+    m.put("a", 1);
+    m.put("b", 2);
+    m.put("c", 3);
+    m.put("b", 20);
+    print($"{m.length()} {Show::map(m)}");
+    print($"{m.contains("b")} {m.contains("x")} {m.get("c") ?? -1} {m.get("x") ?? -1}");
+    i64 sum = (m.get("a") ?? 0) + (m.get("b") ?? 0);
+    print($"{sum}");
+
+    i64? gone = m.remove("a");
+    i64? missing = m.remove("x");
+    print($"{gone ?? -1} {missing ?? -1} {Show::map(m)}");
+    m.put("a", 4);
+    print($"{m.length()} {Show::map(m)}");
+    m.clear();
+    print($"{m.length()} {m.contains("b")} {Show::map(m)}");
+    m.clear();
+    m.put("z", 9);
+    print($"{m.length()} {Show::map(m)}");
+
+    for ((string k, i64 v) : m) { print($"{k} {v}"); }
+    Entry<string, i64> single = new Entry<string, i64>("k", 7);
+    single.value += 1;
+    print($"{single.key} {single.value}");
+    return 0;
+}

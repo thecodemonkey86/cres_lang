@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103, R-4.20
+// Aussage: R-13.103/k, R-13.103/l
+// Erwartet: Ausgabe "B _ a Ａ 😀 end\n0 0"; Exit-Code 0
+// Windows ordnet selbst ohne Schreibung (a vor B vor _) und nach UTF-16 (U+1F600 vor U+FF21); vars() nimmt überall <.
+// Die zweite Zeile zählt in der ganzen Umgebung falsch geordnete Nachbarn und Namen mit =, wie Windows sie führt (=C:).
+
+using cres.collections.Map;
+using cres.env.Env;
+
+i32 main(string[] args) {
+    string[] ends = ["a", "\u{1F600}", "_", "\u{FF21}", "B"];
+    for (string e : ends) {
+        Env::set("CRES_ORDER_" + e, "1");
+    }
+    Map<string, string> all = Env::vars();
+    for (string e : ends) {
+        Env::unset("CRES_ORDER_" + e);
+    }
+    string found = "";
+    string before = "";
+    i64 disorder = 0;
+    i64 hidden = 0;
+    for ((string name, string value) : all) {
+        if (name.startsWith("CRES_ORDER_")) { found += name.replace("CRES_ORDER_", "") + " "; }
+        if (!(before < name)) { disorder++; }
+        if (name.contains("=")) { hidden++; }
+        before = name;
+    }
+    print(found + "end");
+    print($"{disorder} {hidden}");
+    return 0;
+}

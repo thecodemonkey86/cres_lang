@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/c
+// Erwartet: Ausgabe "0"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// start 0 ist erlaubt, -1 ein IndexError, auch für den leeren Text.
+
+class Show {
+public:
+    static string pos(i64? p) {
+        return p == null ? "null" : p.toString();
+    }
+}
+
+i32 main(string[] args) {
+    string s = "abc";
+    print(Show::pos(s.lastIndexOf("", 0)));
+    print(Show::pos(s.lastIndexOf("", -1)));
+    return 0;
+}

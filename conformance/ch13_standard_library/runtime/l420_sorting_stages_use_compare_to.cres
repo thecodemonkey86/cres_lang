@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-13.111, R-13.118
+// Aussage: R-13.7/k
+// Erwartet: Ausgabe "-Infinity -0 0 2 Infinity NaN\nNaN Infinity 2 -0 0 -Infinity\n3 2 1\n1 2 3\nccc bb a"; Exit-Code 0
+// sorted, sortedDescending und sortedBy ordnen nach compareTo: NaN steht hinten, -0.0 und 0.0 sind
+// gleich und behalten ihre Folge. Rank ordnet verkehrt herum, und sein less wird nicht gefragt.
+class Rank {
+    import Comparable<Rank>;
+public:
+    i64 n;
+    constructor(i64 start) { n = start; }
+    bool equals(Rank other) { return n == other.n; }
+    i32 compareTo(Rank other) { return n > other.n ? -1 : (n < other.n ? 1 : 0); }
+    override bool less(Rank other) {
+        print("less");
+        return false;
+    }
+}
+
+i32 main(string[] args) {
+    f64[] v = [f64::NAN, 2.0, -0.0, 0.0, f64::NEGATIVE_INFINITY, f64::INFINITY];
+    print(v.seq().sorted().map((f64 x) => x.toString()).join(" "));
+    print(v.seq().sortedDescending().map((f64 x) => x.toString()).join(" "));
+    Rank[] r = [new Rank(2), new Rank(3), new Rank(1)];
+    print(r.seq().sorted().map((Rank x) => x.n.toString()).join(" "));
+    print(r.seq().sortedDescending().map((Rank x) => x.n.toString()).join(" "));
+    string[] words = ["a", "ccc", "bb"];
+    print(words.seq().sortedBy((string s) => new Rank(s.length)).join(" "));
+    return 0;
+}

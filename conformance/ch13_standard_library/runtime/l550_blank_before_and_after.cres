@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.40
+// Aussage: R-13.40/a, R-13.40/b, R-13.40/c
+// Erwartet: Ausgabe "true\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\n[a]\n[abc]\n[]\n[a]\n[]\n[a]\n[b=c]\n[]\n[b]\n[]\n[]\n[b::c]"; Exit-Code 0
+// Leerraum ist, was trim() entfernt (R-13.13), also auch U+00A0, U+2003 und U+3000, aber nicht U+200B, U+FEFF und \0.
+// substringBefore und substringAfter teilen am ersten Vorkommen; fehlt es, bleibt davor der ganze Text und danach nichts.
+using cres.text.Text;
+
+i32 main(string[] args) {
+    print(Text::isBlank("").toString());   // → true
+    print(Text::isBlank(" \t\r\n").toString());   // → true
+    print(Text::isBlank("\u00A0\u2003\u3000\u0085").toString());   // → true
+    print(Text::isBlank(" a ").toString());   // → false
+    print(Text::isBlank("\u200B").toString());   // → false
+    print(Text::isBlank("\uFEFF").toString());   // → false
+    print(Text::isBlank("\0").toString());   // → false
+
+    print("[" + Text::substringBefore("a=b=c", "=") + "]");   // → [a]
+    print("[" + Text::substringBefore("abc", "=") + "]");   // → [abc]
+    print("[" + Text::substringBefore("=b", "=") + "]");   // → []
+    print("[" + Text::substringBefore("a=", "=") + "]");   // → [a]
+    print("[" + Text::substringBefore("", "=") + "]");   // → []
+    print("[" + Text::substringBefore("a::b::c", "::") + "]");   // → [a]
+
+    print("[" + Text::substringAfter("a=b=c", "=") + "]");   // → [b=c]
+    print("[" + Text::substringAfter("abc", "=") + "]");   // → []
+    print("[" + Text::substringAfter("=b", "=") + "]");   // → [b]
+    print("[" + Text::substringAfter("a=", "=") + "]");   // → []
+    print("[" + Text::substringAfter("", "=") + "]");   // → []
+    print("[" + Text::substringAfter("a::b::c", "::") + "]");   // → [b::c]
+    return 0;
+}

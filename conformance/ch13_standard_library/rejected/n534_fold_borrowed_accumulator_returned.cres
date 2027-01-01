@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.112, R-13.111
+// Aussage: R-13.112/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ohne `own` ist der Akkumulator nur geliehen; ihn zurückzugeben hieße ihn verschieben. Mit `own` darf das Lambda das.
+
+class Acc {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    Acc r = v.seq().fold(new Acc(0), (own Acc a, i64 x) => a);
+    Acc s = v.seq().fold(new Acc(0), (Acc a, i64 x) => a);      // FEHLER
+    print($"{r.n} {s.n}");
+    return 0;
+}

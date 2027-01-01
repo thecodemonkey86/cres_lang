@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-5.23
+// Aussage: R-13.111/aa
+// Erwartet: Ausgabe "y a"; Exit-Code 0
+// Eine Borrow-Methode darf auch ein Zeichen eines string zurückgeben, der von this ausgeht, wie ein Element eines
+// Vektors. Ein Wert von Seq::range gehört dagegen niemandem (n111_range_value_returned).
+
+class R {
+    string s = "ab";
+    char c = 'x';
+    char[] chars = ['y'];
+public:
+    ref char stored() {
+        for (char x : chars.seq()) { return x; }
+        return c;
+    }
+    ref char letter() {
+        for (char x : s.seq()) {
+            return x;
+        }
+        return c;
+    }
+}
+
+i32 main(string[] args) {
+    R r = new R();
+    print($"{r.stored()} {r.letter()}");
+    return 0;
+}

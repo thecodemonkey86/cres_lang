@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.116, R-13.110
+// Aussage: R-13.116/l
+// Erwartet: Ausgabe "0:3 1:3 2:4 0:3 1:3 2:4\n3 4 3 4\n3 4 3 4\n3a 3b 3a 3b\n3 4 3 4\n4 4\n0:3 1:3 2:4 3:3 4:3 5:4\n3 4"; Exit-Code 0
+// Zweimal läuft die innere Kette über 3, 3, 4. Innen beginnen `enumerate`, `distinct`, `distinctBy`, `zip`, `skip` und
+// `skipWhile` für jedes äußere Element neu; hinter `flatMap` zählen und merken `enumerate` und `distinct` über beide.
+
+i32 main(string[] args) {
+    i64[] w = [1, 2];
+    i64[] v = [3, 3, 4];
+    string[] u = ["a", "b"];
+    print(w.seq().flatMap((i64 x) => v.seq().enumerate()).map((i64 i, i64 y) => $"{i}:{y}").join(" "));
+    print(w.seq().flatMap((i64 x) => v.seq().distinct()).map((i64 y) => y.toString()).join(" "));
+    print(w.seq().flatMap((i64 x) => v.seq().distinctBy((i64 y) => y % 2)).map((i64 y) => y.toString()).join(" "));
+    print(w.seq().flatMap((i64 x) => v.seq().zip(u.seq())).map((i64 y, string s) => $"{y}{s}").join(" "));
+    print(w.seq().flatMap((i64 x) => v.seq().skip(1)).map((i64 y) => y.toString()).join(" "));
+    print(w.seq().flatMap((i64 x) => v.seq().skipWhile((i64 y) => y == 3)).map((i64 y) => y.toString()).join(" "));
+
+    print(w.seq().flatMap((i64 x) => v.seq()).enumerate().map((i64 i, i64 y) => $"{i}:{y}").join(" "));
+    print(w.seq().flatMap((i64 x) => v.seq()).distinct().map((i64 y) => y.toString()).join(" "));
+    return 0;
+}

@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-4.42, R-4.24
+// Aussage: R-13.6/l
+// Erwartet: Ausgabe "true false\ntrue false\nfalse true\n1\n1 1"; Exit-Code 0
+// shared Tag erfüllt Equatable und Hashable wie Tag: Verglichen und gehasht wird das Objekt, nicht der
+// Verweis. Nach der Identität fragt nur same.
+using cres.collections.Set;
+
+class Tag {
+    import Equatable<Tag>;
+    import Hashable;
+    i64 n;
+public:
+    constructor(i64 start) { n = start; }
+    bool equals(Tag other) { return n == other.n; }
+    i64 hash() { return n; }
+}
+
+class Pair<T : Equatable<T>> {
+public:
+    static bool eq(T a, T b) { return a.equals(b); }
+}
+
+i32 main(string[] args) {
+    shared Tag a = new Tag(1);
+    shared Tag b = new Tag(1);
+    shared Tag c = new Tag(2);
+    print(Pair<shared Tag>::eq(a, b).toString() + " " + Pair<shared Tag>::eq(a, c).toString());
+    print((a == b).toString() + " " + (a == c).toString());
+    print(same(a, b).toString() + " " + same(a, a).toString());
+    shared Tag[] v = [c, b];
+    i64? at = v.indexOf(a);
+    print(at == null ? "null" : at.toString());
+    Set<shared Tag> s = new Set<shared Tag>();
+    s.add(a);
+    s.add(b);
+    Set<Tag> plain = new Set<Tag>();
+    plain.add(new Tag(1));
+    plain.add(new Tag(1));
+    print(s.length().toString() + " " + plain.length().toString());
+    return 0;
+}

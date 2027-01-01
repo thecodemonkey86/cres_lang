@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.102
+// Aussage: R-13.102/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// isEmpty() ist nodiscard wie length(); in einer Bedingung ist das Ergebnis verwendet.
+
+using cres.collections.Set;
+
+i32 main(string[] args) {
+    Set<i64> s = new Set<i64>();
+    if (s.isEmpty()) { s.add(1); }
+    discard s.isEmpty();  // FEHLER
+    return 0;
+}

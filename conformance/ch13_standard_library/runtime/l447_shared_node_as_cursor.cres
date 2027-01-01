@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.10, R-5.23
+// Aussage: R-13.9/d
+// Erwartet: Ausgabe "c a b .\nc\na\ntrue"; Exit-Code 0
+// Der Cursor ist ein Verweis auf einen geteilten Knoten, der einen Platz in items nennt; at bildet den
+// Borrow von this aus. Die Kette der Knoten legt die Reihenfolge fest, nicht die der Elemente.
+class Node {
+public:
+    i64 place;
+    shared Node? next;
+    constructor(i64 index) {
+        place = index;
+        next = null;
+    }
+}
+
+class Chain {
+    import Iterable<string, shared Node?>;
+    string[] items;
+    shared Node? first;
+public:
+    constructor(own string[] values, i64[] order) {
+        items = values;
+        first = null;
+        i64 i = order.length;
+        while (i > 0) {
+            i--;
+            shared Node node = new Node(order[i]);
+            node.next = first;
+            first = node;
+        }
+    }
+    shared Node? begin() { return first; }
+    bool done(shared Node? c) { return c == null; }
+    shared Node? next(shared Node? c) {
+        if (c == null) { return null; }
+        return c.next;
+    }
+    ref string at(shared Node? c) { return items[c?.place ?? 0]; }
+}
+
+i32 main(string[] args) {
+    Chain chain = new Chain(["a", "b", "c"], [2, 0, 1]);
+    string text = "";
+    for (string s : chain) { text += s + " "; }
+    print(text + ".");
+    shared Node? c = chain.begin();
+    print(chain.at(c));
+    c = chain.next(c);
+    print(chain.at(c));
+    c = chain.next(chain.next(c));
+    print(chain.done(c).toString());
+    return 0;
+}

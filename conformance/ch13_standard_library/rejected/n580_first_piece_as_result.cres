@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.51, R-13.119
+// Aussage: R-13.119/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Stück ist eine Slice und damit kein Ergebnis einer Kette.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    var s = v.seq().chunked(2).first();      // FEHLER
+    return 0;
+}

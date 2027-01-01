@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.125
+// Aussage: R-13.125/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Map importiert Iterable, aber nicht SortedIterable.
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<i64, i64> m = new Map<i64, i64>();
+    print(m.seqFrom(3).count().toString());    // FEHLER
+    return 0;
+}

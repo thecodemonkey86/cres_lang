@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.120, V-13.5
+// Aussage: R-13.17/f
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// at verlangt einen vorhandenen Schlüssel; fehlt er, endet das Programm mit IndexError (der Name steht in R-13.120).
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    print("before");
+    i64 x = m.at("b");
+    print($"{x}");
+    return 0;
+}

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die 0 gibt es nicht zusammen mit -.
+
+i32 main(string[] args) {
+    i32 n = 42;
+    print($"{n:-05}");    // FEHLER
+    return 0;
+}

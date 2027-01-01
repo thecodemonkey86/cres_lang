@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/a
+// Erwartet: Ausgabe "true\nfalse\ntrue\ntrue"; Exit-Code 0
+// Das Arbeitsverzeichnis ist absolut, hat keinen Rückstrich und ist dasselbe wie Path::absolute("") (R-13.20).
+// Eine Datei mit relativem Pfad liegt darin.
+
+using cres.env.Env;
+using cres.io.File;
+using cres.io.Path;
+
+i32 main(string[] args) {
+    string dir = Env::currentDir();
+    print(Path::isAbsolute(dir).toString());
+    print(dir.contains("\\").toString());
+    print((dir == Path::absolute("")).toString());
+    File::writeText("hier.txt", "x");
+    print(File::exists(Path::join(dir, "hier.txt")).toString());
+    File::delete("hier.txt");
+    return 0;
+}

@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13
+// Aussage: R-13.13/k
+// Erwartet: Ausgabe "a7cb a7dc 10d50\n264 a7db 10d85\na7d3 a7ce 16ebb\na7d3 a7ce 16ebb\nI i\n69 307 49"; Exit-Code 0
+// toUpper und toLower an string kennen die Buchstaben von Unicode 16.0 und keine aus 17.0 (dritte und
+// vierte Zeile). Ohne Regeln einer Sprache wird i zu I und I zu i, wie auch immer das System eingestellt ist.
+class Show {
+public:
+    static string codes(string s) {
+        string[] parts = [];
+        for (char c : s) {
+            i64 code = cast<i64>(c);
+            parts.push($"{code:x}");
+        }
+        return string::join(" ", parts);
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::codes("\u{264}\u{19B}\u{10D70}".toUpper()));
+    print(Show::codes("\u{A7CB}\u{A7DA}\u{10D65}".toLower()));
+    print(Show::codes("\u{A7D3}\u{A7CE}\u{16EBB}".toUpper()));
+    print(Show::codes("\u{A7D3}\u{A7CE}\u{16EBB}".toLower()));
+    print("i".toUpper() + " " + "I".toLower());
+    print(Show::codes("\u{130}".toLower()) + " " + Show::codes("\u{131}".toUpper()));
+    return 0;
+}

@@ -1,0 +1,83 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.58
+// Aussage: R-13.58/f, R-13.58/g, R-13.58/h, R-13.58/i
+// Erwartet: Ausgabe "3 Bytes\n2 Bytes\n1 Bytes\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\n3 Bytes\n1 Bytes\n1 Bytes\n2 Bytes\n2 Bytes\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt\nabgelehnt"; Exit-Code 0
+// Die Decoder nehmen nur, was der passende Encoder erzeugt; decodeUrl zusätzlich die vollständige Auffüllung. Welche Exception
+// es ist und welche Stelle sie nennt, prüft dieser Test nicht.
+using cres.encoding.Base64;
+
+class Decoding {
+public:
+    static string standard(string text) {
+        try {
+            byte[] data = Base64::decode(text);
+            return $"{data.length} Bytes";
+        } catch (Exception e) {
+            return "abgelehnt";
+        }
+    }
+
+    static string url(string text) {
+        try {
+            byte[] data = Base64::decodeUrl(text);
+            return $"{data.length} Bytes";
+        } catch (Exception e) {
+            return "abgelehnt";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Decoding::standard("Zm9v"));   // → 3 Bytes
+    print(Decoding::standard("Zm8="));   // → 2 Bytes
+    print(Decoding::standard("Zg=="));   // → 1 Bytes
+
+    // fehlende, unvollständige und überzählige Auffüllung
+    print(Decoding::standard("Zg"));   // → abgelehnt
+    print(Decoding::standard("Zm8"));   // → abgelehnt
+    print(Decoding::standard("Zg="));   // → abgelehnt
+    print(Decoding::standard("Zm9vZ"));   // → abgelehnt
+    print(Decoding::standard("Z==="));   // → abgelehnt
+    print(Decoding::standard("===="));   // → abgelehnt
+    print(Decoding::standard("Zm9v="));   // → abgelehnt
+    print(Decoding::standard("Zm9v===="));   // → abgelehnt
+
+    // = in der Mitte, Text hinter der Auffüllung
+    print(Decoding::standard("Zg=v"));   // → abgelehnt
+    print(Decoding::standard("Z=9v"));   // → abgelehnt
+    print(Decoding::standard("Zg==Zg=="));   // → abgelehnt
+    print(Decoding::standard("Zg==Zm9v"));   // → abgelehnt
+
+    // fremde Zeichen
+    print(Decoding::standard(" Zm9v"));   // → abgelehnt
+    print(Decoding::standard("Zm9v\n"));   // → abgelehnt
+    print(Decoding::standard("Zm9v\r\nZm9v"));   // → abgelehnt
+    print(Decoding::standard("Zm 9"));   // → abgelehnt
+    print(Decoding::standard("--__"));   // → abgelehnt
+    print(Decoding::standard("Zm9\0"));   // → abgelehnt
+    print(Decoding::standard("Zm9é"));   // → abgelehnt
+    print(Decoding::standard("Zm9!"));   // → abgelehnt
+
+    // überzählige Bits ungleich null
+    print(Decoding::standard("Zh=="));   // → abgelehnt
+    print(Decoding::standard("Zm9="));   // → abgelehnt
+
+    // URL-Alphabet, ohne und mit vollständiger Auffüllung
+    print(Decoding::url("--__"));   // → 3 Bytes
+    print(Decoding::url("Zg"));   // → 1 Bytes
+    print(Decoding::url("Zg=="));   // → 1 Bytes
+    print(Decoding::url("Zm8"));   // → 2 Bytes
+    print(Decoding::url("Zm8="));   // → 2 Bytes
+    print(Decoding::url("++//"));   // → abgelehnt
+    print(Decoding::url(" Zg"));   // → abgelehnt
+    print(Decoding::url("Zg\n"));   // → abgelehnt
+    print(Decoding::url("Z"));   // → abgelehnt
+    print(Decoding::url("Zm9vZ"));   // → abgelehnt
+    print(Decoding::url("Zg=v"));   // → abgelehnt
+    print(Decoding::url("Zg==Zg"));   // → abgelehnt
+    print(Decoding::url("Zm9é"));   // → abgelehnt
+    print(Decoding::url("Zh"));   // → abgelehnt
+    print(Decoding::url("Zh=="));   // → abgelehnt
+    print(Decoding::url("Zm9"));   // → abgelehnt
+    return 0;
+}

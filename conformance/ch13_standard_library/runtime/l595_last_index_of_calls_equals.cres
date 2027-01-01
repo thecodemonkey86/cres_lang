@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.99, R-13.106
+// Aussage: R-13.99/d
+// Erwartet: Ausgabe "d.equals(x)\nc.equals(x)\n2\nd.equals(y)\nc.equals(y)\nb.equals(y)\na.equals(y)\nnull\nb.equals(x)\na.equals(x)\n0\nf.equals(x)\n1\nnull"; Exit-Code 0
+// Empfänger ist das Element, Argument der gesuchte Wert; nach dem Treffer c wird a nicht mehr verglichen. Dasselbe gilt
+// für den Bereich v[0..2] und ein festes Array. Ein leerer Vektor ruft equals nicht.
+
+class K {
+public:
+    i64 n;
+    string tag;
+    import Equatable<K>;
+    constructor(i64 n, string tag) {
+        this.n = n;
+        this.tag = tag;
+    }
+    bool equals(K o) {
+        print($"{tag}.equals({o.tag})");
+        return n == o.n;
+    }
+    static void show(i64? at) { print(at == null ? "null" : at.toString()); }
+    static void find(Slice<K> v, K x) { K::show(v.lastIndexOf(x)); }
+}
+
+i32 main(string[] args) {
+    K[] v = [new K(1, "a"), new K(2, "b"), new K(1, "c"), new K(3, "d")];
+    K one = new K(1, "x");
+    K none = new K(9, "y");
+    K::show(v.lastIndexOf(one));
+    K::show(v.lastIndexOf(none));
+    K::find(v[0..2], one);
+    K[2] f = [new K(1, "e"), new K(1, "f")];
+    K::show(f.lastIndexOf(one));
+    K[] empty = [];
+    K::show(empty.lastIndexOf(one));
+    return 0;
+}

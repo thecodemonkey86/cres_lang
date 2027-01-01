@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112, R-6.2
+// Aussage: R-13.112/ad
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// min vergleicht ein Element mit sich selbst, um NaN zu finden; der unpassende Typ steht trotzdem nur einmal an min.
+
+i32 main(string[] args) {
+    i64?[] q = [1, null];
+    i64[] v = [2, 1];
+    print((v.seq().min() ?? 0).toString());
+    var s = q.seq().min();      // FEHLER
+    return 0;
+}

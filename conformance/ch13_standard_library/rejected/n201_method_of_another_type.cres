@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.3, R-13.12
+// Aussage: R-13.3/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// isLetter steht nur bei char; ein i64 hat die Methode nicht.
+i32 main(string[] args) {
+    i64 n = 7;
+    bool b = n.isLetter();  // FEHLER
+    return 0;
+}

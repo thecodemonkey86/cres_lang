@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.118, R-5.26
+// Aussage: R-13.118/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `reversed` legt das geliehene Element als Stelle ab und müsste dafür den Cursor kopieren, ein eigenes Objekt. Ohne
+// sammelnde Stufe läuft die Kette über dieselbe Klasse.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Place {
+public:
+    i64 i;
+    constructor(i64 i) { this.i = i; }
+}
+
+class Bag {
+    import Iterable<Item, Place>;
+    Item[] items;
+public:
+    constructor() { this.items = [new Item(6), new Item(7)]; }
+    Place begin() { return new Place(0); }
+    bool done(Place c) { return c.i >= items.length; }
+    Place next(Place c) { return new Place(c.i + 1); }
+    ref Item at(Place c) { return items[c.i]; }
+}
+
+i32 main(string[] args) {
+    Bag bag = new Bag();
+    i64 a = bag.seq().filter((Item i) => i.n > 6).count();
+    i64 b = bag.seq().reversed().count();      // FEHLER
+    print($"{a} {b}");
+    return 0;
+}

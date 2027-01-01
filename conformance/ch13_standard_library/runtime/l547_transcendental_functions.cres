@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.37
+// Aussage: R-13.37/a, R-13.37/c
+// Erwartet: Ausgabe "nah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue"; Exit-Code 0
+// Die Werte sind nicht bitgleich festgelegt, deshalb prüft der Test nur auf einen Abstand unter 1.0e-6. Zweimal derselbe
+// Aufruf liefert auf einer Plattform denselben Wert.
+using cres.math.Math;
+
+class Near {
+public:
+    // weiter Abstand: Die letzten Stellen hängen von der Plattform ab
+    static string check(f64 value, f64 expected) {
+        return (value - expected).abs() < 1.0e-6 ? "nah" : $"fern: {value}";
+    }
+}
+
+i32 main(string[] args) {
+    print(Near::check(Math::pow(2.0, 10.0), 1024.0));   // → nah
+    print(Near::check(Math::pow(9.0, 0.5), 3.0));   // → nah
+    print(Near::check(Math::pow(2.0, -1.0), 0.5));   // → nah
+    print(Near::check(Math::pow(-2.0, 3.0), -8.0));   // → nah
+    print(Near::check(Math::exp(0.0), 1.0));   // → nah
+    print(Near::check(Math::exp(1.0), Math::E));   // → nah
+    print(Near::check(Math::exp(-1.0), 0.36787944117144233));   // → nah
+    print(Near::check(Math::log(1.0), 0.0));   // → nah
+    print(Near::check(Math::log(Math::E), 1.0));   // → nah
+    print(Near::check(Math::log(10.0), 2.302585092994046));   // → nah
+    print(Near::check(Math::sin(Math::PI / 6.0), 0.5));   // → nah
+    print(Near::check(Math::sin(-Math::PI / 2.0), -1.0));   // → nah
+    print(Near::check(Math::cos(Math::PI / 3.0), 0.5));   // → nah
+    print(Near::check(Math::cos(Math::PI), -1.0));   // → nah
+    print(Near::check(Math::tan(Math::PI / 4.0), 1.0));   // → nah
+    print(Near::check(Math::tan(-Math::PI / 4.0), -1.0));   // → nah
+
+    // derselbe Aufruf, derselbe Wert
+    f64 x = 0.7;
+    f64 y = 1.3;
+    print((Math::pow(x, y) == Math::pow(x, y)).toString());   // → true
+    print((Math::exp(x) == Math::exp(x)).toString());   // → true
+    print((Math::log(x) == Math::log(x)).toString());   // → true
+    print((Math::sin(x) == Math::sin(x)).toString());   // → true
+    print((Math::cos(x) == Math::cos(x)).toString());   // → true
+    print((Math::tan(x) == Math::tan(x)).toString());   // → true
+    return 0;
+}

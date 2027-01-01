@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/k
+// Erwartet: Ausgabe "5 35 null null null\n5 5 5"; Exit-Code 0
+// Mit einer gültigen Basis ist ein falscher Text oder ein Wert außerhalb des Typs null. Die Basen 1, 0, 37, -2 und
+// i32::MAX werfen dagegen eine ArgumentException, auch bei einem Text, der nie eine Zahl ist, und bei jedem Ganzzahltyp.
+
+class Show {
+public:
+    static string number(i64? n) { return n == null ? "null" : n.toString(); }
+}
+
+i32 main(string[] args) {
+    print(Show::number(i64::tryParse("101", 2)) + " " + Show::number(i64::tryParse("z", 36)) + " "
+          + Show::number(i64::tryParse("2", 2)) + " " + Show::number(i64::tryParse("?", 10)) + " "
+          + Show::number(i64::tryParse("8000000000000000", 16)));
+    i32[] bad = [1, 0, 37, -2, i32::MAX];
+    i64 digits = 0;
+    i64 text = 0;
+    i64 small = 0;
+    for (i32 radix : bad) {
+        try {
+            print("i64: " + Show::number(i64::tryParse("1", radix)));
+        } catch (ArgumentException e) {
+            digits++;
+        }
+        try {
+            print("text: " + Show::number(i64::tryParse("?", radix)));
+        } catch (ArgumentException e) {
+            text++;
+        }
+        try {
+            ui8? n = ui8::tryParse("1", radix);
+            print("ui8: " + (n == null ? "null" : n.toString()));
+        } catch (ArgumentException e) {
+            small++;
+        }
+    }
+    print($"{digits} {text} {small}");
+    return 0;
+}

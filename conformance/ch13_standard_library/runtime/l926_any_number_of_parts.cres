@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.116
+// Aussage: R-13.116/a, R-13.116/h, R-13.116/k
+// Erwartet: Ausgabe "0true\n1true\n2\n1\n3\n0a 1bb 2c 0z\n2c 1bb 0a\n2c30 1bb20 0a10\n0a10 2c30 1bb20\n2c30 1bb20 0a10\n3\n0a10\n2c30\n3 1bb20\n2c30\n1bb20\n1:10,30\n2:20\n0=2\n1=1\n2 2c30\n3 3:c:30:3\n3\n60\n3\nabbcabbc\n6\nx1"; Exit-Code 0
+// Operationen für jede Zahl von Teilen an drei Teilen (Stelle, Text, Zahl) und die Zahl der Teile nach `enumerate`, `zip`,
+// `map`, `mapNotNull`, `flatMap` und `unpack`. Jeder Teil behält seine Art: Das Objekt neben der Stelle ist das der Quelle.
+
+using cres.collections.Map;
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Show {
+public:
+    static void parts((i64, string, i64)? t) {
+        if (t == null) { print("null"); return; }
+        print($"{t.0}{t.1}{t.2}");
+    }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(5), new Item(6)];
+    items.seq().enumerate().forEach((i64 i, Item x) => { bool eq = same(x, items[i]); print($"{i}{eq}"); });
+
+    string[] w = ["a", "bb", "c"];
+    i64[] n = [10, 20, 30];
+    print(w.seq().enumerate().zip(n.seq()).take(2).count().toString());
+    print(w.seq().enumerate().zip(n.seq()).skip(2).count().toString());
+    print(w.seq().enumerate().zip(n.seq()).count().toString());
+    string[] z = ["z"];
+    print(w.seq().enumerate().concat(z.seq().enumerate()).map((i64 i, string s) => $"{i}{s}").join(" "));
+    print(w.seq().enumerate().reversed().map((i64 i, string s) => $"{i}{s}").join(" "));
+    print(w.seq().enumerate().zip(n.seq()).sortedBy((i64 i, string s, i64 x) => -x)
+        .map((i64 i, string s, i64 x) => $"{i}{s}{x}").join(" "));
+    print(w.seq().enumerate().zip(n.seq()).sortedBy((i64 i, string s, i64 x) => s.length).thenBy((i64 i, string s, i64 x) => x)
+        .map((i64 i, string s, i64 x) => $"{i}{s}{x}").join(" "));
+    print(w.seq().enumerate().zip(n.seq()).sortedByDescending((i64 i, string s, i64 x) => 0)
+        .thenByDescending((i64 i, string s, i64 x) => x).map((i64 i, string s, i64 x) => $"{i}{s}{x}").join(" "));
+    print(w.seq().enumerate().zip(n.seq()).reversed().count().toString());
+    Show::parts(w.seq().enumerate().zip(n.seq()).first());
+    Show::parts(w.seq().enumerate().zip(n.seq()).last());
+    (i64, string, i64)[] all = w.seq().enumerate().zip(n.seq()).toVector();
+    print($"{all.length} {all[1].0}{all[1].1}{all[1].2}");
+    Show::parts(w.seq().enumerate().zip(n.seq()).minBy((i64 i, string s, i64 x) => -x));
+    Show::parts(w.seq().enumerate().zip(n.seq()).maxBy((i64 i, string s, i64 x) => s.length));
+    for ((i64 k, i64[] g) : w.seq().enumerate().zip(n.seq())
+            .groupBy((i64 i, string s, i64 x) => s.length, (i64 i, string s, i64 x) => x)) {
+        string t = g.seq().map((i64 y) => y.toString()).join(",");
+        print($"{k}:{t}");
+    }
+    for ((i64 k, i64 c) : w.seq().enumerate().zip(n.seq()).countBy((i64 i, string s, i64 x) => i / 2)) { print($"{k}={c}"); }
+
+    // enumerate und zip fügen Teile an: vorn eine Stelle, hinten die Teile der rechten Seite
+    w.seq().enumerate().zip(n.seq()).enumerate().skip(2)
+        .forEach((i64 j, i64 i, string s, i64 x) => print($"{j} {i}{s}{x}"));
+    i64[] four = [1, 2, 3];
+    w.seq().zip(n.seq()).zip(four.seq()).enumerate().skip(2)
+        .forEach((i64 j, string s, i64 x, i64 y) => print($"{j + 1} {y}:{s}:{x}:{j + 1}"));
+
+    // nach map und mapNotNull ein Teil, nach flatMap zwei wie innen, nach unpack so viele wie das Tupel
+    print(w.seq().enumerate().map((i64 i, string s) => i).sum().toString());
+    print(w.seq().zip(n.seq()).mapNotNull((string s, i64 x) => x).sum().toString());
+    print(w.seq().enumerate().map((i64 i, string s) => i).sum().toString());
+    i64[] twice = [1, 2];
+    print(twice.seq().flatMap((i64 x) => w.seq().enumerate()).map((i64 i, string s) => s).join(""));
+    (i64, i64, i64)[] triples = [(1, 2, 3)];
+    print(triples.seq().unpack().map((i64 a, i64 b, i64 c) => a + b + c).sum().toString());
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("x", 1);
+    m.seq().unpack().forEach((string k, i64 x) => print($"{k}{x}"));
+    return 0;
+}

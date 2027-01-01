@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-4.50, R-7.24
+// Aussage: R-13.7/l, R-13.7/j
+// Erwartet: Ausgabe "false true false true false\nfalse true false true false\ntrue true false false false\ntrue true false false false"; Exit-Code 0
+// Steht T für ein Tupel, heißen die Operatoren im generischen Rumpf dasselbe wie am Tupel: <= und >= folgen
+// compareTo und sind für dasselbe Tupel mit NaN wahr, == ist falsch. Je Zeile direkt und generisch.
+class Check {
+public:
+    static string all<T : Comparable<T>>(T a, T b) { return $"{a < b} {a <= b} {a > b} {a >= b} {a == b}"; }
+}
+
+i32 main(string[] args) {
+    f64 nan = f64::NAN;
+    (f64, i64) t = (nan, 1);
+    (f64, i64) u = (1.0, 1);
+    print($"{t < t} {t <= t} {t > t} {t >= t} {t == t}");
+    print(Check::all(t, t));
+    print($"{u < t} {u <= t} {u > t} {u >= t} {u == t}");
+    print(Check::all(u, t));
+    return 0;
+}

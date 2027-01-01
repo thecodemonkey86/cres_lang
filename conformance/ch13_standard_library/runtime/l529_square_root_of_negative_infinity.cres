@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.28
+// Aussage: R-13.28/f
+// Erwartet: Ausgabe "NaN NaN\nInfinity\n-Infinity -Infinity -Infinity -Infinity"; Exit-Code 0
+// Die Wurzel von -∞ ist NaN wie die jeder negativen Zahl. Nur die vier Rundungsfunktionen lassen -∞ stehen.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    f64 minus = f64::NEGATIVE_INFINITY;
+    print($"{Math::sqrt(minus)} {Math::sqrt(f64::MIN)}");
+    print($"{Math::sqrt(f64::INFINITY)}");
+    print($"{Math::floor(minus)} {Math::ceil(minus)} {Math::trunc(minus)} {Math::round(minus)}");
+    return 0;
+}

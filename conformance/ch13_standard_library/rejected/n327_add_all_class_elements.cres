@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-5.26, R-13.100
+// Aussage: R-13.100/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein eigenes Item lässt sich nur verschieben; dafür gibt es append.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] v = [new Item(1)];
+    Item[] w = [new Item(2)];
+    v.addAll(w);  // FEHLER
+    print(v.length.toString());
+    return 0;
+}

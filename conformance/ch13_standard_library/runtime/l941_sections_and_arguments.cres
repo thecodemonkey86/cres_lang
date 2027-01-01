@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.110
+// Aussage: R-13.118/d
+// Erwartet: Ausgabe "arg a\narg b\nk3\nk1\nm1\ne1\nr3\nr1\nr2\ns1\ns2\ns3\nt3\nt2\nt1\n1 4\narg c\n0"; Exit-Code 0
+// Alle Argumente laufen in der Reihenfolge des Textes vor dem ersten Element, auch hinter einer sammelnden Stufe; `take(n)`
+// liest deshalb das `n` von vor der Kette (1). Danach läuft jeder Abschnitt ganz, bevor der nächste beginnt.
+
+class Show {
+public:
+    static i64 arg(string name, i64 n) { print($"arg {name}"); return n; }
+    static i64 see(string name, i64 x) { print($"{name}{x}"); return x; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    v.seq().take(Show::arg("a", 2)).sortedBy((i64 x) => Show::see("k", x)).take(Show::arg("b", 1)).reversed()
+        .map((i64 x) => Show::see("m", x)).forEach((i64 x) => print($"e{x}"));
+    v.seq().map((i64 x) => Show::see("r", x)).sorted().map((i64 x) => Show::see("s", x)).reversed()
+        .forEach((i64 x) => print($"t{x}"));
+    i64 n = 1;
+    i64 c = v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n).count();
+    print($"{c} {n}");
+    i64[] e = [];
+    print(e.seq().sorted().take(Show::arg("c", 1)).count().toString());
+    return 0;
+}

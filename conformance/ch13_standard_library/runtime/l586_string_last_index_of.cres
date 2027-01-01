@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/a, R-13.98/b
+// Erwartet: Ausgabe "4 6 null null\n7 0 null\n1 3 3\n4 1 1 null\n0 6\n3 7 0 0"; Exit-Code 0
+// Der Text äbcabcä hat 7 Zeichen: ä an 0 und 6, bc an 1 und 4. Mit start zählt, wo ein Vorkommen beginnt,
+// nicht wo es endet: bc an 4 wird auch mit start 4 gefunden. Der leere Text kommt an jeder Stelle vor (R-13.13).
+
+class Show {
+public:
+    static string pos(i64? p) {
+        return p == null ? "null" : p.toString();
+    }
+}
+
+i32 main(string[] args) {
+    string s = "äbcabcä";
+    string none = "";
+    print(Show::pos(s.lastIndexOf("bc")) + " " + Show::pos(s.lastIndexOf("ä")) + " "
+          + Show::pos(s.lastIndexOf("x")) + " " + Show::pos(s.lastIndexOf("äbcabcäb")));
+    print(Show::pos(s.lastIndexOf("")) + " " + Show::pos(none.lastIndexOf("")) + " "
+          + Show::pos(none.lastIndexOf("a")));
+    // überlappende Vorkommen; Zeichen außerhalb der BMP und NUL zählen eins
+    print(Show::pos("aaa".lastIndexOf("aa")) + " " + Show::pos("\u{1F600}a\u{1F600}a".lastIndexOf("a")) + " "
+          + Show::pos("a\0b\0".lastIndexOf("\0")));
+    print(Show::pos(s.lastIndexOf("bc", 4)) + " " + Show::pos(s.lastIndexOf("bc", 3)) + " "
+          + Show::pos(s.lastIndexOf("bc", 1)) + " " + Show::pos(s.lastIndexOf("bc", 0)));
+    print(Show::pos(s.lastIndexOf("ä", 5)) + " " + Show::pos(s.lastIndexOf("ä", 7)));
+    print(Show::pos(s.lastIndexOf("", 3)) + " " + Show::pos(s.lastIndexOf("", 7)) + " "
+          + Show::pos(s.lastIndexOf("", 0)) + " " + Show::pos(none.lastIndexOf("", 0)));
+    return 0;
+}

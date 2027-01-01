@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.125, R-13.109
+// Aussage: R-13.125/b
+// Erwartet: Ausgabe "8\n8\n-4\nkein seek"; Exit-Code 0
+// Eine eigene oder geerbte Methode seqFrom mit einem Parameter ist ein gewöhnlicher Aufruf ohne Kette. Das gilt auch
+// bei Sorted, das SortedIterable importiert: Sein seek meldete sich mit einer Zeile.
+class Doubler {
+public:
+    i64 seqFrom(i64 k) { return k * 2; }
+}
+
+class Child : Doubler {
+public:
+    i64 n = 1;
+}
+
+class Sorted {
+    import SortedIterable<i64, i64, i64>;
+public:
+    i64[] items = [1, 3];
+
+    i64 begin() { return 0; }
+    bool done(i64 cursor) { return cursor >= items.length; }
+    i64 next(i64 cursor) { return cursor + 1; }
+    ref i64 at(i64 cursor) { return items[cursor]; }
+
+    i64 seek(i64 key) {
+        print("seek");
+        return 0;
+    }
+
+    i64 seqFrom(i64 k) { return -k; }
+}
+
+i32 main(string[] args) {
+    Doubler d = new Doubler();
+    print(d.seqFrom(4).toString());
+    Child c = new Child();
+    print(c.seqFrom(4).toString());
+    Sorted s = new Sorted();
+    print(s.seqFrom(4).toString());
+    print("kein seek");
+    return 0;
+}

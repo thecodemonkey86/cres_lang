@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.41
+// Aussage: R-13.41/f
+// Erwartet: Ausgabe "0 -0 0 -0\nnah nah nah nah\n0 -0 nah nah\nnah nah nah nah\nnah nah nah nah\nNaN NaN NaN"; Exit-Code 0
+// Das Vorzeichen von y entscheidet auch bei ±0 und ±∞ über die Seite, das von x bei ±0 zwischen 0 und π.
+// Die Vielfachen von π/4 sind auf 1.0e-12 geprüft, die Nullen genau.
+using cres.math.Math;
+
+class Near {
+public:
+    // ob der Winkel rund quarters Viertel von π ist
+    static string angle(f64 y, f64 x, f64 quarters) {
+        f64 value = Math::atan2(y, x);
+        return (value - quarters * Math::PI / 4.0).abs() < 1.0e-12 ? "nah" : $"fern: {value}";
+    }
+}
+
+i32 main(string[] args) {
+    f64 nan = f64::NAN;
+    f64 inf = f64::INFINITY;
+    f64 ninf = f64::NEGATIVE_INFINITY;
+    f64 zero = 0.0;
+    f64 minus = -0.0;
+    print($"{Math::atan2(zero, zero)} {Math::atan2(minus, zero)} {Math::atan2(zero, 1.0)} {Math::atan2(minus, 1.0)}");
+    print(Near::angle(zero, minus, 4.0) + " " + Near::angle(minus, minus, -4.0) + " " + Near::angle(zero, -1.0, 4.0) + " "
+        + Near::angle(minus, -1.0, -4.0));
+    print($"{Math::atan2(1.0, inf)} {Math::atan2(-1.0, inf)} {Near::angle(1.0, ninf, 4.0)} {Near::angle(-1.0, ninf, -4.0)}");
+    print(Near::angle(inf, 1.0, 2.0) + " " + Near::angle(ninf, 1.0, -2.0) + " " + Near::angle(1.0, minus, 2.0) + " "
+        + Near::angle(-1.0, zero, -2.0));
+    print(Near::angle(inf, inf, 1.0) + " " + Near::angle(ninf, inf, -1.0) + " " + Near::angle(inf, ninf, 3.0) + " "
+        + Near::angle(ninf, ninf, -3.0));
+    print($"{Math::atan2(nan, 1.0)} {Math::atan2(1.0, nan)} {Math::atan2(nan, inf)}");
+    return 0;
+}

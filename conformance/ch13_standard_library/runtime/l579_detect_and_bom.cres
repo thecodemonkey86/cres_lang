@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.144
+// Aussage: R-13.144/a, R-13.144/b, R-13.144/c, R-13.144/f
+// Erwartet: Ausgabe "Utf8\nUtf8\nUtf16Le\nUtf16Le\nUtf16Be\nUtf16Be\nnull\nnull\nnull\nnull\nnull\nnull\nnull\nnull\nnull\nnull\nnull\nUtf16Le\nnull\n[239 187 191]\n[255 254]\n[254 255]\n[]\n[]\n[]"; Exit-Code 0
+// detect sieht nur auf den Anfang. Ein Anfang, der zu kurz ist, und eine BOM an anderer Stelle ergeben null. FF FE 00 00 beginnt
+// mit der BOM von UTF-16LE; dass es UTF-32 sein kann, zählt nicht.
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+
+class Head {
+public:
+    static byte[] of(ui8[] values) {
+        byte[] r = [];
+        for (ui8 u : values) {
+            r.push(cast<byte>(u));
+        }
+        return r;
+    }
+
+    // die Bytes dezimal, in Klammern
+    static string text(Slice<byte> data) {
+        string[] parts = [];
+        for (byte b : data) {
+            parts.push(b.toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+
+    static string detect(ui8[] values) {
+        Charset? c = Charsets::detect(Head::of(values));
+        if (c != null) {
+            switch (c) {
+                case Charset::Utf8: return "Utf8";
+                case Charset::Utf16Le: return "Utf16Le";
+                case Charset::Utf16Be: return "Utf16Be";
+                default: return "anderer";
+            }
+        }
+        return "null";
+    }
+}
+
+i32 main(string[] args) {
+    print(Head::detect([0xEF, 0xBB, 0xBF]));   // → Utf8
+    print(Head::detect([0xEF, 0xBB, 0xBF, 0x41]));   // → Utf8
+    print(Head::detect([0xFF, 0xFE]));   // → Utf16Le
+    print(Head::detect([0xFF, 0xFE, 0x41, 0x00]));   // → Utf16Le
+    print(Head::detect([0xFE, 0xFF]));   // → Utf16Be
+    print(Head::detect([0xFE, 0xFF, 0x00, 0x41]));   // → Utf16Be
+
+    // zu kurz
+    print(Head::detect([]));   // → null
+    print(Head::detect([0xEF]));   // → null
+    print(Head::detect([0xEF, 0xBB]));   // → null
+    print(Head::detect([0xFF]));   // → null
+    print(Head::detect([0xFE]));   // → null
+
+    // andere Bytes, BOM nicht am Anfang
+    print(Head::detect([0x41, 0x42, 0x43]));   // → null
+    print(Head::detect([0xEF, 0xBB, 0x41]));   // → null
+    print(Head::detect([0xFF, 0xFF]));   // → null
+    print(Head::detect([0xFE, 0xFE]));   // → null
+    print(Head::detect([0x41, 0xEF, 0xBB, 0xBF]));   // → null
+    print(Head::detect([0x41, 0xFF, 0xFE]));   // → null
+
+    // UTF-32
+    print(Head::detect([0xFF, 0xFE, 0x00, 0x00]));   // → Utf16Le
+    print(Head::detect([0x00, 0x00, 0xFE, 0xFF]));   // → null
+
+    print(Head::text(Charsets::bom(Charset::Utf8)));   // → [239 187 191]
+    print(Head::text(Charsets::bom(Charset::Utf16Le)));   // → [255 254]
+    print(Head::text(Charsets::bom(Charset::Utf16Be)));   // → [254 255]
+    print(Head::text(Charsets::bom(Charset::Latin1)));   // → []
+    print(Head::text(Charsets::bom(Charset::Windows1252)));   // → []
+    print(Head::text(Charsets::bom(Charset::Ascii)));   // → []
+    return 0;
+}

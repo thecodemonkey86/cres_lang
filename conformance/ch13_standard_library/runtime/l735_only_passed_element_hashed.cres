@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, R-13.17
+// Aussage: R-13.18/r
+// Erwartet: Ausgabe "hash 7\nfalse\nhash 1\nhash 2\nhash 3\nagain\nhash 2\ncontains\nhash 3\nhash 4\ntrue false\nhash 1\n2"; Exit-Code 0
+// contains, add und remove rufen hash genau einmal, für das übergebene Element, gleich wie viele schon darin sind.
+
+using cres.collections.Set;
+
+class K {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() {
+        print($"hash {n}");
+        return n;
+    }
+    bool equals(K o) { return n == o.n; }
+}
+
+i32 main(string[] args) {
+    Set<K> s = new Set<K>();
+    bool any = s.contains(new K(7));
+    print($"{any}");
+    s.add(new K(1));
+    s.add(new K(2));
+    s.add(new K(3));
+    print("again");
+    s.add(new K(2));
+    print("contains");
+    bool has = s.contains(new K(3));
+    bool no = s.contains(new K(4));
+    print($"{has} {no}");
+    s.remove(new K(1));
+    print($"{s.length()}");
+    return 0;
+}

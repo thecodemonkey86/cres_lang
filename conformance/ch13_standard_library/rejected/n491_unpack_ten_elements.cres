@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.126, R-13.111
+// Aussage: R-13.111/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// unpack geht bis neun Elemente, dieses Tupel hat zehn.
+
+i32 main(string[] args) {
+    (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)[] t = [(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)];
+    i64 n = t.seq()
+        .unpack()  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

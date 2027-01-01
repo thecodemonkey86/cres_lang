@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.27
+// Aussage: R-13.27/j
+// Erwartet: Ausgabe "frei 1\ndrei\n2 3 4 5\nfrei 2\nfrei 3\nfrei 4\nfrei 5"; Exit-Code 0
+// keep verwirft 1, behält 2 und wirft bei 3: Danach stehen das behaltene, das aktuelle und die noch nicht besuchten
+// Elemente in ihrer Reihenfolge im Vektor, das verworfene ist frei.
+using cres.collections.Vectors;
+
+class Num {
+    import Equatable<Num>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Num o) {
+        return k == o.k;
+    }
+
+    destructor() { print($"frei {k}"); }
+}
+
+class Demo {
+public:
+    static string list(Slice<Num> v) {
+        string s = "";
+        for (Num x : v) {
+            s += $"{x.k} ";
+        }
+        return s.trim();
+    }
+}
+
+i32 main(string[] args) {
+    Num[] v = [new Num(1), new Num(2), new Num(3), new Num(4), new Num(5)];
+    try {
+        Vectors::retain(mut v, (Num x) => {
+            if (x.k == 3) {
+                throw new ArgumentException("drei");
+            }
+            return x.k != 1;
+        });
+        print("ohne Ausnahme");
+    } catch (ArgumentException e) {
+        print(e.message);
+    }
+    print(Demo::list(v));
+    return 0;
+}

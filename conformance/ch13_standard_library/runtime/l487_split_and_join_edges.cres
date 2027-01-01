@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13
+// Aussage: R-13.13/f, R-13.13/p
+// Erwartet: Ausgabe "3[][a][]\n3[a][][b]\n1[]\n1[abc]\n2[][]\n2[][a]\n3[a][b][-c]\n2[a][b,c]\n[] [a] [,] [a-b-c] [abc] [ä, ,b]\ntrue true"; Exit-Code 0
+// split teilt von links nach rechts ohne Überlappung ("aaa" an "aa": leer und a) und behält leere Teile am
+// Anfang, in der Mitte und am Ende; ohne Vorkommen und am leeren Text ist es ein Teil. join setzt den
+// Trenner nur zwischen zwei Teile, auch zwischen leere, und macht split rückgängig.
+class Show {
+public:
+    static string parts(string[] parts) {
+        string out = parts.length.toString();
+        for (string p : parts) { out += "[" + p + "]"; }
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::parts(",a,".split(",")));
+    print(Show::parts("a,,b".split(",")));
+    print(Show::parts("".split(",")));
+    print(Show::parts("abc".split(",")));
+    print(Show::parts(",".split(",")));
+    print(Show::parts("aaa".split("aa")));
+    print(Show::parts("a--b---c".split("--")));
+    print(Show::parts("a, b,c".split(", ")));
+
+    string[] none = [];
+    print("[" + string::join(",", none) + "] [" + string::join(",", ["a"]) + "] [" + string::join(",", ["", ""])
+        + "] [" + string::join("-", ["a", "b", "c"]) + "] [" + string::join("", ["a", "b", "c"]) + "] ["
+        + string::join(",", ["ä", " ", "b"]) + "]");
+    string text = ",a,,b,";
+    string[] four = text.split(",");
+    string word = "aaa";
+    print($"{string::join(",", four) == text} {string::join("aa", word.split("aa")) == word}");
+    return 0;
+}

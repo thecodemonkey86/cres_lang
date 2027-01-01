@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, V-7
+// Aussage: R-13.17/l, R-13.17/m
+// Erwartet: Ausgabe "end of block\nval 3\nkey 3\nval 2\nkey 2\nval 1\nkey 1\nval 4\nkey 4\nval 5\nkey 5\ncleared 0\nentry 6\nval 6\nkey 6\nend"; Exit-Code 0
+// Am Ende der Map gehen die Einträge von hinten nach vorn, mit clear von vorn nach hinten, und in jedem Eintrag geht
+// der Wert vor dem Schlüssel, auch in einem einzelnen Entry.
+
+using cres.collections.Map;
+using cres.collections.Entry;
+
+class Key {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<Key>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return n; }
+    bool equals(Key o) { return n == o.n; }
+    destructor() { print($"key {n}"); }
+}
+
+class Val {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"val {n}"); }
+}
+
+i32 main(string[] args) {
+    {
+        Map<Key, Val> m = new Map<Key, Val>();
+        m.put(new Key(1), new Val(1));
+        m.put(new Key(2), new Val(2));
+        m.put(new Key(3), new Val(3));
+        print("end of block");
+    }
+    Map<Key, Val> m = new Map<Key, Val>();
+    m.put(new Key(4), new Val(4));
+    m.put(new Key(5), new Val(5));
+    m.clear();
+    print($"cleared {m.length()}");
+    {
+        Entry<Key, Val> e = new Entry<Key, Val>(new Key(6), new Val(6));
+        print($"entry {e.key.n}");
+    }
+    print("end");
+    return 0;
+}

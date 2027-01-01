@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/a, R-13.101/b, R-13.101/c
+// Erwartet: Ausgabe "NaN nan\nInfinity inf\n-Infinity inf\n-0 fin\nfin fin\nNaN nan\nInfinity inf\n-Infinity inf\nfin fin\ntrue true true\ntrue true\n0.0000000000000002220446049250313\n0.00000011920929\nfalse"; Exit-Code 0
+// Für jeden Wert ist genau eine der drei Methoden wahr. EPSILON ist 2^-52 bzw. 2^-23: 1 + EPSILON liegt über 1,
+// 1 + EPSILON / 2 liegt genau dazwischen und rundet zur geraden Mantisse, also auf 1.
+
+class Show {
+public:
+    static string kind(bool nan, bool inf, bool fin) {
+        return (nan ? "nan" : "") + (inf ? "inf" : "") + (fin ? "fin" : "");
+    }
+    static string wide(f64 x) { return Show::kind(x.isNaN(), x.isInfinite(), x.isFinite()); }
+    static string narrow(f32 x) { return Show::kind(x.isNaN(), x.isInfinite(), x.isFinite()); }
+}
+
+i32 main(string[] args) {
+    f64[] wide = [f64::NAN, f64::INFINITY, f64::NEGATIVE_INFINITY, -0.0];
+    for (f64 x : wide) {
+        print(x.toString() + " " + Show::wide(x));
+    }
+    print(Show::wide(f64::MAX) + " " + Show::wide(f64::MIN));
+    f32[] narrow = [f32::NAN, f32::INFINITY, f32::NEGATIVE_INFINITY];
+    for (f32 x : narrow) {
+        print(x.toString() + " " + Show::narrow(x));
+    }
+    print(Show::narrow(f32::MAX) + " " + Show::narrow(f32::MIN));
+    f64 one = 1.0;
+    f64 e = f64::EPSILON;
+    print((one + e > one).toString() + " " + (one + e / 2.0 == one).toString() + " "
+          + (e == 2.220446049250313e-16).toString());
+    f32 small = 1.0;
+    f32 d = f32::EPSILON;
+    print((small + d > small).toString() + " " + (small + d / 2.0 == small).toString());
+    print(e.toString());
+    print(d.toString());
+    f64 nan = f64::NAN;
+    print((nan == nan).toString());
+    return 0;
+}

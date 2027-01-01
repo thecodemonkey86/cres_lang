@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26, R-13.7, R-4.50
+// Aussage: R-13.26/j, R-13.26/k
+// Erwartet: Ausgabe "false false true true\nfalse true\nfalse true\nfalse\na1=b1\na2=b9\nfalse\na1=b1\na2=b2\ntrue"; Exit-Code 0
+// Ein NaN ist für Vectors::equals keinem Element gleich, auch nicht im selben Vektor und nicht in einem Tupel; -0.0
+// gleicht 0.0. Bei verschiedener Länge läuft kein equals, sonst a[i].equals(b[i]) bis zum ersten false.
+using cres.collections.Vectors;
+
+class Num {
+    import Equatable<Num>;
+public:
+    string id;
+    i64 k;
+
+    constructor(string id, i64 k) {
+        this.id = id;
+        this.k = k;
+    }
+
+    bool equals(Num o) {
+        print($"{id}{k}={o.id}{o.k}");
+        return k == o.k;
+    }
+}
+
+i32 main(string[] args) {
+    f64[] a = [1.0, f64::NAN];
+    f64[] b = [1.0, f64::NAN];
+    f64[] zero = [0.0, 2.0];
+    f64[] minus = [-0.0, 2.0];
+    print($"{Vectors::equals(a, b)} {Vectors::equals(a, a)} {Vectors::equals(zero, minus)} {Vectors::equals(a[..1], b[..1])}");
+    f32[] c = [f32::NAN, 1.0];
+    print($"{Vectors::equals(c, c)} {Vectors::equals(c[1..], c[1..])}");
+    (f64, i64)[] t = [(f64::NAN, 1), (2.0, 1)];
+    print($"{Vectors::equals(t, t)} {Vectors::equals(t[1..], t[1..])}");
+
+    Num[] two = [new Num("a", 1), new Num("a", 2)];
+    Num[] three = [new Num("b", 1), new Num("b", 9), new Num("b", 3)];
+    print($"{Vectors::equals(two, three)}");
+    bool other = Vectors::equals(two, three[..2]);
+    print($"{other}");
+    Num[] alike = [new Num("b", 1), new Num("b", 2)];
+    bool equal = Vectors::equals(two, alike);
+    print($"{equal}");
+    return 0;
+}

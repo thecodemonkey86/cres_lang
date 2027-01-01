@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.110
+// Aussage: R-13.112/c
+// Erwartet: Ausgabe "x1"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Die Quelle liegt in einem geteilten Objekt und ist gesperrt, bis die Kette endet: Ein Schreiben über den zweiten Halter
+// im Lambda von `forEach` ist beim ersten Element ein `BorrowError`.
+
+class Store {
+public:
+    i64[] items;
+    constructor() { this.items = [1, 2]; }
+}
+
+i32 main(string[] args) {
+    shared Store a = new Store();
+    shared Store b = a;
+    a.items.seq().forEach((i64 x) => {
+        print($"x{x}");
+        b.items.push(x);
+        print("never");
+    });
+    return 0;
+}

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.17, R-13.122
+// Aussage: R-13.122/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Literal 5 passt zu seek(i64) und zu seek(f64) gleich gut; mit einer Variable vom Typ i64 ist der Aufruf eindeutig.
+class Steps {
+    import SortedIterable<i64, i64, i64>;
+public:
+    i64[] items = [1, 3];
+
+    i64 begin() { return 0; }
+    bool done(i64 cursor) { return cursor >= items.length; }
+    i64 next(i64 cursor) { return cursor + 1; }
+    ref i64 at(i64 cursor) { return items[cursor]; }
+    i64 seek(i64 key) { return 0; }
+    i64 seek(f64 key) { return 1; }
+}
+
+i32 main(string[] args) {
+    Steps s = new Steps();
+    i64 five = 5;
+    print($"{s.seqFrom(five).count()}");
+    print($"{s.seqFrom(5).count()}");    // FEHLER
+    return 0;
+}

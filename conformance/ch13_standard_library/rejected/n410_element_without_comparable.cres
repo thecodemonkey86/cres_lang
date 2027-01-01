@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.123
+// Aussage: R-13.123/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// PriorityQueue verlangt T : Comparable<T>; Plain importiert es nicht.
+using cres.collections.PriorityQueue;
+
+class Plain {
+public:
+    i64 n;
+
+    constructor(i64 n) { this.n = n; }
+}
+
+class Demo {
+public:
+    static void show(PriorityQueue<Plain> q) {    // FEHLER
+        print("nie");
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

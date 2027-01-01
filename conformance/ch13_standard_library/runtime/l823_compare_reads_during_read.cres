@@ -1,0 +1,76 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124, V-1
+// Aussage: R-13.124/h
+// Erwartet: Ausgabe "true 3\n2 3\ntrue 3\nwarten"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// compareTo erreicht die Menge über ihren geteilten Halter. Während contains, floor und done(seek) darf es sie lesen;
+// sie zu leeren, solange contains läuft, ist ein Programmfehler.
+using cres.collections.SortedSet;
+using cres.collections.Vectors;
+
+class Mode {
+public:
+    i64 what = 0;
+    i64 seen = 0;
+}
+
+class Box {
+public:
+    SortedSet<Item> items;
+    constructor() { items = new SortedSet<Item>(); }
+}
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 k;
+    weak Box home;
+    shared Mode mode;
+
+    constructor(i64 k, weak Box home, shared Mode mode) {
+        this.k = k;
+        this.home = home;
+        this.mode = mode;
+    }
+
+    bool equals(Item o) { return k == o.k; }
+
+    i32 compareTo(Item o) {
+        shared Mode m = mode;
+        if (m.what > 0) {
+            shared Box? b = home.lock();
+            if (b != null) {
+                if (m.what == 2) {
+                    b.items.clear();
+                }
+                m.seen = b.items.length();
+            }
+        }
+        return Vectors::compare(k, o.k);
+    }
+}
+
+i32 main(string[] args) {
+    shared Mode mode = new Mode();
+    shared Box box = new Box();
+    Item first = new Item(1, box, mode);
+    box.items.add(first);
+    Item second = new Item(2, box, mode);
+    box.items.add(second);
+    Item fourth = new Item(4, box, mode);
+    box.items.add(fourth);
+    Item three = new Item(3, box, mode);
+    Item two = new Item(2, box, mode);
+    mode.what = 1;
+    bool found = box.items.contains(two);
+    print($"{found} {mode.seen}");
+    i64 below = box.items.floor(three)?.k ?? 0;
+    print($"{below} {mode.seen}");
+    mode.seen = 0;
+    i64 cursor = box.items.seek(three);
+    print($"{!box.items.done(cursor)} {mode.seen}");
+    print("warten");
+    mode.what = 2;
+    found = box.items.contains(two);
+    print($"nie {found}");
+    return 0;
+}

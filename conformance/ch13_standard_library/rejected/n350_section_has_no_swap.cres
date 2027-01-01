@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.99, R-13.106
+// Aussage: R-13.106/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// swap steht nur in der Tabelle für T[]; die Elemente von s dürfte man über den mut-Parameter ändern.
+
+class Order {
+public:
+    static void flip(mut Slice<i64> s) {
+        s[0] = 4;
+        s.swap(0, 1);  // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    Order::flip(mut v[0..2]);
+    return 0;
+}

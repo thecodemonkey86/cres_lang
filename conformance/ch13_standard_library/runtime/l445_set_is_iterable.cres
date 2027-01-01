@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.18, R-7.24
+// Aussage: R-13.9/x
+// Erwartet: Ausgabe "b;a;c;\nb;c;\n12\ntrue false\n."; Exit-Code 0
+// Eine Set<T> passt an einen Parameter vom Typ Iterable<T, i64> und an die Schranke S : Iterable<T, i64> und
+// hat die Methoden des Mixins. Der Durchlauf folgt der Einfügereihenfolge (F-90).
+using cres.collections.Set;
+
+class Use {
+public:
+    static string join(Iterable<string, i64> c) {
+        string out = "";
+        for (string s : c) { out += s + ";"; }
+        return out;
+    }
+    static i64 sum<S : Iterable<i64, i64>>(S c) {
+        i64 n = 0;
+        for (i64 x : c) { n += x; }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    Set<string> names = new Set<string>();
+    names.add("b");
+    names.add("a");
+    names.add("b");
+    names.add("c");
+    print(Use::join(names));
+    names.remove("a");
+    print(Use::join(names));
+    Set<i64> numbers = new Set<i64>();
+    numbers.add(5);
+    numbers.add(7);
+    numbers.add(5);
+    print(Use::sum(numbers).toString());
+    print($"{names.any((string s) => s == "c")} {names.any((string s) => s == "a")}");
+    Set<string> empty = new Set<string>();
+    print(Use::join(empty) + ".");
+    return 0;
+}

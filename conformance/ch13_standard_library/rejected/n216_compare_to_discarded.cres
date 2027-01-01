@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.7
+// Aussage: R-13.7/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// compareTo ist nodiscard; discard hebt das nicht auf.
+class Point {
+    import Comparable<Point>;
+public:
+    bool equals(Point other) { return true; }
+    i32 compareTo(Point other) { return 0; }
+}
+
+i32 main(string[] args) {
+    Point a = new Point();
+    Point b = new Point();
+    discard a.compareTo(b);  // FEHLER
+    return 0;
+}

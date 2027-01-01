@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Aussage: R-13.110/t
+// Erwartet: Ausgabe "e10\ne11\nfree 1\nnext\ne21\nfree 2\nnext\ne30\ne31\nfree 3\ne40\ne41\nfree 4\nnext"; Exit-Code 0
+// Der Zwischenwert unter der Quelle lebt, bis die Kette zu Ende ist, auch als Quelle von for; der unter
+// der inneren Quelle von flatMap endet mit der inneren Kette, vor dem nächsten äußeren Element.
+
+class Store {
+    i64 n;
+public:
+    i64[] items;
+    constructor(i64 n) {
+        this.n = n;
+        items = [n * 10, n * 10 + 1];
+    }
+    destructor() { print($"free {n}"); }
+}
+
+i32 main(string[] args) {
+    new Store(1).items.seq().forEach((i64 x) => print($"e{x}"));
+    print("next");
+    for (i64 x : new Store(2).items.seq().skip(1)) { print($"e{x}"); }
+    print("next");
+    [3, 4].seq().flatMap((i32 i) => new Store(i).items).forEach((i64 x) => print($"e{x}"));
+    print("next");
+    return 0;
+}

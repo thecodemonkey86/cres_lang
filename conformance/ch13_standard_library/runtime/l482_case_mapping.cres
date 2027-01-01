@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13
+// Aussage: R-13.13/h, R-13.13/i
+// Erwartet: Ausgabe "6 STRASSE 7\nÄ Ö 1! ä ö 1!\n[]\n[7944][921]\n[700][78]\nFIX\n[105][775]\n[959][948][959][962]\n[945][963][945]\n[945][962][32][946][962]\n[913][931]"; Exit-Code 0
+// toUpper und toLower an string folgen der vollen Abbildung von Unicode, die Länge kann sich also ändern.
+// Ein Sigma hinter einem Buchstaben am Ende eines Worts wird zu U+03C2 (962), eines in der Mitte zu U+03C3 (963).
+
+class Show {
+public:
+    // jedes Zeichen als Codepunkt in Klammern
+    static string codes(string s) {
+        string out = "";
+        for (char c : s) {
+            out = out + $"[{cast<i64>(c)}]";
+        }
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    string street = "straße";
+    print($"{street.length} {street.toUpper()} {street.toUpper().length}");
+    print("Ä ö 1!".toUpper() + " " + "Ä Ö 1!".toLower());
+    print("[" + "".toUpper() + "".toLower() + "]");
+    print(Show::codes("\u{1F80}".toUpper()));
+    print(Show::codes("\u{149}".toUpper()));
+    print("\u{FB01}x".toUpper());
+    print(Show::codes("\u{130}".toLower()));
+
+    print(Show::codes("\u{39F}\u{394}\u{39F}\u{3A3}".toLower()));
+    print(Show::codes("\u{391}\u{3A3}\u{391}".toLower()));
+    print(Show::codes("\u{391}\u{3A3} \u{392}\u{3A3}".toLower()));
+    print(Show::codes("\u{3B1}\u{3C2}".toUpper()));
+    return 0;
+}

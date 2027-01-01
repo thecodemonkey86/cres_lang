@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.99
+// Aussage: R-13.99/h, R-13.99/i
+// Erwartet: Ausgabe "1 2\n1 2\n1 2 3\nArgumentException 1 2 3\nArgumentException 1 2 3\n0"; Exit-Code 0
+// Weder 0 noch weniger als die Länge noch i64::MAX ändern etwas; mehr, als der Rechner hergibt, bleibt ohne Wirkung.
+// Ein negativer Wert wirft, und der Vektor bleibt, wie er war.
+
+class Show {
+public:
+    static string all(Slice<i64> v) {
+        string r = "";
+        for (i64 x : v) {
+            r = r == "" ? x.toString() : r + " " + x.toString();
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    v.reserve(1000);
+    v.reserve(0);
+    v.reserve(1);
+    print(Show::all(v));
+    v.reserve(i64::MAX);
+    print(Show::all(v));
+    v.push(3);
+    print(Show::all(v));
+    i64[] bad = [-1, i64::MIN];
+    for (i64 n : bad) {
+        string r = "nichts";
+        try {
+            v.reserve(n);
+        } catch (ArgumentException e) {
+            r = "ArgumentException";
+        }
+        print(r + " " + Show::all(v));
+    }
+    string[] none = [];
+    none.reserve(10);
+    print(none.length.toString());
+    return 0;
+}

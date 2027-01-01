@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.102
+// Aussage: R-13.102/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// isEmpty() ist nodiscard wie length(); das Ergebnis von remove darf man dagegen verwerfen.
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    discard m.remove("a");
+    discard m.isEmpty();  // FEHLER
+    return 0;
+}

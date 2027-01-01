@@ -1,0 +1,81 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.122
+// Aussage: R-13.122/a, R-13.122/c, R-13.122/d, R-13.122/f, R-13.122/i
+// Erwartet: Ausgabe "5 5 1 true\nc c true\n5 9\n3 5 9\n1 3 5 9\n0 0\nc e\n3c 5e 9i\n17 true\nx5 y9\n9 5 3\n3 5\n4 2\n1 3\n2 -1"; Exit-Code 0
+// Menge 1 3 5 9 und Map mit denselben Schlüsseln: seek trifft das erste Element, das nicht kleiner ist, sonst ist
+// done wahr. seqFrom beginnt dort; Stufen, Endoperationen, for, die rechte Seite von zip und eine sammelnde Stufe
+// arbeiten wie hinter seq(), takeWhile setzt die obere Grenze. Ab NaN kommt nur NaN, ab -0.0 auch 0.0.
+using cres.collections.Entry;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+
+class Demo {
+public:
+    static i64 countFrom<S : SortedIterable<i64, i64, i64>>(S s, i64 k) { return s.seqFrom(k).count(); }
+
+    static i64 countOrNone(SortedSet<i64>? s) { return s?.seqFrom(4).count() ?? -1; }
+
+    static string list(SortedSet<i64> s, i64 from) {
+        string r = "";
+        for (i64 x : s.seqFrom(from)) {
+            r += $"{x} ";
+        }
+        return r.trim();
+    }
+}
+
+i32 main(string[] args) {
+    i64[] items = [5, 1, 9, 3];
+    SortedSet<i64> s = SortedSets::from(items);
+    print($"{s.at(s.seek(4))} {s.at(s.seek(5))} {s.at(s.seek(-7))} {s.done(s.seek(10))}");
+
+    SortedMap<string, i64> t = new SortedMap<string, i64>();
+    t.put("a", 1);
+    t.put("c", 3);
+    print($"{t.at(t.seek("b")).key} {t.at(t.seek("c")).key} {t.done(t.seek("d"))}");
+
+    print(Demo::list(s, 4));
+    print(Demo::list(s, 3));
+    print(Demo::list(s, 0));
+    i64[] noItems = [];
+    SortedSet<i64> none = SortedSets::from(noItems);
+    print($"{s.seqFrom(10).count()} {none.seqFrom(1).count()}");
+
+    SortedMap<i64, string> m = new SortedMap<i64, string>();
+    m.put(9, "i");
+    m.put(1, "a");
+    m.put(5, "e");
+    m.put(3, "c");
+    // Schlüssel von 2 bis unter 9
+    print(m.seqFrom(2).takeWhile((Entry<i64, string> e) => e.key < 9).map((Entry<i64, string> e) => e.value).join(" "));
+    string line = "";
+    for (Entry<i64, string> e : m.seqFrom(3)) {
+        line += $"{e.key}{e.value} ";
+    }
+    print(line.trim());
+
+    print($"{s.seqFrom(3).sum()} {s.seqFrom(3).any((i64 x) => x == 9)}");
+    string[] w = ["x", "y", "z"];
+    line = "";
+    for ((string a, i64 b) : w.seq().zip(s.seqFrom(5))) {
+        line += $"{a}{b} ";
+    }
+    print(line.trim());
+    line = "";
+    for (i64 x : s.seqFrom(3).sortedDescending()) {
+        line += $"{x} ";
+    }
+    print(line.trim());
+    i64[] middle = s.seqFrom(2).takeWhile((i64 x) => x <= 5).toVector();
+    print($"{middle[0]} {middle[1]}");
+    print($"{Demo::countFrom(s, 1)} {Demo::countFrom(s, 4)}");
+
+    f64 zero = 0.0;
+    f64 nan = zero / zero;
+    f64[] fs = [nan, zero, 1.0];
+    SortedSet<f64> g = SortedSets::from(fs);
+    print($"{g.seqFrom(nan).count()} {g.seqFrom(-zero).count()}");
+    print($"{Demo::countOrNone(s)} {Demo::countOrNone(null)}");
+    return 0;
+}

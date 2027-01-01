@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/r, R-13.111/s
+// Erwartet: Ausgabe "k3\nk1\nk2\ne1\ne2\ne3\na,d,bb,cc\nbb,cc,a,d\n1a,3d,0bb,2cc\nb,c,aa,bb\nc,b,bb,aa\naa,bb,b,c\nc,b,bb,aa\nb,c,aa,bb\nk2\nt2\nk1\nt1\ne1\ne2"; Exit-Code 0
+// key läuft je Element einmal, in der Reihenfolge der Kette und vor dem ersten ausgegebenen Element, der
+// Schlüssel von thenBy direkt danach. Gleiche Schlüssel behalten die Reihenfolge, auch absteigend.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    v.seq().sortedBy((i64 x) => { print($"k{x}"); return x; }).forEach((i64 x) => print($"e{x}"));
+
+    string[] s = ["bb", "a", "cc", "d"];
+    print(s.seq().sortedBy((string x) => x.length).join(","));
+    print(s.seq().sortedByDescending((string x) => x.length).join(","));
+    print(s.seq().enumerate().sortedBy((i64 i, string x) => x.length)
+        .map((i64 i, string x) => $"{i}{x}").join(","));
+
+    string[] t = ["bb", "aa", "c", "b"];
+    print(t.seq().sortedBy((string x) => x.length).thenBy((string x) => x).join(","));
+    print(t.seq().sortedBy((string x) => x.length).thenByDescending((string x) => x).join(","));
+    print(t.seq().sortedByDescending((string x) => x.length).thenBy((string x) => x).join(","));
+    // gleiche zweite Schlüssel: die Reihenfolge der Quelle bleibt
+    print(t.seq().sortedBy((string x) => x.length).thenBy((string x) => 0).join(","));
+    print(t.seq().sortedBy((string x) => x.length).thenBy((string x) => 0).thenBy((string x) => x).join(","));
+
+    v[..0].seq().sortedBy((i64 x) => x).thenBy((i64 x) => x).forEach((i64 x) => print("never"));
+    i64[] w = [2, 1];
+    w.seq()
+        .sortedBy((i64 x) => { print($"k{x}"); return x; })
+        .thenBy((i64 x) => { print($"t{x}"); return x; })
+        .forEach((i64 x) => print($"e{x}"));
+    return 0;
+}

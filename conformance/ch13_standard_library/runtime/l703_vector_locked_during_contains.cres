@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, V-1
+// Aussage: R-13.16/s
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// equals läuft, während contains den Vektor geliehen hat; wer ihn darin über einen anderen Verweis leert, bekommt
+// BorrowError.
+
+class Box {
+public:
+    Item[] items = [];
+}
+
+class Item {
+public:
+    weak Box home;
+    import Equatable<Item>;
+    constructor(weak Box home) { this.home = home; }
+    bool equals(Item o) {
+        shared Box? b = home.lock();
+        if (b != null) { b.items.clear(); }
+        return false;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Item first = new Item(b);
+    Item probe = new Item(b);
+    b.items.push(first);
+    print("before");
+    bool found = b.items.contains(probe);
+    print($"{found}");
+    return 0;
+}

@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.113
+// Aussage: R-13.113/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch ein Element, das x besitzt, ist nur lesbar.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (Item x : v.seq().map((i64 y) => new Item(y))) {
+        x = new Item(3);  // FEHLER
+    }
+    return 0;
+}

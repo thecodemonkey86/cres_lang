@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.119
+// Aussage: R-13.118/f
+// Erwartet: Ausgabe "3 1\n1 2\n3 1\n1 2"; Exit-Code 0
+// Nach `chunked` ist das Element ein eigener `Slice<T>` (R-13.111); eine weitere sammelnde Stufe legt ihn ab wie jeden eigenen
+// Wert, und er zeigt danach auf dieselben Elemente.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    v.seq().chunked(2).reversed().forEach((Slice<i64> s) => print($"{s[0]} {s.length}"));
+    v.seq().chunked(2).sortedBy((Slice<i64> s) => s.length).forEach((Slice<i64> s) => print($"{s[0]} {s.length}"));
+    return 0;
+}

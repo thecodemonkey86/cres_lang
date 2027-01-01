@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.99, R-13.17
+// Aussage: R-13.99/e
+// Erwartet: Ausgabe "null 1 1 3\nfalse null true 0\nnull 1 1\nnull"; Exit-Code 0
+// Auch ein Vektor nur aus NaN enthält für lastIndexOf keines. contains und indexOf urteilen am selben Vektor ebenso.
+
+class Show {
+public:
+    static string at(i64? p) { return p == null ? "null" : p.toString(); }
+}
+
+i32 main(string[] args) {
+    f64[] v = [-0.0, 0.0, f64::NAN, f64::INFINITY];
+    print($"{Show::at(v.lastIndexOf(f64::NAN))} {Show::at(v.lastIndexOf(0.0))} {Show::at(v.lastIndexOf(-0.0))} {Show::at(v.lastIndexOf(f64::INFINITY))}");
+    print($"{v.contains(f64::NAN)} {Show::at(v.indexOf(f64::NAN))} {v.contains(0.0)} {Show::at(v.indexOf(0.0))}");
+    f32 zero = 0.0;
+    f32 minus = -0.0;
+    f32[] w = [zero, minus, f32::NAN];
+    print($"{Show::at(w.lastIndexOf(f32::NAN))} {Show::at(w.lastIndexOf(zero))} {Show::at(w.lastIndexOf(minus))}");
+    f64 nan = f64::NAN;
+    f64[] only = [nan, nan];
+    print(Show::at(only.lastIndexOf(nan)));
+    return 0;
+}

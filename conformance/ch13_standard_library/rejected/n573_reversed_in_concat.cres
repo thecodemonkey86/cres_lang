@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.118, R-13.114
+// Aussage: R-13.118/p
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Eine sammelnde Stufe im Argument von `concat` ist ein Fehler.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    i64 n = v.seq().concat(v.seq().reversed()).count();      // FEHLER
+    print(n.toString());
+    return 0;
+}

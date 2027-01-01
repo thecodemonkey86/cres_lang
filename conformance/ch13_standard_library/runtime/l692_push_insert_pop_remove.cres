@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/a, R-13.16/b
+// Erwartet: Ausgabe "1 2 3 4 5\n1 4 5\n2 3\n0\ngot 3\nbye 3\nbye 1\nleft 1\nbye 2"; Exit-Code 0
+// insert fügt vor der genannten Stelle ein, 0 und length sind erlaubt. remove und pop liefern das entfernte
+// Element als eigenen Wert, die folgenden rücken auf. Ein geholtes Objekt endet mit seiner Variablen.
+
+class Show {
+public:
+    static string list(Slice<i64> v) {
+        string s = "";
+        for (i64 x : v) {
+            if (s.length > 0) { s += " "; }
+            s += x.toString();
+        }
+        return s;
+    }
+}
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"bye {n}"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [];
+    v.push(2);
+    v.push(4);
+    v.insert(0, 1);      // ganz vorn
+    v.insert(2, 3);      // mitten hinein
+    v.insert(4, 5);      // Stelle length: am Ende
+    print(Show::list(v));
+    i64 first = v.remove(0);
+    i64 middle = v.remove(2);
+    i64 last = v.pop();
+    print($"{first} {middle} {last}");
+    print(Show::list(v));
+    discard v.remove(1);   // die letzte gültige Stelle
+    discard v.pop();
+    print($"{v.length}");
+
+    Box[] boxes = [new Box(1), new Box(2), new Box(3)];
+    {
+        Box taken = boxes.pop();
+        print($"got {taken.n}");
+    }
+    discard boxes.remove(0);
+    print($"left {boxes.length}");
+    return 0;
+}

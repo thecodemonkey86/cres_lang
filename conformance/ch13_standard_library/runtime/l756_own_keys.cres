@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.33, R-13.17
+// Aussage: R-13.33/d
+// Erwartet: Ausgabe "after first\n5\nbye new\nafter second\n5\nold 5\nbye old"; Exit-Code 0
+// getOrPut nimmt auch eigene Objekte als Schlüssel. Fehlt der Schlüssel, geht er in die Map; ist er schon da, endet
+// der übergebene mit dem Aufruf, und der alte bleibt.
+
+using cres.collections.Map;
+
+class P {
+public:
+    i64 n;
+    string tag;
+    import Hashable;
+    import Equatable<P>;
+    constructor(i64 n, string tag) {
+        this.n = n;
+        this.tag = tag;
+    }
+    i64 hash() { return n; }
+    bool equals(P o) { return n == o.n; }
+    destructor() { print("bye " + tag); }
+}
+
+class Say {
+public:
+    static string after(string name) {
+        print("after " + name);
+        return name;
+    }
+    static void value(i64 n, string name) { print($"{n}"); }
+}
+
+i32 main(string[] args) {
+    Map<P, i64> m = new Map<P, i64>();
+    Say::value(m.getOrPut(new P(1, "old"), () => 5), Say::after("first"));
+    Say::value(m.getOrPut(new P(1, "new"), () => 9), Say::after("second"));
+    for ((P k, i64 v) : m) { print($"{k.tag} {v}"); }
+    return 0;
+}

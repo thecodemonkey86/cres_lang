@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.40, R-13.13
+// Aussage: R-13.40/g
+// Erwartet: Ausgabe "913 963\n959 948 959 962\n927 948 959 962\n913 963 32 946 962\ntrue"; Exit-Code 0
+// capitalize wandelt den Rest für sich allein klein um, ohne das erste Zeichen davor: Aus U+0391 U+03A3 wird
+// U+0391 U+03C3 (963), weil im Rest kein Buchstabe vor dem Sigma steht, in längeren Wörtern steht am Ende
+// U+03C2 (962). Das Ergebnis ist toUpper des ersten Zeichens und toLower des Rests (F-77).
+using cres.text.Text;
+
+class Show {
+public:
+    static string codes(string s) {
+        string[] parts = [];
+        for (char c : s) { parts.push(cast<i64>(c).toString()); }
+        return string::join(" ", parts);
+    }
+}
+
+i32 main(string[] args) {
+    string odos = "\u{39F}\u{394}\u{39F}\u{3A3}";
+    print(Show::codes(Text::capitalize("\u{391}\u{3A3}")));
+    print(Show::codes(odos.toLower()));
+    print(Show::codes(Text::capitalize(odos)));
+    print(Show::codes(Text::capitalize("\u{391}\u{3A3} \u{392}\u{3A3}")));
+    string parts = odos.substring(0, 1).toUpper() + odos.substring(1, 4).toLower();
+    print((Text::capitalize(odos) == parts).toString());
+    return 0;
+}

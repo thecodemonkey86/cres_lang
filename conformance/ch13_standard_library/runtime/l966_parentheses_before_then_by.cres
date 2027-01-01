@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.127, R-8.6
+// Aussage: R-13.127/a
+// Erwartet: Ausgabe "a b cc"; Exit-Code 0
+// Klammern ändern nur die Gruppierung (R-8.6): `thenBy` steht auch hinter der eingeklammerten Kette direkt nach `sortedBy`.
+
+i32 main(string[] args) {
+    string[] w = ["b", "cc", "a"];
+    print((w.seq().sortedBy((string s) => s.length)).thenBy((string s) => s).join(" "));
+    return 0;
+}

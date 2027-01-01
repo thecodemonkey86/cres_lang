@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-4.24
+// Aussage: R-13.6/a, R-13.6/c
+// Erwartet: Ausgabe "a = b\ntrue\na = b\nfalse\na = c\nfalse\nc = a\ntrue\na = a\ntrue\nnew l\nnew r\nl = r\ntrue\nx = null? false"; Exit-Code 0
+// a == b ist a.equals(b), a != b dessen Gegenteil: links der Empfänger, rechts das Argument, je ein
+// Aufruf, nachdem beide von links nach rechts ausgewertet sind. Mit null verglichen, läuft equals nicht.
+class Value {
+    import Equatable<Value>;
+    string name;
+    i64 n;
+public:
+    constructor(string label, i64 start) {
+        name = label;
+        n = start;
+    }
+    bool equals(Value other) {
+        print(name + " = " + other.name);
+        return n == other.n;
+    }
+    static Value born(string label) {
+        print("new " + label);
+        return new Value(label, 1);
+    }
+    static Value? make() { return new Value("x", 1); }
+}
+
+i32 main(string[] args) {
+    Value a = new Value("a", 1);
+    Value b = new Value("b", 1);
+    Value c = new Value("c", 2);
+    print((a == b).toString());
+    print((a != b).toString());
+    print((a == c).toString());
+    print((c != a).toString());
+    print((a == a).toString());
+    print((Value::born("l") == Value::born("r")).toString());
+    Value? x = Value::make();
+    print("x = null? " + (x == null).toString());
+    return 0;
+}

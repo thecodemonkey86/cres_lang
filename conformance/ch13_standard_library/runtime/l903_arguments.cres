@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.117
+// Aussage: R-13.117/a, R-13.117/d
+// Erwartet: Ausgabe "1a,2b\n1x,2y\n12,24\n12,23\n12,23\n12,23\n14,25\n104,215\n12,23\n1y,2z\n10,21\n12,24"; Exit-Code 0
+// Als Argument von zip steht eine Quelle, auch ein Zwischenwert, oder eine Kette aus den erlaubten
+// Stufen; ein Ausdruck mit Endoperation ist ein Wert und damit auch eine Quelle.
+
+using cres.collections.Entry;
+using cres.collections.SortedMap;
+
+i32 main(string[] args) {
+    i64[] a = [1, 2];
+    i64[] b = [1, 2, 3, 4, 5];
+    string[] s = ["a", "b"];
+    print(a.seq().zip(s).map((i64 x, string t) => $"{x}{t}").join(","));
+    print(a.seq().zip("x,y".split(",")).map((i64 x, string t) => $"{x}{t}").join(","));
+    print(a.seq().zip(b.seq().filter((i64 y) => y % 2 == 0)).map((i64 x, i64 y) => $"{x}{y}").join(","));
+    print(a.seq().zip(b.seq().map((i64 y) => y + 1)).map((i64 x, i64 y) => $"{x}{y}").join(","));
+    print(a.seq().zip(b.seq().mapNotNull((i64 y) => y > 1 ? y : null)).map((i64 x, i64 y) => $"{x}{y}").join(","));
+    print(a.seq().zip(b.seq().skip(1).take(2)).map((i64 x, i64 y) => $"{x}{y}").join(","));
+    print(a.seq().zip(b.seq().skipWhile((i64 y) => y < 4)).map((i64 x, i64 y) => $"{x}{y}").join(","));
+    print(a.seq().zip(b.seq().skip(3).enumerate()).map((i64 x, i64 i, i64 y) => $"{x}{i}{y}").join(","));
+    print(a.seq().zip(b.seq().skip(1).takeWhile((i64 y) => y < 4)).map((i64 x, i64 y) => $"{x}{y}").join(","));
+    SortedMap<i64, string> m = new SortedMap<i64, string>();
+    m.put(10, "x");
+    m.put(20, "y");
+    m.put(30, "z");
+    print(a.seq().zip(m.seqFrom(15)).map((i64 x, Entry<i64, string> e) => $"{x}{e.value}").join(","));
+    print(a.seq().zip(Seq::range(0, 9)).map((i64 x, i64 y) => $"{x}{y}").join(","));
+    // ein Wert aus einer Endoperation
+    print(a.seq().zip(b.seq().filter((i64 y) => y % 2 == 0).toVector()).map((i64 x, i64 y) => $"{x}{y}").join(","));
+    return 0;
+}

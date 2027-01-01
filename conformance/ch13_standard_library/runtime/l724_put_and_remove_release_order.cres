@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17
+// Aussage: R-13.17/h, R-13.17/j
+// Erwartet: Ausgabe "put\nbye v1\nbye k3\nk1=v3 k2=v2 end\nremove\nbye k1\ngot v3\nbye v3\ntrue\nk2=v2 end\nbye v2\nbye k2\nbye k4"; Exit-Code 0
+// put mit einem gleichen Schlüssel gibt erst den alten Wert v1 und dann den übergebenen Schlüssel k3 frei; k1 bleibt.
+// remove gibt k1 im Aufruf frei, also bevor der Empfänger den Wert sieht. Ein fehlender Schlüssel gibt nichts frei.
+
+using cres.collections.Map;
+
+class Key {
+public:
+    i64 n;
+    string tag;
+    import Hashable;
+    import Equatable<Key>;
+    constructor(i64 n, string tag) {
+        this.n = n;
+        this.tag = tag;
+    }
+    i64 hash() { return n; }
+    bool equals(Key o) { return n == o.n; }
+    destructor() { print("bye " + tag); }
+}
+
+class Val {
+public:
+    string tag;
+    constructor(string tag) { this.tag = tag; }
+    destructor() { print("bye " + tag); }
+}
+
+class Show {
+public:
+    static void map(Map<Key, Val> m) {
+        string s = "";
+        for ((Key k, Val v) : m) { s += $"{k.tag}={v.tag} "; }
+        print(s + "end");
+    }
+    static void got(own Val? v) { print("got " + (v?.tag ?? "nothing")); }
+}
+
+i32 main(string[] args) {
+    Key asked = new Key(1, "k4");
+    Map<Key, Val> m = new Map<Key, Val>();
+    m.put(new Key(1, "k1"), new Val("v1"));
+    m.put(new Key(2, "k2"), new Val("v2"));
+    print("put");
+    m.put(new Key(1, "k3"), new Val("v3"));
+    Show::map(m);
+    print("remove");
+    Show::got(m.remove(asked));
+    print($"{m.remove(asked) == null}");
+    Show::map(m);
+    return 0;
+}

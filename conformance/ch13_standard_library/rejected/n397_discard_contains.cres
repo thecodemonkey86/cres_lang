@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.120
+// Aussage: R-13.120/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// contains ist nodiscard, ebenso length und isEmpty: Das Ergebnis lässt sich auch mit discard nicht verwerfen.
+using cres.collections.SortedMap;
+
+i32 main(string[] args) {
+    SortedMap<i64, i64> m = new SortedMap<i64, i64>();
+    m.put(1, 2);
+    discard m.contains(1);    // FEHLER
+    return 0;
+}

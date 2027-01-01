@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.20, R-13.122
+// Aussage: R-13.122/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Steps erfüllt Iterable, aber nicht die Anforderung seek von SortedIterable. Kopf und Import stehen in einer Zeile,
+// weil R-7.20 nicht sagt, an welchem der beiden der Fehler gemeldet wird.
+class Steps { import SortedIterable<i64, i64, i64>;    // FEHLER
+public:
+    i64[] items = [1, 3];
+
+    i64 begin() { return 0; }
+    bool done(i64 cursor) { return cursor >= items.length; }
+    i64 next(i64 cursor) { return cursor + 1; }
+    ref i64 at(i64 cursor) { return items[cursor]; }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

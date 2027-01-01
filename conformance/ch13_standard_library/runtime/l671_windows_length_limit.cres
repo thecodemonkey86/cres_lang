@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.107
+// Aussage: R-13.107/e, R-13.107/f
+// Erwartet: Ausgabe "32767 angenommen\ntrue true\ntrue\n32767 angenommen\nnull\ntrue\n1"; Exit-Code 0
+// 32767 Einheiten sind auf jedem System erlaubt, 32768 nur unter Windows nicht; U+1F600 zählt dort zwei. Jede Zeile mit true
+// vergleicht mit dem, was auf dem jeweiligen System gilt. Ein zu langer Name ist für get eine fehlende Variable.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.fmt.Fmt;
+
+class Try {
+public:
+    static string set(string name, string value) {
+        string r = "angenommen";
+        try {
+            Env::set(name, value);
+        } catch (ArgumentException e) {
+            r = "ArgumentException";
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    bool windows = Env::os() == Os::Windows;
+    string beyond = windows ? "ArgumentException" : "angenommen";
+    string full = Fmt::padLeft("", 32767, 'x');
+    string first = Try::set("CRES_PROBE", full);
+    print((Env::get("CRES_PROBE") ?? "").length.toString() + " " + first);
+    // ein Zeichen mehr: unter Windows bleibt der alte Wert
+    string second = Try::set("CRES_PROBE", full + "x");
+    i64 kept = (Env::get("CRES_PROBE") ?? "").length;
+    print((second == beyond).toString() + " " + (kept == (windows ? 32767 : 32768)).toString());
+    // 16384 Zeichen mit je zwei UTF-16-Einheiten sind 32768, 16383 davon und ein x sind 32767
+    print((Try::set("CRES_PROBE", Fmt::padLeft("", 16384, '\u{1F600}')) == beyond).toString());
+    string third = Try::set("CRES_PROBE", Fmt::padLeft("x", 16384, '\u{1F600}'));
+    print(((Env::get("CRES_PROBE") ?? "").length + 16383).toString() + " " + third);
+    Env::unset("CRES_PROBE");
+    string name = Fmt::padLeft("", 32768, 'N');
+    print(Env::get(name) ?? "null");
+    print((Try::set(name, "1") == beyond).toString());
+    if (!windows) {
+        Env::unset(name);
+    }
+    string longest = Fmt::padLeft("", 32767, 'M');
+    Env::set(longest, "1");
+    print(Env::get(longest) ?? "null");
+    Env::unset(longest);
+    return 0;
+}

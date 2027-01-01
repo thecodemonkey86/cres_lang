@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.17, R-13.120, R-13.17
+// Aussage: R-13.120/s
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Mit K = ui64 passt das Literal 5 zu at(ui64 key) und zu at(i64 cursor); kein Kandidat ist besser.
+using cres.collections.SortedMap;
+
+i32 main(string[] args) {
+    SortedMap<ui64, string> m = new SortedMap<ui64, string>();
+    m.put(5, "fünf");
+    print(m.at(5));    // FEHLER
+    return 0;
+}

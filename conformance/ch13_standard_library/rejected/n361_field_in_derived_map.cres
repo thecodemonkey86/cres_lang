@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.17, R-13.14
+// Aussage: R-13.17/o
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Laufzeit legt die Objekte von Map an; eine abgeleitete Klasse hat keine eigenen Felder.
+
+using cres.collections.Map;
+
+class Named : Map<string, i64> { public: string title = ""; } // FEHLER
+
+i32 main(string[] args) {
+    print("x");
+    return 0;
+}

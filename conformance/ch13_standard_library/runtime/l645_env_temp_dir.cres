@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/d, R-13.103/e
+// Erwartet: Ausgabe "true\ntrue\ntrue\ntrue"; Exit-Code 0
+// Gesetzt wird unter Windows TEMP und TMP, sonst TMPDIR. Zuerst beide mit demselben Wert, dann nur TMP, dann nur TEMP,
+// zuletzt keine: dann gilt C:/Windows/Temp bzw. /tmp.
+
+using cres.env.Env;
+using cres.env.Os;
+
+i32 main(string[] args) {
+    bool windows = Env::os() == Os::Windows;
+    string one = windows ? "C:/cres-eins" : "/cres-eins";
+    string two = windows ? "C:/cres-zwei" : "/cres-zwei";
+    if (windows) {
+        Env::set("TEMP", one);
+        Env::set("TMP", one);
+    } else {
+        Env::set("TMPDIR", one);
+    }
+    print((Env::tempDir() == one).toString());
+    if (windows) {
+        Env::unset("TEMP");
+        Env::set("TMP", two);
+    } else {
+        Env::set("TMPDIR", two);
+    }
+    print((Env::tempDir() == two).toString());
+    if (windows) {
+        Env::unset("TMP");
+        Env::set("TEMP", one);
+    } else {
+        Env::set("TMPDIR", one);
+    }
+    print((Env::tempDir() == one).toString());
+    Env::unset("TEMP");
+    Env::unset("TMPDIR");
+    string missing = windows ? "C:/Windows/Temp" : "/tmp";
+    print((Env::tempDir() == missing).toString());
+    return 0;
+}

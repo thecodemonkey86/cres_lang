@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/m
+// Erwartet: Ausgabe "0\n3\n0"; Exit-Code 0
+// Der Kindprozess endet mit 3, wenn es CRES_PROBE gibt, sonst mit 0: vor dem Setzen, danach und nach dem Entfernen.
+// cmd und sh stehen in PATH (R-13.43).
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Process;
+
+class Spawn {
+public:
+    static i32 sees() {
+        if (Env::os() == Os::Windows) {
+            string[] words = ["/d", "/c", "if", "defined", "CRES_PROBE", "exit", "3"];
+            return Process::call("cmd", words, null);
+        }
+        string[] script = ["-c", "if [ -n \"$CRES_PROBE\" ]; then exit 3; fi; exit 0"];
+        return Process::call("sh", script, null);
+    }
+}
+
+i32 main(string[] args) {
+    Env::unset("CRES_PROBE");
+    print(Spawn::sees().toString());
+    Env::set("CRES_PROBE", "ja");
+    print(Spawn::sees().toString());
+    Env::unset("CRES_PROBE");
+    print(Spawn::sees().toString());
+    return 0;
+}

@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26
+// Aussage: R-13.26/t
+// Erwartet: Ausgabe "c a b\nc a b\n0\n30 10 20\nfrei c\nfrei a\nfrei b"; Exit-Code 0
+// Mit der Ordnung 2 0 1 steht danach an Stelle i das frühere Element order[i]; eigene Objekte werden dabei nicht
+// freigegeben, erst am Ende von main (Vektor von vorn nach hinten, V-7).
+using cres.collections.Vectors;
+
+class Part {
+public:
+    string id;
+
+    constructor(string id) { this.id = id; }
+
+    destructor() { print($"frei {id}"); }
+}
+
+i32 main(string[] args) {
+    Part[] v = [new Part("a"), new Part("b"), new Part("c")];
+    i64[] order = [2, 0, 1];
+    Vectors::permute(mut v, order);
+    print($"{v[0].id} {v[1].id} {v[2].id}");
+    i64[] identity = [0, 1, 2];
+    Vectors::permute(mut v, identity);
+    print($"{v[0].id} {v[1].id} {v[2].id}");
+
+    i64[] none = [];
+    i64[] noOrder = [];
+    Vectors::permute(mut none, noOrder);
+    print(none.length.toString());
+
+    i64[] n = [10, 20, 30];
+    Vectors::permute(mut n, order);
+    print($"{n[0]} {n[1]} {n[2]}");
+    return 0;
+}

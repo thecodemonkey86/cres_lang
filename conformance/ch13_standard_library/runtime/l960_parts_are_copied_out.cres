@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.126, R-13.112, R-13.118
+// Aussage: R-13.126/e, R-13.126/f
+// Erwartet: Ausgabe "3 2\n33\n1=a\n2=b\n9\n321\n2b 1a\n2"; Exit-Code 0
+// Eine Endoperation kopiert die Teile: Die Quelle bleibt ganz, ein Teil `shared Item` ist danach ein weiterer Verweis, und die
+// Kopie überlebt ein eigenes Tupel. Eine sammelnde Stufe legt ebenso Kopien ab, die das eigene Tupel überleben.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    (i64, string)[] t = [(1, "a"), (2, "b")];
+    (i64, string)[] c = t.seq().unpack().toVector();
+    c.push((3, "c"));
+    print($"{c.length} {t.length}");
+    (i64, string)? last = v.seq().map((i64 x) => (x, x.toString())).unpack().last();
+    if (last != null) { print($"{last.0}{last.1}"); }
+    for ((i64 k, string s) : t.seq().unpack().toMap()) { print($"{k}={s}"); }
+    (i64, shared Item)[] q = [(1, new Item(5))];
+    (i64, shared Item)? first = q.seq().unpack().first();
+    if (first != null) {
+        shared Item item = first.1;
+        item.n = 9;
+    }
+    print(q[0].1.n.toString());
+
+    print(v.seq().map((i64 x) => (x, x.toString())).unpack().sortedByDescending((i64 k, string s) => k)
+        .map((i64 k, string s) => s).join(""));
+    print(t.seq().unpack().reversed().map((i64 k, string s) => $"{k}{s}").join(" "));
+    print(t.length.toString());
+    return 0;
+}

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.29, R-13.115
+// Aussage: R-13.115/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Platzhalter vom Typ T? ist auch mit einer gültigen Formatangabe ein Fehler.
+
+i32 main(string[] args) {
+    i64? n = "abc".indexOf("c");
+    print($"{n:5}");    // FEHLER
+    return 0;
+}

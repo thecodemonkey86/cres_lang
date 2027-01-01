@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.110
+// Aussage: R-13.112/b, R-13.112/m, R-13.112/q
+// Erwartet: Ausgabe "m1\nm2\ntrue\nm1\n1\nm1\n1\nm1\nm2\nm3\n3\npick\nfalse\nsep\n[]\nsep\n[a-b-c]"; Exit-Code 0
+// `any`, `find` und `first` lesen nach der Entscheidung kein Element mehr, `last` liest alle. Das Argument `p` und `sep`
+// wird genau einmal ausgewertet, auch wenn kein Element kommt (R-13.110).
+
+class Show {
+public:
+    static i64 see(i64 x) { print($"m{x}"); return x; }
+    static Func<i64, bool> pick() { print("pick"); return own (i64 x) => x > 0; }
+    static string sep() { print("sep"); return "-"; }
+    static string whole(i64? x) { if (x == null) { return "null"; } return x.toString(); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    bool hit = v.seq().map((i64 x) => Show::see(x)).any((i64 x) => x == 2);
+    print($"{hit}");
+    print(Show::whole(v.seq().map((i64 x) => Show::see(x)).find((i64 x) => x == 1)));
+    print(Show::whole(v.seq().map((i64 x) => Show::see(x)).first()));
+    print(Show::whole(v.seq().map((i64 x) => Show::see(x)).last()));
+    bool none = v.seq().take(0).any(Show::pick());
+    print($"{none}");
+    string[] e = [];
+    string a = e.seq().join(Show::sep());
+    print($"[{a}]");
+    string[] w = ["a", "b", "c"];
+    string b = w.seq().join(Show::sep());
+    print($"[{b}]");
+    return 0;
+}

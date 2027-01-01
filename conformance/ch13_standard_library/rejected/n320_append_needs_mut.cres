@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.99
+// Aussage: R-13.99/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// append ist als mut-Methode deklariert, v ist nur lesend geliehen.
+
+class Join {
+public:
+    static void both(i64[] v, own i64[] w) {
+        v.append(w);  // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1];
+    i64[] w = [2];
+    Join::both(v, w);
+    return 0;
+}

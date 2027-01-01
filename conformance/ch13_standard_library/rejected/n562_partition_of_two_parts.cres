@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Aussage: R-13.116/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `partition` verlangt ein Element mit einem Teil; nach `enumerate` sind es zwei.
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    var n = w.seq().enumerate().partition((i64 i, string s) => i > 0);      // FEHLER
+    return 0;
+}

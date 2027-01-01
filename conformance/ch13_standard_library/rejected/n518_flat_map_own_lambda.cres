@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114
+// Aussage: R-13.114/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein own-Lambda ist für flatMap nicht erlaubt.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq().flatMap(own (i64 x) => [x, x]).count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

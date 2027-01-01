@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.34, R-13.113
+// Aussage: R-13.113/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Gegenstück zu den Zerlegungen in for: Eine Zerlegung mit = wandelt kein Element um.
+
+i32 main(string[] args) {
+    (i32, i32)[] t = [(1, 2)];
+    for ((i32 a, i64 b) : t) { print($"{a}{b}"); }
+    (i32 a, i32 b) = t[0];
+    (i32 c, i64 d) = t[0];  // FEHLER
+    print($"{a}{b}{c}{d}");
+    return 0;
+}

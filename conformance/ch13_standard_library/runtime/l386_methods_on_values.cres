@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.3, R-13.11, R-13.12, R-13.13
+// Aussage: R-13.3/a
+// Erwartet: Ausgabe "-8 16 -32 64\n8 160 320 640\n1.5 -0.25\n8 k true wort\n255 9 5 2 65 WORT"; Exit-Code 0
+// Jeder primitive Typ und string hat eingebaute Methoden am Wert. Der Wert darf eine Variable, ein
+// Literal, ein Element, ein Feld, ein Ergebnis oder ein geklammerter Ausdruck sein.
+class Holder {
+public:
+    i64 n = 5;
+    i32 half() { return 2; }
+}
+
+i32 main(string[] args) {
+    i8 a = -8;
+    i16 b = 16;
+    i32 c = -32;
+    i64 d = 64;
+    print(a.toString() + " " + b.toString() + " " + c.toString() + " " + d.toString());
+    ui8 e = 8;
+    ui16 f = 160;
+    ui32 g = 320;
+    ui64 h = 640;
+    print(e.toString() + " " + f.toString() + " " + g.toString() + " " + h.toString());
+    f32 x = 1.5;
+    f64 y = -0.25;
+    print(x.toString() + " " + y.toString());
+    byte raw = cast<byte>(e);
+    char letter = 'k';
+    bool flag = true;
+    string text = "wort";
+    print(raw.toString() + " " + letter.toString() + " " + flag.toString() + " " + text.toString());
+    i64[] v = [7, 9];
+    Holder box = new Holder();
+    print(255.toString() + " " + v[1].toString() + " " + box.n.toString() + " "
+        + box.half().toString() + " " + (d + 1).toString() + " " + "wort".toUpper());
+    return 0;
+}

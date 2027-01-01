@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118
+// Aussage: R-13.118/m
+// Erwartet: Ausgabe "s1 -a1 -a4 -a3 -a2\ns3 -a3 -a1 -a2\n-a3 -a1 -a2 cmp"; Exit-Code 0
+// `s` verlässt die Stufe, danach gehen die übrigen Elemente der Ablage. Nach F-105 (a) gibt eine sortierende Stufe sie von
+// hinten nach vorn in der sortierten Reihenfolge frei (3 1 4 2 nach `take(1)`: 4, 3, 2), `reversed` in der ihrer Ankunft,
+// ebenso jede nach einer Ausnahme. Elemente mit zwei eigenen Teilen zeigt r118_parts_released_from_store.
+
+class Trace {
+public:
+    string text = "";
+    void flush() mut { print(text.trim()); text = ""; }
+}
+
+class Noisy {
+    shared Trace trace;
+public:
+    string tag;
+    i64 n;
+    constructor(string tag, i64 n, shared Trace trace) { this.tag = tag; this.n = n; this.trace = trace; }
+    destructor() { trace.text += $"-{tag}{n} "; }
+}
+
+class Show {
+public:
+    static i32 cmp(i64 a, i64 b) { throw new Exception("cmp"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 4, 2];
+    i64[] three = [1, 2, 3];
+    i64[] mixed = [3, 1, 2];
+    shared Trace t = new Trace();
+    v.seq().map((i64 x) => new Noisy("a", x, t)).sortedBy((Noisy a) => a.n).take(1)
+        .forEach((Noisy a) => { t.text += $"s{a.n} "; });
+    t.flush();
+    three.seq().map((i64 x) => new Noisy("a", x, t)).reversed().take(1).forEach((Noisy a) => { t.text += $"s{a.n} "; });
+    t.flush();
+    try {
+        mixed.seq().map((i64 x) => new Noisy("a", x, t)).sortedWith((Noisy a, Noisy b) => Show::cmp(a.n, b.n))
+            .forEach((Noisy a) => { t.text += $"s{a.n} "; });
+    } catch (Exception e) {
+        t.text += e.message;
+    }
+    t.flush();
+    return 0;
+}

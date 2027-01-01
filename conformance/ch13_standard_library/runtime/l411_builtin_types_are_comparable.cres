@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-4.17, R-4.20, R-4.50
+// Aussage: R-13.7/f
+// Erwartet: Ausgabe "< > < =\n> < =\n> <\n< < > < <\n= < > <"; Exit-Code 0
+// Zahlen, byte, char, string und Tupel erfüllen die Schranke Comparable<T>. Strings ordnen nach
+// Skalarwerten: U+FF5E steht vor U+1F600, obwohl dessen erstes UTF-16-Zeichen kleiner wäre, und ein
+// Anfangsstück vor dem längeren Text. Geprüft wird nur das Vorzeichen.
+class Check {
+public:
+    static string cmp<T : Comparable<T>>(T a, T b) {
+        i32 n = a.compareTo(b);
+        return n < 0 ? "<" : (n > 0 ? ">" : "=");
+    }
+}
+
+i32 main(string[] args) {
+    i64 zero = 0;
+    i64 minus = -1;
+    i8 small = i8::MIN;
+    print(Check::cmp(i64::MIN, i64::MAX) + " " + Check::cmp(zero, minus) + " "
+        + Check::cmp(small, i8::MAX) + " " + Check::cmp(i32::MIN, i32::MIN));
+    ui64 big = ui64::MAX;
+    ui64 none = 0;
+    print(Check::cmp(big, none) + " " + Check::cmp(f64::NEGATIVE_INFINITY, f64::MIN) + " "
+        + Check::cmp(f64::INFINITY, f64::INFINITY));
+    ui8 high = 200;
+    ui8 low = 100;
+    print(Check::cmp(cast<byte>(high), cast<byte>(low)) + " " + Check::cmp('Z', 'a'));
+    print(Check::cmp("", "a") + " " + Check::cmp("ab", "abc") + " " + Check::cmp("b", "abc") + " "
+        + Check::cmp("a", "a\0") + " " + Check::cmp("\u{FF5E}", "\u{1F600}"));
+    (i64, string) t = (1, "z");
+    (i64, string) u = (1, "z");
+    (i64, string) v = (2, "a");
+    (i64, string) w = (1, "y");
+    (i64, string) x = (1, "zz");
+    print(Check::cmp(t, u) + " " + Check::cmp(t, v) + " " + Check::cmp(t, w) + " " + Check::cmp(t, x));
+    return 0;
+}

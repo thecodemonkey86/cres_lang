@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12, R-13.13
+// Erwartet: Ausgabe "true true\n277 27c\nfalse false false\ntrue true true\n3b1 3c2 1acf 3b1\n3b1 3c3 301 3b1"; Exit-Code 0
+// Die Eigenschaften folgen Unicode 16.0, nicht der neuesten Fassung: In 17.0 ist U+0295 kein
+// Kleinbuchstabe mehr, U+0277 und U+027C bekommen eine Großschreibung, U+10940 wird ein Buchstabe, und
+// U+1ACF wird ein Zeichen, das am Wortende übergangen wird. Die vierte und die sechste Zeile sind die
+// Gegenproben mit Zeichen, die in beiden Fassungen gleich sind.
+using cres.fmt.Fmt;
+
+class Points {
+public:
+    static string of(string text) {
+        string out = "";
+        for (char c : text) {
+            out = out + (out.isEmpty() ? "" : " ") + Fmt::hex(cast<ui32>(c));
+        }
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    char stop = '\u{295}';
+    print($"{stop.isLetter()} {stop.isLower()}");
+    print(Points::of('\u{277}'.toUpper().toString()) + " " + Points::of("\u{27C}".toUpper()));
+    char sidetic = '\u{10940}';
+    print($"{sidetic.isLetter()} {sidetic.isUpper()} {sidetic.isLower()}");
+    print($"{'\u{292}'.isLower()} {'\u{1E4D0}'.isLetter()} {'\u{10D50}'.isUpper()}");
+    print(Points::of("\u{391}\u{3A3}\u{1ACF}\u{391}".toLower()));
+    print(Points::of("\u{391}\u{3A3}\u{301}\u{391}".toLower()));
+    return 0;
+}

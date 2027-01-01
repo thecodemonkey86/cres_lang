@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.16, R-7.26
+// Aussage: R-13.16/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// contains verlangt Equatable; die Klasse importiert es nicht.
+
+class Plain {
+public:
+    i64 n = 0;
+}
+
+i32 main(string[] args) {
+    Plain[] v = [];
+    Plain p = new Plain();
+    bool found = v.contains(p); // FEHLER
+    print($"{found}");
+    return 0;
+}

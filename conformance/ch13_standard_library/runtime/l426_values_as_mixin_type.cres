@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.8, R-4.22
+// Aussage: R-13.8/l, R-13.8/n
+// Erwartet: Ausgabe "true\ntrue true true false\ntrue false\ntrue false\n2 21"; Exit-Code 0
+// Ein string und eine Zahl werden in den Mixin-Typ umgewandelt und haben dort seine Methoden; der
+// Hashwert ist der des generischen Rumpfs. Das Literal 1 zählt als i32. Person nutzt das in hash().
+using cres.collections.Map;
+
+class Person {
+    import Equatable<Person>;
+    import Hashable;
+    string name;
+public:
+    constructor(string label) { name = label; }
+    bool equals(Person other) { return name == other.name; }
+    i64 hash() {
+        Hashable h = name;
+        return h.hash();
+    }
+}
+
+class Check {
+public:
+    static i64 hashOf<T : Hashable>(T a) { return a.hash(); }
+    static bool holds(Equatable<char> e, char c) { return e.equals(c); }
+}
+
+i32 main(string[] args) {
+    string text = "Ada";
+    Hashable h = text;
+    print((h.hash() == Check::hashOf(text)).toString());
+    i64 n = 5;
+    Comparable<i64> c = n;
+    bool below = c.compareTo(7) < 0;
+    bool above = c.compareTo(3) > 0;
+    print($"{below} {above} {c.less(7)} {c.equals(7)}");
+    Equatable<i32> one = 1;
+    print($"{one.equals(1)} {one.equals(2)}");
+    print($"{Check::holds('x', 'x')} {Check::holds('x', 'y')}");
+    Map<Person, i64> ages = new Map<Person, i64>();
+    ages.put(new Person("Ada"), 20);
+    ages.put(new Person("Bob"), 30);
+    ages.put(new Person("Ada"), 21);
+    i64? age = ages.get(new Person("Ada"));
+    print(ages.length().toString() + " " + (age == null ? "null" : age.toString()));
+    return 0;
+}

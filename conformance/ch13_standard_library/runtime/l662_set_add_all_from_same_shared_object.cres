@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.105
+// Aussage: R-13.105/e
+// Erwartet: Ausgabe "2\n2"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// a und b halten zwei Objekte, dann dasselbe. addAll ändert die Menge in a und liest den Vektor in b; beides an einem
+// Objekt zugleich verhindert die Sperre (Kapitel 5, Sperren für Pfade).
+
+using cres.collections.Set;
+
+class Names {
+public:
+    Set<string> set = new Set<string>();
+    string[] list = ["a", "b"];
+}
+
+i32 main(string[] args) {
+    shared Names a = new Names();
+    shared Names b = new Names();
+    a.set.addAll(b.list);
+    print(a.set.length().toString());
+    b = a;
+    print(b.set.length().toString());
+    a.set.addAll(b.list);
+    print(a.set.length().toString());
+    return 0;
+}

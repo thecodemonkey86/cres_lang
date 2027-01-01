@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.17
+// Aussage: R-13.112/s
+// Erwartet: Ausgabe "-1c | 1a=1c 2b=2b\n-1c | 1a=1a1c 2b=2b\n-1c | 1a=1a1c 2b=2b\n-1c | 1a=2 2b=1\n| 1a=1 2b=1"; Exit-Code 0
+// Die Schlüssel zu 1a, 2b, 1c vergleichen nur die Ziffer. Bis die Kette endet, ist genau der spätere gleiche Schlüssel
+// freigegeben (`-1c`), und in der Map steht der erste, bei `toMap` mit dem Wert des letzten. Ohne gleiche Schlüssel
+// endet keiner.
+
+using cres.collections.Map;
+
+class Trace {
+public:
+    string text = "";
+}
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+    shared Trace trace;
+public:
+    string id;
+    constructor(string id, shared Trace trace) { this.id = id; this.trace = trace; }
+    i64 hash() { return id[0] == '1' ? 1 : 2; }
+    bool equals(Key other) { return id[0] == other.id[0]; }
+    destructor() { trace.text += $"-{id} "; }
+}
+
+class Show {
+public:
+    static void texts(Map<Key, string> m, shared Trace t) {
+        string s = t.text + "|";
+        for ((Key k, string x) : m) { s += $" {k.id}={x}"; }
+        print(s);
+    }
+    static void lists(Map<Key, string[]> m, shared Trace t) {
+        string s = t.text + "|";
+        for ((Key k, string[] x) : m) { s += $" {k.id}=" + x.seq().join(""); }
+        print(s);
+    }
+    static void counts(Map<Key, i64> m, shared Trace t) {
+        string s = t.text + "|";
+        for ((Key k, i64 x) : m) { s += $" {k.id}={x}"; }
+        print(s);
+    }
+}
+
+i32 main(string[] args) {
+    string[] w = ["1a", "2b", "1c"];
+    shared Trace t = new Trace();
+    {
+        var m = w.seq().toMap((string s) => new Key(s, t), (string s) => s);
+        Show::texts(m, t);
+    }
+    t.text = "";
+    {
+        var m = w.seq().groupBy((string s) => new Key(s, t));
+        Show::lists(m, t);
+    }
+    t.text = "";
+    {
+        var m = w.seq().groupBy((string s) => new Key(s, t), (string s) => s);
+        Show::lists(m, t);
+    }
+    t.text = "";
+    {
+        var m = w.seq().countBy((string s) => new Key(s, t));
+        Show::counts(m, t);
+    }
+    t.text = "";
+    {
+        var m = w.seq().take(2).countBy((string s) => new Key(s, t));
+        Show::counts(m, t);
+    }
+    return 0;
+}

@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/w
+// Erwartet: Ausgabe "cmp 4 3 2 1\ncompareTo 3 2 1 end\nequals 3 2 1 end"; Exit-Code 0
+// Die Ausnahme kommt erst, nachdem die ersten Läufe schon gemischt sind; der Vektor hat trotzdem seine alte
+// Reihenfolge. Auch nach einer Ausnahme aus equals in contains ist er unverändert.
+
+class Show {
+public:
+    static string list(Slice<i64> v) {
+        string s = "";
+        for (i64 x : v) {
+            if (s.length > 0) { s += " "; }
+            s += x.toString();
+        }
+        return s;
+    }
+}
+
+class Num {
+public:
+    i64 n;
+    import Comparable<Num>;
+    constructor(i64 n) { this.n = n; }
+    bool equals(Num o) {
+        if (n == 2 || o.n == 2) { throw new Exception("equals"); }
+        return n == o.n;
+    }
+    i32 compareTo(Num o) {
+        if (n == 1 || o.n == 1) { throw new Exception("compareTo"); }
+        return n < o.n ? -1 : 1;
+    }
+    static string list(Slice<Num> v) {
+        string s = "";
+        for (Num x : v) { s += $"{x.n} "; }
+        return s + "end";
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [4, 3, 2, 1];
+    i64 calls = 0;
+    try {
+        v.sortBy((i64 a, i64 b) => {
+            calls++;
+            if (calls == 3) { throw new Exception("cmp"); }
+            return a < b ? -1 : 1;
+        });
+    } catch (Exception e) {
+        print($"{e.message} {Show::list(v)}");
+    }
+    Num[] nums = [new Num(3), new Num(2), new Num(1)];
+    try {
+        nums.sort();
+    } catch (Exception e) {
+        print($"{e.message} {Num::list(nums)}");
+    }
+    try {
+        bool found = nums.contains(new Num(7));
+        print($"{found}");
+    } catch (Exception e) {
+        print($"{e.message} {Num::list(nums)}");
+    }
+    return 0;
+}

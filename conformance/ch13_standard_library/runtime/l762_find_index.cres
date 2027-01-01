@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26
+// Aussage: R-13.26/g, R-13.26/h, R-13.26/y
+// Erwartet: Ausgabe "1 <5 8>\n3 <1 8>\nnull <5 8 6 8 1>\nnull <1 8 6 8 5>\n1 <6 8>\n1 <1 8>\nnull <>\nnull <>"; Exit-Code 0
+// In spitzen Klammern stehen die Elemente, für die das Prädikat lief: einmal je besuchtem Element, von vorn
+// bzw. von hinten, bis zum ersten true; die Stelle zählt ab dem Anfang des Abschnitts, leer läuft nichts.
+using cres.collections.Vectors;
+
+class Demo {
+public:
+    static string show(i64? i) { return i == null ? "null" : i.toString(); }
+
+    static void both(Slice<i64> s, i64 wanted) {
+        string seen = "";
+        i64? first = Vectors::findIndex(s, (i64 x) => { seen += $"{x} "; return x == wanted; });
+        print($"{Demo::show(first)} <{seen.trim()}>");
+        seen = "";
+        i64? last = Vectors::findLastIndex(s, (i64 x) => { seen += $"{x} "; return x == wanted; });
+        print($"{Demo::show(last)} <{seen.trim()}>");
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [5, 8, 6, 8, 1];
+    Demo::both(v, 8);
+    Demo::both(v, 7);
+    Demo::both(v[2..], 8);
+    i64[] none = [];
+    Demo::both(none, 1);
+    return 0;
+}

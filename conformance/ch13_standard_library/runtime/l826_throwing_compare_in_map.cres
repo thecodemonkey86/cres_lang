@@ -1,0 +1,84 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124
+// Aussage: R-13.124/a, R-13.124/b
+// Erwartet: Ausgabe "frei 15\nput: aus\nfrei 16\ngetOrPut: aus\nremove: aus\nfloor: aus\nceiling: aus\nlower: aus\nhigher: aus\nseek: aus\n10=1 20=2 30=3\nEnde\nfrei 10\nfrei 20\nfrei 30\nfrei 21"; Exit-Code 0
+// Solange der Schalter an ist, wirft jeder Vergleich. Das schon übergebene Argument von put und getOrPut wird frei,
+// noch bevor catch läuft, und die Map enthält danach dieselben Einträge wie vorher.
+using cres.collections.SortedMap;
+
+class Switch {
+public:
+    bool on = false;
+}
+
+class Key {
+    import Comparable<Key>;
+public:
+    i64 k;
+    shared Switch sw;
+
+    constructor(i64 k, shared Switch sw) {
+        this.k = k;
+        this.sw = sw;
+    }
+
+    bool equals(Key o) { return k == o.k; }
+
+    i32 compareTo(Key o) {
+        if (sw.on) {
+            throw new ArgumentException("aus");
+        }
+        if (k < o.k) {
+            return -1;
+        }
+        if (k > o.k) {
+            return 1;
+        }
+        return 0;
+    }
+
+    destructor() { print($"frei {k}"); }
+}
+
+class Demo {
+public:
+    static void attempt(string name, Func<void> f) {
+        try {
+            f();
+            print($"{name}: ohne Ausnahme");
+        } catch (ArgumentException e) {
+            print($"{name}: {e.message}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Switch sw = new Switch();
+    Key q = new Key(21, sw);
+    SortedMap<Key, i64> m = new SortedMap<Key, i64>();
+    m.put(new Key(20, sw), 2);
+    m.put(new Key(10, sw), 1);
+    m.put(new Key(30, sw), 3);
+
+    sw.on = true;
+    Demo::attempt("put", () => { m.put(new Key(15, sw), 9); });
+    Demo::attempt("getOrPut", () => {
+        ref mut i64 r = mut m.getOrPut(new Key(16, sw), () => { print("Factory"); return 9; });
+        r += 1;
+    });
+    Demo::attempt("remove", () => { discard m.remove(q); });
+    Demo::attempt("floor", () => { print($"{m.floor(q) == null}"); });
+    Demo::attempt("ceiling", () => { print($"{m.ceiling(q) == null}"); });
+    Demo::attempt("lower", () => { print($"{m.lower(q) == null}"); });
+    Demo::attempt("higher", () => { print($"{m.higher(q) == null}"); });
+    Demo::attempt("seek", () => { print($"{m.done(m.seek(q))}"); });
+    sw.on = false;
+
+    string line = "";
+    for ((Key k, i64 v) : m) {
+        line += $"{k.k}={v} ";
+    }
+    print(line.trim());
+    print("Ende");
+    return 0;
+}

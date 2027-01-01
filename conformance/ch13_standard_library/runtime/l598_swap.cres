@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.99
+// Aussage: R-13.99/j
+// Erwartet: Ausgabe "3 2 1\n1 2 3\n1 2 3\nb a\n2 1"; Exit-Code 0
+// swap(0, 2) und swap(2, 0) tauschen dieselben Plätze; gleiche Stellen ändern nichts. Es geht auch für eigene Objekte.
+
+class Show {
+public:
+    static string all(Slice<i64> v) {
+        string r = "";
+        for (i64 x : v) {
+            r = r == "" ? x.toString() : r + " " + x.toString();
+        }
+        return r;
+    }
+}
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    v.swap(0, 2);
+    print(Show::all(v));
+    v.swap(2, 0);
+    print(Show::all(v));
+    v.swap(1, 1);
+    print(Show::all(v));
+    string[] s = ["a", "b"];
+    s.swap(0, 1);
+    print(s[0] + " " + s[1]);
+    Item[] items = [new Item(1), new Item(2)];
+    items.swap(1, 0);
+    print(items[0].n.toString() + " " + items[1].n.toString());
+    return 0;
+}

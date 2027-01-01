@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.16, R-7.26, R-4.50
+// Aussage: R-13.16/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Vektor erfüllt Equatable nicht, also gibt es an i64[][] kein indexOf.
+
+i32 main(string[] args) {
+    i64[][] rows = [[1], [2]];
+    i64[] row = [2];
+    i64? at = rows.indexOf(row); // FEHLER
+    print($"{at ?? -1}");
+    return 0;
+}

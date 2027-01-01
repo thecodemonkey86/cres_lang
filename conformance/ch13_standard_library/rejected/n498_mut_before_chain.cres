@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.113, R-8.23
+// Aussage: R-13.113/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Eine Kette leiht nur lesend, also ist auch mut vor ihr ein Fehler, wenn die Schleifenvariable keines hat. Vor
+// einem Vektor ist es erlaubt (R-8.23).
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (i64 x : mut v) { print($"{x}"); }
+    for (i64 x : mut v.seq()) {  // FEHLER
+        print($"{x}");
+    }
+    return 0;
+}

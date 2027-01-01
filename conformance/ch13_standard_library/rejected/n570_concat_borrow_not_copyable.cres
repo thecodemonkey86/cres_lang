@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.118, R-5.26
+// Aussage: R-13.118/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Nach `concat` wird ein Borrow kopiert, nicht als Stelle abgelegt; `Item` ist nicht kopierbar.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2)];
+    Item[] more = [new Item(3)];
+    i64 n = items.seq().concat(more.seq()).sortedBy((Item i) => i.n).count();      // FEHLER
+    print(n.toString());
+    return 0;
+}

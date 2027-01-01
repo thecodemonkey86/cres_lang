@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103, R-13.107
+// Aussage: R-13.103/p
+// Erwartet: Ausgabe "4 alt\nnull\n0"; Exit-Code 0
+// Ein NUL-Zeichen im Wert wirft, gleich an welcher Stelle; der alte Wert bleibt, und eine neue Variable entsteht nicht.
+// Der leere Wert ist erlaubt.
+
+using cres.env.Env;
+
+i32 main(string[] args) {
+    Env::set("CRES_NUL", "alt");
+    string[] bad = ["\0", "neu\0", "\0neu", "ne\0u"];
+    i64 refused = 0;
+    for (string value : bad) {
+        try {
+            Env::set("CRES_NUL", value);
+        } catch (ArgumentException e) {
+            refused++;
+        }
+    }
+    print($"{refused} " + (Env::get("CRES_NUL") ?? "null"));
+    try {
+        Env::set("CRES_NUL_NEW", "a\0");
+    } catch (ArgumentException e) {
+        print(Env::get("CRES_NUL_NEW") ?? "null");
+    }
+    Env::set("CRES_NUL", "");
+    string? empty = Env::get("CRES_NUL");
+    print(empty == null ? "null" : empty.length.toString());
+    Env::unset("CRES_NUL");
+    return 0;
+}

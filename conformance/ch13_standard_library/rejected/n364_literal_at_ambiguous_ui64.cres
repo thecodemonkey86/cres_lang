@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.17, R-13.17
+// Aussage: R-13.17/ae
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Literal passt mit demselben Rang zum Schlüssel ui64 und zum Cursor i64, und keiner der beiden Typen lässt sich
+// in den anderen umwandeln.
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<ui64, string> m = new Map<ui64, string>();
+    m.put(5, "five");
+    string s = m.at(5); // FEHLER
+    print(s);
+    return 0;
+}

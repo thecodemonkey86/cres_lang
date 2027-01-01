@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.28, R-13.101, R-4.14
+// Aussage: R-13.28/n
+// Erwartet (debug): Ausgabe "2"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "2\n-9223372036854775808"; Exit-Code 0
+// Der größte gemeinsame Teiler von i64::MIN und 0 ist 2⁶³ und passt nicht in i64; mit 2 als zweiter Zahl passt er.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print(Math::gcd(i64::MIN, 2).toString());
+    print(Math::gcd(i64::MIN, 0).toString());
+    return 0;
+}

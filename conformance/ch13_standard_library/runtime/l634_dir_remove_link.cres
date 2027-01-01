@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/w
+// Erwartet: Ausgabe "0\nIOException\ntrue\nfalse"; Exit-Code 0
+// Der Verweis zeigt auf ein leeres Verzeichnis; remove nimmt trotzdem weder ihn noch sein Ziel weg.
+// Angelegt wird er mit ln bzw. unter Windows mit mklink /J, das keine besonderen Rechte braucht.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Link {
+public:
+    static i32 make() {
+        if (Env::os() == Os::Windows) {
+            string[] words = ["/d", "/c", "mklink", "/J", "verweis", "ziel"];
+            ProcessResult r = Process::run("cmd", words, "", null);
+            return r.exitCode;
+        }
+        string[] names = ["-s", "ziel", "verweis"];
+        ProcessResult r = Process::run("ln", names, "", null);
+        return r.exitCode;
+    }
+}
+
+i32 main(string[] args) {
+    Dir::create("ziel");
+    print(Link::make().toString());
+    string r = "entfernt";
+    try {
+        Dir::remove("verweis");
+    } catch (IOException e) {
+        r = "IOException";
+    }
+    print(r);
+    print(Dir::exists("ziel").toString());
+    File::delete("verweis");
+    Dir::remove("ziel");
+    print(Dir::exists("ziel").toString());
+    return 0;
+}

@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-5.3, R-10.5
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Typ des Ergebnisses steht nirgends. Auch dann gibt return einen Wert wie in einer Methode zurück: Der Parameter
+// ohne own ist geliehen und lässt sich nicht verschieben.
+
+class Box {
+public:
+    i64 n = 1;
+}
+
+i32 main(string[] args) {
+    var number = own (Box box) => { return box.n; };
+    var same = own (Box box) => {
+        return box;  // FEHLER
+    };
+    Box b = new Box();
+    print($"{number(b)} {same(b).n}");
+    return 0;
+}

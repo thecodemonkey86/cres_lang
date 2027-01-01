@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103, R-13.107
+// Aussage: R-13.103/o
+// Erwartet: Ausgabe "a\nnull null null null null"; Exit-Code 0
+// get wirft bei keinem dieser Namen, anders als set und unset. Es schneidet sie auch nicht am = ab: CRES_GET gibt es.
+
+using cres.env.Env;
+
+class Show {
+public:
+    static string get(string name) { return Env::get(name) ?? "null"; }
+}
+
+i32 main(string[] args) {
+    Env::set("CRES_GET", "a");
+    print(Show::get("CRES_GET"));
+    print($"{Show::get("")} {Show::get("=")} {Show::get("CRES_GET=")} {Show::get("CRES_GET=a")} {Show::get("=CRES_GET")}");
+    Env::unset("CRES_GET");
+    return 0;
+}

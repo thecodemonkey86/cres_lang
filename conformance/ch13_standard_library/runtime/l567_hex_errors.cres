@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.59
+// Aussage: R-13.59/c, R-13.59/d, R-13.59/e
+// Erwartet: Ausgabe "2 Bytes\nStelle 1\nStelle 0\nStelle 1\nStelle 4\nStelle 2\nStelle 1\nStelle 0\nStelle 3\nStelle 1\nStelle 0\nStelle 2\nStelle 4\nStelle 1\nStelle 2\nStelle 3\nStelle 0\nStelle 2\nStelle 1"; Exit-Code 0
+// Das erste Zeichen, das keine Hex-Ziffer ist, geht vor; erst wenn alle Zeichen Ziffern sind, zählt die ungerade Zahl, und die
+// Stelle ist dann die Länge des Texts. Ziffern außerhalb von ASCII sind keine Hex-Ziffern.
+using cres.encoding.Hex;
+using cres.encoding.EncodingException;
+
+class Decoding {
+public:
+    static string check(string text) {
+        try {
+            byte[] data = Hex::decode(text);
+            return $"{data.length} Bytes";
+        } catch (EncodingException e) {
+            return $"Stelle {e.position}";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Decoding::check("00ff"));   // → 2 Bytes
+
+    // kein Hex-Zeichen, bei mehreren das erste
+    print(Decoding::check("0g"));   // → Stelle 1
+    print(Decoding::check("zz"));   // → Stelle 0
+    print(Decoding::check("0g0g"));   // → Stelle 1
+    print(Decoding::check("00ffgh"));   // → Stelle 4
+
+    // dasselbe bei ungerader Zahl
+    print(Decoding::check("00g"));   // → Stelle 2
+    print(Decoding::check("0g0"));   // → Stelle 1
+    print(Decoding::check("g"));   // → Stelle 0
+
+    // nur die ungerade Zahl
+    print(Decoding::check("abc"));   // → Stelle 3
+    print(Decoding::check("0"));   // → Stelle 1
+
+    // Leerraum, 0x, \0 und Ziffern außerhalb von ASCII
+    print(Decoding::check(" 00f"));   // → Stelle 0
+    print(Decoding::check("00 0"));   // → Stelle 2
+    print(Decoding::check("0000\n"));   // → Stelle 4
+    print(Decoding::check("0x00"));   // → Stelle 1
+    print(Decoding::check("00-1"));   // → Stelle 2
+    print(Decoding::check("000\0"));   // → Stelle 3
+    print(Decoding::check("\uFF10\uFF11"));   // → Stelle 0
+    print(Decoding::check("00\u0660\u0661"));   // → Stelle 2
+    print(Decoding::check("0é"));   // → Stelle 1
+    return 0;
+}

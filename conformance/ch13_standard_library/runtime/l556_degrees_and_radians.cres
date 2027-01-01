@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.41
+// Aussage: R-13.41/i, R-13.41/j, R-13.41/k
+// Erwartet: Ausgabe "180\n57.29577951308232\n5.729577951308232\n-180\n3.141592653589793\n0.017453292519943295\n0.05235987755982988\n-1.5707963267948966\nNaN\nNaN\nInfinity\n-Infinity\n0\n-0\n0\n-0\nInfinity\n-Infinity"; Exit-Code 0
+// toDegrees ist x * 180 / PI und toRadians x * PI / 180, von links nach rechts und Schritt für Schritt nach IEEE 754 (R-12.7),
+// also bitgleich auf jeder Plattform. Mit 0.1 und 3.0 ergäbe ein vorher berechneter Faktor eine andere letzte Stelle; bei
+// 1.0e307 und 1.0e308 läuft das Produkt über.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print(Math::toDegrees(Math::PI).toString());   // → 180
+    print(Math::toDegrees(1.0).toString());   // → 57.29577951308232
+    print(Math::toDegrees(0.1).toString());   // → 5.729577951308232
+    print(Math::toDegrees(-Math::PI).toString());   // → -180
+
+    print(Math::toRadians(180.0).toString());   // → 3.141592653589793
+    print(Math::toRadians(1.0).toString());   // → 0.017453292519943295
+    print(Math::toRadians(3.0).toString());   // → 0.05235987755982988
+    print(Math::toRadians(-90.0).toString());   // → -1.5707963267948966
+
+    // Ränder
+    print(Math::toDegrees(f64::NAN).toString());   // → NaN
+    print(Math::toRadians(f64::NAN).toString());   // → NaN
+    print(Math::toDegrees(f64::INFINITY).toString());   // → Infinity
+    print(Math::toRadians(f64::NEGATIVE_INFINITY).toString());   // → -Infinity
+    print(Math::toDegrees(0.0).toString());   // → 0
+    print(Math::toDegrees(-0.0).toString());   // → -0
+    print(Math::toRadians(0.0).toString());   // → 0
+    print(Math::toRadians(-0.0).toString());   // → -0
+    print(Math::toDegrees(1.0e307).toString());   // → Infinity
+    print(Math::toRadians(-1.0e308).toString());   // → -Infinity
+    return 0;
+}

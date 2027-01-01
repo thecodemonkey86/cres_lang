@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.144
+// Aussage: R-13.144/d
+// Erwartet: Ausgabe "[65279 65]\n[65279 65]\n[65279 65]\n[65]\n[65 0]\n[0 65]\n[239 187 191 65]\n[255 254 65 0]\n[254 255 0 65]"; Exit-Code 0
+// In den drei Zeichensätzen mit BOM bleibt sie beim Lesen das Zeichen U+FEFF (65279), und geschrieben wird sie nur, wenn sie im Text
+// steht.
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+
+class Bytes {
+public:
+    static byte[] of(ui8[] values) {
+        byte[] r = [];
+        for (ui8 u : values) {
+            r.push(cast<byte>(u));
+        }
+        return r;
+    }
+
+    // die Bytes dezimal, in Klammern
+    static string text(Slice<byte> data) {
+        string[] parts = [];
+        for (byte b : data) {
+            parts.push(b.toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+
+    // die Codepunkte eines Texts
+    static string codes(string s) {
+        string[] parts = [];
+        for (char c : s) {
+            parts.push(cast<i32>(c).toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+}
+
+i32 main(string[] args) {
+    print(Bytes::codes(Charsets::decode(Charset::Utf8, Bytes::of([0xEF, 0xBB, 0xBF, 0x41]))));   // → [65279 65]
+    print(Bytes::codes(Charsets::decode(Charset::Utf16Le, Bytes::of([0xFF, 0xFE, 0x41, 0x00]))));   // → [65279 65]
+    print(Bytes::codes(Charsets::decode(Charset::Utf16Be, Bytes::of([0xFE, 0xFF, 0x00, 0x41]))));   // → [65279 65]
+
+    print(Bytes::text(Charsets::encode(Charset::Utf8, "A")));   // → [65]
+    print(Bytes::text(Charsets::encode(Charset::Utf16Le, "A")));   // → [65 0]
+    print(Bytes::text(Charsets::encode(Charset::Utf16Be, "A")));   // → [0 65]
+    print(Bytes::text(Charsets::encode(Charset::Utf8, "\uFEFFA")));   // → [239 187 191 65]
+    print(Bytes::text(Charsets::encode(Charset::Utf16Le, "\uFEFFA")));   // → [255 254 65 0]
+    print(Bytes::text(Charsets::encode(Charset::Utf16Be, "\uFEFFA")));   // → [254 255 0 65]
+    return 0;
+}

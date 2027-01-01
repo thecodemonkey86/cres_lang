@@ -1,0 +1,80 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26, R-13.7
+// Aussage: R-13.26/b, R-13.26/e, R-13.26/f, R-13.26/m, R-13.26/v
+// Erwartet: Ausgabe "0 4 null\nTreffer\n1 4\n4 4\n0 0\n5 5\n4 5\nnull 0 0\n3 0 3\n2 2\n2\n3 3 4 1\n1 2"; Exit-Code 0
+// Sortierte Folge 2 4 4 4 8: Treffer, fehlende Werte, leerer Vektor, Abschnitt, festes Array, NaN und -0.0
+// nach der Ordnung von compareTo. Der Key mit query = true ist der gesuchte Wert; als Empfänger von compareTo
+// meldete er sich mit einer Zeile, und R-13.26 nennt für beide Grenzen das Element als Empfänger.
+using cres.collections.Vectors;
+
+class Key {
+    import Comparable<Key>;
+public:
+    i64 k;
+    bool query;
+
+    constructor(i64 k, bool query) {
+        this.k = k;
+        this.query = query;
+    }
+
+    bool equals(Key o) { return k == o.k; }
+
+    i32 compareTo(Key o) {
+        if (query) {
+            print("gesuchter Wert ist Empfänger");
+        }
+        if (k < o.k) {
+            return -1;
+        }
+        if (k > o.k) {
+            return 1;
+        }
+        return 0;
+    }
+}
+
+class Demo {
+public:
+    static string show(i64? i) { return i == null ? "null" : i.toString(); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [2, 4, 4, 4, 8];
+    string a = Demo::show(Vectors::binarySearch(v, 2));
+    string b = Demo::show(Vectors::binarySearch(v, 8));
+    string c = Demo::show(Vectors::binarySearch(v, 5));
+    print($"{a} {b} {c}");
+    i64? hit = Vectors::binarySearch(v, 4);      // welche der drei Stellen, sagt der Test nicht
+    print(hit != null && v[hit] == 4 ? "Treffer" : "kein Treffer");
+
+    print($"{Vectors::lowerBound(v, 4)} {Vectors::upperBound(v, 4)}");
+    print($"{Vectors::lowerBound(v, 5)} {Vectors::upperBound(v, 5)}");
+    print($"{Vectors::lowerBound(v, 1)} {Vectors::upperBound(v, 1)}");
+    print($"{Vectors::lowerBound(v, 9)} {Vectors::upperBound(v, 9)}");
+    print($"{Vectors::lowerBound(v, 8)} {Vectors::upperBound(v, 8)}");
+
+    i64[] none = [];
+    string n = Demo::show(Vectors::binarySearch(none, 1));
+    print($"{n} {Vectors::lowerBound(none, 1)} {Vectors::upperBound(none, 1)}");
+
+    // Stellen zählen ab dem Anfang des Abschnitts
+    string s = Demo::show(Vectors::binarySearch(v[1..], 8));
+    print($"{s} {Vectors::lowerBound(v[1..4], 4)} {Vectors::upperBound(v[1..4], 4)}");
+
+    i64[3] fixed = [1, 3, 5];
+    print($"{Vectors::lowerBound(fixed, 4)} {Vectors::upperBound(fixed, 4)}");
+    string[] words = ["a", "b", "c"];
+    print(Demo::show(Vectors::binarySearch(words, "c")));
+
+    f64 nan = 0.0 / 0.0;
+    f64[] f = [-1.0, 0.0, 2.0, nan];
+    string x = Demo::show(Vectors::binarySearch(f, nan));
+    string y = Demo::show(Vectors::binarySearch(f, -0.0));
+    print($"{x} {Vectors::lowerBound(f, nan)} {Vectors::upperBound(f, nan)} {y}");
+
+    Key[] keys = [new Key(1, false), new Key(3, false), new Key(5, false)];
+    Key q = new Key(3, true);
+    print($"{Vectors::lowerBound(keys, q)} {Vectors::upperBound(keys, q)}");
+    return 0;
+}

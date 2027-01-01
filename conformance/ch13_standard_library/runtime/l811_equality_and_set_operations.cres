@@ -1,0 +1,84 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.121
+// Aussage: R-13.121/l, R-13.121/m
+// Erwartet: Ausgabe "true false\nfalse true\ntrue true\ntrue\n2a 3a\n1a 2a 3a 4b\n1a\n1a 2a 3a\n2b 3b 4b\n4b\n0 3 3 0\n1a 2a 3a\ntrue"; Exit-Code 0
+// Gleich sind Mengen mit denselben Elementen nach compareTo, gleich in welcher Reihenfolge sie eingefügt wurden; zwei
+// Mengen mit NaN sind es deshalb auch. Von gleichen Elementen enthält das Ergebnis das aus a (Kennung a), und beide
+// Operanden bleiben, wie sie sind.
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 k;
+    string tag;
+
+    constructor(i64 k, string tag) {
+        this.k = k;
+        this.tag = tag;
+    }
+
+    bool equals(Item o) { return k == o.k; }
+
+    i32 compareTo(Item o) {
+        if (k < o.k) {
+            return -1;
+        }
+        if (k > o.k) {
+            return 1;
+        }
+        return 0;
+    }
+}
+
+class Demo {
+public:
+    static string list(SortedSet<shared Item> s) {
+        string r = "";
+        for (shared Item x : s) {
+            r += $"{x.k}{x.tag} ";
+        }
+        return r.trim();
+    }
+
+    static SortedSet<i64> numbers(own i64[] v) { return SortedSets::from(v); }
+}
+
+i32 main(string[] args) {
+    SortedSet<i64> n = Demo::numbers([1, 2, 3]);
+    SortedSet<i64> turned = Demo::numbers([3, 1, 2]);
+    SortedSet<i64> fewer = Demo::numbers([1, 2]);
+    SortedSet<i64> other = Demo::numbers([1, 2, 4]);
+    print($"{n == turned} {n != turned}");
+    print($"{n == fewer} {n != other}");
+    SortedSet<i64> none = Demo::numbers([]);
+    SortedSet<i64> none2 = Demo::numbers([]);
+    print($"{none == none2} {none != n}");
+    f64 zero = 0.0;
+    f64[] f = [zero / zero];
+    f64[] g = [zero / zero];
+    SortedSet<f64> fs = SortedSets::from(f);
+    SortedSet<f64> gs = SortedSets::from(g);
+    print($"{fs == gs}");
+
+    shared Item[] av = [new Item(3, "a"), new Item(1, "a"), new Item(2, "a")];
+    shared Item[] bv = [new Item(4, "b"), new Item(2, "b"), new Item(3, "b")];
+    SortedSet<shared Item> a = SortedSets::from(av);
+    SortedSet<shared Item> b = SortedSets::from(bv);
+    print(Demo::list(a.intersect(b)));
+    print(Demo::list(a.unite(b)));
+    print(Demo::list(a.subtract(b)));
+    print(Demo::list(a));
+    print(Demo::list(b));
+    print(Demo::list(b.subtract(a)));
+
+    SortedSet<i64> i0 = n.intersect(none);
+    SortedSet<i64> u0 = n.unite(none);
+    SortedSet<i64> s0 = n.subtract(none);
+    SortedSet<i64> s1 = none.subtract(n);
+    print($"{i0.length()} {u0.length()} {s0.length()} {s1.length()}");
+    print(Demo::list(a.unite(a)));
+    print($"{a.subtract(a).isEmpty()}");
+    return 0;
+}

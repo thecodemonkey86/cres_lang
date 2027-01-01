@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.2
+// Aussage: R-13.16/p
+// Erwartet: Ausgabe "before\nbye 9\nbye 1"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Der Index liegt außerhalb von 0..length, hier length + 1. Der übergebene Wert wird freigegeben, bevor das Programm
+// aufräumt; danach endet der Vektor mit seinem Element.
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"bye {n}"); }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1)];
+    print("before");
+    v.insert(2, new Box(9));
+    print("not reached");
+    return 0;
+}

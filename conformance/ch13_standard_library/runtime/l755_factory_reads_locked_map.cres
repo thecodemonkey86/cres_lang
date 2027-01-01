@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.33, V-1
+// Aussage: R-13.33/e
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Liegt die Map in einem geteilten Objekt, ist es für getOrPut schreibend gesperrt; liest die Factory sie über einen
+// anderen Halter, endet das Programm mit BorrowError.
+
+using cres.collections.Map;
+
+class Box {
+public:
+    Map<string, i64> m;
+    constructor() { m = new Map<string, i64>(); }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    shared Box other = b;
+    print("before");
+    i64 n = b.m.getOrPut("a", () => other.m.length());
+    print($"{n}");
+    return 0;
+}

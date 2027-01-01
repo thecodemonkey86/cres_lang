@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.14
+// Aussage: R-13.14/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// appendChar ist eine mut-Methode; ein gewöhnlicher Parameter ist nur lesend geliehen.
+
+using cres.text.StringBuilder;
+
+class Use {
+public:
+    static void change(StringBuilder b) {
+        b.appendChar('x');    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    Use::change(b);
+    print(b.toString());
+    return 0;
+}

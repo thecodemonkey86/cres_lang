@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-4.24, R-9.2
+// Aussage: R-13.6/c
+// Erwartet: Ausgabe "vorher"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Während equals läuft, sind beide Objekte lesend gesperrt. b kennt a über einen eigenen Verweis; die
+// Änderung darüber ist ein Programmfehler in beiden Modi.
+class Node {
+    import Equatable<Node>;
+public:
+    i64 n = 1;
+    shared Node? peer;
+    bool equals(Node other) {
+        shared Node? p = other.peer;
+        if (p != null) { p.n = 2; }
+        return n == other.n;
+    }
+}
+
+i32 main(string[] args) {
+    shared Node a = new Node();
+    shared Node b = new Node();
+    b.peer = a;
+    print("vorher");
+    print((a == b).toString());
+    return 0;
+}

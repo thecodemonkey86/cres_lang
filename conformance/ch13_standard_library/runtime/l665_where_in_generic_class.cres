@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.105
+// Aussage: R-13.105/h
+// Erwartet: Ausgabe "7 8\na 1\n3"; Exit-Code 0
+// Die Klasse Index ist für jeden Typ gültig; nur die Methoden mit where verlangen Copyable, und string und i64 erfüllen es.
+// Pool trägt die Schranke schon an der Klasse.
+
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Index<K : Hashable & Equatable<K>, V> {
+public:
+    Map<K, V> entries = new Map<K, V>();
+    void put(own K key, own V value) mut { this.entries.put(key, value); }
+    V[] values() where V : Copyable { return this.entries.values(); }
+    K[] keys() where K : Copyable { return this.entries.keys(); }
+}
+
+class Pool<T : Hashable & Equatable<T> & Copyable> {
+public:
+    Set<T> items = new Set<T>();
+    T[] with(Slice<T> other) mut {
+        this.items.addAll(other);
+        return this.items.toVector();
+    }
+}
+
+i32 main(string[] args) {
+    Index<string, i64> x = new Index<string, i64>();
+    x.put("a", 7);
+    x.put("b", 8);
+    i64[] values = x.values();
+    print(values[0].toString() + " " + values[1].toString());
+    string[] keys = x.keys();
+    print(keys[0] + " " + (keys.length - 1).toString());
+    Pool<i64> p = new Pool<i64>();
+    i64[] v = [1, 2, 2, 3];
+    i64[] all = p.with(v);
+    print(all.length.toString());
+    return 0;
+}

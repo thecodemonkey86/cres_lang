@@ -380,7 +380,8 @@ def conformance_units():
 
 MARKER = re.compile(r"(//|#) FEHLER\s*$")
 WARNING = re.compile(r"(//|#) WARNUNG\s*$")
-ERROR_LINE = re.compile(r"Line (\d+)")
+# an error in a placeholder names its line in the file first and then the one in the placeholder
+ERROR_LINE = re.compile(r"(?:Placeholder at l|L)ine (\d+)")
 
 
 HEADER_KEYS = ("Regel", "Erwartet", "Erwartet (debug)", "Erwartet (release)", "Argumente", "Eingabe", "Höchstdauer")

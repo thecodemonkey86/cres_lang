@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.127, R-13.111
+// Aussage: R-13.111/s
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// thenBy erweitert eine Ordnung und braucht sortedBy direkt davor.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq()
+        .thenBy((i64 x) => x)  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

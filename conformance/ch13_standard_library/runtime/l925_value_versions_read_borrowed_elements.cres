@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Aussage: R-13.112/ab
+// Erwartet: Ausgabe "1=a,c 2=b\n1=c 2=b\n1=c 2=b\n3 a b c\n7:x,y"; Exit-Code 0
+// Mit `value` lesen `groupBy`, `toMap` und `toSortedMap` das Element nur: Sie gehen an geliehenen Objekten, die nicht
+// kopierbar sind, und die Quelle bleibt ganz; ebenso an den Einträgen einer `Map`.
+
+using cres.collections.Entry;
+using cres.collections.Map;
+
+class Item {
+public:
+    i64 n;
+    string name;
+    constructor(i64 n, string name) { this.n = n; this.name = name; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1, "a"), new Item(2, "b"), new Item(1, "c")];
+    string line = "";
+    for ((i64 k, string[] x) : items.seq().groupBy((Item i) => i.n, (Item i) => i.name)) {
+        line += $"{k}=" + x.seq().join(",") + " ";
+    }
+    print(line.trim());
+    line = "";
+    for ((i64 k, string x) : items.seq().toMap((Item i) => i.n, (Item i) => i.name)) { line += $"{k}={x} "; }
+    print(line.trim());
+    line = "";
+    for ((i64 k, string x) : items.seq().toSortedMap((Item i) => i.n, (Item i) => i.name)) { line += $"{k}={x} "; }
+    print(line.trim());
+    print($"{items.length} {items[0].name} {items[1].name} {items[2].name}");
+
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("x", 7);
+    m.put("y", 7);
+    for ((i64 k, string[] x) : m.seq().groupBy((Entry<string, i64> e) => e.value, (Entry<string, i64> e) => e.key)) {
+        string keys = x.seq().join(",");
+        print($"{k}:{keys}");
+    }
+    return 0;
+}

@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13
+// Aussage: R-13.13/e, R-13.13/r
+// Erwartet: Ausgabe "true false true false\ntrue false true false\ntrue false true false false\ntrue true true\ntrue true true\nfalse false false"; Exit-Code 0
+// startsWith, endsWith und contains, auch mit dem leeren Text, mit einem längeren Text und an einem leeren String.
+
+i32 main(string[] args) {
+    string s = "abcabd";
+    print($"{s.startsWith("abc")} {s.startsWith("abd")} {s.startsWith("abcabd")} {s.startsWith("abcabde")}");
+    print($"{s.endsWith("abd")} {s.endsWith("abc")} {s.endsWith("abcabd")} {s.endsWith("xabcabd")}");
+    print($"{s.contains("cab")} {s.contains("bb")} {s.contains("abcabd")} {s.contains("abcabde")} {s.contains("ABC")}");
+    print($"{s.startsWith("")} {s.endsWith("")} {s.contains("")}");
+    string empty = "";
+    print($"{empty.startsWith("")} {empty.endsWith("")} {empty.contains("")}");
+    print($"{empty.startsWith("a")} {empty.endsWith("a")} {empty.contains("a")}");
+    return 0;
+}

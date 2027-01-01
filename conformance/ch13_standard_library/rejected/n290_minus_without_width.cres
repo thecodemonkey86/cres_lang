@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das - gibt es nur zusammen mit einer Breite.
+
+i32 main(string[] args) {
+    string s = "ab";
+    print($"{s:-}");    // FEHLER
+    return 0;
+}

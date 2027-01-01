@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.8, R-7.24, R-4.42
+// Aussage: R-13.8/j
+// Erwartet: Ausgabe "false < true true\ntrue = false true\nfalse > false true\nfalse > false true\nfalse < true true"; Exit-Code 0
+// Im generischen Rumpf haben string, i64, f64, char und ein Tupel die vier Methoden equals, compareTo,
+// less und hash, obwohl ihre Typen außerhalb keine solchen Methoden haben.
+class Check {
+public:
+    static string all<T : Comparable<T> & Hashable>(T a, T b) {
+        i32 n = a.compareTo(b);
+        string order = n < 0 ? "<" : (n > 0 ? ">" : "=");
+        bool stable = a.hash() == a.hash();
+        return $"{a.equals(b)} {order} {a.less(b)} {stable}";
+    }
+}
+
+i32 main(string[] args) {
+    i64 five = 5;
+    (i64, string) t = (2, "a");
+    (i64, string) u = (1, "b");
+    print(Check::all("a", "b"));
+    print(Check::all(five, five));
+    print(Check::all(t, u));
+    print(Check::all('b', 'a'));
+    print(Check::all(1.5, 2.5));
+    return 0;
+}

@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.6
+// Aussage: R-13.6/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// equals ist im Mixin nodiscard, das Ergebnis also auch dann, wenn die Klasse den Zusatz nicht wiederholt.
+class Point {
+    import Equatable<Point>;
+public:
+    bool equals(Point other) { return true; }
+}
+
+i32 main(string[] args) {
+    Point a = new Point();
+    Point b = new Point();
+    discard a.equals(b);  // FEHLER
+    return 0;
+}

@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.126
+// Aussage: R-13.126/d
+// Erwartet: Ausgabe "e1\n~\ne2\n~\ne3\n~\ne1\n~\n~\ne3\n~\ne10\n~\ne20\n~\ne30\n~\ne1\n~\nb1\n~"; Exit-Code 0
+// Ein eigenes Tupel oder ein eigener `Entry` nach `map` lebt, bis sein Element die Kette durchlaufen hat, und wird dann genau
+// einmal freigegeben (`~`), bevor das nächste gelesen wird, auch wenn `filter` das Element verwirft oder `map` es ersetzt.
+
+using cres.collections.Entry;
+
+class Noisy {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    v.seq().map((i64 x) => (x, new Noisy(x))).unpack().forEach((i64 k, Noisy a) => print($"e{a.n}"));
+    v.seq().map((i64 x) => (x, new Noisy(x))).unpack().filter((i64 k, Noisy a) => k != 2)
+        .forEach((i64 k, Noisy a) => print($"e{a.n}"));
+    v.seq().map((i64 x) => (x, new Noisy(x))).unpack().map((i64 k, Noisy a) => a.n * 10).forEach((i64 y) => print($"e{y}"));
+    v.seq().map((i64 x) => new Entry<i64, Noisy>(x, new Noisy(x))).unpack().take(1)
+        .forEach((i64 k, Noisy a) => print($"e{a.n}"));
+    for ((i64 k, Noisy a) : v.seq().map((i64 x) => (x, new Noisy(x))).unpack()) {
+        print($"b{a.n}");
+        break;
+    }
+    return 0;
+}

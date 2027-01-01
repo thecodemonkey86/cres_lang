@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.17, R-13.18, R-13.123, R-13.32
+// Aussage: R-13.9/y
+// Erwartet: Ausgabe "a b c\nc b\n3 true\n2 true\n4 true\n3 true\n0 true"; Exit-Code 0
+// Bei Map, Set, PriorityQueue und Deque ist der Cursor die Stelle im Durchlauf ab 0, auch nachdem vorn oder
+// in der Mitte etwas entfernt wurde. Für SortedMap und SortedSet ist der Wert nicht zugesagt (F-89).
+using cres.collections.Deque;
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.PriorityQueue;
+using cres.collections.Set;
+
+class Check {
+public:
+    // Zahl der Elemente und ob jeder Cursor die Stelle seines Elements ist
+    static string positions(Iterable<i64, i64> c) {
+        i64 expected = 0;
+        bool same = true;
+        for (i64 cur = c.begin(); !c.done(cur); cur = c.next(cur)) {
+            same = same && cur == expected;
+            expected++;
+        }
+        i64 i = 0;
+        for (i64 x : c) {
+            same = same && c.at(i) == x;
+            i++;
+        }
+        return $"{expected} {same && i == expected}";
+    }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    m.put("b", 2);
+    m.put("c", 3);
+    print(m.at(0).key + " " + m.at(1).key + " " + m.at(2).key);
+    discard m.remove("a");
+    discard m.remove("b");
+    m.put("b", 4);
+    print(m.at(0).key + " " + m.at(1).key);
+
+    Set<i64> s = new Set<i64>();
+    s.add(30);
+    s.add(10);
+    s.add(20);
+    print(Check::positions(s));
+    s.remove(10);
+    print(Check::positions(s));
+
+    PriorityQueue<i64> q = new PriorityQueue<i64>();
+    q.push(4);
+    q.push(3);
+    q.push(2);
+    q.push(1);
+    print(Check::positions(q));
+    discard q.pop();
+    print(Check::positions(q));
+
+    Deque<i64> empty = new Deque<i64>();
+    print(Check::positions(empty));
+    return 0;
+}

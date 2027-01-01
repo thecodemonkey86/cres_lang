@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.127, R-13.118
+// Aussage: R-13.127/a, R-13.127/b
+// Erwartet: Ausgabe "bdcae\nedcba\ndbeac\n2dd 3bb 0c 1a\n3 4 1 2\n1 2 3 4\n3"; Exit-Code 0
+// `thenBy` und `thenByDescending` nach `sortedBy`, `sortedByDescending` und nacheinander, auch gemischt und an zwei Teilen: Der
+// nächste Schlüssel ordnet, was die früheren gleich lassen, auch zwei NaN und `0.0` neben `-0.0`. Er wird je Element einmal
+// gerufen, auch wenn er nichts entscheidet.
+
+class Row {
+public:
+    i64 a;
+    i64 b;
+    string name;
+    constructor(i64 a, i64 b, string name) { this.a = a; this.b = b; this.name = name; }
+}
+
+i32 main(string[] args) {
+    Row[] r = [new Row(2, 1, "a"), new Row(1, 1, "b"), new Row(2, 3, "c"), new Row(1, 1, "d"), new Row(2, 1, "e")];
+    print(r.seq().sortedBy((Row x) => x.a).thenByDescending((Row x) => x.b).map((Row x) => x.name).join(""));
+    print(r.seq().sortedByDescending((Row x) => 0).thenByDescending((Row x) => x.name).map((Row x) => x.name).join(""));
+    print(r.seq().sortedBy((Row x) => x.a).thenBy((Row x) => x.b).thenByDescending((Row x) => x.name)
+        .map((Row x) => x.name).join(""));
+    string[] w = ["c", "a", "dd", "bb"];
+    print(w.seq().enumerate().sortedByDescending((i64 i, string s) => s.length).thenBy((i64 i, string s) => i)
+        .map((i64 i, string s) => $"{i}{s}").join(" "));
+
+    (f64, i64)[] f = [(f64::NAN, 2), (0.0, 4), (-0.0, 3), (f64::NAN, 1)];
+    print(f.seq().sortedBy(((f64, i64) p) => p.0).thenBy(((f64, i64) p) => p.1)
+        .map(((f64, i64) p) => p.1.toString()).join(" "));
+    print(f.seq().sortedByDescending(((f64, i64) p) => p.0).thenBy(((f64, i64) p) => p.1)
+        .map(((f64, i64) p) => p.1.toString()).join(" "));
+
+    i64[] v = [3, 1, 2];
+    i64 calls = 0;
+    i64 sum = v.seq().sortedBy((i64 x) => x).thenBy((i64 x) => { calls++; return 0; }).count();
+    print(calls.toString());
+    return sum == 3 ? 0 : 1;
+}

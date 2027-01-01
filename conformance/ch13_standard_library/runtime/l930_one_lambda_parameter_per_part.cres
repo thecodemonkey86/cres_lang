@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.116
+// Aussage: R-13.116/e, R-13.116/f, R-13.116/g
+// Erwartet: Ausgabe "0a 2c\nc dd\n2\n3\n6\n2\n3dd 2c 1bb 0a\n2c 0a 3dd 1bb\n3dd 1bb 2c 0a\ntrue true true\n2c\n3dd\n1bb\n1:0,2\n2:1,3\n0=2\n1=2\n0a\n1bb\n2c\n3dd\n<abbcdd\n2\n<0123"; Exit-Code 0
+// Jede Operation mit einem Lambda je Teil einmal an den zwei Teilen aus `enumerate`: zuerst die Stelle, dann der Text.
+// `fold` hat davor den Akkumulator, und ein Funktionswert wird mit zwei bzw. drei Argumenten gerufen.
+
+i32 main(string[] args) {
+    string[] w = ["a", "bb", "c", "dd"];
+    print(w.seq().enumerate().filter((i64 i, string s) => i % 2 == 0).map((i64 i, string s) => $"{i}{s}").join(" "));
+    print(w.seq().enumerate().mapNotNull((i64 i, string s) => i > 1 ? s : null).join(" "));
+    print(w.seq().enumerate().takeWhile((i64 i, string s) => i < 2).count().toString());
+    print(w.seq().enumerate().skipWhile((i64 i, string s) => s.length < 2).count().toString());
+    print(w.seq().enumerate().flatMap((i64 i, string s) => Seq::range(0, i)).count().toString());
+    print(w.seq().enumerate().distinctBy((i64 i, string s) => s.length).count().toString());
+    print(w.seq().enumerate().sortedBy((i64 i, string s) => -i).map((i64 i, string s) => $"{i}{s}").join(" "));
+    print(w.seq().enumerate().sortedBy((i64 i, string s) => s.length).thenBy((i64 i, string s) => -i)
+        .map((i64 i, string s) => $"{i}{s}").join(" "));
+    print(w.seq().enumerate().sortedByDescending((i64 i, string s) => s.length).thenByDescending((i64 i, string s) => i)
+        .map((i64 i, string s) => $"{i}{s}").join(" "));
+
+    bool a = w.seq().enumerate().any((i64 i, string s) => i == 3 && s == "dd");
+    bool b = w.seq().enumerate().all((i64 i, string s) => i < 4);
+    bool c = w.seq().enumerate().none((i64 i, string s) => i == 1 && s == "a");
+    print($"{a} {b} {c}");
+    (i64, string)? hit = w.seq().enumerate().find((i64 i, string s) => s == "c");
+    if (hit != null) { print($"{hit.0}{hit.1}"); }
+    (i64, string)? lo = w.seq().enumerate().minBy((i64 i, string s) => -i);
+    if (lo != null) { print($"{lo.0}{lo.1}"); }
+    (i64, string)? hi = w.seq().enumerate().maxBy((i64 i, string s) => s.length);
+    if (hi != null) { print($"{hi.0}{hi.1}"); }
+    for ((i64 k, i64[] x) : w.seq().enumerate().groupBy((i64 i, string s) => s.length, (i64 i, string s) => i)) {
+        string t = x.seq().map((i64 y) => y.toString()).join(",");
+        print($"{k}:{t}");
+    }
+    for ((i64 k, i64 x) : w.seq().enumerate().countBy((i64 i, string s) => i / 2)) { print($"{k}={x}"); }
+    w.seq().enumerate().forEach((i64 i, string s) => print($"{i}{s}"));
+
+    string start = "<";
+    print(w.seq().enumerate().fold(start, (own string t, i64 i, string s) => t + s));
+    Func<i64, string, bool> late = own (i64 i, string s) => i > 1;
+    print(w.seq().enumerate().filter(late).count().toString());
+    Func<own string, i64, string, string> add = own (own string t, i64 i, string s) => t + i.toString();
+    print(w.seq().enumerate().fold(start, add));
+    return 0;
+}

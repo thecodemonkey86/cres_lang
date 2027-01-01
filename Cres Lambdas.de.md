@@ -26,7 +26,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 **R-10.4 (Typ ohne Kontext).** Steht ein Lambda ohne erwarteten Funktionstyp, etwa in `var f = own (i32 x) => x + 1;`, bekommt es den Typ `Func<P₁, …, Pₙ, R>` aus seinen Parametertypen und dem Rückgabetyp nach R-10.3. Ein normales Lambda kann so nicht stehen, weil es nur Argument sein oder direkt aufgerufen werden darf (R-10.7). Das gilt auch für ein Lambda in einem Tupel oder Vektor, der seinerseits Argument oder Ergebnis eines Lambdas ist: `f(((i32 a) => a, 1))` mit `f<T>(T x)` ist ein Fehler.
 
-**R-10.5 (Rumpf).** Im Rumpf gelten dieselben Regeln wie in einem Methodenrumpf: sichere Rückgabe (R-8.26), unbenutzte Ergebnisse (R-8.13), Exceptions (Kapitel 9). `return` verlässt nur das Lambda, nicht die umgebende Methode. `break` und `continue` können das Lambda nicht verlassen. Ein Lambda liefert nie einen Borrow (Kapitel 5, V-4).
+**R-10.5 (Rumpf).** Im Rumpf gelten dieselben Regeln wie in einem Methodenrumpf: sichere Rückgabe (R-8.26), unbenutzte Ergebnisse (R-8.13), Exceptions (Kapitel 9). `return` verlässt nur das Lambda, nicht die umgebende Methode. `break` und `continue` können das Lambda nicht verlassen. Ein Lambda liefert nie einen Borrow (Kapitel 5, V-4); der Rumpf des Lambdas von `flatMap` nennt eine Quelle und liefert keinen Wert (R-13.114; präzisiert am 1.1.2027).
 
 ## 3. Erfassen
 
@@ -59,7 +59,7 @@ Spätere Änderungen an der Variable sieht das Lambda nicht.
 
 **R-10.13 (Func).** `Func<P₁, …, Pₙ, R>` ist der Typ einer Funktion mit den Parametern `P₁ … Pₙ` und dem Rückgabetyp `R`. Für die Parameter gelten die Markierungen aus R-10.1: `Func<Foo, void>` leiht lesend, `Func<mut Foo, void>` veränderbar, `Func<own Foo, void>` übernimmt. `mut` ist nur an Parametern von `Func` erlaubt, nicht am Rückgabetyp und nicht in anderen generischen Typen. `void` steht nur an letzter Stelle. Funktionstypen sind strukturell und invariant (R-4.37).
 
-**R-10.14 (Passen).** Ein Lambda passt zu `Func<P₁, …, Pₙ, R>`, wenn es `n` Parameter mit genau den Typen und Markierungen `Pᵢ` hat und sein Rückgabewert in `R` umgewandelt werden kann (bei `R = void`: kein Wert). Das Argument einer Kette wird dagegen mit dem Element aufgerufen und darf breitere Parametertypen haben (R-13.111; ergänzt am 24.12.2026).
+**R-10.14 (Passen).** Ein Lambda passt zu `Func<P₁, …, Pₙ, R>`, wenn es `n` Parameter mit genau den Typen und Markierungen `Pᵢ` hat und sein Rückgabewert in `R` umgewandelt werden kann (bei `R = void`: kein Wert). Das Argument einer Kette wird dagegen mit dem Element aufgerufen und darf breitere Parametertypen haben, der erste Parameter von `fold` auch ohne `own` (R-13.111; ergänzt am 24.12.2026).
 
 **R-10.15 (Funktionswerte).** Ein Wert vom Typ `Func<…>` ist ein `own`-Objekt; er entsteht nur aus einem `own`-Lambda. Zuweisen und Übergeben an einen `own`-Parameter verschieben ihn. Er kann `shared` werden (`shared Func<i32, i32> f = …;`) und ist dann ein geteilter Wert (Kapitel 4, R-4.53): Alle Halter rufen dieselbe Funktion auf, `same` vergleicht die Identität, `weak Func<…>` verweist auf ihn, und die erfassten Werte werden einmal freigegeben, nach dem letzten Halter. Ein `own`-Lambda als Argument für einen Parameter `shared Func<…>` wird ebenso ein geteilter Wert. Kopiert werden kann ein Funktionswert nicht (`copy(f)` ist ein Fehler), auch nicht als Teil eines anderen Werts (Kapitel 7, R-7.11).
 

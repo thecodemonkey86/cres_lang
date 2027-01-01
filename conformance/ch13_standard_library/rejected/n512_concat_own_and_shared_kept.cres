@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-13.114
+// Aussage: R-13.114/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Nach concat über Item[] und shared Item[] ist das Element nur geliehen; der Vektor items besitzt seine
+// Objekte allein, also wird aus keinem ein geteiltes.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1)];
+    shared Item[] others = [new Item(3)];
+    shared Item[] keep = [];
+    others.seq().concat(others).forEach((shared Item i) => keep.push(i));
+    others.seq().concat(items).forEach((shared Item i) => keep.push(i));  // FEHLER
+    print(keep.length.toString());
+    return 0;
+}

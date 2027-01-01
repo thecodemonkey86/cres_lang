@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.60
+// Aussage: R-13.60/i
+// Erwartet: keine Fehler
+// encode liefert byte[], units ui16[], decode und fromUnits string; decode und fromUnits nehmen einen Slice.
+// Keine der vier ist nodiscard (F-90): discard davor ist erlaubt.
+using cres.encoding.Utf16;
+
+i32 main(string[] args) {
+    byte[] data = Utf16::encode("ab", true);
+    ui16[] units = Utf16::units("ab");
+    string whole = Utf16::decode(data, true);
+    string tail = Utf16::decode(data[2..4], true);
+    string first = Utf16::fromUnits(units[0..1]);
+    units.push(99);
+    string longer = Utf16::fromUnits(units);
+    discard Utf16::encode("ab", false);
+    discard Utf16::units("ab");
+    discard Utf16::decode(data, true);
+    discard Utf16::fromUnits(units);
+    print($"{data.length} {whole} {tail} {first} {longer}");
+    return 0;
+}

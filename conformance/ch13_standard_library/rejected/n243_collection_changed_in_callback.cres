@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.9, R-10.7
+// Aussage: R-13.9/r
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// any leiht items für den ganzen Aufruf; das Lambda darf es nicht zugleich ändern.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+i32 main(string[] args) {
+    Items<i64> items = new Items<i64>([1, 2]);
+    bool b = items.any((i64 x) => { items.add(x); return false; });  // FEHLER
+    return 0;
+}

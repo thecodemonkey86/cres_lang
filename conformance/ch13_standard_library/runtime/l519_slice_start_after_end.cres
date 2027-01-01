@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.148, R-9.2
+// Aussage: R-13.148/d
+// Erwartet: Ausgabe "[]"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Beide Grenzen liegen in der Sicht, aber start hinter end ist ein IndexError; start gleich end ist erlaubt.
+using cres.text.StringView;
+
+i32 main(string[] args) {
+    StringView v = new StringView("abc");
+    print("[" + v.slice(2, 2).toString() + "]");
+    print("[" + v.slice(2, 1).toString() + "]");
+    return 0;
+}

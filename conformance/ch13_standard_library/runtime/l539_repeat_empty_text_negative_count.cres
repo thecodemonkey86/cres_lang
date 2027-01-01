@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.30, R-9.2
+// Aussage: R-13.30/i
+// Erwartet: Ausgabe "[][]"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Das verbotene n geht vor: Auch mit leerem s ist repeat mit n < 0 ein Programmfehler, obwohl das Ergebnis
+// für jedes erlaubte n "" ist (F-79).
+using cres.text.Text;
+
+i32 main(string[] args) {
+    print("[" + Text::repeat("", 0) + "][" + Text::repeat("", 3) + "]");
+    print("[" + Text::repeat("", -1) + "]");
+    return 0;
+}

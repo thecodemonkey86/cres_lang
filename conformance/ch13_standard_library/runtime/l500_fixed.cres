@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15
+// Aussage: R-13.15/f, R-13.15/g, R-13.15/h
+// Erwartet: Ausgabe "0.12 0.38 2 4 0\n1.00 10.00 1.000 1234 -1.2\n0.10000000000000000555 0.1000000015\n0.100000000000000005551115123125782702118158340454101562500000\n1076 8265533447265625 2002\n179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368\n-0.00 -0.00 -0 -0 0.0\nNaN Infinity -Infinity\nArgumentException ArgumentException ArgumentException 1"; Exit-Code 0
+// fixed schreibt genau digits Nachkommastellen vom genauen Wert, eine Mitte zur geraden Ziffer, ohne Obergrenze für digits.
+// 1.005 liegt knapp unter der Mitte. Das Vorzeichen bleibt vor null, NaN und unendlich stehen wie bei toString, ein negatives digits wirft.
+
+using cres.fmt.Fmt;
+
+class Try {
+public:
+    static string fixed(f64 x, i32 digits) {
+        try {
+            return Fmt::fixed(x, digits);
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Fmt::fixed(0.125, 2) + " " + Fmt::fixed(0.375, 2) + " " + Fmt::fixed(2.5, 0) + " " + Fmt::fixed(3.5, 0) + " " + Fmt::fixed(0.5, 0));
+    print(Fmt::fixed(1.005, 2) + " " + Fmt::fixed(9.999, 2) + " " + Fmt::fixed(1.0, 3) + " " + Fmt::fixed(1234.5, 0) + " " + Fmt::fixed(-1.25, 1));
+    f32 single = 0.1;
+    print(Fmt::fixed(0.1, 20) + " " + Fmt::fixed(single, 10));
+
+    // ohne Obergrenze: alle 55 Stellen von 0.1 und Nullen dahinter, alle 1074 der kleinsten Zahl
+    print(Fmt::fixed(0.1, 60));
+    string tiny = Fmt::fixed(5.0e-324, 1074);
+    print($"{tiny.length} {tiny.substring(1060, 1076)} {Fmt::fixed(1.0, 2000).length}");
+    print(Fmt::fixed(f64::MAX, 0));
+
+    f64 minusZero = -0.0;
+    print(Fmt::fixed(-0.001, 2) + " " + Fmt::fixed(minusZero, 2) + " " + Fmt::fixed(minusZero, 0) + " " + Fmt::fixed(-0.5, 0) + " " + Fmt::fixed(0.0, 1));
+    print(Fmt::fixed(f64::NAN, 2) + " " + Fmt::fixed(f64::INFINITY, 0) + " " + Fmt::fixed(f64::NEGATIVE_INFINITY, 3));
+
+    print(Try::fixed(1.0, -1) + " " + Try::fixed(f64::NAN, -1) + " " + Try::fixed(1.0, i32::MIN) + " " + Try::fixed(1.0, 0));
+    return 0;
+}

@@ -1,4 +1,4 @@
-/* erzeugt von runtime/gen_unicode.rs aus der Standardbibliothek von Rust; nicht von Hand ändern */
+/* written by runtime/gen_unicode.js from Unicode 16.0; do not change by hand */
 #ifndef CRES_UNICODE_H
 #define CRES_UNICODE_H
 #include <stdint.h>

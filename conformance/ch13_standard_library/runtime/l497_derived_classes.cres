@@ -1,0 +1,104 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.14, R-13.17, R-13.18
+// Aussage: R-13.14/i
+// Erwartet: Ausgabe "a;b 3 size 3\nfirst;\n0;12; 5\n4 2 2\n2 true false"; Exit-Code 0
+// Von StringBuilder, Map und Set lässt sich ableiten, auch mittelbar: mit Konstanten, Methoden, Konstruktoren und Importen.
+// Das Objekt ist zugleich eines der Basisklasse und wird als solches übergeben.
+
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.text.StringBuilder;
+
+mixin Described {
+    i64 size();
+    string describe() {
+        return $"size {size()}";
+    }
+}
+
+class Lines : StringBuilder {
+    import Described;
+public:
+    static const string MARK = ";";
+
+    constructor() : base() {
+    }
+
+    constructor(string first) : base() {
+        this.add(first);
+    }
+
+    void add(string line) mut {
+        this.append(line + Lines::MARK);
+    }
+
+    i64 size() {
+        return this.length();
+    }
+}
+
+class Numbered : Lines {
+public:
+    constructor() : base("0") {
+    }
+
+    void addNumber(i64 n) mut {
+        this.add(n.toString());
+    }
+}
+
+class Counter : Map<string, i64> {
+public:
+    static const i64 STEP = 2;
+
+    void bump(string key) mut {
+        i64 old = this.get(key) ?? 0;
+        this.put(key, old + Counter::STEP);
+    }
+}
+
+class Words : Set<string> {
+public:
+    constructor(string text) : base() {
+        this.add(text);
+        this.add("always");
+    }
+
+    bool both(string a, string b) {
+        return this.contains(a) && this.contains(b);
+    }
+}
+
+class Use {
+public:
+    static i64 lengthOf(StringBuilder b) {
+        return b.length();
+    }
+
+    static i64 entries(Map<string, i64> m) {
+        return m.length();
+    }
+}
+
+i32 main(string[] args) {
+    Lines lines = new Lines();
+    lines.add("a");
+    lines.append("b");
+    print($"{lines.toString()} {Use::lengthOf(lines)} {lines.describe()}");
+    print(new Lines("first").toString());
+
+    Numbered numbered = new Numbered();
+    numbered.addNumber(12);
+    print($"{numbered.toString()} {Use::lengthOf(numbered)}");
+
+    Counter counter = new Counter();
+    counter.bump("x");
+    counter.bump("x");
+    counter.bump("y");
+    print($"{counter.get("x") ?? 0} {counter.get("y") ?? 0} {Use::entries(counter)}");
+
+    Words words = new Words("one");
+    words.add("one");
+    print($"{words.length()} {words.both("one", "always")} {words.both("one", "two")}");
+    return 0;
+}

@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.115, R-13.101
+// Aussage: R-13.115/j
+// Erwartet: Ausgabe "[ff][-ff][0][-1][-80]\n[-8000000000000000][7fffffffffffffff][ffffffffffffffff][ff]\n[   ff][ff   ][  -ff][-ff  ]\n[001234][-001234]"; Exit-Code 0
+// x schreibt Ganzzahlen mit Kleinbuchstaben und ohne Präfix; eine negative Zahl ist ein - und der Betrag, nicht das Zweierkomplement.
+// Aufgefüllt wird auch hier zuletzt; 1234 beginnt mit einer Ziffer, mit 0 davor stehen also Nullen hinter dem Vorzeichen.
+
+i32 main(string[] args) {
+    i32 n = 255;
+    i32 m = -255;
+    i32 zero = 0;
+    i8 narrow = -1;
+    print($"[{n:x}][{m:x}][{zero:x}][{narrow:x}][{i8::MIN:x}]");
+    print($"[{i64::MIN:x}][{i64::MAX:x}][{ui64::MAX:x}][{ui8::MAX:x}]");
+    print($"[{n:5x}][{n:-5x}][{m:5x}][{m:-5x}]");
+    i32 k = 4660;
+    print($"[{k:06x}][{-k:07x}]");
+    return 0;
+}

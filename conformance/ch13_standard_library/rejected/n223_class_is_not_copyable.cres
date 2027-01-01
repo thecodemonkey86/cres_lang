@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.8, R-7.29
+// Aussage: R-13.8/q
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Eine Klasse ist nicht kopierbar, auch wenn jedes ihrer Felder es ist; shared Foo wäre es.
+class Foo {
+public:
+    i64 n = 0;
+}
+
+class Cell<T : Copyable> {
+public:
+    bool ready = true;
+}
+
+i32 main(string[] args) {
+    var c = new Cell<Foo>();  // FEHLER
+    return 0;
+}

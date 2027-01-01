@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.20, R-13.6
+// Aussage: R-13.6/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Equatable<Point> verlangt bool equals(Point other); die Klasse erfüllt die Anforderung nicht.
+class Point { import Equatable<Point>; }  // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

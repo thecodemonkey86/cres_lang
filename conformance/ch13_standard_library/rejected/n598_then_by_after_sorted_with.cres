@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.127
+// Aussage: R-13.127/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `thenBy` und `thenByDescending` stehen nur direkt nach `sortedBy`, `sortedByDescending` oder einem anderen `thenBy`, nicht
+// nach `sortedWith`.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    i64 n = v.seq().sortedWith((i64 a, i64 b) => a < b ? -1 : 1).thenBy((i64 x) => x).count();      // FEHLER
+    print(n.toString());
+    return 0;
+}

@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.12, R-13.10, R-8.19
+// Aussage: R-13.10/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Item ist nicht kopierbar: Mit mut lässt sich das Objekt ändern, aber nicht ersetzen.
+class Item {
+public:
+    i64 n;
+    constructor(i64 start) { n = start; }
+}
+
+class Box {
+    import MutIterable<Item, i64>;
+    Item[] items;
+public:
+    constructor(own Item[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref Item at(i64 c) { return items[c]; }
+    ref mut Item atMut(i64 c) mut { return mut items[c]; }
+}
+
+i32 main(string[] args) {
+    Box box = new Box([new Item(1)]);
+    for (mut Item x : mut box) {
+        x = new Item(2);  // FEHLER
+    }
+    return 0;
+}

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23, R-5.17
+// Aussage: R-5.23/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// items[1] ist ein Ort mit der Wurzel this. Der Bereich items[1..3] ist kein Ort, sondern eine Slice für diesen einen
+// Ausdruck; ein Borrow auf ihr Element geht nicht von this aus.
+
+class Box {
+public:
+    i64 n = 1;
+}
+
+class Shelf {
+    Box[] items = [new Box(), new Box(), new Box()];
+
+public:
+    ref Box second() { return items[1]; }
+    ref Box third() { return items[1..3][1]; }  // FEHLER
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print($"{s.second().n} {s.third().n}");
+    return 0;
+}

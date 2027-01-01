@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18
+// Aussage: R-13.18/i
+// Erwartet: Ausgabe "bye 99\nbye 2\nbye 1\nbye 5\nbye 4\nhash\nbye 98\nbye 1\nbye 4\nequals\nend"; Exit-Code 0
+// Zuerst endet das Element, an dem hash bzw. equals wirft, dann die halbfertige Menge, dann der Rest von hinten nach
+// vorn (F-91). Alles geschieht vor dem catch-Block.
+
+using cres.collections.Set;
+using cres.collections.Sets;
+
+class K {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() {
+        if (n == 99) { throw new Exception("hash"); }
+        return 0;
+    }
+    bool equals(K o) {
+        if (n == 98 || o.n == 98) { throw new Exception("equals"); }
+        return n == o.n;
+    }
+    destructor() { print($"bye {n}"); }
+}
+
+i32 main(string[] args) {
+    K[] first = [new K(1), new K(2), new K(99), new K(4), new K(5)];
+    try {
+        Set<K> s = Sets::from(first);
+        print($"{s.length()}");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    K[] second = [new K(1), new K(98), new K(4)];
+    try {
+        Set<K> s = Sets::from(second);
+        print($"{s.length()}");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print("end");
+    return 0;
+}

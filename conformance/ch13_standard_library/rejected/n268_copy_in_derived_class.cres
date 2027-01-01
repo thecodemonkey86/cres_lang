@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.10, R-13.14, R-7.11
+// Aussage: R-13.14/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// StringBuilder hat kein copy, also kann auch eine abgeleitete Klasse keines haben.
+
+using cres.text.StringBuilder;
+
+class Plain : StringBuilder { public: constructor() : base() { } copy(Plain other) { } }    // FEHLER
+
+i32 main(string[] args) {
+    Plain p = new Plain();
+    p.append("a");
+    print(p.toString());
+    return 0;
+}

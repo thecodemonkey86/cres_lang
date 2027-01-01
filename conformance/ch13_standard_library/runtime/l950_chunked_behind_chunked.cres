@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-4.51
+// Aussage: R-13.119/k
+// Erwartet: Ausgabe "3 2\n2 1\n0\n1"; Exit-Code 0
+// Nach F-109 (a) darf `chunked` oder `windowed` hinter `chunked` stehen: Die Ablage der Kette hält die Stücke, solange die
+// Kette läuft. Aus den drei Stücken von 1 bis 5 werden zwei Stücke von Stücken. Den Typ `Slice<Slice<i64>>` schreibt der
+// Test nicht, denn R-4.51 verbietet ihn weiter.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3, 4, 5];
+    i64 pieces = v.seq().chunked(2).count();
+    i64 outer = v.seq().chunked(2).chunked(2).count();
+    print($"{pieces} {outer}");
+    i64 two = v.seq().chunked(2).windowed(2).count();
+    i64 three = v.seq().windowed(2).chunked(4).count();
+    print($"{two} {three}");
+    i64[] none = [];
+    print(none.seq().chunked(2).chunked(2).count().toString());
+    print(v.seq().chunked(2).chunked(2).take(1).count().toString());
+    return 0;
+}

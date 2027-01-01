@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-5.10, R-13.110, R-13.118
+// Aussage: R-13.118/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch ein Lambda hinter einer sammelnden Stufe darf die Quelle nicht ändern.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    v.seq().reversed().forEach((i64 x) => v.push(x));      // FEHLER
+    return 0;
+}

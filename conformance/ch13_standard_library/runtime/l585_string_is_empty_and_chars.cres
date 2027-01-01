@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/e, R-13.98/f
+// Erwartet: Ausgabe "true false false\n4 a ß true b\nxß\naß\n0"; Exit-Code 0
+// Ein Leerzeichen und ein NUL-Zeichen sind Zeichen. chars() liefert ein Element je Zeichen, auch außerhalb der BMP;
+// der Vektor ist neu, also bleibt der Text bei einer Änderung, wie er ist.
+
+i32 main(string[] args) {
+    print("".isEmpty().toString() + " " + " ".isEmpty().toString() + " " + "\0".isEmpty().toString());
+    string s = "aß\u{1F600}b";
+    char[] c = s.chars();
+    print(c.length.toString() + " " + c[0].toString() + " " + c[1].toString() + " "
+          + (c[2] == '\u{1F600}').toString() + " " + c[3].toString());
+    c[0] = 'x';
+    print(c[0].toString() + c[1].toString());
+    print(s[0].toString() + s[1].toString());
+    print("".chars().length.toString());
+    return 0;
+}

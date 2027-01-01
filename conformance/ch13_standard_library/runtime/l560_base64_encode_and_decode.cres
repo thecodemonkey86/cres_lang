@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.58
+// Aussage: R-13.58/b, R-13.58/c, R-13.58/e
+// Erwartet: Ausgabe "[]\n[]\nZg==\nZm8=\nZm9v\nZm9vYg==\nZm9vYmE=\nZm9vYmFy\nABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\nABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_\n++//\n--__\n[]\n[]\n[102 111 111 98]\n[251 239 255]\n[251 239 255]\n67 67"; Exit-Code 0
+// Die Beispiele aus RFC 4648, Abschnitt 10, dazu 48 Bytes, die das ganze Alphabet der Reihe nach ergeben: Nur die letzten zwei
+// Zeichen unterscheiden sich im URL-Alphabet. Die Decoder liefern für jede Länge dieselben Bytes zurück.
+using cres.encoding.Base64;
+
+class Bytes {
+public:
+    static byte[] of(ui8[] values) {
+        byte[] r = [];
+        for (ui8 u : values) {
+            r.push(cast<byte>(u));
+        }
+        return r;
+    }
+
+    // die Bytes dezimal, in Klammern
+    static string text(Slice<byte> data) {
+        string[] parts = [];
+        for (byte b : data) {
+            parts.push(b.toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+
+    static bool same(Slice<byte> a, Slice<byte> b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (i64 i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // n Bytes mit wechselnden Werten
+    static byte[] sample(i64 n) {
+        byte[] r = [];
+        for (i64 i = 0; i < n; i++) {
+            r.push(cast<byte>(cast<ui8>((i * 37 + n * 11) % 256)));
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    print("[" + Base64::encode("".bytes()) + "]");   // → []
+    print("[" + Base64::encodeUrl("".bytes()) + "]");   // → []
+    print(Base64::encode("f".bytes()));   // → Zg==
+    print(Base64::encode("fo".bytes()));   // → Zm8=
+    print(Base64::encode("foo".bytes()));   // → Zm9v
+    print(Base64::encode("foob".bytes()));   // → Zm9vYg==
+    print(Base64::encode("fooba".bytes()));   // → Zm9vYmE=
+    print(Base64::encode("foobar".bytes()));   // → Zm9vYmFy
+
+    // das ganze Alphabet
+    byte[] all = Bytes::of([
+        0x00, 0x10, 0x83, 0x10, 0x51, 0x87, 0x20, 0x92, 0x8B, 0x30, 0xD3, 0x8F,
+        0x41, 0x14, 0x93, 0x51, 0x55, 0x97, 0x61, 0x96, 0x9B, 0x71, 0xD7, 0x9F,
+        0x82, 0x18, 0xA3, 0x92, 0x59, 0xA7, 0xA2, 0x9A, 0xAB, 0xB2, 0xDB, 0xAF,
+        0xC3, 0x1C, 0xB3, 0xD3, 0x5D, 0xB7, 0xE3, 0x9E, 0xBB, 0xF3, 0xDF, 0xBF]);
+    print(Base64::encode(all));   // → ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
+    print(Base64::encodeUrl(all));   // → ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_
+    byte[] last = Bytes::of([0xFB, 0xEF, 0xFF]);
+    print(Base64::encode(last));   // → ++//
+    print(Base64::encodeUrl(last));   // → --__
+
+    // zurück
+    print(Bytes::text(Base64::decode("")));   // → []
+    print(Bytes::text(Base64::decodeUrl("")));   // → []
+    print(Bytes::text(Base64::decode("Zm9vYg==")));   // → [102 111 111 98]
+    print(Bytes::text(Base64::decode("++//")));   // → [251 239 255]
+    print(Bytes::text(Base64::decodeUrl("--__")));   // → [251 239 255]
+    i64 standard = 0;
+    i64 url = 0;
+    for (i64 n = 0; n <= 66; n++) {
+        byte[] data = Bytes::sample(n);
+        if (Bytes::same(Base64::decode(Base64::encode(data)), data)) {
+            standard++;
+        }
+        if (Bytes::same(Base64::decodeUrl(Base64::encodeUrl(data)), data)) {
+            url++;
+        }
+    }
+    print($"{standard} {url}");   // → 67 67
+    return 0;
+}

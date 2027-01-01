@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110
+// Aussage: R-13.110/p
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch ein string ist als Quelle bis zum Ende der Kette geliehen, wie jede andere (R-13.110, F-101 (a)).
+// Über eine eigene Kopie t darf die Schleife s ändern.
+
+i32 main(string[] args) {
+    string s = "ab";
+    string t = s;
+    for (char c : t.seq()) {
+        s += $"{c}";
+    }
+    for (char c : s.seq()) {
+        s = $"{c}";  // FEHLER
+    }
+    print(s);
+    return 0;
+}

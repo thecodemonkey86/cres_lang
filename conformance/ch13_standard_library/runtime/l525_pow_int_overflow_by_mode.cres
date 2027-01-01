@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.28, R-13.101, R-4.14
+// Aussage: R-13.28/n
+// Erwartet (debug): Ausgabe "4611686018427387904"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "4611686018427387904\n-9223372036854775808 0 -8446744073709551616"; Exit-Code 0
+// 2 hoch 63 passt nicht in i64: im Debugmodus ein OverflowError, im Releasemodus wird modulo 2⁶⁴ gerechnet,
+// also -2⁶³ für 2⁶³, 0 für 2⁶⁴ und 10¹⁹ - 2⁶⁴ für 10¹⁹.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print(Math::powInt(2, 62).toString());
+    print($"{Math::powInt(2, 63)} {Math::powInt(2, 64)} {Math::powInt(10, 19)}");
+    return 0;
+}

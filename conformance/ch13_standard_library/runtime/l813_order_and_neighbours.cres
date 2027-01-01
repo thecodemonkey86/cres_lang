@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.121
+// Aussage: R-13.121/b, R-13.121/f, R-13.121/g, R-13.121/h, R-13.121/i, R-13.121/j
+// Erwartet: Ausgabe "1 3 5 9\n4 false true false\n1 9\n3 5 -1\n5 5 -1\n3 -1\n9 -1\n1 9 2\ntrue true true true\ntrue true true true\n0 true false\n0 true\na b c\n3 0 NaN"; Exit-Code 0
+// from nimmt die Elemente 5 1 9 3 5 in beliebiger Reihenfolge und hält jedes einmal, aufsteigend. -1 steht für null.
+// popFirst und popLast nehmen 1 und 9 heraus; eine leere Menge und eine mit clear geleerte liefern null. In einer
+// Menge von f64 sind -0.0 und 0.0 ein Element und alle NaN eines, hinter allen Zahlen.
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+
+i32 main(string[] args) {
+    i64[] items = [5, 1, 9, 3, 5];
+    SortedSet<i64> s = SortedSets::from(items);
+    string line = "";
+    for (i64 x : s) {
+        line += $"{x} ";
+    }
+    print(line.trim());
+    print($"{s.length()} {s.isEmpty()} {s.contains(3)} {s.contains(4)}");
+    print($"{s.first() ?? 0} {s.last() ?? 0}");
+    print($"{s.floor(4) ?? -1} {s.floor(5) ?? -1} {s.floor(0) ?? -1}");
+    print($"{s.ceiling(4) ?? -1} {s.ceiling(5) ?? -1} {s.ceiling(10) ?? -1}");
+    print($"{s.lower(5) ?? -1} {s.lower(1) ?? -1}");
+    print($"{s.higher(5) ?? -1} {s.higher(9) ?? -1}");
+    i64 low = s.popFirst() ?? -1;
+    i64 high = s.popLast() ?? -1;
+    print($"{low} {high} {s.length()}");
+
+    i64[] noItems = [];
+    SortedSet<i64> none = SortedSets::from(noItems);
+    bool noFirst = none.popFirst() == null;
+    bool noLast = none.popLast() == null;
+    print($"{none.first() == null} {none.last() == null} {noFirst} {noLast}");
+    print($"{none.floor(1) == null} {none.ceiling(1) == null} {none.lower(1) == null} {none.higher(1) == null}");
+    print($"{none.length()} {none.isEmpty()} {none.contains(1)}");
+    s.clear();
+    print($"{s.length()} {s.first() == null}");
+
+    string[] words = ["c", "a", "b", "a"];
+    SortedSet<string> w = SortedSets::from(words);
+    line = "";
+    for (string x : w) {
+        line += x + " ";
+    }
+    print(line.trim());
+
+    f64 zero = 0.0;
+    f64 nan = zero / zero;
+    f64[] f = [nan, zero, 2.5, -zero, nan];
+    SortedSet<f64> g = SortedSets::from(f);
+    f64 first = g.first() ?? 7.0;
+    print($"{g.length()} {first.abs()} {g.last() ?? 7.0}");
+    return 0;
+}

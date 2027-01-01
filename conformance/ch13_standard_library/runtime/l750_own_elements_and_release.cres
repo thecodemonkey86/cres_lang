@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.32
+// Aussage: R-13.32/f, R-13.32/h
+// Erwartet: Ausgabe "got 1\nbye 1\nend of block\nbye 0\nbye 2\nbye 3\nbye 4\nbye 5\nbye 6\nbye 7\ncleared 0"; Exit-Code 0
+// Eigene Objekte werden verschoben: pop übergibt sie dem Aufrufer. clear und das Ende der Deque geben die übrigen von
+// vorn nach hinten frei, gleich von welcher Seite sie kamen.
+
+using cres.collections.Deque;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"bye {n}"); }
+}
+
+i32 main(string[] args) {
+    {
+        Deque<Box> d = new Deque<Box>();
+        d.pushBack(new Box(3));
+        d.pushFront(new Box(2));
+        d.pushBack(new Box(4));
+        d.pushFront(new Box(1));
+        {
+            Box first = d.popFront();
+            print($"got {first.n}");
+        }
+        d.pushFront(new Box(0));
+        print("end of block");
+    }
+    Deque<Box> d = new Deque<Box>();
+    d.pushFront(new Box(6));
+    d.pushFront(new Box(5));
+    d.pushBack(new Box(7));
+    d.clear();
+    print($"cleared {d.length()}");
+    return 0;
+}

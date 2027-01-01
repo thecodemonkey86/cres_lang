@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-7.17, R-7.22, R-13.17
+// Aussage: R-13.10/l
+// Erwartet: Ausgabe "5\n7\nat(K)\n-1\n5 fünf\n7 sieben\nsieben"; Exit-Code 0
+// Mit K = i64 passen at(K) und at(i64) gleich gut. Die Schleife nimmt die Fassungen, die Iterable erfüllen,
+// ein direkter Aufruf die andere. Ebenso eine Map mit Schlüsseln i64, in der 0 und 1 keine Schlüssel sind.
+using cres.collections.Map;
+
+class Table<K> {
+    import Iterable<K, i64>;
+    K[] keys;
+public:
+    constructor(own K[] values) { keys = values; }
+    i64 begin(i64 start) {
+        print("begin(i64)");
+        return start;
+    }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= keys.length; }
+    i64 next(i64 c) { return c + 1; }
+    i64 at(K key) {
+        print("at(K)");
+        return -1;
+    }
+    ref K at(i64 c) { return keys[c]; }
+}
+
+i32 main(string[] args) {
+    Table<i64> table = new Table<i64>([5, 7]);
+    for (i64 x : table) { print(x.toString()); }
+    i64 one = 1;
+    print(table.at(one).toString());
+    Map<i64, string> m = new Map<i64, string>();
+    m.put(5, "fünf");
+    m.put(7, "sieben");
+    for ((i64 k, string v) : m) { print(k.toString() + " " + v); }
+    i64 seven = 7;
+    print(m.at(seven));
+    return 0;
+}

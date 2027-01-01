@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.23, R-13.114
+// Aussage: R-13.114/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Rumpf ist eine Zahl; for könnte sie nicht durchlaufen.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq().flatMap((i64 x) => x).count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

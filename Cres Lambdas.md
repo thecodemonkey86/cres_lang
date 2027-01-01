@@ -26,7 +26,7 @@ All decisions are final (see “Cres Design Decisions”, Sections 11 and 23). E
 
 **R-10.4 (Type without context).** Without an expected function type, an `own` lambda such as `var f = own (i32 x) => x + 1;` has type `Func<P₁, …, Pₙ, R>`, inferred from its parameter types and the return type in R-10.3. Ordinary lambdas can appear as call arguments or direct callees (R-10.7), but not in a tuple or vector that is itself an argument or the result of a lambda: `f(((i32 a) => a, 1))` with `f<T>(T x)` is an error.
 
-**R-10.5 (Body).** A lambda body follows the method-body rules for definite return (R-8.26), unused results (R-8.13), and exceptions (Chapter 9). `return` leaves only the lambda, not the surrounding method. `break` and `continue` cannot leave the lambda. A lambda cannot return a borrow (Chapter 5, V-4).
+**R-10.5 (Body).** A lambda body follows the method-body rules for definite return (R-8.26), unused results (R-8.13), and exceptions (Chapter 9). `return` leaves only the lambda, not the surrounding method. `break` and `continue` cannot leave the lambda. A lambda cannot return a borrow (Chapter 5, V-4); the body of the lambda of `flatMap` names a source and returns no value (R-13.114; made precise on 1.1.2027).
 
 ## 3. Capture
 
@@ -59,7 +59,7 @@ The lambda does not see later changes of the variable.
 
 **R-10.13 (Func).** `Func<P₁, …, Pₙ, R>` describes a function with parameters `P₁ … Pₙ` and return type `R`. Its parameters use the markers from R-10.1. `Func<Foo, void>` borrows read-only, `Func<mut Foo, void>` borrows mutably, and `Func<own Foo, void>` takes ownership. `mut` is allowed only for parameters of `Func`, not at the return type and not in other generic types. `void` is allowed only as the final type argument. Function types are structural and invariant (R-4.37).
 
-**R-10.14 (Matching a function type).** A lambda matches `Func<P₁, …, Pₙ, R>` if it has `n` parameters with exactly the types and markers `Pᵢ`, and its return value can be converted to `R`. For `R = void`, it must return no value. The argument of a chain, in contrast, is called with the element and may have wider parameter types (R-13.111; added on 24.12.2026).
+**R-10.14 (Matching a function type).** A lambda matches `Func<P₁, …, Pₙ, R>` if it has `n` parameters with exactly the types and markers `Pᵢ`, and its return value can be converted to `R`. For `R = void`, it must return no value. The argument of a chain, in contrast, is called with the element and may have wider parameter types, the first parameter of `fold` also without `own` (R-13.111; added on 24.12.2026).
 
 **R-10.15 (Function values).** A value of the type `Func<…>` is an `own` object; it arises only from an `own` lambda. Assigning it and passing it to an `own` parameter move it. It can become `shared` (`shared Func<i32, i32> f = …;`) and is then a shared value (Chapter 4, R-4.53): all holders call the same function, `same` compares the identity, `weak Func<…>` refers to it, and the captured values are released once, after the last holder. An `own` lambda as the argument for a parameter `shared Func<…>` becomes a shared value as well. A function value cannot be copied (`copy(f)` is an error), not even as a part of another value (Chapter 7, R-7.11).
 

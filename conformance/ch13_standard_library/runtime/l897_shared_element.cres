@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113, R-8.23
+// Aussage: R-13.113/i
+// Erwartet: Ausgabe "1\n2\n3\n4\n5"; Exit-Code 0
+// Ein Name vom Typ shared D hält einen eigenen Verweis und sperrt nichts: In der Schleife, in einer
+// Zerlegung, mit var und im Lambda lässt sich das Objekt über den zweiten Verweis ändern.
+
+class Store {
+public:
+    i64 n = 0;
+    void add() mut { n++; }
+}
+
+i32 main(string[] args) {
+    shared Store a = new Store();
+    shared Store b = a;
+    shared Store[] v = [a];
+    for (shared Store x : v.seq()) { b.add(); print($"{x.n}"); }
+    for ((i64 i, shared Store x) : v.seq().enumerate()) { b.add(); print($"{x.n}"); }
+    for ((var i, var x) : v.seq().enumerate()) { b.add(); print($"{x.n}"); }
+    v.seq().forEach((shared Store x) => { b.add(); print($"{x.n}"); });
+    v.seq().map((shared Store x) => { b.add(); return x.n; }).forEach((i64 n) => print($"{n}"));
+    return 0;
+}

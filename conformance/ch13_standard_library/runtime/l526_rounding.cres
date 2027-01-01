@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.28
+// Aussage: R-13.28/g, R-13.28/h, R-13.28/i, R-13.28/j
+// Erwartet: Ausgabe "2.5: 2 3 2 3\n-2.5: -3 -2 -2 -3\n2.4: 2 3 2 2\n-2.4: -3 -2 -2 -2\n2.6: 2 3 2 3\n-2.6: -3 -2 -2 -3\n0.5: 0 1 0 1\n1.5: 1 2 1 2\n-1.5: -2 -1 -1 -2\n3: 3 3 3 3\n-3: -3 -3 -3 -3\n1000000000000.5: 1000000000000 1000000000001 1000000000000 1000000000001"; Exit-Code 0
+// Jede Zeile: x, dann floor, ceil, trunc und round. floor geht nach unten, ceil nach oben, trunc zu null und round zur
+// nächsten ganzen Zahl, aus der Mitte von null weg.
+using cres.math.Math;
+
+class Rounding {
+public:
+    // floor, ceil, trunc, round
+    static void show(f64 x) {
+        f64 down = Math::floor(x);
+        f64 up = Math::ceil(x);
+        f64 cut = Math::trunc(x);
+        f64 near = Math::round(x);
+        print($"{x}: {down} {up} {cut} {near}");
+    }
+}
+
+i32 main(string[] args) {
+    Rounding::show(2.5);   // → 2.5: 2 3 2 3
+    Rounding::show(-2.5);   // → -2.5: -3 -2 -2 -3
+    Rounding::show(2.4);   // → 2.4: 2 3 2 2
+    Rounding::show(-2.4);   // → -2.4: -3 -2 -2 -2
+    Rounding::show(2.6);   // → 2.6: 2 3 2 3
+    Rounding::show(-2.6);   // → -2.6: -3 -2 -2 -3
+    Rounding::show(0.5);   // → 0.5: 0 1 0 1
+    Rounding::show(1.5);   // → 1.5: 1 2 1 2
+    Rounding::show(-1.5);   // → -1.5: -2 -1 -1 -2
+    Rounding::show(3.0);   // → 3: 3 3 3 3
+    Rounding::show(-3.0);   // → -3: -3 -3 -3 -3
+    Rounding::show(1000000000000.5);   // → 1000000000000.5: 1000000000000 1000000000001 1000000000000 1000000000001
+    return 0;
+}

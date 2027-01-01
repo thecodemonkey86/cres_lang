@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, V-1
+// Aussage: R-13.17/g
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// put gibt den ersetzten Wert frei, während das geteilte Objekt mit der Map noch für den Aufruf gesperrt ist; ein
+// Destruktor, der die Map liest, bekommt BorrowError.
+
+using cres.collections.Map;
+
+class Box {
+public:
+    Map<string, Val> m;
+    constructor() { m = new Map<string, Val>(); }
+}
+
+class Val {
+public:
+    weak Box home;
+    bool looks;
+    constructor(weak Box home, bool looks) {
+        this.home = home;
+        this.looks = looks;
+    }
+    destructor() {
+        if (looks) {
+            shared Box? b = home.lock();
+            if (b != null) { print($"{b.m.length()}"); }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Val first = new Val(b, true);
+    Val second = new Val(b, false);
+    b.m.put("a", first);
+    print("before");
+    b.m.put("a", second);
+    print("not reached");
+    return 0;
+}

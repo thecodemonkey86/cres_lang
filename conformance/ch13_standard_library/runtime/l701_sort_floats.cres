@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-13.7
+// Aussage: R-13.16/k
+// Erwartet: Ausgabe "-Infinity -1 -0 0 1.5 Infinity NaN NaN end\n0 -0 0 end\n-1 2 NaN"; Exit-Code 0
+// NaN steht hinter allen Zahlen, auch hinter Infinity. -0.0 und 0.0 gelten als gleich und behalten deshalb ihre
+// Reihenfolge, in beiden Richtungen.
+
+class Show {
+public:
+    static string list(Slice<f64> v) {
+        string s = "";
+        for (f64 x : v) { s += x.toString() + " "; }
+        return s + "end";
+    }
+}
+
+i32 main(string[] args) {
+    f64[] v = [f64::NAN, 1.5, -0.0, f64::INFINITY, 0.0, f64::NEGATIVE_INFINITY, f64::NAN, -1.0];
+    v.sort();
+    print(Show::list(v));
+    f64[] zeros = [0.0, -0.0, 0.0];
+    zeros.sort();
+    print(Show::list(zeros));
+    f32[] w = [f32::NAN, 2.0, -1.0];
+    w.sort();
+    print($"{w[0]} {w[1]} {w[2]}");
+    return 0;
+}

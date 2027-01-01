@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109
+// Aussage: R-13.109/j
+// Erwartet: Ausgabe "2\n12\n6"; Exit-Code 0
+// Eine Klasse Seq des eigenen Pakets geht der aus cres.core vor: Seq::range ist dann ein gewöhnlicher
+// Aufruf, der ausgeschriebene Name beginnt weiter eine Kette.
+
+class Seq {
+public:
+    static i64[] range(i64 from, i64 to) { return [from, to]; }
+}
+
+class Help {
+public:
+    static void show(i64 n) { print($"{n}"); }
+}
+
+i32 main(string[] args) {
+    Help::show(Seq::range(3, 9).length);
+    Help::show(Seq::range(3, 9).seq().sum());
+    Help::show(cres.core.Seq::range(3, 9).count());   // 3 bis 8
+    return 0;
+}

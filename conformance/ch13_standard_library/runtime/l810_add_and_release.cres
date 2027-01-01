@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.121
+// Aussage: R-13.121/d, R-13.121/g, R-13.121/o
+// Erwartet: Ausgabe "frei 2b\nnach add\n2a 2\nfrei 1a\nfrei 2a\ngeleert\nfrei 4d\nfrei 5d\nfrei 6d\nEnde"; Exit-Code 0
+// add mit einem gleichen Element behält das vorhandene 2a und gibt das neue 2b sofort frei. clear und das Ende der
+// Menge geben die Elemente in sortierter Reihenfolge frei, nicht in der des Einfügens.
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 k;
+    string tag;
+
+    constructor(i64 k, string tag) {
+        this.k = k;
+        this.tag = tag;
+    }
+
+    bool equals(Item o) { return k == o.k; }
+
+    i32 compareTo(Item o) {
+        if (k < o.k) {
+            return -1;
+        }
+        if (k > o.k) {
+            return 1;
+        }
+        return 0;
+    }
+
+    destructor() { print($"frei {k}{tag}"); }
+}
+
+i32 main(string[] args) {
+    Item[] start = [new Item(2, "a")];
+    SortedSet<Item> s = SortedSets::from(start);
+    s.add(new Item(2, "b"));
+    print("nach add");
+    s.add(new Item(1, "a"));
+    string tag = s.last()?.tag ?? "-";
+    print($"{s.last()?.k ?? 0}{tag} {s.length()}");
+    s.clear();
+    print("geleert");
+    {
+        Item[] more = [new Item(6, "d"), new Item(4, "d"), new Item(5, "d")];
+        SortedSet<Item> t = SortedSets::from(more);
+    }
+    print("Ende");
+    return 0;
+}

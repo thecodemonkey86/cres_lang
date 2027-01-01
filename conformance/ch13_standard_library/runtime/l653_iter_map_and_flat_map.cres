@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104
+// Aussage: R-13.104/a, R-13.104/b, R-13.104/c
+// Erwartet: Ausgabe "[n3 n1 n2]\n[6 2 4]\n[3.0 3.1 3.2 1.0]\n[] []\ntrue true\n30 3 3"; Exit-Code 0
+// U ist hier string, i64 und Item, T ist i64 bzw. Item. Die Elemente des Ergebnisses von filter sind die Objekte der Quelle.
+// Ausgewertet wird beim Aufruf: seen steht schon fest, bevor jemand das Ergebnis liest.
+
+using cres.iter.Iter;
+
+class Show {
+public:
+    static string words(Slice<shared string> v) {
+        string r = "";
+        for (string x : v) {
+            r = r == "" ? x : r + " " + x;
+        }
+        return "[" + r + "]";
+    }
+    static string numbers(Slice<shared i64> v) {
+        string r = "";
+        for (i64 x : v) {
+            r = r == "" ? x.toString() : r + " " + x.toString();
+        }
+        return "[" + r + "]";
+    }
+}
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Make {
+public:
+    // n Texte zu n, für 2 keiner
+    static shared string[] parts(i64 n) {
+        shared string[] r = [];
+        i64 count = n == 2 ? 0 : n;
+        for (i64 i = 0; i < count; i++) {
+            r.push(n.toString() + "." + i.toString());
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    i64[] none = [];
+    print(Show::words(Iter::map(v, (i64 n) => "n" + n.toString())));
+    print(Show::numbers(Iter::map(v, (i64 n) => n * 2)));
+    print(Show::words(Iter::flatMap(v, (i64 n) => Make::parts(n))));
+    print(Show::words(Iter::map(none, (i64 n) => n.toString())) + " "
+          + Show::words(Iter::flatMap(none, (i64 n) => Make::parts(n))));
+    shared Item[] items = [new Item(1), new Item(2), new Item(3)];
+    shared Item[] kept = Iter::filter(items, (shared Item x) => x.n > 1);
+    print(same(kept[0], items[1]).toString() + " " + same(kept[1], items[2]).toString());
+    bool seen = false;
+    shared Item[] made = Iter::map(items, (shared Item x) => {
+        seen = true;
+        return new Item(x.n * 10);
+    });
+    i64 early = seen ? made.length : 0;
+    print(made[2].n.toString() + " " + items[2].n.toString() + " " + early.toString());
+    return 0;
+}

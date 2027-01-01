@@ -1479,7 +1479,9 @@ impl Desugar {
                 self.set_parts(ps);
             }
             "distinct" | "distinctBy" => {
-                // M45: wie toSet; das erste Element (bzw. sein Schlüssel) legt die Menge an
+                // M45: wie toSet; das erste Element (bzw. sein Schlüssel) legt die Menge an; sie
+                // endet mit der Kette, nicht erst mit dem Block um die Anweisung
+                self.need_scope = true;
                 let key = if m == "distinct" {
                     if self.need_parts(1, m, at).is_some() {
                         return;
@@ -2116,7 +2118,9 @@ impl Desugar {
             "minBy" | "maxBy" => {
                 // M49: wie min und max, verglichen werden die Schlüssel über
                 // cres.collections.Vectors::compare (wie sortedBy); ersetzt wird nur bei einem
-                // echt kleineren bzw. größeren Schlüssel (von gleichen bleibt das erste)
+                // echt kleineren bzw. größeren Schlüssel (von gleichen bleibt das erste). Der
+                // behaltene Schlüssel endet mit der Kette, nicht erst mit dem Block um die Anweisung
+                self.need_scope = true;
                 let fun = targs.next().unwrap();
                 let mut tb = Vec::new();
                 let k = self.value(fun, &mut tb, &t, at);
@@ -3461,8 +3465,8 @@ impl Desugar {
         // Argumente: Schlüssel, Vergleich, Größe und Schritt (in der Reihenfolge der Kette)
         let mut args = st.args.into_iter();
         let mut keyv = None;
-        // M49: weitere Schlüssel aus thenBy (Name, absteigend)
-        let mut more: Vec<(String, bool)> = Vec::new();
+        // M49: weitere Schlüssel aus thenBy (Name, absteigend, Stelle der Stufe)
+        let mut more: Vec<(String, bool, Span)> = Vec::new();
         let mut cmp = None;
         let mut sizes = None;
         match op.as_str() {
@@ -3489,7 +3493,7 @@ impl Desugar {
                     let k = self.value(fun, &mut tb, &th.name, th.at);
                     self.at = first;
                     self.body.append(&mut tb);
-                    more.push((k, th.name == "thenByDescending"));
+                    more.push((k, th.name == "thenByDescending", th.at.real()));
                 }
                 if bad {
                     keyv = None;
@@ -3548,7 +3552,12 @@ impl Desugar {
             dirs.extend(more.iter().map(|m| m.1));
             let first_key = parts.len() - nkeys;
             let mut stmts = Vec::new();
+            let stage = self.at;
             for (j, d) in dirs.iter().enumerate() {
+                // Ein Schlüssel ohne Comparable wird an seiner eigenen Stufe gemeldet
+                if j > 0 {
+                    self.at = more[j - 1].2;
+                }
                 let kb = parts[first_key + j].buf.clone();
                 let (x, y) = if *d { (pb.clone(), pa.clone()) } else { (pa.clone(), pb.clone()) };
                 let (kn, xn) = (self.name(&kb), self.name(&x));
@@ -3574,6 +3583,7 @@ impl Desugar {
                 let bl = self.block1(ret);
                 stmts.push(self.ifs(c, bl, None));
             }
+            self.at = stage;
             let params = vec![self.i64_param(&pa), self.i64_param(&pb)];
             let body = self.block(stmts);
             let lam = self.expr(ExprKind::Lambda { own: false, params, body: LambdaBody::Block(body) });

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112
+// Aussage: R-13.112/ad
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `max()` gibt es nur für Zahlen und `string`, nicht für `char`.
+
+i32 main(string[] args) {
+    string s = "ab";
+    var m = s.seq().max();      // FEHLER
+    return 0;
+}

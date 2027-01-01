@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-8.23
+// Aussage: R-13.10/h, R-13.10/k
+// Erwartet: Ausgabe "22 a!\n24 b!"; Exit-Code 0
+// Bei einem nicht kopierbaren Elementtyp ist x ein veränderbarer Borrow auf das Objekt: Felder und
+// mut-Methoden wirken am Element der Sammlung.
+class Item {
+public:
+    i64 n;
+    string name;
+    constructor(i64 start, string label) {
+        n = start;
+        name = label;
+    }
+    void twice() mut { n = n * 2; }
+}
+
+class Box {
+    import MutIterable<Item, i64>;
+    Item[] items;
+public:
+    constructor(own Item[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref Item at(i64 c) { return items[c]; }
+    ref mut Item atMut(i64 c) mut { return mut items[c]; }
+}
+
+i32 main(string[] args) {
+    Box box = new Box([new Item(1, "a"), new Item(2, "b")]);
+    for (mut Item x : mut box) {
+        x.n += 10;
+        x.twice();
+        x.name += "!";
+    }
+    for (Item x : box) { print(x.n.toString() + " " + x.name); }
+    return 0;
+}

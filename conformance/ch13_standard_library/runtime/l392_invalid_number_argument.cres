@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.4, R-13.15, R-13.101, R-13.30
+// Aussage: R-13.4/g
+// Erwartet: Ausgabe "1.5 ArgumentException\nff ArgumentException ArgumentException\n10 ArgumentException\nabab"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Fmt::fixed mit negativer Stellenzahl und eine Basis außerhalb von 2 bis 36 werfen, weil ihre Regel es
+// sagt. Text::repeat nennt für eine negative Anzahl einen Programmfehler, und den fängt kein catch.
+using cres.fmt.Fmt;
+using cres.text.Text;
+
+class Check {
+public:
+    static string fixed(f64 x, i32 digits) {
+        try {
+            return Fmt::fixed(x, digits);
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+    static string based(i64 n, i32 radix) {
+        try {
+            return n.toString(radix);
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+    static string read(string s, i32 radix) {
+        try {
+            return i64::parse(s, radix).toString();
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+    static string repeated(string s, i64 n) {
+        try {
+            return Text::repeat(s, n);
+        } catch (Exception e) {
+            return "gefangen";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Check::fixed(1.5, 1) + " " + Check::fixed(1.5, -1));
+    print(Check::based(255, 16) + " " + Check::based(255, 1) + " " + Check::based(255, 37));
+    print(Check::read("a", 16) + " " + Check::read("a", 37));
+    print(Check::repeated("ab", 2));
+    print(Check::repeated("ab", -1));
+    return 0;
+}

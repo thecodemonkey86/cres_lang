@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.27
+// Aussage: R-13.27/k
+// Erwartet: Ausgabe "frei 1\nneun\n1 2 9 5\nfrei 1\nfrei 2\nfrei 9\nfrei 5"; Exit-Code 0
+// Bei 1 1 2 9 5 ist eine 1 schon verworfen, wenn equals an der 9 wirft: Im Vektor stehen die behaltenen 1 und 2,
+// die aktuelle 9 und die noch nicht besuchte 5.
+using cres.collections.Vectors;
+
+class Num {
+    import Equatable<Num>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Num o) {
+        if (k == 9 || o.k == 9) {
+            throw new ArgumentException("neun");
+        }
+        return k == o.k;
+    }
+
+    destructor() { print($"frei {k}"); }
+}
+
+class Demo {
+public:
+    static string list(Slice<Num> v) {
+        string s = "";
+        for (Num x : v) {
+            s += $"{x.k} ";
+        }
+        return s.trim();
+    }
+}
+
+i32 main(string[] args) {
+    Num[] v = [new Num(1), new Num(1), new Num(2), new Num(9), new Num(5)];
+    try {
+        Vectors::dedup(mut v);
+        print("ohne Ausnahme");
+    } catch (ArgumentException e) {
+        print(e.message);
+    }
+    print(Demo::list(v));
+    return 0;
+}

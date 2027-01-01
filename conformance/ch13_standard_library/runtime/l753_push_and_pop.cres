@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.32
+// Aussage: R-13.32/a, R-13.32/b, R-13.32/c
+// Erwartet: Ausgabe "0 true end\n4 false -1 0 1 2 end\n-1 2 0 1 end\n0 true\n3 2 1 end\n1 2 3 1 2 3 end\n0 true end\n6 end"; Exit-Code 0
+// pushFront stellt vor die älteren Elemente, pushBack dahinter; popFront und popBack nehmen sie von ihrem Ende, auch
+// wenn alle von der anderen Seite kamen.
+
+using cres.collections.Deque;
+
+class Show {
+public:
+    static string list(Deque<i64> d) {
+        string s = "";
+        for (i64 x : d) { s += x.toString() + " "; }
+        return s + "end";
+    }
+}
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    print($"{d.length()} {d.isEmpty()} {Show::list(d)}");
+    d.pushBack(1);
+    d.pushBack(2);
+    d.pushFront(0);
+    d.pushFront(-1);
+    print($"{d.length()} {d.isEmpty()} {Show::list(d)}");
+    i64 front = d.popFront();
+    i64 back = d.popBack();
+    print($"{front} {back} {Show::list(d)}");
+    discard d.popBack();
+    discard d.popBack();
+    print($"{d.length()} {d.isEmpty()}");
+
+    for (i64 i = 1; i <= 3; i++) { d.pushFront(i); }
+    print(Show::list(d));
+    string s = "";
+    while (!d.isEmpty()) { s += d.popBack().toString() + " "; }
+    for (i64 i = 1; i <= 3; i++) { d.pushBack(i); }
+    while (!d.isEmpty()) { s += d.popFront().toString() + " "; }
+    print(s + "end");
+
+    d.pushBack(5);
+    d.pushFront(4);
+    d.clear();
+    d.clear();
+    print($"{d.length()} {d.isEmpty()} {Show::list(d)}");
+    d.pushFront(6);
+    print(Show::list(d));
+    return 0;
+}

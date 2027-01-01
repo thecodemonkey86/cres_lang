@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.16, R-7.26, R-4.42, R-13.99
+// Aussage: R-13.99/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// weak Key erfüllt Equatable nicht, obwohl Key es erfüllt: Das Objekt kann schon freigegeben sein (R-4.42).
+
+class Key {
+    import Equatable<Key>;
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    bool equals(Key other) { return this.id == other.id; }
+}
+
+i32 main(string[] args) {
+    shared Key k = new Key(1);
+    weak Key w = k;
+    weak Key[] v = [w];
+    i64? p = v.lastIndexOf(w);  // FEHLER
+    print((p == null).toString());
+    return 0;
+}

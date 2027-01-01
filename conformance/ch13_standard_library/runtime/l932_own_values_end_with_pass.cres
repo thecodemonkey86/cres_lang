@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.116, R-13.110
+// Aussage: R-13.116/b
+// Erwartet: Ausgabe "+a1 +b1 +c1 e1 -c1 -b1 -a1 +a2 +b2 +c2 e2 -c2 -b2 -a2\n+a1 +b1 e1 -b1 -a1 +a2 +b2 e2 -b2 -a2\n+a1 -a1 +a2 e2 -a2\n+a1 i1 i1 -a1 +a2 i2 i2 -a2\n+a1 +b1 e1 -b1 -a1"; Exit-Code 0
+// `+` entsteht, `-` endet, `e` und `i` ist die Endoperation: drei `map` hintereinander, zwei eigene Teile aus `zip`, ein von
+// `filter` verworfenes Element, eines, dessen Elemente `flatMap` liest, und eine Kette, die nach dem ersten Element endet.
+// Alles endet mit seinem Durchlauf, der zuletzt entstandene Wert zuerst.
+
+class Trace {
+public:
+    string text = "";
+    void flush() mut { print(text.trim()); text = ""; }
+}
+
+class Noisy {
+    shared Trace trace;
+public:
+    string tag;
+    i64 n;
+    i64[] items;
+    constructor(string tag, i64 n, shared Trace trace) {
+        this.tag = tag;
+        this.n = n;
+        this.trace = trace;
+        this.items = [n, n];
+        trace.text += $"+{tag}{n} ";
+    }
+    destructor() { trace.text += $"-{tag}{n} "; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    shared Trace t = new Trace();
+    v.seq().map((i64 x) => new Noisy("a", x, t)).map((Noisy a) => new Noisy("b", a.n, t))
+        .map((Noisy b) => new Noisy("c", b.n, t)).forEach((Noisy c) => { t.text += $"e{c.n} "; });
+    t.flush();
+    v.seq().map((i64 x) => new Noisy("a", x, t)).zip(v.seq().map((i64 x) => new Noisy("b", x, t)))
+        .forEach((Noisy a, Noisy b) => { t.text += $"e{b.n} "; });
+    t.flush();
+    v.seq().map((i64 x) => new Noisy("a", x, t)).filter((Noisy a) => a.n == 2)
+        .forEach((Noisy a) => { t.text += $"e{a.n} "; });
+    t.flush();
+    v.seq().map((i64 x) => new Noisy("a", x, t)).flatMap((Noisy a) => a.items.seq())
+        .forEach((i64 x) => { t.text += $"i{x} "; });
+    t.flush();
+    bool hit = v.seq().map((i64 x) => new Noisy("a", x, t)).map((Noisy a) => new Noisy("b", a.n, t))
+        .any((Noisy b) => { t.text += $"e{b.n} "; return true; });
+    t.flush();
+    return 0;
+}

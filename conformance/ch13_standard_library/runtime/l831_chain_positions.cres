@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109
+// Aussage: R-13.109/e
+// Erwartet: Ausgabe "2\nfor 2\n1,2,1\n110,220\n6,8,10\n1,2,3,4\n8"; Exit-Code 0
+// Die Stellen einer Kette ohne Endoperation: vor einer Stufe oder Endoperation, in for, concat, zip und
+// im Lambda von flatMap, auch geklammert und verschachtelt. Mit Endoperation ist sie ein Wert wie jeder andere.
+
+class Help {
+public:
+    static i64 twice(i64 n) { return n * 2; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[][] rows = [[3], [4, 5]];
+    i64 n = (v.seq().map((i64 x) => x + 1)).count();
+    print($"{n}");
+    for (i64 x : (v.seq().skip(1))) { print($"for {x}"); }
+    print(v.seq().concat(v.seq().take(1)).map((i64 x) => $"{x}").join(","));
+    print(v.seq().zip(v.seq().map((i64 x) => x * 10)).map((i64 a, i64 b) => $"{a}{b}").join(","));
+    print(rows.seq().flatMap((i64[] r) => r.seq().map((i64 x) => x * 2)).map((i64 x) => $"{x}").join(","));
+    print(v.seq().concat(rows.seq().flatMap((i64[] r) => (r.seq().take(1)))).map((i64 x) => $"{x}").join(","));
+    i64 total = Help::twice(v.seq().sum()) + (args.length > 5 ? 0 : v.seq().count());
+    print($"{total}");
+    return 0;
+}

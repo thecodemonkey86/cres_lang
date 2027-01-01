@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.17, R-13.5
+// Aussage: R-13.5/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Einen Konstruktor mit Ursache hat nur Exception selbst (R-9.4), FormatException hat ihn nicht (F-85).
+i32 main(string[] args) {
+    try {
+        throw new Exception("außen", new Exception("innen"));
+    } catch (Exception e) {
+        print(e.message);
+    }
+    throw new FormatException("außen", new Exception("innen"));  // FEHLER
+}

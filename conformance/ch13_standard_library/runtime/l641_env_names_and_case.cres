@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/s, R-13.103/t
+// Erwartet: Ausgabe "true\ntrue\ntrue true\ntrue\ntrue\ntrue"; Exit-Code 0
+// Unter Windows sind Cres_Case und CRES_CASE dieselbe Variable, und der Name behält die erste Schreibweise;
+// sonst sind es zwei. Jede Zeile vergleicht mit dem, was auf dem jeweiligen System gilt.
+
+using cres.collections.Map;
+using cres.env.Env;
+using cres.env.Os;
+
+i32 main(string[] args) {
+    bool windows = Env::os() == Os::Windows;
+    Env::set("Cres_Case", "1");
+    print(((Env::get("CRES_CASE") ?? "fehlt") == (windows ? "1" : "fehlt")).toString());
+    Env::set("CRES_CASE", "2");
+    print(((Env::get("Cres_Case") ?? "fehlt") == (windows ? "2" : "1")).toString());
+    Map<string, string> all = Env::vars();
+    bool upper = all.contains("CRES_CASE");
+    print(all.contains("Cres_Case").toString() + " " + (upper != windows).toString());
+    i64 count = 0;
+    for ((string name, string value) : all) {
+        if (name.equalsIgnoreCase("cres_case")) {
+            count++;
+        }
+    }
+    print((count == (windows ? 1 : 2)).toString());
+    Env::unset("cres_CASE");
+    print(((Env::get("Cres_Case") ?? "fehlt") == (windows ? "fehlt" : "1")).toString());
+    Env::unset("Cres_Case");
+    Env::unset("CRES_CASE");
+    print((Env::get("Cres_Case") == null).toString());
+    return 0;
+}

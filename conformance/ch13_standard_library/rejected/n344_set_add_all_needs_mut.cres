@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.105
+// Aussage: R-13.105/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// addAll ist als mut-Methode deklariert, s ist nur lesend geliehen.
+
+using cres.collections.Set;
+
+class More {
+public:
+    static void of(Set<i64> s, i64[] v) {
+        s.addAll(v);  // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Set<i64> s = new Set<i64>();
+    i64[] v = [1];
+    More::of(s, v);
+    return 0;
+}

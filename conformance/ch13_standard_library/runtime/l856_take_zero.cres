@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Aussage: R-13.110/g, R-13.110/j
+// Erwartet: Ausgabe "source\n0\nsource\nf3\nf1\nf2\n0\nend"; Exit-Code 0
+// take(0) wertet die Quelle aus, ruft aber keine Methode von Iterable (sonst stünden begin, done oder at
+// in der Ausgabe); eine sammelnde Stufe davor liest trotzdem alles.
+
+class Nums {
+    import Iterable<i64, i64>;
+    i64[] v = [10, 20];
+public:
+    nodiscard i64 begin() { print("begin"); return 0; }
+    nodiscard bool done(i64 c) { print("done"); return c >= v.length; }
+    nodiscard i64 next(i64 c) { print("next"); return c + 1; }
+    ref i64 at(i64 c) { print("at"); return v[c]; }
+}
+
+class Help {
+public:
+    static Nums nums() {
+        print("source");
+        return new Nums();
+    }
+}
+
+i32 main(string[] args) {
+    i64 n = Help::nums().seq().take(0).count();
+    print($"{n}");
+    for (i64 x : Help::nums().seq().take(0)) { print($"{x}"); }
+
+    i64[] v = [3, 1, 2];
+    i64 k = v.seq().filter((i64 x) => { print($"f{x}"); return true; }).sorted().take(0).count();
+    print($"{k}");
+    print("end");
+    return 0;
+}

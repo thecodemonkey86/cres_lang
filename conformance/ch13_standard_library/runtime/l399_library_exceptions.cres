@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.5, R-13.11, R-13.19, R-13.101
+// Aussage: R-13.5/a, R-13.5/b, R-13.5/c, R-13.5/d, R-13.5/e
+// Erwartet: Ausgabe "format true\nio a1_fehlt.txt true\nargument\nexception true 0\nexception true 0\nexception true 0"; Exit-Code 0
+// Jede der drei Klassen wird an ihrem eigenen catch gefangen, an den catch der beiden anderen läuft sie
+// vorbei, und catch (Exception e) fängt alle drei. message, cause und suppressed sind geerbt;
+// ob es eine Ursache gibt, sagt der Text nicht, deshalb prüft der Test nur, dass es das Feld gibt.
+using cres.io.File;
+
+class Check {
+    static void raise(i32 which) {
+        if (which == 0) {
+            i64 n = i64::parse("abc");
+            print(n.toString());
+        } else if (which == 1) {
+            File f = File::open("a1_fehlt.txt");
+            print(f.readAllText());
+        } else {
+            i64 n = 5;
+            print(n.toString(1));
+        }
+    }
+public:
+    static void each(i32 which) {
+        try {
+            raise(which);
+        } catch (ArgumentException e) {
+            print("argument");
+        } catch (IOException e) {
+            print("io " + e.path + " " + e.message.contains("a1_fehlt.txt").toString());
+        } catch (FormatException e) {
+            print("format " + e.message.contains("abc").toString());
+        }
+    }
+    static void any(i32 which) {
+        try {
+            raise(which);
+        } catch (Exception e) {
+            bool hasCause = e.cause == null || e.cause != null;
+            print($"exception {hasCause} {e.suppressed.length}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Check::each(0);
+    Check::each(1);
+    Check::each(2);
+    Check::any(0);
+    Check::any(1);
+    Check::any(2);
+    return 0;
+}

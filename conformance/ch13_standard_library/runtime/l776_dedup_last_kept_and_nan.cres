@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.27, R-13.7
+// Aussage: R-13.27/d, R-13.27/e
+// Erwartet: Ausgabe "vergleicht\nfrei 1b\nvergleicht\nfrei 1c\nvergleicht\nvergleicht\n1a 2d 1e\n1 3\n4 NaN NaN 0 1\n3\nEnde\nfrei 1a\nfrei 2d\nfrei 1e"; Exit-Code 0
+// Verglichen wird mit dem zuletzt behaltenen: Von 1a 1b 1c bleibt 1a, und wenn benachbarte Zahlen als gleich gelten,
+// bleiben von 1 2 3 4 die 1 und die 3. NaN ist kein Duplikat eines NaN, -0.0 eines von 0.0. Wer der Empfänger von
+// equals ist, zeigt r27_dedup_receiver.
+using cres.collections.Vectors;
+
+class Item {
+    import Equatable<Item>;
+public:
+    i64 k;
+    string id;
+
+    constructor(i64 k, string id) {
+        this.k = k;
+        this.id = id;
+    }
+
+    bool equals(Item o) {
+        print("vergleicht");
+        return k == o.k;
+    }
+
+    destructor() { print($"frei {k}{id}"); }
+}
+
+class Near {
+    import Equatable<Near>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Near o) { return (k - o.k).abs() <= 1; }
+}
+
+i32 main(string[] args) {
+    Item[] v = [new Item(1, "a"), new Item(1, "b"), new Item(1, "c"), new Item(2, "d"), new Item(1, "e")];
+    Vectors::dedup(mut v);
+    print($"{v[0].k}{v[0].id} {v[1].k}{v[1].id} {v[2].k}{v[2].id}");
+
+    Near[] near = [new Near(1), new Near(2), new Near(3), new Near(4)];
+    Vectors::dedup(mut near);
+    print($"{near[0].k} {near[1].k}");
+
+    f64[] f = [f64::NAN, f64::NAN, 0.0, -0.0, 0.0, 1.0, 1.0];
+    Vectors::dedup(mut f);
+    print($"{f.length} {f[0]} {f[1]} {f[2]} {f[3]}");
+    f32[] g = [f32::NAN, f32::NAN, 2.0, 2.0];
+    Vectors::dedup(mut g);
+    print($"{g.length}");
+    print("Ende");
+    return 0;
+}

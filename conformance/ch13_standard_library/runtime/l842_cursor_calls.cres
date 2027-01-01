@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.10
+// Aussage: R-13.110/l
+// Erwartet: Ausgabe "for b d0 a0 x10 n0 d1 a1 x20 n1 d2\nforEach b d0 a0 x10 n0 d1 a1 x20 n1 d2\ncount b d0 a0 n0 d1 a1 n1 d2\nskip b d0 a0 n0 d1 a1 x20 n1 d2\ntake b d0 a0 x10\ntakeWhile b d0 a0 x10 n0 d1 a1\nfirst b d0 a0\nany b d0 a0 n0 d1 a1\nbreak b d0 a0 x10"; Exit-Code 0
+// b, d, a, n stehen für begin, done, at und next mit ihrem Cursor, x für das Element. Eine Kette ruft sie wie
+// die Schleife, at auch für count und skip; ist kein Element mehr nötig, folgt weder next noch done.
+
+class Log {
+    string text = "";
+public:
+    void add(string s) mut { text += " " + s; }
+    void flush(string name) mut { print(name + text); text = ""; }
+}
+
+class Nums {
+    import Iterable<i64, i64>;
+    i64[] v = [10, 20];
+    shared Log log;
+public:
+    constructor(shared Log log) { this.log = log; }
+    nodiscard i64 begin() { shared Log l = log; l.add("b"); return 0; }
+    nodiscard bool done(i64 c) { shared Log l = log; l.add($"d{c}"); return c >= v.length; }
+    nodiscard i64 next(i64 c) { shared Log l = log; l.add($"n{c}"); return c + 1; }
+    ref i64 at(i64 c) { shared Log l = log; l.add($"a{c}"); return v[c]; }
+}
+
+i32 main(string[] args) {
+    shared Log log = new Log();
+    Nums c = new Nums(log);
+    for (i64 x : c) { log.add($"x{x}"); }
+    log.flush("for");
+    c.seq().forEach((i64 x) => log.add($"x{x}"));
+    log.flush("forEach");
+    i64 n = c.seq().count();
+    log.flush("count");
+    c.seq().skip(1).forEach((i64 x) => log.add($"x{x}"));
+    log.flush("skip");
+    c.seq().take(1).forEach((i64 x) => log.add($"x{x}"));
+    log.flush("take");
+    c.seq().takeWhile((i64 x) => x < 20).forEach((i64 x) => log.add($"x{x}"));
+    log.flush("takeWhile");
+    i64? f = c.seq().first();
+    log.flush("first");
+    bool b = c.seq().any((i64 x) => x == 20);
+    log.flush("any");
+    for (i64 x : c.seq()) { log.add($"x{x}"); break; }
+    log.flush("break");
+    return 0;
+}

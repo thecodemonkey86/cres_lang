@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.13, R-13.102
+// Aussage: R-13.102/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch eine mittelbar von Set abgeleitete Klasse darf isEmpty() nicht noch einmal deklarieren.
+
+using cres.collections.Set;
+
+class Words : Set<string> {
+public:
+    bool hasNone() { return isEmpty(); }
+}
+
+class More : Words {
+public:
+    nodiscard bool isEmpty() { return length() == 0; }  // FEHLER
+}
+
+i32 main(string[] args) {
+    Words w = new Words();
+    print($"{w.hasNone()}");
+    return 0;
+}

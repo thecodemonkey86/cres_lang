@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.7, R-4.42
+// Aussage: R-13.7/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Enum ohne Daten erfüllt Comparable nicht, auch nicht mit eigenen Zahlwerten.
+class Ordered<T : Comparable<T>> {
+public:
+    bool ready = true;
+}
+
+enum Level { low = 1, high = 2 }
+
+i32 main(string[] args) {
+    var s = new Ordered<Level>();  // FEHLER
+    return 0;
+}

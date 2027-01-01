@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.14, R-7.9, R-13.17, R-13.18
+// Aussage: R-13.14/k
+// Erwartet: Ausgabe "1\nText xy 2\n2\nSpecial\nRegistry 2 true\nfrei B\nfrei A\n3\nKeys 2\nfrei q\nfrei p\nEnde"; Exit-Code 0
+// Der Destruktor einer Klasse, die von StringBuilder, Map oder Set ableitet, sieht noch den ganzen Inhalt;
+// erst danach gehen die Einträge, von hinten nach vorn. Mittelbar abgeleitet läuft zuerst der Destruktor der
+// abgeleiteten Klasse (F-96).
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.text.StringBuilder;
+
+class Item {
+    string name;
+public:
+    constructor(string label) { name = label; }
+    destructor() { print("frei " + name); }
+}
+
+class Key {
+    import Equatable<Key>;
+    import Hashable;
+    string name;
+public:
+    constructor(string label) { name = label; }
+    destructor() { print("frei " + name); }
+    bool equals(Key other) { return name == other.name; }
+    i64 hash() {
+        Hashable h = name;
+        return h.hash();
+    }
+}
+
+class Text : StringBuilder {
+public:
+    destructor() { print($"Text {this.toString()} {this.length()}"); }
+}
+
+class Registry : Map<string, Item> {
+public:
+    destructor() { print($"Registry {this.length()} {this.contains("a")}"); }
+}
+
+class Special : Registry {
+public:
+    destructor() { print("Special"); }
+}
+
+class Keys : Set<Key> {
+public:
+    destructor() { print($"Keys {this.length()}"); }
+}
+
+i32 main(string[] args) {
+    if (args.length == 0) {
+        Text t = new Text();
+        t.append("xy");
+        print("1");
+    }
+    if (args.length == 0) {
+        Special s = new Special();
+        s.put("a", new Item("A"));
+        s.put("b", new Item("B"));
+        print("2");
+    }
+    if (args.length == 0) {
+        Keys k = new Keys();
+        k.add(new Key("p"));
+        k.add(new Key("q"));
+        print("3");
+    }
+    print("Ende");
+    return 0;
+}

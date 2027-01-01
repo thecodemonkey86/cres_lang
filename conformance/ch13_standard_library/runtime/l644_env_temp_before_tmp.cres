@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/f
+// Erwartet: Ausgabe "true\ntrue"; Exit-Code 0
+// Unter Windows geht TEMP vor TMP, in welcher Folge sie auch gesetzt werden. Auf den anderen Systemen gilt nur TMPDIR.
+using cres.env.Env;
+using cres.env.Os;
+
+i32 main(string[] args) {
+    bool windows = Env::os() == Os::Windows;
+    string one = windows ? "C:/cres-eins" : "/cres-eins";
+    string two = windows ? "C:/cres-zwei" : "/cres-zwei";
+    Env::set("TMPDIR", one);
+    Env::set("TEMP", windows ? one : two);
+    Env::set("TMP", two);
+    print((Env::tempDir() == one).toString());
+    Env::set("TEMP", windows ? two : one);
+    Env::set("TMP", one);
+    Env::set("TMPDIR", two);
+    print((Env::tempDir() == two).toString());
+    return 0;
+}

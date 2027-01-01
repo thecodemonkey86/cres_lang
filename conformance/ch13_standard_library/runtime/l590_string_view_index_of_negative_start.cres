@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/k
+// Erwartet: Ausgabe "0"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Ein negatives start ist ein IndexError, auch wenn der Quelltext vor der Sicht noch Zeichen hat.
+
+using cres.text.StringView;
+
+class Show {
+public:
+    static string pos(i64? p) {
+        return p == null ? "null" : p.toString();
+    }
+}
+
+i32 main(string[] args) {
+    StringView whole = new StringView("abcdef");
+    StringView view = whole.slice(2, 5);
+    print(Show::pos(view.indexOf("c", 0)));
+    print(Show::pos(view.indexOf("b", -1)));
+    return 0;
+}

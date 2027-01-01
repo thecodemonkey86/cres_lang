@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.24, R-13.3
+// Aussage: R-13.3/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Wert vom Typ T hat nur die Methoden seiner Schranken, auch wenn jedes Typargument toString hätte.
+class Help {
+public:
+    static string text<T>(T x) {
+        return x.toString();  // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-4.20
+// Aussage: R-13.13/q, R-13.13/t
+// Erwartet: Ausgabe "true 0\ntrue false true\n<>=<<\n<<\n[][a][ab][b]\n1 true false"; Exit-Code 0
+// toString ist der String selbst. Ein string genügt den Schranken Equatable, Comparable und Hashable;
+// compareTo ordnet nach Skalarwerten, also steht U+FF5E vor U+1F600, obwohl UTF-16 es umgekehrt sähe.
+
+using cres.collections.Set;
+
+class Generic {
+public:
+    static bool equal<T : Equatable<T>>(T a, T b) {
+        return a.equals(b);
+    }
+
+    static string order<T : Comparable<T>>(T a, T b) {
+        i32 c = a.compareTo(b);
+        return c < 0 ? "<" : (c > 0 ? ">" : "=");
+    }
+
+    static bool sameHash<T : Hashable>(T a, T b) {
+        return a.hash() == b.hash();
+    }
+}
+
+i32 main(string[] args) {
+    string s = "a\u{1F600}";
+    print($"{s.toString() == s} {"".toString().length}");
+    string joined = "a" + "b";
+    print($"{Generic::equal(joined, "ab")} {Generic::equal("ab", "aB")} {Generic::sameHash(joined, "ab")}");
+    print(Generic::order("a", "b") + Generic::order("b", "a") + Generic::order("a", "a") + Generic::order("a", "ab") + Generic::order("", "a"));
+    print(Generic::order("\u{FF5E}", "\u{1F600}") + Generic::order("Z", "a"));
+
+    string[] words = ["b", "", "ab", "a"];
+    words.sort();
+    string line = "";
+    for (string w : words) {
+        line = line + "[" + w + "]";
+    }
+    print(line);
+    Set<string> set = new Set<string>();
+    set.add(joined);
+    set.add("ab");
+    print($"{set.length()} {set.contains("ab")} {set.contains("a")}");
+    return 0;
+}

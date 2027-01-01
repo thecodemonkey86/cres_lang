@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.4, R-13.120, R-9.2
+// Aussage: R-13.4/e
+// Erwartet: Ausgabe "1"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Auch bei einer SortedMap heißt der Programmfehler IndexError, obwohl es hinter dem gesuchten Schlüssel
+// noch einen größeren gibt.
+using cres.collections.SortedMap;
+
+i32 main(string[] args) {
+    SortedMap<string, i64> m = new SortedMap<string, i64>();
+    m.put("c", 3);
+    m.put("a", 1);
+    print(m.at("a").toString());
+    try {
+        print(m.at("b").toString());
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    print("nachher");
+    return 0;
+}

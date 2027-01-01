@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100
+// Aussage: R-13.100/o
+// Erwartet: Ausgabe "Infinity Infinity -Infinity\n0.1"; Exit-Code 0
+// 1 / 0.0 ist Infinity, 1 / -0.0 ist -Infinity: Die Summe lauter negativer Nullen ist 0.0, weil sie mit 0.0 beginnt,
+// ebenso die leere. Die letzte Zahl ist ein einzelnes Element.
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    f64 minus = -0.0;
+    f64[] zeros = [minus, minus];
+    f64[] none = [];
+    f64[] one = [0.1];
+    print($"{1.0 / Vectors::sumFloat(zeros)} {1.0 / Vectors::sumFloat(none)} {1.0 / minus}");
+    print($"{Vectors::sumFloat(one)}");
+    return 0;
+}

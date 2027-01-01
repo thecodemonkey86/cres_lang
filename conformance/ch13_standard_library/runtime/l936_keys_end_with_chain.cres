@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.111
+// Aussage: R-13.118/n
+// Erwartet: Ausgabe "s1 s2 s3 -a2 -a3 -a1\n0 -a2 -a3 -a1"; Exit-Code 0
+// Nach F-105 (a) enden die Schlüssel von `sortedBy` mit der Kette, also nach dem letzten Element (`s`), in der Reihenfolge,
+// in der sie ankamen, auch mit `take(0)`. Mit `thenBy` zeigt es r118_then_by_keys_release_order.
+
+using cres.collections.Vectors;
+
+class Trace {
+public:
+    string text = "";
+    void flush() mut { print(text.trim()); text = ""; }
+}
+
+class Key {
+    import Comparable<Key>;
+    shared Trace trace;
+    string tag;
+public:
+    i64 n;
+    constructor(string tag, i64 n, shared Trace trace) { this.tag = tag; this.n = n; this.trace = trace; }
+    bool equals(Key other) { return n == other.n; }
+    i32 compareTo(Key other) { return Vectors::compare(n, other.n); }
+    destructor() { trace.text += $"-{tag}{n} "; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [2, 3, 1];
+    shared Trace t = new Trace();
+    v.seq().sortedBy((i64 x) => new Key("a", x, t)).forEach((i64 x) => { t.text += $"s{x} "; });
+    t.flush();
+    i64 n = v.seq().sortedBy((i64 x) => new Key("a", x, t)).take(0).count();
+    print($"{n} {t.text}".trim());
+    return 0;
+}

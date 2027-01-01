@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/c
+// Erwartet: Ausgabe "2"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// start gleich length ist erlaubt, length + 1 ein IndexError, auch wenn part nicht vorkommt.
+
+class Show {
+public:
+    static string pos(i64? p) {
+        return p == null ? "null" : p.toString();
+    }
+}
+
+i32 main(string[] args) {
+    string s = "abc";
+    print(Show::pos(s.lastIndexOf("c", 3)));
+    print(Show::pos(s.lastIndexOf("x", 4)));
+    return 0;
+}

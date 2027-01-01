@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.110
+// Aussage: R-13.111/g
+// Erwartet: Ausgabe "p1\np5\ne5\ne2\ne6\nnone\np1\np2"; Exit-Code 0
+// Nach dem ersten Element, für das p falsch ist (5), ruft skipWhile p nicht mehr: 2 bleibt, obwohl p dafür wahr
+// wäre. Ist p nie falsch, läuft es für jedes Element.
+
+i32 main(string[] args) {
+    i64[] v = [1, 5, 2, 6];
+    v.seq()
+        .skipWhile((i64 x) => { print($"p{x}"); return x < 3; })
+        .forEach((i64 x) => print($"e{x}"));
+    print("none");
+    i64[] w = [1, 2];
+    w.seq()
+        .skipWhile((i64 x) => { print($"p{x}"); return x < 3; })
+        .forEach((i64 x) => print($"e{x}"));
+    return 0;
+}

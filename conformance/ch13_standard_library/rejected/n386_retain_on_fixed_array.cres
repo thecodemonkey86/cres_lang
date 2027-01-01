@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.31, R-13.27
+// Aussage: R-13.27/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// retain nimmt mut T[]; ein festes Array wandelt sich nicht in einen Vektor um.
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    i64[3] a = [1, 2, 3];
+    Vectors::retain(mut a, (i64 x) => x > 1);    // FEHLER
+    print(a[0].toString());
+    return 0;
+}

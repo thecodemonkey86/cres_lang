@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, R-8.13
+// Aussage: R-13.18/c
+// Erwartet: Ausgabe "b a end 2\nb a end 2\ntrue false 2\na end 1\nend 0\nend 0"; Exit-Code 0
+// add, remove und clear stehen ohne discard als Anweisung, denn sie liefern nichts. Ein fehlendes Element zu entfernen
+// ändert weder Reihenfolge noch Anzahl, auch an der leeren Menge.
+
+using cres.collections.Set;
+
+class Show {
+public:
+    static string text(Set<string> s) {
+        string r = "";
+        for (string x : s) { r += x + " "; }
+        return r + "end";
+    }
+}
+
+i32 main(string[] args) {
+    Set<string> s = new Set<string>();
+    s.add("b");
+    s.add("a");
+    s.add("b");
+    print($"{Show::text(s)} {s.length()}");
+    s.remove("c");
+    print($"{Show::text(s)} {s.length()}");
+    bool has = s.contains("a");
+    bool no = s.contains("c");
+    i64 n = s.length();
+    print($"{has} {no} {n}");
+    s.remove("b");
+    print($"{Show::text(s)} {s.length()}");
+    s.clear();
+    print($"{Show::text(s)} {s.length()}");
+    s.remove("a");
+    print($"{Show::text(s)} {s.length()}");
+    return 0;
+}

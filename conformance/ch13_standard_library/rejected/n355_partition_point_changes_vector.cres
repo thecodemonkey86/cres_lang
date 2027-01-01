@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-10.7, R-13.16
+// Aussage: R-13.16/s
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Vektor ist für partitionPoint lesend geliehen; das Lambda darf ihn währenddessen nicht ändern.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    i64 at = v.partitionPoint((i64 x) => v.pop() > x); // FEHLER
+    print($"{at}");
+    return 0;
+}

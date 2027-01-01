@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.111
+// Aussage: R-13.110/e, R-13.110/f
+// Erwartet: Ausgabe "m1\np1\ne1\nm5\np5\ntake\nm1\ne1\ne9\ne8\nzip\nm1\ne1-7\nm5\ne9-9\ne8-8\n1,9,8\n9,8\n1,9"; Exit-Code 0
+// Nach dem ersten Gegenbeispiel liest takeWhile nichts mehr und ruft p nicht mehr (2 und 6 kommen nie an).
+// take, takeWhile und zip beenden nur die Quellen vor ihnen: Ein concat dahinter liefert seine Elemente.
+
+i32 main(string[] args) {
+    i64[] v = [1, 5, 2, 6];
+    i64[] w = [9, 8];
+    i64[] u = [7];
+    v.seq()
+        .map((i64 x) => { print($"m{x}"); return x; })
+        .takeWhile((i64 x) => { print($"p{x}"); return x < 3; })
+        .forEach((i64 x) => print($"e{x}"));
+    print("take");
+    v.seq().map((i64 x) => { print($"m{x}"); return x; }).take(1).concat(w).forEach((i64 x) => print($"e{x}"));
+    print("zip");
+    v.seq().map((i64 x) => { print($"m{x}"); return x; }).zip(u).concat(w.seq().zip(w))
+        .forEach((i64 a, i64 b) => print($"e{a}-{b}"));
+    print(v.seq().takeWhile((i64 x) => x < 3).concat(w).map((i64 x) => $"{x}").join(","));
+    print(v.seq().take(0).concat(w).map((i64 x) => $"{x}").join(","));
+    // erst das take hinter concat begrenzt beide Teile
+    print(v.seq().take(1).concat(w).take(2).map((i64 x) => $"{x}").join(","));
+    return 0;
+}

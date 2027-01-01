@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.112, R-5.26
+// Aussage: R-13.112/aa
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `minBy` gibt das Element selbst heraus; `Item` ist ein Borrow auf die Quelle und nicht kopierbar.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2)];
+    Item? least = items.seq().minBy((Item i) => i.n);      // FEHLER
+    if (least != null) { print(least.n.toString()); }
+    return 0;
+}

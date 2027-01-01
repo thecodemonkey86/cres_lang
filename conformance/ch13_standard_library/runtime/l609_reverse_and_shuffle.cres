@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100
+// Aussage: R-13.100/p
+// Erwartet: Ausgabe "4 3 2 1\n3 2 1\n2 1\ntrue true\ntrue\n0"; Exit-Code 0
+// R-13.25 legt shuffle fest: von hinten nach vorn j = nextInt(i + 1) ziehen und i mit j tauschen. Genau das tut das
+// Programm mit einem zweiten Generator aus demselben Startwert selbst; auch der nächste Wert danach ist noch gleich.
+
+using cres.collections.Vectors;
+using cres.random.Random;
+
+class Show {
+public:
+    static string all(Slice<i64> v) {
+        string r = "";
+        for (i64 x : v) {
+            r = r == "" ? x.toString() : r + " " + x.toString();
+        }
+        return r;
+    }
+}
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] even = [1, 2, 3, 4];
+    i64[] odd = [1, 2, 3];
+    Vectors::reverse(mut even);
+    Vectors::reverse(mut odd);
+    print(Show::all(even));
+    print(Show::all(odd));
+    Item[] items = [new Item(1), new Item(2)];
+    Vectors::reverse(mut items);
+    print(items[0].n.toString() + " " + items[1].n.toString());
+    i64[] v = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    i64[] w = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    Random r = new Random(42);
+    Random again = new Random(42);
+    r.shuffle(mut v);
+    for (i64 i = w.length - 1; i >= 1; i--) {
+        w.swap(i, again.nextInt(i + 1));
+    }
+    print(Vectors::equals(v, w).toString() + " " + (r.nextUi64() == again.nextUi64()).toString());
+    // eigene Objekte: dieselbe Reihenfolge wie bei Zahlen
+    Item[] mine = [new Item(0), new Item(1), new Item(2), new Item(3), new Item(4)];
+    i64[] plain = [0, 1, 2, 3, 4];
+    Random a = new Random(7);
+    Random b = new Random(7);
+    a.shuffle(mut mine);
+    b.shuffle(mut plain);
+    bool alike = true;
+    for (i64 i = 0; i < plain.length; i++) {
+        alike = alike && mine[i].n == plain[i];
+    }
+    print(alike.toString());
+    i64[] none = [];
+    r.shuffle(mut none);
+    print(none.length.toString());
+    return 0;
+}

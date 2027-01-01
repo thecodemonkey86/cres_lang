@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-13.12
+// Aussage: R-13.13/g
+// Erwartet: Ausgabe "[a b]\n[ab]\n[ab][][]\n[8203][97][8203]\n[8203]\n[65279][97][28]"; Exit-Code 0
+// trim lässt am Anfang und am Ende jedes Zeichen weg, für das isWhitespace wahr ist: auch U+00A0, U+0085 und U+3000,
+// aber nicht U+200B, U+FEFF und U+001C. Leerraum in der Mitte bleibt.
+
+class Show {
+public:
+    // jedes Zeichen als Codepunkt in Klammern
+    static string codes(string s) {
+        string out = "";
+        for (char c : s) {
+            out = out + $"[{cast<i64>(c)}]";
+        }
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    print("[" + "  a b\t\r\n".trim() + "]");
+    print("[" + "\u{A0}\u{85}ab\u{2028}\u{3000}".trim() + "]");
+    print("[" + "ab".trim() + "][" + "".trim() + "][" + " \t\n\u{A0}".trim() + "]");
+    print(Show::codes("\u{200B}a\u{200B}".trim()));
+    print(Show::codes(" \u{200B} ".trim()));
+    print(Show::codes("\u{FEFF}a\u{1C}".trim()));
+    return 0;
+}

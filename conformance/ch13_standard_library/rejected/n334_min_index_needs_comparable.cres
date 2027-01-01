@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.100
+// Aussage: R-13.100/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// bool erfüllt Comparable nicht (R-13.7, R-4.50).
+
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    bool[] v = [true, false];
+    i64? p = Vectors::minIndex(v);  // FEHLER
+    print((p == null).toString());
+    return 0;
+}

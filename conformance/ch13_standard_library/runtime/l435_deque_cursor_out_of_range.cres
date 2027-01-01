@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.32, R-9.2
+// Aussage: R-13.9/b
+// Erwartet: Ausgabe "7"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Der Cursor einer Deque ist ein Index von vorn. Selbst geführt, kann er ungültig sein; at ist dann ein
+// Programmfehler in beiden Modi.
+using cres.collections.Deque;
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    d.pushBack(7);
+    i64 c = d.begin();
+    print(d.at(c).toString());
+    c = d.next(c);
+    print(d.at(c).toString());
+    return 0;
+}

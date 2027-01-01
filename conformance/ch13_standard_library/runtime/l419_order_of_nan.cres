@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-4.17, R-4.50
+// Aussage: R-13.7/h, R-13.7/i, R-13.7/j
+// Erwartet: Ausgabe "> < = = =\nfalse true false false\n> < =\nfalse false false false\nfalse false false false\nfalse true false true\nfalse true true false"; Exit-Code 0
+// compareTo und less stellen NaN hinter alle Zahlen und halten zwei NaN für gleich. Die Operatoren auf
+// Zahlen sind mit NaN immer falsch, die auf Tupeln folgen compareTo: t == t ist falsch, t <= t wahr.
+class Check {
+public:
+    static string cmp<T : Comparable<T>>(T a, T b) {
+        i32 n = a.compareTo(b);
+        return n < 0 ? "<" : (n > 0 ? ">" : "=");
+    }
+    static bool less<T : Comparable<T>>(T a, T b) { return a.less(b); }
+}
+
+i32 main(string[] args) {
+    f64 nan = f64::NAN;
+    f64 inf = f64::INFINITY;
+    f64 zero = 0.0;
+    f64 minus = -0.0;
+    print(Check::cmp(nan, inf) + " " + Check::cmp(inf, nan) + " " + Check::cmp(nan, nan) + " "
+        + Check::cmp(minus, zero) + " " + Check::cmp(zero, minus));
+    print($"{Check::less(nan, inf)} {Check::less(inf, nan)} {Check::less(nan, nan)} {Check::less(minus, zero)}");
+    f32 nan32 = f32::NAN;
+    f32 one32 = 1.0;
+    print(Check::cmp(nan32, one32) + " " + Check::cmp(one32, nan32) + " " + Check::cmp(nan32, nan32));
+    print($"{nan < inf} {nan <= inf} {nan > inf} {nan >= inf}");
+    print($"{nan <= nan} {nan >= nan} {inf < nan} {minus < zero}");
+    (f64, i64) t = (nan, 1);
+    (f64, i64) u = (nan, 1);
+    (f64, i64) v = (inf, 1);
+    print($"{t == u} {t <= u} {t < u} {t >= u}");
+    print($"{t < v} {v < t} {t > v} {t <= v}");
+    return 0;
+}

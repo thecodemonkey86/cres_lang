@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.10, R-5.10, R-13.17
+// Aussage: R-13.17/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Während der Schleife ist die Map geliehen und lässt sich nicht ändern.
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    for ((string k, i64 v) : m) {
+        m.put(k, 2); // FEHLER
+    }
+    print($"{m.length()}");
+    return 0;
+}

@@ -12,6 +12,7 @@ use crate::flow::*;
 use crate::rt::{CallInfo, Key, Target};
 use crate::ty::*;
 use cres_syntax::ast::{self, Access, BinaryOp as B, ExprKind as E, Primitive as P, StmtKind as S, UnaryOp as U};
+use cres_syntax::lexer::SPAN_SYNTH;
 use cres_syntax::Span;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -2719,13 +2720,21 @@ impl<'p> Checker<'p> {
                             // der Rest einer Kette hinter ?. liefert nichts (R-6.17)
                             self.chain_signal('n', s.span);
                         }
-                        if let Some(v) = v {
+                        let t = match v {
+                            // R-10.5, R-8.26: return mit einem Ausdruck ohne Wert, wie in einer void-Methode
+                            Some(v) if !*lam && t == Ty::Void => {
+                                self.err(v.span, "R-8.26", "A void method cannot return a value");
+                                Ty::Error
+                            }
+                            _ => t,
+                        };
+                        if let Some(v) = v.as_ref().filter(|_| t != Ty::Void) {
                             self.consume(v, &t, &t, "R-5.3", &[]);
                             if t == Ty::Null {
                                 self.frame().null_at.get_or_insert(v.span);
                             }
                         }
-                        let at = v.as_ref().map(|v| self.key(v));
+                        let at = v.as_ref().filter(|_| t != Ty::Void).map(|v| self.key(v));
                         self.frame().inferred.push(t);
                         self.frame().inferred_at.push(at);
                     }
@@ -4670,7 +4679,17 @@ impl<'p> Checker<'p> {
     /// übrigen Operatoren
     fn operands(&mut self, l: &ast::Expr, r: &ast::Expr, over: &str) -> (Ty, Ty) {
         let (a, b) = self.operands_raw(l, r, over);
+        if Self::unfit_operands(l, r, &a, &b) {
+            return (Self::strip_null(&a), Self::strip_null(&b));
+        }
         (self.non_null_operand(a, l, l.span), self.non_null_operand(b, r, r.span))
+    }
+
+    /// Rechnen `sum`, `min` oder `max` hier mit einem Element, das schon an der Operation gemeldet ist
+    /// (R-13.112)? Dann hat ihre Hilfsvariable den Fehlertyp; `cur != cur` sucht ein NaN.
+    fn unfit_operands(l: &ast::Expr, r: &ast::Expr, a: &Ty, b: &Ty) -> bool {
+        let (E::Name(x), E::Name(y)) = (&l.kind, &r.kind) else { return false };
+        x.name == y.name && x.name.starts_with("$seq") || x.name.starts_with("$seqo_") && a.is_error() || y.name.starts_with("$seqo_") && b.is_error()
     }
 
     fn operands_raw(&mut self, l: &ast::Expr, r: &ast::Expr, over: &str) -> (Ty, Ty) {
@@ -5338,7 +5357,8 @@ impl<'p> Checker<'p> {
                     let key = self.key(callee);
                     self.p.rt.record_type(key, ty);
                 }
-                (t, CallFacts { func_value: true, ..plain })
+                // Das Lambda um eine Kette mit Endoperation steht nicht im Quelltext: kein Funktionswert (R-8.13)
+                (t, CallFacts { func_value: inner.span.col < SPAN_SYNTH, ..plain })
             }
             _ => {
                 let t = self.expr(callee, None);

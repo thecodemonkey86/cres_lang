@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.27
+// Aussage: R-13.27/d
+// Erwartet: Ausgabe "1b=1a\n1c=1a\n2d=1a\n1e=2d\n3"; Exit-Code 0
+// Verglichen wird mit dem zuletzt behaltenen Element. Welches der beiden der Empfänger ist, ist nicht zugesagt (R-12.5), es ist aber in allen Laufzeiten und
+// beiden Modi gleich.
+using cres.collections.Vectors;
+
+class Item {
+    import Equatable<Item>;
+public:
+    i64 k;
+    string id;
+
+    constructor(i64 k, string id) {
+        this.k = k;
+        this.id = id;
+    }
+
+    bool equals(Item o) {
+        print($"{k}{id}={o.k}{o.id}");
+        return k == o.k;
+    }
+}
+
+i32 main(string[] args) {
+    Item[] v = [new Item(1, "a"), new Item(1, "b"), new Item(1, "c"), new Item(2, "d"), new Item(1, "e")];
+    Vectors::dedup(mut v);
+    print($"{v.length}");
+    return 0;
+}

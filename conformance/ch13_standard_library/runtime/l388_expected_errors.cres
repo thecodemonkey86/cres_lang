@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.4, R-13.11, R-13.19
+// Aussage: R-13.4/a, R-13.4/b
+// Erwartet: Ausgabe "keine Zahl true\nleerer Text\nkeine Datei a1_fehlt.txt\n12\nnull\nnull"; Exit-Code 0
+// Ungültige Eingaben, die ein Programm erwarten muss, sind Exceptions und lassen sich fangen; die
+// try-Variante liefert stattdessen null. Die Datei fehlt, weil der Test in einem leeren Verzeichnis läuft.
+using cres.io.File;
+
+i32 main(string[] args) {
+    try {
+        i64 n = i64::parse("12x");
+        print(n.toString());
+    } catch (FormatException e) {
+        print("keine Zahl " + e.message.contains("12x").toString());
+    }
+    try {
+        i64 n = i64::parse("");
+        print(n.toString());
+    } catch (FormatException e) {
+        print("leerer Text");
+    }
+    try {
+        File f = File::open("a1_fehlt.txt");
+        print(f.readAllText());
+    } catch (IOException e) {
+        print("keine Datei " + e.path);
+    }
+    i64? good = i64::tryParse("12");
+    i64? bad = i64::tryParse("12x");
+    i64? empty = i64::tryParse("");
+    print(good == null ? "null" : good.toString());
+    print(bad == null ? "null" : bad.toString());
+    print(empty == null ? "null" : empty.toString());
+    return 0;
+}

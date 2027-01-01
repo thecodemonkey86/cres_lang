@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.60
+// Aussage: R-13.60/f, R-13.60/g
+// Erwartet: Ausgabe "0 2 2 4\n0 0 2 2\n0 1 0 1\nok 2"; Exit-Code 0
+// Bei einer ungeraden Zahl von Bytes ohne Fehler davor ist position die Stelle des letzten Bytes, auch wenn
+// davor ein vollständiges Paar von Surrogaten steht. Gibt es mehrere Fehler, gilt der erste: das Surrogat vor
+// dem überzähligen Byte, auch wenn nur noch ein halbes Zeichen folgt, und von zwei Surrogaten das vordere.
+using cres.encoding.EncodingException;
+using cres.encoding.Utf16;
+
+class Where {
+public:
+    static string bytes(ui8[] values, bool bigEndian) {
+        byte[] data = [];
+        for (ui8 u : values) { data.push(cast<byte>(u)); }
+        try {
+            string s = Utf16::decode(data, bigEndian);
+            return $"ok {s.length}";
+        } catch (EncodingException e) {
+            return e.position.toString();
+        }
+    }
+    static string units(ui16[] data) {
+        try {
+            string s = Utf16::fromUnits(data);
+            return $"ok {s.length}";
+        } catch (EncodingException e) {
+            return e.position.toString();
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Where::bytes([0x41], true) + " " + Where::bytes([0, 0x41, 0], true) + " " + Where::bytes([0x41, 0, 0x42], false) + " "
+        + Where::bytes([0xD8, 0x3D, 0xDE, 0, 0], true));
+    print(Where::bytes([0xD8, 0, 0x41], true) + " " + Where::bytes([0xDC, 0, 0x41], true) + " "
+        + Where::bytes([0, 0x41, 0xDC, 0, 0xDC, 0], true) + " " + Where::bytes([0x41, 0, 0, 0xD8, 0], false));
+    print(Where::units([0xDC00, 0xD800]) + " " + Where::units([0x41, 0xD800, 0x41, 0xDC00]) + " "
+        + Where::units([0xD800, 0xD800]) + " " + Where::units([0x41, 0xDC00, 0xDC00]));
+    print(Where::units([0xD83D, 0xDE00, 0x41]));
+    return 0;
+}

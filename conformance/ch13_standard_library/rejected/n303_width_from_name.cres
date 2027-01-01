@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Breite ist ein Literal; der Name einer Konstante ist keines.
+
+i32 main(string[] args) {
+    const i64 w = 5;
+    print(w.toString());
+    i32 n = 42;
+    print($"{n:w}");    // FEHLER
+    return 0;
+}

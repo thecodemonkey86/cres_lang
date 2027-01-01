@@ -1,0 +1,79 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26, R-9.11
+// Aussage: R-13.26/b, R-13.26/e, R-13.26/f, R-13.26/g, R-13.26/h, R-13.26/i, R-13.26/l, R-13.26/o, R-13.26/q
+// Erwartet: Ausgabe "binarySearch: aus\nlowerBound: aus\nupperBound: aus\ncompare: aus\nequals: aus\nsortOrder: aus\nsortOrderWith: aus\nfindIndex: aus\nfindLastIndex: aus\n1 3 99"; Exit-Code 0
+// Jeder Vergleich mit 99 und jedes Prädikat an der 3 wirft. Die Ausnahme erreicht den Aufrufer, und der Vektor ist
+// danach derselbe, weil er nur gelesen wird.
+using cres.collections.Vectors;
+
+class Num {
+    import Comparable<Num>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Num o) {
+        if (k == 99 || o.k == 99) {
+            throw new ArgumentException("aus");
+        }
+        return k == o.k;
+    }
+
+    i32 compareTo(Num o) {
+        if (k == 99 || o.k == 99) {
+            throw new ArgumentException("aus");
+        }
+        if (k < o.k) {
+            return -1;
+        }
+        if (k > o.k) {
+            return 1;
+        }
+        return 0;
+    }
+}
+
+class Demo {
+public:
+    static void attempt(string name, Func<void> f) {
+        try {
+            f();
+            print($"{name}: ohne Ausnahme");
+        } catch (ArgumentException e) {
+            print($"{name}: {e.message}");
+        }
+    }
+
+    static bool failing(Num x) {
+        if (x.k == 3) {
+            throw new ArgumentException("aus");
+        }
+        return false;
+    }
+}
+
+i32 main(string[] args) {
+    Num[] v = [new Num(1), new Num(3), new Num(99)];
+    Num q = new Num(99);
+    Demo::attempt("binarySearch", () => { print($"{Vectors::binarySearch(v, q) == null}"); });
+    Demo::attempt("lowerBound", () => { print($"{Vectors::lowerBound(v, q)}"); });
+    Demo::attempt("upperBound", () => { print($"{Vectors::upperBound(v, q)}"); });
+    Demo::attempt("compare", () => { print($"{Vectors::compare(v[0], q)}"); });
+    Demo::attempt("equals", () => { print($"{Vectors::equals(v, v)}"); });
+    Demo::attempt("sortOrder", () => { print($"{Vectors::sortOrder(v, false).length}"); });
+    Demo::attempt("sortOrderWith", () => {
+        i64[] order = Vectors::sortOrderWith(3, (i64 a, i64 b) => Vectors::compare(v[a], v[b]), true);
+        print($"{order.length}");
+    });
+    Demo::attempt("findIndex", () => {
+        i64? i = Vectors::findIndex(v, (Num x) => Demo::failing(x));
+        print($"{i == null}");
+    });
+    Demo::attempt("findLastIndex", () => {
+        i64? i = Vectors::findLastIndex(v, (Num x) => Demo::failing(x));
+        print($"{i == null}");
+    });
+    print($"{v[0].k} {v[1].k} {v[2].k}");
+    return 0;
+}

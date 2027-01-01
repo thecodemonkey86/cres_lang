@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.1
+// Aussage: R-13.1/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch Process hat nur statische Member, und new ist ein Fehler.
+using cres.process.Process;
+
+i32 main(string[] args) {
+    Process p = new Process();  // FEHLER
+    return 0;
+}

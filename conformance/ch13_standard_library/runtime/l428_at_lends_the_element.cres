@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-5.23, R-5.24
+// Aussage: R-13.9/e
+// Erwartet: Ausgabe "true false\n7\n2"; Exit-Code 0
+// at liefert einen Borrow auf das Element selbst und keine Kopie: Zweimal derselbe Cursor nennt dasselbe
+// Objekt. Das Element bleibt in der Sammlung.
+class Item {
+public:
+    i64 n;
+    constructor(i64 start) { n = start; }
+}
+
+class Items {
+    import Iterable<Item, i64>;
+    Item[] items;
+public:
+    constructor(own Item[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref Item at(i64 c) { return items[c]; }
+    i64 count() { return items.length; }
+}
+
+i32 main(string[] args) {
+    Items items = new Items([new Item(7), new Item(8)]);
+    print(same(items.at(0), items.at(0)).toString() + " " + same(items.at(0), items.at(1)).toString());
+    ref Item first = items.at(items.begin());
+    print(first.n.toString());
+    print(items.count().toString());
+    return 0;
+}

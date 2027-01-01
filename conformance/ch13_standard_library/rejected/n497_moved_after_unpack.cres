@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.113
+// Aussage: R-13.113/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Tupel aus map ist ein eigener Wert, sein Teil x nach unpack aber nur ein Borrow darauf. Ein Teil, den zip aus
+// einem map nimmt, lässt sich verschieben.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] all = [];
+    for ((i64 k, Item x) : Seq::range(0, 2).zip(Seq::range(0, 2).map((i64 i) => new Item(i)))) {
+        all.push(x);
+    }
+    for ((i64 k, Item x) : Seq::range(0, 2).map((i64 i) => (i, new Item(i))).unpack()) {
+        all.push(x);  // FEHLER
+    }
+    print($"{all.length}");
+    return 0;
+}

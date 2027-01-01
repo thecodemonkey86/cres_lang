@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/f, R-13.16/g, R-13.16/h
+// Erwartet: Ausgabe "true false\n2 -1\n2 2 3\n-1 -1\nfalse -1 -1\ntrue 1 false\n1"; Exit-Code 0
+// indexOf findet das erste gleiche Element und zählt auch mit start vom Anfang; start == length ist erlaubt und
+// findet nichts. Bei Elementen shared P entscheidet equals, nicht die Identität.
+
+class P {
+public:
+    i64 n;
+    import Equatable<P>;
+    constructor(i64 n) { this.n = n; }
+    bool equals(P o) { return n == o.n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [5, 6, 7, 7];
+    print($"{v.contains(6)} {v.contains(9)}");
+    print($"{v.indexOf(7) ?? -1} {v.indexOf(9) ?? -1}");
+    print($"{v.indexOf(7, 0) ?? -1} {v.indexOf(7, 1) ?? -1} {v.indexOf(7, 3) ?? -1}");
+    print($"{v.indexOf(5, 1) ?? -1} {v.indexOf(7, 4) ?? -1}");
+    i64[] none = [];
+    print($"{none.contains(1)} {none.indexOf(1) ?? -1} {none.indexOf(1, 0) ?? -1}");
+
+    shared P a = new P(1);
+    shared P b = new P(1);
+    shared P[] ps = [new P(0), a];
+    print($"{ps.contains(b)} {ps.indexOf(b) ?? -1} {same(a, b)}");
+
+    string[] words = ["x", "y"];
+    print($"{words.indexOf("y") ?? -1}");
+    return 0;
+}

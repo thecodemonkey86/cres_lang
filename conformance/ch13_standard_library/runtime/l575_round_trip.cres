@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.143
+// Aussage: R-13.143/m, R-13.143/n
+// Erwartet: Ausgabe "4329\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n128\n256\n251\n128"; Exit-Code 0
+// Was encode annimmt, liefert decode zurück, und was decode annimmt, liefert encode zurück. Der lange Text enthält jeden 257. Codepunkt
+// außer den Surrogaten und dazu U+10FFFF, zusammen 4329 Zeichen.
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.EncodingException;
+
+class Trip {
+public:
+    static bool same(Slice<byte> a, Slice<byte> b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (i64 i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static bool text(Charset charset, string s) {
+        return Charsets::decode(charset, Charsets::encode(charset, s)) == s;
+    }
+
+    // wie viele einzelne Bytes decode annimmt und encode genauso zurückliefert
+    static i64 bytes(Charset charset) {
+        i64 n = 0;
+        for (i64 i = 0; i < 256; i++) {
+            byte[] one = [cast<byte>(cast<ui8>(i))];
+            try {
+                string s = Charsets::decode(charset, one);
+                if (Trip::same(Charsets::encode(charset, s), one)) {
+                    n++;
+                }
+            } catch (EncodingException e) {
+                // bedeutet in diesem Zeichensatz nichts
+            }
+        }
+        return n;
+    }
+
+    static string longText() {
+        string[] parts = [];
+        for (i64 code = 0; code <= 0x10FFFF; code += 257) {
+            if (code < 0xD800 || code > 0xDFFF) {
+                parts.push(cast<char>(code).toString());
+            }
+        }
+        parts.push("\u{10FFFF}");
+        return string::join("", parts);
+    }
+}
+
+i32 main(string[] args) {
+    string s = Trip::longText();
+    print(s.length.toString());   // → 4329
+    print(Trip::text(Charset::Utf8, s).toString());   // → true
+    print(Trip::text(Charset::Utf16Le, s).toString());   // → true
+    print(Trip::text(Charset::Utf16Be, s).toString());   // → true
+    print(Trip::text(Charset::Latin1, "\0Grüße \u0080ÿ").toString());   // → true
+    print(Trip::text(Charset::Windows1252, "\0Grüße € „Ÿ“").toString());   // → true
+    print(Trip::text(Charset::Ascii, "\0Gruss\r\n\u007F").toString());   // → true
+
+    // leerer Text in jedem Zeichensatz
+    print(Trip::text(Charset::Utf8, "").toString());   // → true
+    print(Trip::text(Charset::Utf16Le, "").toString());   // → true
+    print(Trip::text(Charset::Utf16Be, "").toString());   // → true
+    print(Trip::text(Charset::Latin1, "").toString());   // → true
+    print(Trip::text(Charset::Windows1252, "").toString());   // → true
+    print(Trip::text(Charset::Ascii, "").toString());   // → true
+
+    // Bytes über den Text zurück
+    print(Trip::bytes(Charset::Utf8).toString());   // → 128
+    print(Trip::bytes(Charset::Latin1).toString());   // → 256
+    print(Trip::bytes(Charset::Windows1252).toString());   // → 251
+    print(Trip::bytes(Charset::Ascii).toString());   // → 128
+    return 0;
+}

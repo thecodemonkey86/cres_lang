@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.17, R-9.11
+// Aussage: R-13.9/s
+// Erwartet: Ausgabe "key frei\nkey frei\nkey frei\nhash"; Exit-Code 0
+// Wirft hash am dritten Schlüssel, geht die Exception an den Aufrufer von countBy. Die neue Map mit zwei
+// Schlüsseln und der dritte Schlüssel sind vorher freigegeben, jeder einmal.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+class Key {
+    import Equatable<Key>;
+    import Hashable;
+    i64 n;
+public:
+    constructor(i64 start) { n = start; }
+    destructor() { print("key frei"); }
+    bool equals(Key other) { return n == other.n; }
+    i64 hash() {
+        if (n == 3) { throw new Exception("hash"); }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    Items<i64> items = new Items<i64>([1, 2, 3]);
+    try {
+        print(items.countBy((i64 x) => new Key(x)).length().toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    return 0;
+}

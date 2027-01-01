@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-10.13
+// Aussage: R-13.9/k, R-13.9/n
+// Erwartet: Ausgabe "0 1\n01 2\n012 3\n0123\nstart\n6\n2 4 6\n3"; Exit-Code 0
+// step bekommt den Akkumulator und das Element, sein Ergebnis ist der nächste Akkumulator. Über eine leere
+// Sammlung ist das Ergebnis der Startwert. Der Akkumulator darf einen anderen, auch nicht kopierbaren Typ haben.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+i32 main(string[] args) {
+    Items<i64> items = new Items<i64>([1, 2, 3]);
+    Items<i64> empty = new Items<i64>([]);
+    string digits = items.fold("0", (own string acc, i64 x) => {
+        print(acc + " " + x.toString());
+        return acc + x.toString();
+    });
+    print(digits);
+    print(empty.fold("start", (own string acc, i64 x) => acc + "!"));
+    print(items.fold(0, (own i64 acc, i64 x) => acc + x).toString());
+    i64[] start = [];
+    i64[] doubled = items.fold(start, (own i64[] acc, i64 x) => {
+        acc.push(x * 2);
+        return acc;
+    });
+    print(doubled.seq().map((i64 x) => x.toString()).join(" "));
+    print(items.fold(0, (own i64 acc, i64 x) => x).toString());
+    return 0;
+}

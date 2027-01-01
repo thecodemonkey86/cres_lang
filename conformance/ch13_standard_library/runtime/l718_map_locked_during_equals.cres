@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, V-1
+// Aussage: R-13.17/s
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// equals eines Schlüssels läuft im Aufruf von put; wer darin dieselbe Map über einen anderen Verweis leert, bekommt
+// BorrowError.
+
+using cres.collections.Map;
+
+class Box {
+public:
+    Map<K, i64> m;
+    constructor() { m = new Map<K, i64>(); }
+}
+
+class K {
+public:
+    weak Box home;
+    import Hashable;
+    import Equatable<K>;
+    constructor(weak Box home) { this.home = home; }
+    i64 hash() { return 0; }
+    bool equals(K o) {
+        shared Box? b = home.lock();
+        if (b != null) { b.m.clear(); }
+        return true;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    K first = new K(b);
+    K second = new K(b);
+    b.m.put(first, 1);
+    print("before");
+    b.m.put(second, 2);
+    print("not reached");
+    return 0;
+}

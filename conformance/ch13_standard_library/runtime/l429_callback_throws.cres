@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-9.11
+// Aussage: R-13.9/s
+// Erwartet: Ausgabe "any stop\nall stop\nfrei\nfold stop\nmapNotNull stop\ncountBy stop\n1 2 3 4"; Exit-Code 0
+// Wirft das Lambda, geht die Exception an den Aufrufer, und der Akkumulator von fold wird einmal
+// freigegeben. Danach ist die Sammlung nicht mehr geliehen und lässt sich ändern.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+class Bag {
+public:
+    i64 n = 0;
+    destructor() { print("frei"); }
+}
+
+class Check {
+public:
+    static bool stop(i64 x) {
+        if (x == 2) { throw new Exception("stop"); }
+        return true;
+    }
+}
+
+i32 main(string[] args) {
+    Items<i64> items = new Items<i64>([1, 2, 3]);
+    try {
+        print(items.any((i64 x) => !Check::stop(x)).toString());
+    } catch (Exception e) {
+        print("any " + e.message);
+    }
+    try {
+        print(items.all((i64 x) => Check::stop(x)).toString());
+    } catch (Exception e) {
+        print("all " + e.message);
+    }
+    try {
+        Bag bag = items.fold(new Bag(), (own Bag acc, i64 x) => {
+            if (Check::stop(x)) { acc.n += x; }
+            return acc;
+        });
+        print(bag.n.toString());
+    } catch (Exception e) {
+        print("fold " + e.message);
+    }
+    try {
+        bool[] all = items.mapNotNull((i64 x) => Check::stop(x));
+        print(all.length.toString());
+    } catch (Exception e) {
+        print("mapNotNull " + e.message);
+    }
+    try {
+        print(items.countBy((i64 x) => Check::stop(x)).length().toString());
+    } catch (Exception e) {
+        print("countBy " + e.message);
+    }
+    items.add(4);
+    print(items.seq().map((i64 x) => x.toString()).join(" "));
+    return 0;
+}

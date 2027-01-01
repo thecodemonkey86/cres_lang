@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.1, R-4.21, R-11.8
+// Aussage: R-13.1/b, R-13.1/d
+// Erwartet: Ausgabe "true\nfalse\n1\ncore\n4\nformat\ntrue"; Exit-Code 0
+// Mixins, Schranken, Exceptions und Seq aus cres.core stehen ohne using bereit. Math hat nur statische
+// Member: Der Name bleibt ein Typ, sein einziger nullbarer Wert ist null.
+using cres.math.Math;
+
+class Mark {
+    import Comparable<Mark>;
+    import Hashable;
+    i64 n;
+public:
+    constructor(i64 start) { n = start; }
+    bool equals(Mark other) { return n == other.n; }
+    i32 compareTo(Mark other) { return n < other.n ? -1 : (n > other.n ? 1 : 0); }
+    i64 hash() { return n; }
+}
+
+class Kept<T : Copyable> {
+public:
+    T[] items = [];
+}
+
+i32 main(string[] args) {
+    Mark a = new Mark(1);
+    Mark b = new Mark(2);
+    print((a < b).toString());
+    print((a == b).toString());
+    Kept<i64> k = new Kept<i64>();
+    k.items.push(7);
+    print(k.items.length.toString());
+    try {
+        throw new Exception("core");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print(Seq::range(0, 4).count().toString());
+    try {
+        i64 n = i64::parse("x");
+        print(n.toString());
+    } catch (IOException e) {
+        print("io");
+    } catch (ArgumentException e) {
+        print("argument");
+    } catch (FormatException e) {
+        print("format");
+    }
+    Math? m = null;
+    print((m == null).toString());
+    return 0;
+}

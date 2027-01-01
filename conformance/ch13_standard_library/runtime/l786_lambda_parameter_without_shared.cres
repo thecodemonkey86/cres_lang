@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.42, R-4.52
+// Aussage: R-13.42/f
+// Erwartet: Ausgabe "2 3 4\n<1> <2> <3>\n2\n6"; Exit-Code 0
+// Vor einem kopierbaren Typ ändert shared nichts (R-4.52): Ein Lambda mit dem Parameter i64 x passt, wo shared i64
+// verlangt ist. Für einen Funktionswert gilt das nicht, siehe n42_function_value_without_shared.
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    i64[] n = [1, 2, 3];
+    shared i64[] m = Iter::map(n, (i64 x) => x + 1);
+    print($"{m[0]} {m[1]} {m[2]}");
+    shared string[] s = Iter::map(n, (i64 x) => $"<{x}>");
+    print($"{s[0]} {s[1]} {s[2]}");
+    shared i64[] f = Iter::filter(n, (i64 x) => x > 1);
+    print($"{f.length}");
+    shared i64[] with = Iter::flatMap(n, (shared i64 x) => Iter::take(n, 2));
+    print($"{with.length}");
+    return 0;
+}

@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.105
+// Aussage: R-13.105/j
+// Erwartet: Ausgabe "addAll hash: 1 2 3 end\nadd hash: 1 2 3 end\naddAll equals: 1 2 3 4 end\nadd equals: 1 2 3 4 end"; Exit-Code 0
+// addAll hinterlässt dieselbe Menge wie ein add je Element bis zur Ausnahme: 2 und 3 bleiben, 5 kommt nicht hinzu.
+
+using cres.collections.Set;
+
+class K {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() {
+        if (n == 99) { throw new Exception("hash"); }
+        return 0;
+    }
+    bool equals(K o) {
+        if (n == 98 || o.n == 98) { throw new Exception("equals"); }
+        return n == o.n;
+    }
+    static string text(Set<shared K> s) {
+        string r = "";
+        for (shared K k : s) { r += $"{k.n} "; }
+        return r + "end";
+    }
+    static void try1(mut Set<shared K> all, mut Set<shared K> each, Slice<shared K> other) {
+        try {
+            all.addAll(other);
+        } catch (Exception e) {
+            print($"addAll {e.message}: {K::text(all)}");
+        }
+        try {
+            for (shared K k : other) { each.add(k); }
+        } catch (Exception e) {
+            print($"add {e.message}: {K::text(each)}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Set<shared K> all = new Set<shared K>();
+    Set<shared K> each = new Set<shared K>();
+    all.add(new K(1));
+    each.add(new K(1));
+    K::try1(mut all, mut each, [new K(2), new K(1), new K(3), new K(99), new K(5)]);
+    K::try1(mut all, mut each, [new K(4), new K(98), new K(5)]);
+    return 0;
+}

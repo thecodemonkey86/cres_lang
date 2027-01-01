@@ -1,0 +1,81 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.10
+// Aussage: R-13.9/a, R-13.9/b
+// Erwartet: Ausgabe "a b c d e .\n4 5 6 .\n9 8 7 .\nx z"; Exit-Code 0
+// Der Cursor darf jeder gewöhnliche Wert sein: ein Tupel, ein Objekt, das nicht kopierbar ist, oder ein
+// nullbarer Wert. Man darf ihn auch selbst führen und aufheben, hier Cursor einer Deque in einem Vektor.
+using cres.collections.Deque;
+
+class Grid {
+    import Iterable<string, (i64, i64)>;
+    string[] cells;
+    i64 width;
+public:
+    constructor(own string[] values, i64 columns) {
+        cells = values;
+        width = columns;
+    }
+    (i64, i64) begin() { return (0, 0); }
+    bool done((i64, i64) c) { return c.0 * width + c.1 >= cells.length; }
+    (i64, i64) next((i64, i64) c) {
+        if (c.1 + 1 < width) { return (c.0, c.1 + 1); }
+        return (c.0 + 1, 0);
+    }
+    ref string at((i64, i64) c) { return cells[c.0 * width + c.1]; }
+}
+
+class Position {
+public:
+    i64 index;
+    constructor(i64 start) { index = start; }
+}
+
+class Steps {
+    import Iterable<i64, Position>;
+    i64[] items = [4, 5, 6];
+public:
+    Position begin() { return new Position(0); }
+    bool done(Position c) { return c.index >= items.length; }
+    Position next(Position c) { return new Position(c.index + 1); }
+    ref i64 at(Position c) { return items[c.index]; }
+}
+
+class Backwards {
+    import Iterable<i64, i64?>;
+    i64[] items = [7, 8, 9];
+public:
+    i64? begin() { return items.length - 1; }
+    bool done(i64? c) { return c == null; }
+    i64? next(i64? c) {
+        if (c == null || c == 0) { return null; }
+        return c - 1;
+    }
+    ref i64 at(i64? c) { return items[c ?? 0]; }
+}
+
+i32 main(string[] args) {
+    Grid grid = new Grid(["a", "b", "c", "d", "e"], 2);
+    string text = "";
+    for (string s : grid) { text += s + " "; }
+    print(text + ".");
+    text = "";
+    Steps steps = new Steps();
+    for (i64 n : steps) { text += n.toString() + " "; }
+    print(text + ".");
+    text = "";
+    Backwards back = new Backwards();
+    for (i64 n : back) { text += n.toString() + " "; }
+    print(text + ".");
+    Deque<string> d = new Deque<string>();
+    d.pushBack("x");
+    d.pushBack("y");
+    d.pushBack("z");
+    i64[] kept = [];
+    i64 c = d.begin();
+    while (!d.done(c)) {
+        kept.push(c);
+        c = d.next(c);
+    }
+    print(d.at(kept[0]) + " " + d.at(kept[2]));
+    return 0;
+}

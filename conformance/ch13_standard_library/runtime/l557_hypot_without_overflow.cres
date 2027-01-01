@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.41
+// Aussage: R-13.41/c
+// Erwartet: Ausgabe "true nah\ntrue nah\nInfinity Infinity Infinity Infinity\nNaN NaN\nInfinity"; Exit-Code 0
+// Die Quadrate von 1.0e200 passen nicht in f64, die Hypotenuse schon; verglichen wird mit einem Abstand von
+// 1.0e-12, weil die letzten Stellen von der Plattform abhängen. Neben ±∞ zählt auch NaN nicht, sonst setzt es
+// sich durch. Erst ein Ergebnis, das selbst nicht passt, ist ∞.
+using cres.math.Math;
+
+class Near {
+public:
+    static string check(f64 value, f64 expected) {
+        f64 ratio = value / expected;
+        return (ratio - 1.0).abs() < 1.0e-12 ? "nah" : $"fern: {value}";
+    }
+}
+
+i32 main(string[] args) {
+    f64 nan = f64::NAN;
+    f64 inf = f64::INFINITY;
+    f64 ninf = f64::NEGATIVE_INFINITY;
+    f64 a = Math::hypot(1.0e200, 1.0e200);
+    print($"{a.isFinite()} {Near::check(a, 1.4142135623730951e200)}");
+    f64 b = Math::hypot(-3.0e307, 4.0e307);
+    print($"{b.isFinite()} {Near::check(b, 5.0e307)}");
+    print($"{Math::hypot(inf, nan)} {Math::hypot(nan, ninf)} {Math::hypot(ninf, 1.0)} {Math::hypot(0.0, inf)}");
+    print($"{Math::hypot(nan, 1.0)} {Math::hypot(0.0, nan)}");
+    print($"{Math::hypot(f64::MAX, f64::MAX)}");
+    return 0;
+}

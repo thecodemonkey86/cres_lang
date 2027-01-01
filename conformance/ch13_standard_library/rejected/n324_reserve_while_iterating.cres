@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.10, R-13.99
+// Aussage: R-13.99/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Schleife leiht v lesend bis zu ihrem Ende; reserve verlangt v veränderbar, auch wenn es nichts Sichtbares ändert.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (i64 x : v) {
+        v.reserve(x);  // FEHLER
+    }
+    return 0;
+}

@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101, R-4.14
+// Aussage: R-13.101/t
+// Erwartet (debug): Ausgabe "9223372036854775807 4611686018427387904 1"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "9223372036854775807 4611686018427387904 1\n-9223372036854775808"; Exit-Code 0
+// Nur 2^63 passt nicht in i64, hier bei gcd(i64::MIN, 0). Die Nachbarn mit i64::MAX, -2^62 und -1 bleiben ohne Überlauf.
+
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print($"{Math::gcd(i64::MIN + 1, 0)} {Math::gcd(i64::MIN, i64::MIN / 2)} {Math::gcd(i64::MIN, -1)}");
+    print($"{Math::gcd(i64::MIN, 0)}");
+    return 0;
+}

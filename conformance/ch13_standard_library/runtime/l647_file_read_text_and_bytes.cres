@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/u
+// Erwartet: Ausgabe "true 4\ntrue 4\n0 0\n1 FormatException\nIOException fehlt.txt\nIOException fehlt.txt\n4 4"; Exit-Code 0
+// ä sind in UTF-8 zwei Bytes, der Text aus ä, Zeilenumbruch und b also vier. Das erste Byte von ä allein ist kein
+// gültiges UTF-8: readBytes liest es, readText wirft. Eine fehlende Datei nennt die Exception mit ihrem Pfad.
+
+using cres.io.Dir;
+using cres.io.File;
+
+// dasselbe über open
+class Opened {
+public:
+    static string text(string path) {
+        File f = File::open(path);
+        return f.readAllText();
+    }
+    static i64 size(string path) {
+        File f = File::open(path);
+        return f.readAllBytes().length;
+    }
+}
+
+i32 main(string[] args) {
+    string text = "ä\nb";
+    File::writeText("a.txt", text);
+    print((File::readText("a.txt") == text).toString() + " " + File::readBytes("a.txt").length.toString());
+    print((Opened::text("a.txt") == text).toString() + " " + Opened::size("a.txt").toString());
+    File::writeText("leer.txt", "");
+    print(File::readText("leer.txt").length.toString() + " " + File::readBytes("leer.txt").length.toString());
+    byte[] parts = "ä".bytes();
+    File::writeBytes("halb.bin", parts[0..1]);
+    string r = "angenommen";
+    try {
+        r = File::readText("halb.bin");
+    } catch (FormatException e) {
+        r = "FormatException";
+    }
+    print(File::readBytes("halb.bin").length.toString() + " " + r);
+    try {
+        print(File::readText("fehlt.txt"));
+    } catch (IOException e) {
+        print("IOException " + e.path);
+    }
+    try {
+        print(File::readBytes("fehlt.txt").length.toString());
+    } catch (IOException e) {
+        print("IOException " + e.path);
+    }
+    // ein Verzeichnis, nichts und zwei Pfade mit NUL
+    Dir::create("ordner");
+    string[] bad = ["ordner", "", "a.txt\0", "\0"];
+    i64 texts = 0;
+    i64 bytes = 0;
+    for (string path : bad) {
+        try {
+            print("gelesen: " + File::readText(path));
+        } catch (IOException e) {
+            texts += e.path == path ? 1 : 0;
+        }
+        try {
+            print("gelesen: " + File::readBytes(path).length.toString());
+        } catch (IOException e) {
+            bytes += e.path == path ? 1 : 0;
+        }
+    }
+    print(texts.toString() + " " + bytes.toString());
+    Dir::remove("ordner");
+    File::delete("a.txt");
+    File::delete("leer.txt");
+    File::delete("halb.bin");
+    return 0;
+}

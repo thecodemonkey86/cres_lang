@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.2, R-13.109
+// Aussage: R-13.109/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein nullbarer Vektor ist ohne Verengung keine Quelle.
+
+i32 main(string[] args) {
+    i64[]? v = args.length == 0 ? null : [1];
+    i64 n = v.seq().count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.27
+// Aussage: R-13.27/c, R-13.27/g, R-13.27/h
+// Erwartet: Ausgabe "1 2 1\na b a\n0 1\nvergleicht\nfrei 1\nvergleicht\n1 2\nEnde\nfrei 1\nfrei 2"; Exit-Code 0
+// Nur aufeinanderfolgende gleiche Elemente fallen weg. Bei 1 1 2 wird eine 1 sofort frei, vor dem nächsten Aufruf
+// von equals; welche der beiden bleibt, zeigt der Test nicht.
+using cres.collections.Vectors;
+
+class Num {
+    import Equatable<Num>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Num o) {
+        print("vergleicht");
+        return k == o.k;
+    }
+
+    destructor() { print($"frei {k}"); }
+}
+
+class Demo {
+public:
+    static string list(Slice<Num> v) {
+        string s = "";
+        for (Num x : v) {
+            s += $"{x.k} ";
+        }
+        return s.trim();
+    }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 1, 2, 1, 1, 1];
+    Vectors::dedup(mut a);
+    string line = "";
+    for (i64 x : a) {
+        line += $"{x} ";
+    }
+    print(line.trim());
+    string[] w = ["a", "a", "b", "a"];
+    Vectors::dedup(mut w);
+    print(string::join(" ", w));
+    i64[] none = [];
+    Vectors::dedup(mut none);
+    i64[] single = [7];
+    Vectors::dedup(mut single);
+    print($"{none.length} {single.length}");
+
+    Num[] v = [new Num(1), new Num(1), new Num(2)];
+    Vectors::dedup(mut v);
+    print(Demo::list(v));
+    print("Ende");
+    return 0;
+}

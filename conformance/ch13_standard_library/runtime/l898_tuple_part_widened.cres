@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-8.23, R-13.113, R-4.34
+// Aussage: R-13.113/l
+// Erwartet: Ausgabe "12\n12\n12\n12\n12"; Exit-Code 0
+// Jeder Name einer Zerlegung in for wird für sich gebunden wie eine Schleifenvariable und darf einen breiteren Typ
+// haben, auch über Tupeln und Einträgen. Eine Zerlegung mit = wandelt dagegen nicht um (R-4.34).
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    (i32, i32)[] t = [(1, 2)];
+    for ((i32 a, i32 b) : t.seq()) { print($"{a}{b}"); }
+    for ((i32 a, i64 b) : t.seq().unpack()) { print($"{a}{b}"); }
+    for ((i32 a, i64 b) : t.seq()) {
+        print($"{a}{b}");
+    }
+    for ((i64 a, f64 b) : t) { print($"{a}{b:.0}"); }
+    Map<i32, i32> m = new Map<i32, i32>();
+    m.put(1, 2);
+    for ((i64 a, i64 b) : m) { print($"{a}{b}"); }
+    return 0;
+}

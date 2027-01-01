@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.126, R-5.23, R-4.35
+// Aussage: R-13.126/c
+// Erwartet: Ausgabe "zwei true\n2\nzwei\nnull\n1 eins 2 zwei"; Exit-Code 0
+// Nach F-109 (a) darf eine Methode mit Ergebnis `ref T?` einen Teil aus `unpack()` zurückgeben, wenn die Quelle von `this`
+// ausgeht: ein Objekt (es ist das des Tupels, `same`) und auch einen Grundwert oder einen `string`.
+
+class Item {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+}
+
+class Table {
+public:
+    (i64, string, Item)[] rows;
+    constructor() {
+        this.rows = [];
+        this.rows.push((1, "eins", new Item("eins")));
+        this.rows.push((2, "zwei", new Item("zwei")));
+    }
+
+    ref Item? item(i64 key) {
+        for ((i64 k, string s, Item i) : rows.seq().unpack()) {
+            if (k == key) { return i; }
+        }
+        return null;
+    }
+
+    ref i64? number(string name) {
+        for ((i64 k, string s, Item i) : rows.seq().unpack()) {
+            if (s == name) { return k; }
+        }
+        return null;
+    }
+
+    ref string? name(i64 key) {
+        for ((i64 k, string s, Item i) : rows.seq().unpack()) {
+            if (k == key) { return s; }
+        }
+        return null;
+    }
+}
+
+i32 main(string[] args) {
+    Table t = new Table();
+    {
+        ref Item? i = t.item(2);
+        if (i != null) {
+            bool eq = same(i, t.rows[1].2);
+            print($"{i.name} {eq}");
+        }
+    }
+    print($"{t.number("zwei") ?? 0}");
+    print(t.name(2) ?? "null");
+    print(t.name(3) ?? "null");
+    print(t.rows.seq().unpack().map((i64 k, string s, Item i) => $"{k} {s}").join(" "));
+    return 0;
+}

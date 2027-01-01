@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.148
+// Aussage: R-13.148/l, R-13.148/m, R-13.148/n
+// Erwartet: Ausgabe "[key][value] [a][b=c]\n[a][b::c] [ä😀][b]\nnull null\n[end][] [][start] [][]\n[][abc] [][]\nnull [b][c]"; Exit-Code 0
+// splitOnce teilt am ersten Treffer, der Rest bleibt mit weiteren Trennern rechts; ohne Treffer ist das Ergebnis null.
+// Der leere Trenner trifft am Anfang: links bleibt nichts, rechts der ganze Text.
+
+using cres.text.StringView;
+
+class Show {
+public:
+    static string pair(StringView v, string sep) {
+        (StringView, StringView)? p = v.splitOnce(sep);
+        if (p == null) {
+            return "null";
+        }
+        return "[" + p.0.toString() + "][" + p.1.toString() + "]";
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::pair(new StringView("key=value"), "=") + " " + Show::pair(new StringView("a=b=c"), "="));
+    print(Show::pair(new StringView("a::b::c"), "::") + " " + Show::pair(new StringView("ä\u{1F600}=b"), "="));
+    print(Show::pair(new StringView("key"), "=") + " " + Show::pair(new StringView(""), "="));
+    print(Show::pair(new StringView("end="), "=") + " " + Show::pair(new StringView("=start"), "=") + " " + Show::pair(new StringView("="), "="));
+    print(Show::pair(new StringView("abc"), "") + " " + Show::pair(new StringView(""), ""));
+    // der Treffer muss im Ausschnitt liegen
+    print(Show::pair(new StringView("a=b=c").slice(2, 3), "=") + " " + Show::pair(new StringView("a=b=c").slice(2, 5), "="));
+    return 0;
+}

@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.119, R-13.118, R-5.26
+// Aussage: R-13.119/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Einträge einer `Map` liegen nicht als Vektor vor, und ein `Entry` ist nicht kopierbar. Über die Schlüssel geht es.
+
+using cres.collections.Entry;
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    i64 a = m.seq().map((Entry<string, i64> e) => e.key).windowed(1).count();
+    i64 b = m.seq().windowed(1).count();      // FEHLER
+    print($"{a} {b}");
+    return 0;
+}

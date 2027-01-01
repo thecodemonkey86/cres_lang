@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.30
+// Aussage: R-13.30/j, R-13.30/k, R-13.30/l, R-13.30/o
+// Erwartet: Ausgabe "2:[a][b,c]\n3:[a][b][c]\n3:[a][b][c]\n3:[a][b][c]\n1:[a,b,c]\n1:[abc]\n5:[][a][][b][]\n2:[][a,,b,]\n3:[][a][,b,]\n2:[a][]\n1:[]\n1:[]\n2:[a][b--c]\n2:[][a]\n3:[][][]\n2:[][]\n3 2"; Exit-Code 0
+// splitLimit teilt von links, der letzte Teil behält den Rest samt sep. Leere Teile zählen; weniger Teile als limit kommen alle.
+// Ein zweiter Aufruf liefert einen neuen Vektor.
+using cres.text.Text;
+
+class Parts {
+public:
+    // Zahl der Teile und jeder Teil in Klammern
+    static string text(Slice<string> v) {
+        string r = $"{v.length}:";
+        for (string s : v) {
+            r += $"[{s}]";
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    print(Parts::text(Text::splitLimit("a,b,c", ",", 2)));   // → 2:[a][b,c]
+    print(Parts::text(Text::splitLimit("a,b,c", ",", 3)));   // → 3:[a][b][c]
+    print(Parts::text(Text::splitLimit("a,b,c", ",", 5)));   // → 3:[a][b][c]
+    print(Parts::text(Text::splitLimit("a,b,c", ",", i64::MAX)));   // → 3:[a][b][c]
+    print(Parts::text(Text::splitLimit("a,b,c", ",", 1)));   // → 1:[a,b,c]
+    print(Parts::text(Text::splitLimit("abc", ";", 3)));   // → 1:[abc]
+
+    // leere Teile
+    print(Parts::text(Text::splitLimit(",a,,b,", ",", 10)));   // → 5:[][a][][b][]
+    print(Parts::text(Text::splitLimit(",a,,b,", ",", 2)));   // → 2:[][a,,b,]
+    print(Parts::text(Text::splitLimit(",a,,b,", ",", 3)));   // → 3:[][a][,b,]
+    print(Parts::text(Text::splitLimit("a,", ",", 2)));   // → 2:[a][]
+    print(Parts::text(Text::splitLimit("", ",", 3)));   // → 1:[]
+    print(Parts::text(Text::splitLimit("", ",", 1)));   // → 1:[]
+
+    // sep aus mehreren Zeichen, von links ohne Überlappung
+    print(Parts::text(Text::splitLimit("a--b--c", "--", 2)));   // → 2:[a][b--c]
+    print(Parts::text(Text::splitLimit("aaa", "aa", 5)));   // → 2:[][a]
+    print(Parts::text(Text::splitLimit("aaaa", "aa", 5)));   // → 3:[][][]
+    print(Parts::text(Text::splitLimit("abc", "abc", 2)));   // → 2:[][]
+
+    // jeder Aufruf liefert einen neuen Vektor
+    string[] first = Text::splitLimit("a,b", ",", 2);
+    first.push("c");
+    string[] second = Text::splitLimit("a,b", ",", 2);
+    print($"{first.length} {second.length}");   // → 3 2
+    return 0;
+}

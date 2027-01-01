@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.113
+// Aussage: R-13.113/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Vor dem ersten map leiht x das Element der Quelle.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2)];
+    Item[] all = [];
+    for (Item x : items.seq()) {
+        all.push(x);  // FEHLER
+    }
+    print($"{all.length}");
+    return 0;
+}

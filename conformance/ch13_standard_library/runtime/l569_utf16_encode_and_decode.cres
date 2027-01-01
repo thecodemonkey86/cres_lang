@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.60
+// Aussage: R-13.60/a, R-13.60/b, R-13.60/c
+// Erwartet: Ausgabe "[0 65 32 172]\n[65 0 172 32]\n[216 61 222 0]\n[61 216 0 222]\n[0 0 255 255 219 255 223 255]\n[0 65 254 255]\n[]\n[65 8364]\n[65 8364]\n[128512 0]\n[128512]\n[]\n[65 8364 55357 56832 0]\n[]\n[65 8364 128512 65535]\n[]\n6\ntrue\ntrue"; Exit-Code 0
+// U+20AC ist die Einheit 0x20AC (32 und 172), U+1F600 sind die Einheiten 0xD83D und 0xDE00, U+10FFFF sind 0xDBFF und 0xDFFF.
+// decode und fromUnits liefern die Zeichen zurück.
+using cres.encoding.Utf16;
+
+class Bytes {
+public:
+    static byte[] of(ui8[] values) {
+        byte[] r = [];
+        for (ui8 u : values) {
+            r.push(cast<byte>(u));
+        }
+        return r;
+    }
+
+    // die Bytes dezimal, in Klammern
+    static string text(Slice<byte> data) {
+        string[] parts = [];
+        for (byte b : data) {
+            parts.push(b.toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+
+    // die Codepunkte eines Texts
+    static string codes(string s) {
+        string[] parts = [];
+        for (char c : s) {
+            parts.push(cast<i32>(c).toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+
+    static string units(Slice<ui16> data) {
+        string[] parts = [];
+        for (ui16 u : data) {
+            parts.push(u.toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+}
+
+i32 main(string[] args) {
+    print(Bytes::text(Utf16::encode("A€", true)));   // → [0 65 32 172]
+    print(Bytes::text(Utf16::encode("A€", false)));   // → [65 0 172 32]
+    print(Bytes::text(Utf16::encode("\u{1F600}", true)));   // → [216 61 222 0]
+    print(Bytes::text(Utf16::encode("\u{1F600}", false)));   // → [61 216 0 222]
+    print(Bytes::text(Utf16::encode("\0\uFFFF\u{10FFFF}", true)));   // → [0 0 255 255 219 255 223 255]
+    print(Bytes::text(Utf16::encode("A\uFEFF", true)));   // → [0 65 254 255]
+    print(Bytes::text(Utf16::encode("", true)));   // → []
+
+    print(Bytes::codes(Utf16::decode(Bytes::of([0, 65, 32, 172]), true)));   // → [65 8364]
+    print(Bytes::codes(Utf16::decode(Bytes::of([65, 0, 172, 32]), false)));   // → [65 8364]
+    print(Bytes::codes(Utf16::decode(Bytes::of([216, 61, 222, 0, 0, 0]), true)));   // → [128512 0]
+    print(Bytes::codes(Utf16::decode(Bytes::of([61, 216, 0, 222]), false)));   // → [128512]
+    print(Bytes::codes(Utf16::decode(Bytes::of([]), true)));   // → []
+
+    print(Bytes::units(Utf16::units("A€\u{1F600}\0")));   // → [65 8364 55357 56832 0]
+    print(Bytes::units(Utf16::units("")));   // → []
+    ui16[] some = [0x41, 0x20AC, 0xD83D, 0xDE00, 0xFFFF];
+    print(Bytes::codes(Utf16::fromUnits(some)));   // → [65 8364 128512 65535]
+    ui16[] none = [];
+    print(Bytes::codes(Utf16::fromUnits(none)));   // → []
+    string mixed = "ä\u{10000}z\u{10FFFF}";
+    ui16[] parts = Utf16::units(mixed);
+    print(parts.length.toString());   // → 6
+    print((Utf16::fromUnits(parts) == mixed).toString());   // → true
+    print((Utf16::decode(Utf16::encode(mixed, false), false) == mixed).toString());   // → true
+    return 0;
+}

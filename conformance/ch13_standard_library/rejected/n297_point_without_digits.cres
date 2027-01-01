@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Hinter dem Punkt steht mindestens eine Dezimalziffer.
+
+i32 main(string[] args) {
+    f64 x = 1.5;
+    print($"{x:5.}");    // FEHLER
+    return 0;
+}

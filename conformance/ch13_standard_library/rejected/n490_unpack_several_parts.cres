@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.126, R-13.111
+// Aussage: R-13.111/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Nach enumerate hat das Element zwei Teile; unpack verlangt einen.
+
+i32 main(string[] args) {
+    (i64, i64)[] t = [(1, 2)];
+    i64 n = t.seq()
+        .enumerate()
+        .unpack()  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

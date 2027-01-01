@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-4.39
+// Aussage: R-13.112/m
+// Erwartet: Ausgabe "3\n2\n1\nnull\nnull\nnull\nnull\n8 8\nnull\nnull\n4\n3 true"; Exit-Code 0
+// `first`, `last` und `find` liefern `null`, wenn es kein Element gibt. Bei Elementen vom Typ `i64?` bleibt das
+// Ergebnis `i64?`; ein gefundenes `null` unterscheiden `count` und `any` von einem fehlenden Element.
+
+class Show {
+public:
+    static string whole(i64? x) { if (x == null) { return "null"; } return x.toString(); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    i64[] e = [];
+    print(Show::whole(v.seq().first()));
+    print(Show::whole(v.seq().last()));
+    print(Show::whole(v.seq().find((i64 x) => x < 3)));
+    print(Show::whole(v.seq().find((i64 x) => x > 5)));
+    print(Show::whole(e.seq().first()));
+    print(Show::whole(e.seq().last()));
+    print(Show::whole(e.seq().find((i64 x) => true)));
+    i64[] one = [8];
+    string a = Show::whole(one.seq().first());
+    string b = Show::whole(one.seq().last());
+    print($"{a} {b}");
+
+    i64?[] q = [null, 4, null];
+    i64? first = q.seq().first();
+    i64? last = q.seq().last();
+    i64? found = q.seq().find((i64? x) => x != null);
+    print(Show::whole(first));
+    print(Show::whole(last));
+    print(Show::whole(found));
+    bool any = q.seq().any((i64? x) => x == null);
+    print($"{q.seq().count()} {any}");
+    return 0;
+}

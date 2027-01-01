@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100
+// Aussage: R-13.100/g
+// Erwartet: Ausgabe "1 2 3\n1 2 1 2\n1 2 1 2 1 2 1 2\n4 true true\nbye 7\nbye 8\nend"; Exit-Code 0
+// Angehängt werden die Elemente, die der Vektor vor dem Aufruf hatte (F-92); nichts ist gesperrt, und der Aufruf endet.
+// Zuerst sind a und b zwei Objekte, dann dasselbe. Geteilte Elemente werden danach genau einmal freigegeben.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"bye {n}"); }
+}
+
+class Row {
+public:
+    i64[] v;
+    shared Item[] items = [];
+    constructor(own i64[] v) { this.v = v; }
+    string text() {
+        string s = "";
+        for (i64 x : v) { s += (s == "" ? "" : " ") + x.toString(); }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    {
+        shared Row a = new Row([1]);
+        shared Row b = new Row([2, 3]);
+        a.v.addAll(b.v);
+        print(a.text());
+        a = new Row([1, 2]);
+        b = a;
+        a.v.addAll(b.v);
+        print(a.text());
+        b.v.addAll(a.v);
+        print(b.text());
+        a.items.push(new Item(7));
+        a.items.push(new Item(8));
+        a.items.addAll(b.items);
+        print($"{a.items.length} {same(a.items[0], a.items[2])} {same(a.items[1], a.items[3])}");
+    }
+    print("end");
+    return 0;
+}

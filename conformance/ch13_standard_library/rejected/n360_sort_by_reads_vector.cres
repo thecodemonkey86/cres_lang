@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-10.7, R-13.16
+// Aussage: R-13.16/s
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Vektor ist für sortBy veränderbar geliehen; das Lambda darf ihn währenddessen nicht lesen.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    v.sortBy((i64 a, i64 b) => a < v[0] ? -1 : 1); // FEHLER
+    print($"{v.length}");
+    return 0;
+}

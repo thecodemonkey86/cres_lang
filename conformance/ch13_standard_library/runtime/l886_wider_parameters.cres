@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/ah
+// Erwartet: Ausgabe "2\n6000000000\n3\ns1,s2\n1,2\nn1,n2\n2,1\n2,1\n1000000002\n6000000003\n3"; Exit-Code 0
+// Jeder Parameter hat einen weiteren Typ als das Element: i64 und i32? für i32, eine Basisklasse und ein
+// Mixin. Danach hat das Element wieder seinen Typ; der Akkumulator von fold ist i64, sonst liefe er über.
+
+mixin Named {
+    nodiscard string name();
+}
+
+class Base {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Sub : Base {
+    import Named;
+public:
+    constructor(i64 n) : base(n) { }
+    nodiscard string name() { return $"n{n}"; }
+    nodiscard string label() { return $"s{n}"; }
+}
+
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    Sub[] subs = [new Sub(1), new Sub(2)];
+    // das Element bleibt i32: toVector liefert i32[]
+    i32[] kept = v.seq().filter((i64 x) => x > 1).toVector();
+    print($"{kept[0]}");
+    i64 big = v.seq().map((i64 x) => x * 3000000000).max() ?? 0;
+    print($"{big}");
+    i32 sum = v.seq().map((i32? x) => x ?? 0).sum();
+    print($"{sum}");
+    // nach dem Filter mit Base ist das Element weiter ein Sub
+    print(subs.seq().filter((Base b) => b.n > 0).map((Sub s) => s.label()).join(","));
+    print(subs.seq().map((Base b) => $"{b.n}").join(","));
+    print(subs.seq().map((Named x) => x.name()).join(","));
+    print(v.seq().sortedBy((i64 x) => 0 - x).map((i32 x) => $"{x}").join(","));
+    print(v.seq().sortedWith((i64 a, i64 b) => a > b ? -1 : (a < b ? 1 : 0)).map((i32 x) => $"{x}").join(","));
+    // ein anderer Funktionswert
+    Func<i64, i64> plus = own (i64 x) => x + 1000000000;
+    i64 both = v.seq().map(plus).filter((i64 x) => x > 1000000001).sum();
+    print($"{both}");
+    i64 acc = v.seq().fold(0, (i64 total, i32 x) => total + 3000000000 + x);
+    print($"{acc}");
+    i64 start = 0;
+    i64 acc2 = v.seq().fold(start, (i64 total, i64 x) => total + x);
+    print($"{acc2}");
+    return 0;
+}

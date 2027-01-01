@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12
+// Aussage: R-13.12/c, R-13.12/d
+// Erwartet: Ausgabe "97 65 97\n90 90 122\n53 53 53\n0 0 0\n255 376 255\n305 73 305\n452 452 454\n453 452 454\n454 452 454\n837 921 837\n931 931 963\n962 931 962\n4304 7312 4304\n66600 66560 66600\n8064 8072 8064\n8072 8072 8064\n304 304 105\n7838 7838 223\n223 223 223\n329 329 329\n912 912 912\n64257 64257 64257"; Exit-Code 0
+// toUpper und toLower an einem Zeichen folgen der einfachen Abbildung: Zeichen, groß, klein, je als Codepunkt.
+// U+1F80 wird U+1F88 und U+0130 wird i, obwohl ihre volle Abbildung zwei Zeichen hat; die letzten vier haben keine einfache und bleiben.
+
+i32 main(string[] args) {
+    char[] chars = [
+        'a', 'Z', '5', '\0', '\u{FF}', '\u{131}', '\u{1C4}', '\u{1C5}',
+        '\u{1C6}', '\u{345}', '\u{3A3}', '\u{3C2}', '\u{10D0}', '\u{10428}', '\u{1F80}', '\u{1F88}',
+        '\u{130}', '\u{1E9E}', '\u{DF}', '\u{149}', '\u{390}', '\u{FB01}'
+    ];
+    for (char c : chars) {
+        print($"{cast<i64>(c)} {cast<i64>(c.toUpper())} {cast<i64>(c.toLower())}");
+    }
+    return 0;
+}

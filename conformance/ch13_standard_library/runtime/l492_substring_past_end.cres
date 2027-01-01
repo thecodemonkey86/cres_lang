@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-9.2
+// Aussage: R-13.13/b
+// Erwartet: Ausgabe "[c][]"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// end darf höchstens length sein, gezählt in Zeichen: "äbc" hat vier Bytes, aber 4 ist schon zu groß.
+i32 main(string[] args) {
+    string s = "äbc";
+    print("[" + s.substring(2, 3) + "][" + s.substring(3, 3) + "]");
+    print(s.substring(2, 4));
+    return 0;
+}

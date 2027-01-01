@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101, R-4.14
+// Aussage: R-13.101/r
+// Erwartet (debug): Ausgabe "1 -1 0"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "1 -1 0\n-420491770248316829"; Exit-Code 0
+// Mit den Basen 1, -1 und 0 passt das Ergebnis bei jedem Exponenten, dann ist nichts ein Überlauf. Bei 3^41 dagegen
+// passt es nicht: 3^41 - 2 · 2^64 = -420491770248316829.
+
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print($"{Math::powInt(1, i64::MAX)} {Math::powInt(-1, i64::MAX)} {Math::powInt(0, i64::MAX)}");
+    print($"{Math::powInt(3, 41)}");
+    return 0;
+}

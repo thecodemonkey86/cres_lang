@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.117
+// Aussage: R-13.117/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// unpack ist im Argument von zip nicht erlaubt; der Fehler steht an zip. Vor zip und danach ist es erlaubt, ebenso
+// die Quelle t selbst.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    (i64, i64)[] t = [(3, 4), (5, 6)];
+    i64 a = t.seq().unpack().zip(v).count();
+    i64 b = v.seq().zip(t).count();
+    i64 c = v.seq()
+        .zip(t.seq().unpack())  // FEHLER
+        .count();
+    print($"{a} {b} {c}");
+    return 0;
+}

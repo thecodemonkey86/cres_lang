@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-8.23, R-13.10
+// Aussage: R-13.10/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Elemente gehören der Sammlung; aus einem geliehenen Objekt wird kein geteiltes.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+class Item {
+public:
+    i64 n = 1;
+}
+
+i32 main(string[] args) {
+    Items<Item> items = new Items<Item>([new Item()]);
+    for (shared Item x : items) {  // FEHLER
+        print(x.n.toString());
+    }
+    return 0;
+}

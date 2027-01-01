@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15, R-12.10
+// Aussage: R-13.15/a
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "OutOfMemoryError"; Exit-Code 2
+// Mehr Speicher, als es gibt, ist ein Programmfehler wie in R-12.10 beschrieben, keine Exception und kein kürzerer Text.
+
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    print("before");
+    try {
+        print($"{Fmt::padLeft("a", 4611686018427387904).length}");
+    } catch (Exception e) {
+        print("caught");
+    }
+    return 0;
+}

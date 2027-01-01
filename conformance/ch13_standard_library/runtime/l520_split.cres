@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.148, R-13.13
+// Aussage: R-13.148/h, R-13.148/i, R-13.148/e
+// Erwartet: Ausgabe "[a][b] [abc]\n[][a][][b][] [a][b-c]\n[] [][y][]\n[][ä][b][] [][]\n4[][ä][b][] 2[][]"; Exit-Code 0
+// split an einer Sicht behält leere Teile; der leere Trenner trifft vor jedem Zeichen und am Ende.
+// Mit dem leeren Trenner teilt split an string genauso.
+
+using cres.text.StringView;
+
+class Show {
+public:
+    // die Teile von split, jeder in Klammern
+    static string parts(StringView v, string sep) {
+        string out = "";
+        for (var p : v.split(sep)) {
+            out = out + "[" + p.toString() + "]";
+        }
+        return out;
+    }
+
+    static string strings(string[] parts) {
+        string out = $"{parts.length}";
+        for (string p : parts) {
+            out = out + "[" + p + "]";
+        }
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::parts(new StringView("a,b"), ",") + " " + Show::parts(new StringView("abc"), ","));
+    print(Show::parts(new StringView(",a,,b,"), ",") + " " + Show::parts(new StringView("a--b-c"), "--"));
+    print(Show::parts(new StringView(""), ",") + " " + Show::parts(new StringView("x,y,z").slice(1, 4), ","));
+    print(Show::parts(new StringView("äb"), "") + " " + Show::parts(new StringView(""), ""));
+    print(Show::strings("äb".split("")) + " " + Show::strings("".split("")));
+    return 0;
+}

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, V-7
+// Aussage: R-13.110/u
+// Erwartet: Ausgabe "free 1\ng\n13\nfree 3\ng\nfree 2\n16"; Exit-Code 0
+// Der Zwischenwert, unter dem die Quelle liegt, endet mit der Kette (R-13.110, F-104 (a)), also vor dem Rest der
+// Anweisung. Jeder andere Zwischenwert der Anweisung (Store 2) lebt bis zu ihrem Ende.
+
+class Store {
+    i64 n;
+public:
+    i64[] items = [1, 2, 3];
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+class Help {
+public:
+    static i64 g() { print("g"); return 10; }
+    static i64 size(Store s) { return s.items.length; }
+}
+
+i32 main(string[] args) {
+    i64 a = new Store(1).items.seq().count() + Help::g();
+    print($"{a}");
+    i64 b = Help::size(new Store(2)) + new Store(3).items.seq().count() + Help::g();
+    print($"{b}");
+    return 0;
+}

@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.104
+// Aussage: R-13.104/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Schlüssel ist bool, und bool erfüllt Comparable nicht (R-13.7, R-4.50).
+
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64? m = Iter::minBy(v, (i64 n) => n > 1);  // FEHLER
+    print((m == null).toString());
+    return 0;
+}

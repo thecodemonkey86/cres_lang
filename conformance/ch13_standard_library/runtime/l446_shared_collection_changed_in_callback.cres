@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-9.2
+// Aussage: R-13.9/r
+// Erwartet: Ausgabe "1"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// any sperrt die geteilte Sammlung für den ganzen Aufruf lesend. Das Lambda ändert sie über einen anderen
+// Verweis, was erst zur Laufzeit auffällt.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+i32 main(string[] args) {
+    shared Items<i64> a = new Items<i64>([1, 2]);
+    shared Items<i64> b = a;
+    bool found = a.any((i64 x) => {
+        print(x.toString());
+        b.add(x);
+        return false;
+    });
+    print("nachher " + found.toString());
+    return 0;
+}

@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.5, R-13.43
+// Aussage: R-13.5/c
+// Erwartet: Ausgabe "a1_kein_programm true"; Exit-Code 0
+// Gehört der Fehler zu keiner Datei, steht in path, was die Regel der Funktion nennt: bei Process::run das
+// Programm, das sich nicht starten ließ.
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+i32 main(string[] args) {
+    try {
+        ProcessResult r = Process::run("a1_kein_programm", [], "", null);
+        print(r.exitCode.toString());
+    } catch (IOException e) {
+        print(e.path + " " + e.message.contains("a1_kein_programm").toString());
+    }
+    return 0;
+}

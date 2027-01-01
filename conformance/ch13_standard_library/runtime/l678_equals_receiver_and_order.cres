@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/i
+// Erwartet: Ausgabe "contains\na.equals(x)\ntrue\na.equals(y)\nb.equals(y)\nc.equals(y)\nd.equals(y)\nfalse\nindexOf\na.equals(x)\n0\nb.equals(x)\nc.equals(x)\n2\nlastIndexOf\nd.equals(x)\nc.equals(x)\n2\nd.equals(y)\nc.equals(y)\nb.equals(y)\na.equals(y)\n-1"; Exit-Code 0
+// Empfänger ist immer das Element, Argument immer das gesuchte. Nach dem ersten Treffer ruft keine der Methoden equals
+// noch einmal; ohne Treffer läuft jede einmal durch alle Elemente, lastIndexOf von hinten.
+
+class K {
+public:
+    i64 n;
+    string tag;
+    import Equatable<K>;
+    constructor(i64 n, string tag) {
+        this.n = n;
+        this.tag = tag;
+    }
+    bool equals(K o) {
+        print($"{tag}.equals({o.tag})");
+        return n == o.n;
+    }
+}
+
+i32 main(string[] args) {
+    K[] v = [new K(1, "a"), new K(2, "b"), new K(1, "c"), new K(3, "d")];
+    K one = new K(1, "x");
+    K none = new K(9, "y");
+    print("contains");
+    bool has = v.contains(one);
+    print($"{has}");
+    bool no = v.contains(none);
+    print($"{no}");
+    print("indexOf");
+    i64 first = v.indexOf(one) ?? -1;
+    print($"{first}");
+    i64 later = v.indexOf(one, 1) ?? -1;
+    print($"{later}");
+    print("lastIndexOf");
+    i64 last = v.lastIndexOf(one) ?? -1;
+    print($"{last}");
+    i64 missing = v.lastIndexOf(none) ?? -1;
+    print($"{missing}");
+    return 0;
+}

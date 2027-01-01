@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.26
+// Aussage: R-13.26/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// equals verlangt T : Equatable<T>; Plain importiert es nicht.
+using cres.collections.Vectors;
+
+class Plain {
+public:
+    i64 n;
+
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Plain[] v = [new Plain(1), new Plain(2)];
+    Plain x = new Plain(1);
+    print(Vectors::equals(v, v).toString());    // FEHLER
+    return 0;
+}

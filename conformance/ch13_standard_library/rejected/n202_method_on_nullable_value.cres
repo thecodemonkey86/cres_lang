@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.2, R-13.3
+// Aussage: R-13.3/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Methoden gehören dem Wert vom Typ i64; n ist noch nicht auf null geprüft.
+i32 main(string[] args) {
+    i64? n = i64::tryParse("1");
+    print(n.toString());  // FEHLER
+    return 0;
+}

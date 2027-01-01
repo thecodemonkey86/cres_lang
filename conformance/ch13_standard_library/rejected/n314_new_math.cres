@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.1, R-13.28
+// Aussage: R-13.28/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Math hat nur statische Member; Objekte davon gibt es nicht.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    Math m = new Math();   // FEHLER
+    return 0;
+}

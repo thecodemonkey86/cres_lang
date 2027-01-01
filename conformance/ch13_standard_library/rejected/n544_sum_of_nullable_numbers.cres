@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112, R-6.2
+// Aussage: R-13.112/ad
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Element hat den Typ `i64?`, `sum` verlangt Zahlen.
+
+i32 main(string[] args) {
+    i64?[] q = [1, null];
+    var s = q.seq().sum();      // FEHLER
+    return 0;
+}

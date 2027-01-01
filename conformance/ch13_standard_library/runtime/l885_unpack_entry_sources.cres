@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.126
+// Aussage: R-13.111/m
+// Erwartet: Ausgabe "a1,b2,c3\nb2,c3\na1,c3\nd4,e5\n1v1,2v2\na1,a1\nc3,b2,a1\na1,b2,c3,d4,e5"; Exit-Code 0
+// Entry kommt hier aus keiner Map: aus einem Vektor, einem Abschnitt, einem festen Array, nach filter, als eigener
+// Wert nach map, aus der inneren Quelle von flatMap, nach reversed und nach concat.
+
+using cres.collections.Entry;
+
+i32 main(string[] args) {
+    Entry<string, i64>[] v = [new Entry<string, i64>("a", 1), new Entry<string, i64>("b", 2), new Entry<string, i64>("c", 3)];
+    Entry<string, i64>[2] f = [new Entry<string, i64>("d", 4), new Entry<string, i64>("e", 5)];
+    print(v.seq().unpack().map((string k, i64 n) => $"{k}{n}").join(","));
+    print(v[1..].seq().unpack().map((string k, i64 n) => $"{k}{n}").join(","));
+    print(v.seq().filter((Entry<string, i64> e) => e.value != 2).unpack().map((string k, i64 n) => $"{k}{n}").join(","));
+    print(f.seq().unpack().map((string k, i64 n) => $"{k}{n}").join(","));
+    print(Seq::range(1, 3).map((i64 x) => new Entry<i64, string>(x, $"v{x}")).unpack()
+        .map((i64 k, string s) => $"{k}{s}").join(","));
+    print(Seq::range(0, 2).flatMap((i64 i) => v[..1]).unpack().map((string k, i64 n) => $"{k}{n}").join(","));
+    print(v.seq().reversed().unpack().map((string k, i64 n) => $"{k}{n}").join(","));
+    print(v.seq().concat(f).unpack().map((string k, i64 n) => $"{k}{n}").join(","));
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.3, R-13.11, R-13.13, R-13.101
+// Aussage: R-13.3/b
+// Erwartet: Ausgabe "42\n9223372036854775807\n-128\n18446744073709551615\ntrue\na-b"; Exit-Code 0
+// Statische Member eingebauter Typen stehen hinter :: am Typ, Methoden wie Konstanten.
+i32 main(string[] args) {
+    print(i32::parse("42").toString());
+    print(i64::MAX.toString());
+    print(i8::MIN.toString());
+    print(ui64::MAX.toString());
+    print(f64::NAN.isNaN().toString());
+    string[] parts = ["a", "b"];
+    print(string::join("-", parts));
+    return 0;
+}

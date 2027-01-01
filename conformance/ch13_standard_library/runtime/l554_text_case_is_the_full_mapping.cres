@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.40, R-13.13
+// Aussage: R-13.40/i
+// Erwartet: Ausgabe "STRASSE straße\nFIX\n7944 921\n105 775\n945 962 32 963\ntrue true true true"; Exit-Code 0
+// toUpperCase und toLowerCase sind toUpper und toLower des Texts: mit der vollen Abbildung, die die Länge
+// ändern kann, und mit ς am Ende eines Worts.
+using cres.text.Text;
+
+class Show {
+public:
+    static string codes(string s) {
+        string[] parts = [];
+        for (char c : s) { parts.push(cast<i64>(c).toString()); }
+        return string::join(" ", parts);
+    }
+    static bool same(string s) {
+        return Text::toUpperCase(s) == s.toUpper() && Text::toLowerCase(s) == s.toLower();
+    }
+}
+
+i32 main(string[] args) {
+    print(Text::toUpperCase("straße") + " " + Text::toLowerCase("STRAßE"));
+    print(Text::toUpperCase("\u{FB01}x"));
+    print(Show::codes(Text::toUpperCase("\u{1F80}")));
+    print(Show::codes(Text::toLowerCase("\u{130}")));
+    print(Show::codes(Text::toLowerCase("\u{391}\u{3A3} \u{3A3}")));
+    print($"{Show::same("")} {Show::same("Größe \u{1C5} 1!")} {Show::same("\u{39F}\u{3A3}1")} {Show::same("\u{149}\u{10D70}")}");
+    return 0;
+}

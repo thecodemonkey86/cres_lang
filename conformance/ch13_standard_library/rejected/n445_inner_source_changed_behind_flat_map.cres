@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110
+// Aussage: R-13.110/r
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch das Lambda hinter flatMap läuft, während die innere Kette über w noch nicht zu Ende ist.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[] w = [3];
+    i64[] other = [];
+    v.seq().flatMap((i64 x) => w).forEach((i64 y) => { other.push(y); });
+    v.seq().flatMap((i64 x) => w).forEach((i64 y) => { w.push(y); });  // FEHLER
+    print($"{other.length}");
+    return 0;
+}

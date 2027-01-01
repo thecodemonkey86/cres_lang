@@ -1,0 +1,86 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124, R-13.123
+// Aussage: R-13.124/g
+// Erwartet: Ausgabe "2 3 5 1 4 0 6 | 2 5 0 3 6 1 4\n4 3 1 0 2 | 4 1 2 3 0\n0 1 2 3 4 5 6 true\n0 1 2 3 4 nein true"; Exit-Code 0
+// Ein Vergleich im Kreis und einer, der immer -1 liefert: Gleiche Antworten geben überall und bei jedem Lauf dasselbe
+// Ergebnis. Bei der Warteschlange folgt es aus dem Heap (R-13.123/h; Durchlauf, dann pop); bei Menge und Map sagt die
+// Regel die Werte nicht zu, sie sind aus einem Lauf festgehalten.
+using cres.collections.PriorityQueue;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+
+// 0 < 1 < 2 < 0 nach dem Rest bei der Division durch 3: keine Ordnung
+class Ring {
+    import Comparable<Ring>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Ring o) { return k == o.k; }
+
+    i32 compareTo(Ring o) {
+        i64 d = (o.k - k + 300) % 3;
+        return d == 0 ? 0 : (d == 1 ? -1 : 1);
+    }
+}
+
+// immer kleiner, auch als es selbst
+class Less {
+    import Comparable<Less>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Less o) { return k == o.k; }
+    i32 compareTo(Less o) { return -1; }
+}
+
+class Demo {
+public:
+    static string set() {
+        SortedSet<Ring> s = new SortedSet<Ring>();
+        for (i64 k = 0; k < 7; k++) {
+            s.add(new Ring(k));
+        }
+        return s.seq().map((Ring x) => x.k.toString()).join(" ");
+    }
+
+    static string map() {
+        SortedMap<Less, i64> m = new SortedMap<Less, i64>();
+        for (i64 k = 0; k < 5; k++) {
+            m.put(new Less(k), k);
+        }
+        string found = m.contains(new Less(2)) ? "ja" : "nein";
+        return m.seq().unpack().map((Less x, i64 v) => v.toString()).join(" ") + " " + found;
+    }
+}
+
+i32 main(string[] args) {
+    PriorityQueue<Ring> q = new PriorityQueue<Ring>();
+    for (i64 k = 0; k < 7; k++) {
+        q.push(new Ring(k));
+    }
+    string line = q.seq().map((Ring x) => x.k.toString()).join(" ") + " |";
+    while (!q.isEmpty()) {
+        line += $" {q.pop().k}";
+    }
+    print(line);
+
+    PriorityQueue<Less> p = new PriorityQueue<Less>();
+    for (i64 k = 0; k < 5; k++) {
+        p.push(new Less(k));
+    }
+    line = p.seq().map((Less x) => x.k.toString()).join(" ") + " |";
+    while (!p.isEmpty()) {
+        line += $" {p.pop().k}";
+    }
+    print(line);
+
+    string set = Demo::set();
+    string map = Demo::map();
+    print($"{set} {set == Demo::set()}");
+    print($"{map} {map == Demo::map()}");
+    return 0;
+}

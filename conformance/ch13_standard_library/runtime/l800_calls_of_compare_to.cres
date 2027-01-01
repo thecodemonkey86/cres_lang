@@ -1,0 +1,85 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120, R-13.121, R-13.123
+// Aussage: R-13.120/u
+// Erwartet: Ausgabe "put\nput 40?20 40?20 40?20\nput 40?60\nput 60?20 40?20 20?20 20?20\ntrue true\ncontains, get 70?10 40?10 20?10 10?10 10?10 70?35 40?35 20?35 30?35 40?35\n30 40\nfloor, higher 70?35 40?35 20?35 30?35 40?35 70?35 40?35 20?35 30?35 40?35\nremove 70?10 40?10 20?10 10?10 10?10\nadd 40?20 40?20 40?20 40?60 60?20 40?20 20?20 20?20\npush 2?4 3?2 1?4 1?2\npop 3?2 2?4\npop 4?3"; Exit-Code 0
+// Empfänger?Argument je Aufruf von compareTo. Zugesagt ist nur, dass die Folge überall dieselbe ist (F-87): Bei den
+// sortierten Sammlungen ist sie aus einem Lauf festgehalten, bei der Warteschlange folgt sie aus dem Heap (R-13.123/h).
+using cres.collections.PriorityQueue;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.Vectors;
+
+class Trace {
+public:
+    string text = "";
+}
+
+class Num {
+    import Comparable<Num>;
+public:
+    i64 k;
+    shared Trace trace;
+
+    constructor(i64 k, shared Trace trace) {
+        this.k = k;
+        this.trace = trace;
+    }
+
+    bool equals(Num o) { return k == o.k; }
+
+    i32 compareTo(Num o) {
+        shared Trace t = trace;
+        t.text += $" {k}?{o.k}";
+        return Vectors::compare(k, o.k);
+    }
+}
+
+class Demo {
+public:
+    static void show(string name, shared Trace trace) {
+        print(name + trace.text);
+        trace.text = "";
+    }
+}
+
+i32 main(string[] args) {
+    shared Trace trace = new Trace();
+    Num key = new Num(35, trace);
+    Num low = new Num(10, trace);
+
+    SortedMap<Num, i64> m = new SortedMap<Num, i64>();
+    for (i64 k : [40, 20, 60]) {
+        m.put(new Num(k, trace), k);
+        Demo::show("put", trace);
+    }
+    m.put(new Num(20, trace), 21);
+    Demo::show("put", trace);
+    m.put(new Num(10, trace), 10);
+    m.put(new Num(30, trace), 30);
+    m.put(new Num(50, trace), 50);
+    m.put(new Num(70, trace), 70);
+    trace.text = "";
+    print($"{m.contains(low)} {m.get(key) == null}");
+    Demo::show("contains, get", trace);
+    print($"{m.floor(key)?.value ?? 0} {m.higher(key)?.value ?? 0}");
+    Demo::show("floor, higher", trace);
+    discard m.remove(low);
+    Demo::show("remove", trace);
+
+    SortedSet<Num> s = new SortedSet<Num>();
+    for (i64 k : [40, 20, 60, 20]) {
+        s.add(new Num(k, trace));
+    }
+    Demo::show("add", trace);
+
+    PriorityQueue<Num> q = new PriorityQueue<Num>();
+    for (i64 k : [4, 2, 3, 1]) {
+        q.push(new Num(k, trace));
+    }
+    Demo::show("push", trace);
+    discard q.pop();
+    Demo::show("pop", trace);
+    discard q.pop();
+    Demo::show("pop", trace);
+    return 0;
+}

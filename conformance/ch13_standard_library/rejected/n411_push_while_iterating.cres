@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.10, R-13.123
+// Aussage: R-13.123/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Während der Schleife ist die Warteschlange geliehen (R-13.10) und lässt sich nicht verändern.
+using cres.collections.PriorityQueue;
+
+i32 main(string[] args) {
+    PriorityQueue<i64> q = new PriorityQueue<i64>();
+    q.push(1);
+    for (i64 x : q) {
+        q.push(x);    // FEHLER
+    }
+    return 0;
+}

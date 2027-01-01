@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118
+// Aussage: R-13.118/m
+// Erwartet: Ausgabe "s3 -b3 -a3 -b1 -b2 -a1 -a2"; Exit-Code 0
+// Elemente mit zwei eigenen Teilen: Nach `take(1)` hinter `reversed` gehen die übrigen in der Reihenfolge ihrer Ankunft,
+// erst alle hinteren Teile, dann alle vorderen.
+
+class Trace {
+public:
+    string text = "";
+    void flush() mut { print(text.trim()); text = ""; }
+}
+
+class Noisy {
+    shared Trace trace;
+public:
+    string tag;
+    i64 n;
+    constructor(string tag, i64 n, shared Trace trace) { this.tag = tag; this.n = n; this.trace = trace; }
+    destructor() { trace.text += $"-{tag}{n} "; }
+}
+
+i32 main(string[] args) {
+    i64[] three = [1, 2, 3];
+    shared Trace t = new Trace();
+    three.seq().map((i64 x) => new Noisy("a", x, t)).zip(three.seq().map((i64 x) => new Noisy("b", x, t))).reversed()
+        .take(1).forEach((Noisy a, Noisy b) => { t.text += $"s{a.n} "; });
+    t.flush();
+    return 0;
+}

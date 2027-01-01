@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100
+// Aussage: R-13.100/k, R-13.100/n
+// Erwartet: Ausgabe "9 0 8\n1 0\n0.6000000000000001 0\n9223372036854775807"; Exit-Code 0
+// Von links addiert ist 1e16 - 1e16 + 1 gleich 1, von rechts 0, denn -1e16 + 1 rundet auf -1e16; bei 1 + 1e16 - 1e16
+// ist es umgekehrt. 0.1 + 0.2 + 0.3 ist von links 0.6000000000000001, von rechts 0.6.
+
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    i64[] v = [1, -2, 10];
+    i64[] none = [];
+    print(Vectors::sumInt(v).toString() + " " + Vectors::sumInt(none).toString() + " "
+          + Vectors::sumInt(v[1..3]).toString());
+    f64[] a = [1.0e16, -1.0e16, 1.0];
+    f64[] b = [1.0, 1.0e16, -1.0e16];
+    print(Vectors::sumFloat(a).toString() + " " + Vectors::sumFloat(b).toString());
+    f64[] c = [0.1, 0.2, 0.3];
+    f64[] empty = [];
+    print(Vectors::sumFloat(c).toString() + " " + Vectors::sumFloat(empty).toString());
+    i64[] edge = [i64::MAX - 1, 1];
+    print(Vectors::sumInt(edge).toString());
+    return 0;
+}

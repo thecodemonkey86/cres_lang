@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-8.23
+// Aussage: R-13.10/a, R-13.10/d
+// Erwartet: Ausgabe "a 1\nb 2\nx 7 true\ny 8 false"; Exit-Code 0
+// Auch mit mehreren Namen im Kopf läuft die Schleife über eine eigene Klasse: über Elemente vom Typ
+// Entry<K, V> mit zwei Namen, über Tupel mit einem Namen je Element; ein Teil darf var sein.
+using cres.collections.Entry;
+
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+i32 main(string[] args) {
+    Items<Entry<string, i64>> entries = new Items<Entry<string, i64>>([
+        new Entry<string, i64>("a", 1), new Entry<string, i64>("b", 2)]);
+    for ((string k, i64 v) : entries) { print(k + " " + v.toString()); }
+    (string, i64, bool)[] values = [("x", 7, true), ("y", 8, false)];
+    Items<(string, i64, bool)> rows = new Items<(string, i64, bool)>(values);
+    for ((string s, var n, bool b) : rows) { print(s + " " + n.toString() + " " + b.toString()); }
+    return 0;
+}

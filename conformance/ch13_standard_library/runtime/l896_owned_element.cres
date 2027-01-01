@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113
+// Aussage: R-13.113/b
+// Erwartet: Ausgabe "pass 1\nfree 1\npass 2\nfree 2\nafter\ne3\nfree 3\nafter\ne5\nfree 5\nstop\n1\nkept\nshared 8\nfree 8\nend\nfree 7"; Exit-Code 0
+// Nach map gehört das Element der Schleifenvariable für einen Durchlauf: freigegeben wird es auch nach
+// break und einer Exception, außer der Rumpf verschiebt es oder übernimmt es als shared.
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (Box b : v.seq().map((i64 x) => new Box(x))) { print($"pass {b.n}"); }
+    print("after");
+    for (Box b : Seq::range(3, 5).map((i64 x) => new Box(x))) {
+        print($"e{b.n}");
+        break;
+    }
+    print("after");
+    try {
+        for (Box b : Seq::range(5, 7).map((i64 x) => new Box(x))) {
+            print($"e{b.n}");
+            if (b.n == 5) { throw new Exception("stop"); }
+        }
+    } catch (Exception e) {
+        print(e.message);
+    }
+
+    Box[] all = [];
+    for (Box b : Seq::range(7, 8).map((i64 x) => new Box(x))) { all.push(b); }
+    print($"{all.length}");
+    print("kept");
+    for (shared Box b : Seq::range(8, 9).map((i64 x) => new Box(x))) {
+        shared Box other = b;
+        print($"shared {other.n}");
+    }
+    print("end");
+    return 0;
+}

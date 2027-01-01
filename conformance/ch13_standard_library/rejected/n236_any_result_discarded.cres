@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.9
+// Aussage: R-13.9/u
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// any ist nodiscard: Auch discard verwirft das Ergebnis nicht. Ein benutztes Ergebnis ist die Zeile davor.
+class Items {
+    import Iterable<i64, i64>;
+    i64[] items = [1, 2];
+public:
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+}
+
+i32 main(string[] args) {
+    Items items = new Items();
+    print(items.any((i64 x) => x == 2).toString());
+    discard items.any((i64 x) => x == 2);  // FEHLER
+    return 0;
+}

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.113, R-8.23
+// Aussage: R-13.113/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Eine Kette leiht ihre Elemente nur lesend.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (mut i64 x : mut v.seq()) {  // FEHLER
+        print($"{x}");
+    }
+    return 0;
+}

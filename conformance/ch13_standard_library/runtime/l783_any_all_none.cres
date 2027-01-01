@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.39
+// Aussage: R-13.39/a, R-13.39/b, R-13.39/c, R-13.39/d
+// Erwartet: Ausgabe "any true: 2 4 5\nany false: 2 4 5 6\nall false: 2 4 5\nall true: 2 4 5 6\nnone false: 2 4 5\nnone true: 2 4 5 6\nfünf: 2 4 5\nfalse true true\nfalse true true"; Exit-Code 0
+// Hinter dem Doppelpunkt stehen die geprüften Elemente: any und none enden beim ersten true, all beim ersten false.
+// Eine Ausnahme des Prädikats beendet die Prüfung. Ein leerer Slice ergibt false, true, true.
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    i64[] v = [2, 4, 5, 6];
+    string seen = "";
+    bool r = Vectors::any(v, (i64 x) => { seen += $"{x} "; return x % 2 == 1; });
+    print($"any {r}: {seen.trim()}");
+    seen = "";
+    r = Vectors::any(v, (i64 x) => { seen += $"{x} "; return x > 9; });
+    print($"any {r}: {seen.trim()}");
+
+    seen = "";
+    r = Vectors::all(v, (i64 x) => { seen += $"{x} "; return x % 2 == 0; });
+    print($"all {r}: {seen.trim()}");
+    seen = "";
+    r = Vectors::all(v, (i64 x) => { seen += $"{x} "; return x > 0; });
+    print($"all {r}: {seen.trim()}");
+
+    seen = "";
+    r = Vectors::none(v, (i64 x) => { seen += $"{x} "; return x % 2 == 1; });
+    print($"none {r}: {seen.trim()}");
+    seen = "";
+    r = Vectors::none(v, (i64 x) => { seen += $"{x} "; return x > 9; });
+    print($"none {r}: {seen.trim()}");
+
+    seen = "";
+    try {
+        r = Vectors::any(v, (i64 x) => {
+            seen += $"{x} ";
+            if (x == 5) {
+                throw new ArgumentException("fünf");
+            }
+            return false;
+        });
+        print($"ohne Ausnahme {r}");
+    } catch (ArgumentException ex) {
+        print($"{ex.message}: {seen.trim()}");
+    }
+
+    Slice<i64> e = v[1..1];
+    for (i64 i = 0; i < 2; i++) {
+        bool answer = i == 0;
+        bool some = Vectors::any(e, (i64 x) => answer);
+        bool every = Vectors::all(e, (i64 x) => answer);
+        bool no = Vectors::none(e, (i64 x) => answer);
+        print($"{some} {every} {no}");
+    }
+    return 0;
+}

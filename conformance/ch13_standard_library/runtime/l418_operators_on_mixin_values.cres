@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-7.22
+// Aussage: R-13.7/m
+// Erwartet: Ausgabe "Card\nCard\nCard\nCard\ntrue true false false\nJoker\nJoker\nJoker\nJoker\nfalse false true true\nCard\nCard\nCard\nCard\nfalse false true true\ntrue true false false\nfalse true false true"; Exit-Code 0
+// Der linke Operand hat den Typ eines eigenen Mixins, das Comparable importiert, oder den Typ Comparable
+// selbst. Jeder der vier Operatoren ruft einmal compareTo der tatsächlichen Klasse auf.
+mixin Ranked {
+    import Comparable<Ranked>;
+    i64 rank();
+}
+
+class Card {
+    import Ranked;
+    i64 value;
+public:
+    constructor(i64 n) { value = n; }
+    i64 rank() { return value; }
+    bool equals(Ranked other) { return rank() == other.rank(); }
+    i32 compareTo(Ranked other) {
+        print("Card");
+        return rank() < other.rank() ? -1 : (rank() > other.rank() ? 1 : 0);
+    }
+}
+
+class Joker {
+    import Ranked;
+public:
+    i64 rank() { return 99; }
+    bool equals(Ranked other) { return other.rank() == 99; }
+    i32 compareTo(Ranked other) {
+        print("Joker");
+        return 1;
+    }
+}
+
+class Check {
+public:
+    static string ranked(Ranked a, Ranked b) { return $"{a < b} {a <= b} {a > b} {a >= b}"; }
+    static string direct(Comparable<Ranked> a, Ranked b) { return $"{a < b} {a <= b} {a > b} {a >= b}"; }
+    static string numbers(Comparable<i64> a, i64 b) { return $"{a < b} {a <= b} {a > b} {a >= b}"; }
+    static string texts(Comparable<string> a, string b) { return $"{a < b} {a <= b} {a > b} {a >= b}"; }
+}
+
+i32 main(string[] args) {
+    Card five = new Card(5);
+    Card seven = new Card(7);
+    Joker joker = new Joker();
+    print(Check::ranked(five, seven));
+    print(Check::ranked(joker, seven));
+    print(Check::direct(seven, five));
+    i64 n = 5;
+    print(Check::numbers(n, 7));
+    print(Check::texts("a", "a"));
+    return 0;
+}

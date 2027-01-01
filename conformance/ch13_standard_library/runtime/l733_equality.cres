@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18
+// Aussage: R-13.18/l, R-13.18/t
+// Erwartet: Ausgabe "true true false true\nfalse false false true\ntrue false true\n2 true true\ntrue false 1"; Exit-Code 0
+// Gleich sind Mengen mit denselben Elementen, gleich in welcher Reihenfolge sie hineinkamen. NaN ist als Element sich
+// selbst gleich. Weil Set Equatable erfüllt, findet contains eine Menge in einem Vektor.
+
+using cres.collections.Set;
+using cres.collections.Sets;
+
+class Sets64 {
+public:
+    static Set<i64> of(own i64[] items) { return Sets::from(items); }
+    static string text(Set<i64> s) {
+        string r = "";
+        for (i64 x : s) { r += x.toString() + " "; }
+        return r + "end";
+    }
+}
+
+i32 main(string[] args) {
+    Set<i64> a = Sets64::of([1, 2, 3]);
+    Set<i64> b = Sets64::of([3, 1, 2]);
+    Set<i64> less = Sets64::of([1, 2]);
+    Set<i64> other = Sets64::of([1, 2, 4]);
+    print($"{a == b} {b == a} {a != b} {a.equals(b)}");
+    print($"{a == less} {less == a} {a == other} {a != other}");
+    Set<i64> none = new Set<i64>();
+    Set<i64> empty = new Set<i64>();
+    print($"{none == empty} {none == a} {a == a}");
+
+    Set<f64> x = new Set<f64>();
+    x.add(f64::NAN);
+    x.add(f64::NAN);
+    x.add(0.0);
+    x.add(-0.0);
+    Set<f64> y = new Set<f64>();
+    y.add(-0.0);
+    y.add(f64::NAN);
+    print($"{x.length()} {x == y} {x.contains(f64::NAN)}");
+
+    Set<i64>[] all = [less, a];
+    print($"{all.contains(b)} {all.contains(other)} {all.indexOf(b) ?? -1}");
+    return 0;
+}

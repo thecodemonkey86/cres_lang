@@ -22,7 +22,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 | Art | Auslöser | Modus | Name in der Meldung (V-9.1) |
 |---|---|---|---|
-| Index | Index oder Bereich außerhalb der Grenzen (Arrays, Vektoren, Slices, Strings) | beide | `IndexError` |
+| Index | Index oder Bereich außerhalb der Grenzen (Arrays, Vektoren, Slices, Strings), ein fehlender Schlüssel bei `at` (R-13.17, R-13.120) | beide | `IndexError` |
 | Überlauf | Ganzzahlüberlauf, Schiebeweite außerhalb des Bereichs | nur Debug (Release: Wraparound bzw. modulo) | `OverflowError` |
 | Division | Ganzzahldivision oder ganzzahliges `%` durch 0 (R-4.15) | beide | `DivisionError` |
 | Umwandlung | `cast` außerhalb des Zielbereichs, NaN zu Ganzzahl | nur Debug (Release: Abschneiden bzw. Sättigung) | `CastError` |

@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.119, R-13.118, R-5.26
+// Aussage: R-13.119/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Hinter `filter` bräuchte `chunked` eine eigene Ablage und damit eine Kopie des Elements; direkt nach `seq()` sind die
+// Stücke Slices der Quelle.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2), new Item(3)];
+    i64 a = items.seq().chunked(2).count();
+    i64 b = items.seq().filter((Item i) => i.n > 1).chunked(2).count();      // FEHLER
+    print($"{a} {b}");
+    return 0;
+}

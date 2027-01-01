@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Nur das kleine x ist ein Teil einer Formatangabe.
+
+i32 main(string[] args) {
+    i32 n = 42;
+    print($"{n:X}");    // FEHLER
+    return 0;
+}

@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.29, R-7.30, R-13.105
+// Aussage: R-13.105/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// V trägt Copyable weder aus der Klasse noch aus einer where-Klausel; dass main nur i64 einsetzt, zählt nicht.
+
+using cres.collections.Map;
+
+class Index<K : Hashable & Equatable<K>, V> {
+public:
+    Map<K, V> entries = new Map<K, V>();
+    i64 count() {
+        return this.entries.values().length;  // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Index<string, i64> x = new Index<string, i64>();
+    print(x.count().toString());
+    return 0;
+}

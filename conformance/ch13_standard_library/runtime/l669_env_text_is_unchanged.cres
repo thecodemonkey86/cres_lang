@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.107
+// Aussage: R-13.107/a, R-13.107/b
+// Erwartet: Ausgabe "8 8\n3 3\nfalse true 0\n2"; Exit-Code 0
+// Jeder Wert und jeder Name kommt aus get und aus vars() so zurück, wie er gesetzt wurde: Leerraum an den Enden, =,
+// Zeilenumbruch, Zeichen außerhalb der BMP und e mit U+0301, das zwei Zeichen bleibt. Der leere Wert ist ein Wert.
+
+using cres.collections.Map;
+using cres.env.Env;
+
+i32 main(string[] args) {
+    string[] values = ["grün", "\u{1F600}", "  vorn und hinten  ", "a=b", "=", "eins\nzwei\tdrei",
+                       "\"x\" %PATH% $PATH", "e\u{0301}"];
+    i64 read = 0;
+    i64 listed = 0;
+    for (string value : values) {
+        Env::set("CRES_PROBE", value);
+        if ((Env::get("CRES_PROBE") ?? "fehlt") == value) {
+            read++;
+        }
+        Map<string, string> all = Env::vars();
+        if ((all.get("CRES_PROBE") ?? "fehlt") == value) {
+            listed++;
+        }
+    }
+    print(read.toString() + " " + listed.toString());
+    string[] names = ["CRES PROBE", "CRES_GRÜN", "CRES_\u{1F600}"];
+    read = 0;
+    listed = 0;
+    for (string name : names) {
+        Env::set(name, name);
+        if ((Env::get(name) ?? "fehlt") == name) {
+            read++;
+        }
+        Map<string, string> all = Env::vars();
+        if ((all.get(name) ?? "fehlt") == name) {
+            listed++;
+        }
+        Env::unset(name);
+    }
+    print(read.toString() + " " + listed.toString());
+    Env::set("CRES_PROBE", "");
+    string empty = Env::get("CRES_PROBE") ?? "fehlt";
+    print((Env::get("CRES_PROBE") == null).toString() + " " + Env::vars().contains("CRES_PROBE").toString() + " "
+          + empty.length.toString());
+    Env::set("CRES_PROBE", "e\u{0301}");
+    print((Env::get("CRES_PROBE") ?? "").length.toString());
+    return 0;
+}

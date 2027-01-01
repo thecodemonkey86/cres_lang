@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-6.20
+// Aussage: R-13.17/d, R-13.17/e, R-13.17/g, R-13.17/i
+// Erwartet: Ausgabe "5\nval 5\nreplaced\nremoved 0\n2\nval 2\n12\ntrue true false"; Exit-Code 0
+// get leiht den Wert, at leiht ihn veränderbar, put gibt den ersetzten Wert frei, und remove gibt den Wert her.
+// Ist der Wert selbst null, unterscheidet erst contains ihn von einem fehlenden Schlüssel.
+
+using cres.collections.Map;
+
+class Val {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"val {n}"); }
+}
+
+class Change {
+public:
+    static void inc(mut i64 n) { n += 1; }
+}
+
+i32 main(string[] args) {
+    Map<string, Val> m = new Map<string, Val>();
+    m.put("a", new Val(1));
+    {
+        ref mut Val v = mut m.at("a");
+        v.n = 5;
+    }
+    {
+        ref Val? v = m.get("a");
+        if (v != null) { print($"{v.n}"); }
+    }
+    m.put("a", new Val(2));
+    print("replaced");
+    {
+        Val? out = m.remove("a");
+        print($"removed {m.length()}");
+        if (out != null) { print($"{out.n}"); }
+    }
+
+    Map<string, i64> counts = new Map<string, i64>();
+    counts.put("x", 1);
+    Change::inc(mut counts.at("x"));
+    {
+        ref mut i64 n = mut counts.at("x");
+        n += 10;
+    }
+    print($"{counts.at("x")}");
+
+    Map<string, i64?> maybe = new Map<string, i64?>();
+    maybe.put("n", null);
+    print($"{maybe.get("n") == null} {maybe.contains("n")} {maybe.contains("m")}");
+    return 0;
+}

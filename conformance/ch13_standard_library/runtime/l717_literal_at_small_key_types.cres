@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-7.17
+// Aussage: R-13.17/af
+// Erwartet: Ausgabe "five zero\nfive zero\nfive zero\nfive zero\nfive zero\nfive zero\n6"; Exit-Code 0
+// Mit dem Literal ist bei i8 bis i32 und ui8 bis ui32 der Schlüssel gemeint: 5 ist kein gültiger Cursor, und an der
+// Stelle 0 steht der Schlüssel 5. Das Ergebnis ist der Wert und kein Entry, auch als Ziel einer Zuweisung.
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<i8, string> a = new Map<i8, string>();
+    a.put(5, "five");
+    a.put(0, "zero");
+    string a0 = a.at(0);
+    print(a.at(5) + " " + a0);
+    Map<i16, string> b = new Map<i16, string>();
+    b.put(5, "five");
+    b.put(0, "zero");
+    string b0 = b.at(0);
+    print(b.at(5) + " " + b0);
+    Map<i32, string> c = new Map<i32, string>();
+    c.put(5, "five");
+    c.put(0, "zero");
+    string c0 = c.at(0);
+    print(c.at(5) + " " + c0);
+    Map<ui8, string> d = new Map<ui8, string>();
+    d.put(5, "five");
+    d.put(0, "zero");
+    string d0 = d.at(0);
+    print(d.at(5) + " " + d0);
+    Map<ui16, string> e = new Map<ui16, string>();
+    e.put(5, "five");
+    e.put(0, "zero");
+    string e0 = e.at(0);
+    print(e.at(5) + " " + e0);
+    Map<ui32, string> f = new Map<ui32, string>();
+    f.put(5, "five");
+    f.put(0, "zero");
+    string f0 = f.at(0);
+    print(f.at(5) + " " + f0);
+    Map<i8, i64[]> g = new Map<i8, i64[]>();
+    g.put(5, [1]);
+    g.at(5).push(6);
+    print($"{g.at(5)[1]}");
+    return 0;
+}

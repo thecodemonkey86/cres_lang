@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.6, R-4.42
+// Aussage: R-13.6/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Funktionswert erfüllt Equatable nicht.
+class Same<T : Equatable<T>> {
+public:
+    bool ready = true;
+}
+
+i32 main(string[] args) {
+    var s = new Same<Func<i64, i64>>();  // FEHLER
+    return 0;
+}

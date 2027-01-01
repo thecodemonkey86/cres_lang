@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-9.11
+// Aussage: R-13.112/b, R-13.112/d, R-13.112/o, R-13.112/t
+// Erwartet: Ausgabe "~\n~\ncaught any\n~\n~\ncaught partition\n~\ncaught fold\n~\n~\n~\ncaught toSortedSet"; Exit-Code 0
+// Wirft ein Lambda oder `compareTo` in einer Endoperation, verlässt die Ausnahme die Kette, und jeder eigene Wert wird vorher
+// genau einmal freigegeben (`~`): das laufende Element, die schon abgelegten und der Akkumulator.
+
+class Noisy {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~"); }
+}
+
+class Key {
+    import Comparable<Key>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~"); }
+    bool equals(Key other) { return n == other.n; }
+    i32 compareTo(Key other) {
+        if (n == 3 || other.n == 3) { throw new Exception("toSortedSet"); }
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+}
+
+class Show {
+public:
+    static bool even(i64 n, string text) {
+        if (n == 2) { throw new Exception(text); }
+        return false;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    try {
+        bool hit = v.seq().map((i64 x) => new Noisy(x)).any((Noisy a) => Show::even(a.n, "any"));
+        print($"{hit}");
+    } catch (Exception e) { print($"caught {e.message}"); }
+    try {
+        (Noisy[] a, Noisy[] b) = v.seq().map((i64 x) => new Noisy(x)).partition((Noisy c) => Show::even(c.n, "partition"));
+        print($"{a.length} {b.length}");
+    } catch (Exception e) { print($"caught {e.message}"); }
+    try {
+        Noisy[] empty = [];
+        Noisy[] all = v.seq().fold(empty, (own Noisy[] a, i64 x) => {
+            if (x == 2) { throw new Exception("fold"); }
+            a.push(new Noisy(x));
+            return a;
+        });
+        print(all.length.toString());
+    } catch (Exception e) { print($"caught {e.message}"); }
+    try {
+        var keys = v.seq().map((i64 x) => new Key(x)).toSortedSet();
+        print(keys.length().toString());
+    } catch (Exception e) { print($"caught {e.message}"); }
+    return 0;
+}

@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.33
+// Aussage: R-13.17/n, R-13.17/u
+// Erwartet: Ausgabe "val 99\nkey 99\nput hash: 1=1 2=2\nval 98\nkey 98\nput equals: 1=1 2=2\nkey 99\nremove hash: 1=1 2=2\nkey 98\nremove equals: 1=1 2=2\nkey 98\ncontains equals: 1=1 2=2\nkey 99\ngetOrPut hash: 1=1 2=2\nkey 3\ngetOrPut factory: 1=1 2=2\n2\nval 2\nkey 2\nval 1\nkey 1"; Exit-Code 0
+// Werfen hash, equals oder die Factory, bleibt die Map, wie sie war. Übergebene Werte enden, bevor der catch-Block
+// läuft, bei put der Wert vor dem Schlüssel.
+
+using cres.collections.Map;
+
+class Key {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<Key>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() {
+        if (n == 99) { throw new Exception("hash"); }
+        return 0;
+    }
+    bool equals(Key o) {
+        if (n == 98 || o.n == 98) { throw new Exception("equals"); }
+        return n == o.n;
+    }
+    destructor() { print($"key {n}"); }
+}
+
+class Val {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"val {n}"); }
+}
+
+class Show {
+public:
+    static void map(string title, Map<Key, Val> m) {
+        string s = title + ":";
+        for ((Key k, Val v) : m) { s += $" {k.n}={v.n}"; }
+        print(s);
+    }
+}
+
+i32 main(string[] args) {
+    Map<Key, Val> m = new Map<Key, Val>();
+    m.put(new Key(1), new Val(1));
+    m.put(new Key(2), new Val(2));
+    try { m.put(new Key(99), new Val(99)); } catch (Exception e) { Show::map("put " + e.message, m); }
+    try { m.put(new Key(98), new Val(98)); } catch (Exception e) { Show::map("put " + e.message, m); }
+    try { discard m.remove(new Key(99)); } catch (Exception e) { Show::map("remove " + e.message, m); }
+    try { discard m.remove(new Key(98)); } catch (Exception e) { Show::map("remove " + e.message, m); }
+    try { print($"{m.contains(new Key(98))}"); } catch (Exception e) { Show::map("contains " + e.message, m); }
+    try { discard m.getOrPut(new Key(99), () => new Val(99)); } catch (Exception e) { Show::map("getOrPut " + e.message, m); }
+    bool broken = true;
+    try {
+        discard m.getOrPut(new Key(3), () => {
+            if (broken) { throw new Exception("factory"); }
+            return new Val(3);
+        });
+    } catch (Exception e) {
+        Show::map("getOrPut " + e.message, m);
+    }
+    print($"{m.length()}");
+    return 0;
+}

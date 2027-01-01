@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Aussage: R-13.110/o
+// Erwartet: Ausgabe "1"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Die Quelle liegt in einem geteilten Objekt: Es ist bis zum Ende der Kette lesend gesperrt, und eine
+// mut-Methode über den zweiten Verweis ist ein Programmfehler.
+
+class Store {
+public:
+    i64[] items = [1, 2];
+    void grow() mut { items.push(9); }
+}
+
+i32 main(string[] args) {
+    shared Store a = new Store();
+    shared Store b = a;
+    for (i64 x : a.items.seq().map((i64 y) => y)) {
+        print($"{x}");
+        b.grow();
+    }
+    print("never");
+    return 0;
+}

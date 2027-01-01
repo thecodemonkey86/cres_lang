@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.31, R-13.42
+// Aussage: R-13.42/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Quelle ist Slice<shared T>; ein Box[] besitzt seine Elemente, und das Ergebnis könnte sie nicht teilen.
+using cres.iter.Iter;
+
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    shared Box[] r = Iter::filter(v, (shared Box b) => true);    // FEHLER
+    return 0;
+}

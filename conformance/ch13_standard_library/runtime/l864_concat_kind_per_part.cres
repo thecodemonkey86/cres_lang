@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.113, R-13.116
+// Aussage: R-13.111/ad
+// Erwartet: Ausgabe "8\n5\nfree 5\n2\n2\nend\nfree 3\nfree 4\nfree 0\nfree 1\nfree 8"; Exit-Code 0
+// Teil 1 ist auf beiden Seiten von concat ein eigener Wert und lässt sich verschieben. Teil 2 ist es nur rechts:
+// Er ist ein Borrow, und der eigene Wert 5 endet mit seinem Durchlauf. toVector kopiert den Teil i64.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(8)];
+    Item[] all = [];
+    for ((Item a, Item b) : Seq::range(0, 1).map((i64 x) => new Item(x)).zip(items)
+            .concat(Seq::range(1, 2).map((i64 x) => new Item(x)).zip(Seq::range(5, 6).map((i64 x) => new Item(x))))) {
+        all.push(a);
+        print($"{b.n}");
+    }
+    print($"{all.length}");
+    i64[] v = [7];
+    (Item, i64)[] t = Seq::range(3, 4).map((i64 x) => new Item(x)).zip(v)
+        .concat(Seq::range(4, 5).map((i64 x) => new Item(x)).zip(Seq::range(0, 9)))
+        .toVector();
+    print($"{t.length}");
+    print("end");
+    return 0;
+}

@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.17
+// Aussage: R-13.112/r
+// Erwartet: Ausgabe "b=3\na=2\nkb1\nvb1\nka1\nva1\nkb2\nvb2\nb=b2\na=a1\n2\n0"; Exit-Code 0
+// `toMap()` an zwei Teilen und `toMap(key, value)` an einem, ohne `using`: `key` läuft je Element vor `value`, ein
+// späteres Paar ersetzt den Wert, und der Schlüssel behält den Platz seines ersten Auftretens. Alle NaN sind ein
+// Schlüssel, ebenso `0.0` und `-0.0`.
+
+class Show {
+public:
+    static string key(string s) { print($"k{s}"); return s.substring(0, 1); }
+    static string value(string s) { print($"v{s}"); return s; }
+}
+
+i32 main(string[] args) {
+    string[] w = ["b", "a", "b"];
+    i64[] n = [1, 2, 3];
+    var m = w.seq().zip(n.seq()).toMap();
+    for ((string k, i64 x) : m) { print($"{k}={x}"); }
+
+    string[] texts = ["b1", "a1", "b2"];
+    var t = texts.seq().toMap((string s) => Show::key(s), (string s) => Show::value(s));
+    for ((string k, string x) : t) { print($"{k}={x}"); }
+
+    f64[] z = [f64::NAN, f64::NAN, 0.0, -0.0];
+    print(z.seq().toMap((f64 x) => x, (f64 x) => 1).length().toString());
+    string[] none = [];
+    print(none.seq().toMap((string s) => s, (string s) => 1).length().toString());
+    return 0;
+}

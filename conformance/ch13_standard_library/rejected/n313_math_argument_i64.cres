@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.6, R-13.28
+// Aussage: R-13.28/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// i64 wandelt sich nach R-4.6 in keinen anderen Zahltyp um, auch nicht in f64.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    i64 n = 9;
+    f64 root = Math::sqrt(n);   // FEHLER
+    print(root.toString());
+    return 0;
+}

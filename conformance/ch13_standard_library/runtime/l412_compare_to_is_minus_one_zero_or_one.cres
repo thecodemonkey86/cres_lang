@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-4.50
+// Aussage: R-13.7/n
+// Erwartet: Ausgabe "i8 -1 1 0\ni16 -1 1 0\ni32 -1 1 0\ni64 -1 1 0\nui8 -1 1 0\nui16 -1 1 0\nui32 -1 1 0\nui64 -1 1 0\nf32 -1 1 0\nf64 -1 1 0\nNaN -1 1 0\nchar -1 1 0\nbyte -1 1 0\nstring -1 1 0\nAnfang -1 1 0\nTupel -1 1 0\nzweites -1 1 0\nMixin -1 1 0"; Exit-Code 0
+// compareTo eines eingebauten Typs liefert genau -1, 0 oder 1 und keinen Abstand, auch zwischen den
+// Grenzen des Typs, bei Texten verschiedener Länge und bei Tupeln. Eine Klasse darf jede Zahl liefern.
+class Check {
+public:
+    static string three<T : Comparable<T>>(T low, T high) {
+        return $"{low.compareTo(high)} {high.compareTo(low)} {low.compareTo(low)}";
+    }
+}
+
+i32 main(string[] args) {
+    print("i8 " + Check::three(i8::MIN, i8::MAX));
+    print("i16 " + Check::three(i16::MIN, i16::MAX));
+    print("i32 " + Check::three(i32::MIN, i32::MAX));
+    print("i64 " + Check::three(i64::MIN, i64::MAX));
+    print("ui8 " + Check::three(ui8::MIN, ui8::MAX));
+    print("ui16 " + Check::three(ui16::MIN, ui16::MAX));
+    print("ui32 " + Check::three(ui32::MIN, ui32::MAX));
+    print("ui64 " + Check::three(ui64::MIN, ui64::MAX));
+    print("f32 " + Check::three(f32::MIN, f32::MAX));
+    print("f64 " + Check::three(f64::NEGATIVE_INFINITY, f64::INFINITY));
+    print("NaN " + Check::three(f64::INFINITY, f64::NAN));
+    print("char " + Check::three('\0', '\u{10FFFF}'));
+    ui8 first = 0;
+    ui8 last = 255;
+    print("byte " + Check::three(cast<byte>(first), cast<byte>(last)));
+    print("string " + Check::three("A", "zebra"));
+    print("Anfang " + Check::three("", "abcdef"));
+    (i64, string) t = (i64::MIN, "z");
+    (i64, string) u = (i64::MAX, "a");
+    print("Tupel " + Check::three(t, u));
+    (i64, char) v = (1, 'a');
+    (i64, char) w = (1, 'z');
+    print("zweites " + Check::three(v, w));
+    i64 n = 10;
+    Comparable<i64> c = n;
+    print($"Mixin {c.compareTo(1000)} {c.compareTo(-1000)} {c.compareTo(10)}");
+    return 0;
+}

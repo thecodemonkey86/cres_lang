@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100, R-13.7
+// Aussage: R-13.100/j
+// Erwartet: Ausgabe "2 1\n1 0\n0 0\n0 0\n0 0\n1 2"; Exit-Code 0
+// NaN ist größer als INFINITY: maxIndex nennt das erste NaN, minIndex nur dann eines, wenn es nichts anderes gibt.
+// -0.0 und 0.0 sind gleich, also gilt die kleinste Stelle. Die letzte Zeile rechnet mit f32.
+
+using cres.collections.Vectors;
+
+class Show {
+public:
+    static void both(Slice<f64> v) {
+        print($"{Vectors::minIndex(v) ?? -1} {Vectors::maxIndex(v) ?? -1}");
+    }
+}
+
+i32 main(string[] args) {
+    f64[] v = [f64::INFINITY, f64::NAN, 1.0, f64::NAN, 2.0];
+    Show::both(v);
+    Show::both(v[3..5]);
+    Show::both([f64::NAN, f64::NAN]);
+    Show::both([0.0, -0.0]);
+    Show::both([-0.0, 0.0]);
+    f32[] w = [f32::INFINITY, f32::NEGATIVE_INFINITY, f32::NAN];
+    print($"{Vectors::minIndex(w) ?? -1} {Vectors::maxIndex(w) ?? -1}");
+    return 0;
+}

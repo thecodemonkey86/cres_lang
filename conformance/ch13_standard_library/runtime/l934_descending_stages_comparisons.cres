@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.16
+// Aussage: R-13.118/e
+// Erwartet: Ausgabe "4-5 2-1 4-1 4-2 1-3 2-3 4-3 s5 s4 s3 s2 s1\n4-5 2-1 4-1 4-2 1-3 2-3 4-3 s5 s4 s3 s2 s1"; Exit-Code 0
+// `sortedDescending` und `sortedByDescending` auf 3 1 2 5 4. Welche Paare sie vergleichen, ist nicht zugesagt (R-12.5), es ist aber in allen Laufzeiten und
+// beiden Modi gleich.
+
+using cres.collections.Vectors;
+
+class Trace {
+public:
+    string text = "";
+    void flush() mut { print(text.trim()); text = ""; }
+}
+
+class Num {
+    import Comparable<Num>;
+    shared Trace trace;
+public:
+    i64 n;
+    constructor(i64 n, shared Trace trace) { this.n = n; this.trace = trace; }
+    bool equals(Num other) { return n == other.n; }
+    i32 compareTo(Num other) {
+        shared Trace t = trace;
+        t.text += $"{n}-{other.n} ";
+        return Vectors::compare(n, other.n);
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2, 5, 4];
+    shared Trace t = new Trace();
+    v.seq().map((i64 x) => new Num(x, t)).sortedDescending().forEach((Num x) => { t.text += $"s{x.n} "; });
+    t.flush();
+    v.seq().sortedByDescending((i64 x) => new Num(x, t)).forEach((i64 x) => { t.text += $"s{x} "; });
+    t.flush();
+    return 0;
+}

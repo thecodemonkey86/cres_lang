@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-13.8
+// Aussage: R-13.8/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Zahlliteral zählt bei der Umwandlung als i32; Equatable<i64> passt dazu nicht.
+i32 main(string[] args) {
+    Equatable<i64> e = 1;  // FEHLER
+    return 0;
+}

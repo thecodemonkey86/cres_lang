@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-13.106
+// Aussage: R-13.16/y
+// Erwartet: Ausgabe "-1 2 2 4\nfalse -1 true 1\n-1 1 1\n-1 2 2\n-1 2\n-1 1"; Exit-Code 0
+// NaN ist auch für lastIndexOf keinem Element gleich, -0.0 und 0.0 sind es. Zeile 2 zeigt contains und indexOf am selben
+// Vektor, danach kommen ein Bereich, ein festes Array, f32 und ein Tupel mit einer Gleitkommazahl.
+
+class Find {
+public:
+    static i64 last(Slice<f64> v, f64 x) { return v.lastIndexOf(x) ?? -1; }
+}
+
+i32 main(string[] args) {
+    f64[] v = [f64::NAN, 0.0, -0.0, f64::NAN, 1.0];
+    print($"{v.lastIndexOf(f64::NAN) ?? -1} {v.lastIndexOf(0.0) ?? -1} {v.lastIndexOf(-0.0) ?? -1} {v.lastIndexOf(1.0) ?? -1}");
+    print($"{v.contains(f64::NAN)} {v.indexOf(f64::NAN) ?? -1} {v.contains(-0.0)} {v.indexOf(-0.0) ?? -1}");
+    print($"{Find::last(v[0..2], f64::NAN)} {Find::last(v[0..2], -0.0)} {Find::last(v[1..3], 0.0)}");
+    f64[3] a = [f64::NAN, -0.0, 0.0];
+    print($"{a.lastIndexOf(f64::NAN) ?? -1} {a.lastIndexOf(0.0) ?? -1} {a.lastIndexOf(-0.0) ?? -1}");
+    f32[] small = [f32::NAN, -0.0, 0.0];
+    f32 zero = -0.0;
+    print($"{small.lastIndexOf(f32::NAN) ?? -1} {small.lastIndexOf(zero) ?? -1}");
+    (f64, i64)[] pairs = [(f64::NAN, 1), (0.0, 2)];
+    print($"{pairs.lastIndexOf((f64::NAN, 1)) ?? -1} {pairs.lastIndexOf((-0.0, 2)) ?? -1}");
+    return 0;
+}

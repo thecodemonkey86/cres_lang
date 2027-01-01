@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.116, R-13.113, R-8.23
+// Aussage: R-13.116/o
+// Erwartet: Ausgabe "2b 3c\nx1 y2\n3+9 4+16\n1a 2b 3c\n0:1a 1:2b 2:3c\n6"; Exit-Code 0
+// Hat das Element einen Teil vom Tupeltyp oder `Entry`, nennt `for` dessen Elemente: geliehen, aus einer `Map` und als
+// eigenes Tupel nach `map`; mit einem Namen bleibt das Tupel ganz. Mit `enumerate` davor sind es zwei Teile, und der
+// zweite Name ist das ganze Tupel.
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    (i64, string)[] t = [(1, "a"), (2, "b"), (3, "c")];
+    string line = "";
+    for ((i64 n, string s) : t.seq().skip(1)) { line += $"{n}{s} "; }
+    print(line.trim());
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("x", 1);
+    m.put("y", 2);
+    line = "";
+    for ((string k, i64 n) : m.seq()) { line += $"{k}{n} "; }
+    print(line.trim());
+    i64[] v = [3, 4];
+    line = "";
+    for ((i64 a, i64 b) : v.seq().map((i64 x) => (x, x * x))) { line += $"{a}+{b} "; }
+    print(line.trim());
+    line = "";
+    for ((i64, string) p : t.seq()) { line += $"{p.0}{p.1} "; }
+    print(line.trim());
+    line = "";
+    for ((i64 i, (i64, string) p) : t.seq().enumerate()) { line += $"{i}:{p.0}{p.1} "; }
+    print(line.trim());
+    (i64, i64, i64)[] three = [(1, 2, 3)];
+    for ((i64 a, i64 b, i64 c) : three.seq()) { print($"{a + b + c}"); }
+    return 0;
+}

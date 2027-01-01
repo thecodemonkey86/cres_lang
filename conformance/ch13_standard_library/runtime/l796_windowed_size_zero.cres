@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.61
+// Aussage: R-13.61/f
+// Erwartet: Ausgabe "vorher"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Ein size unter 1 ist ein Programmfehler.
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    print("vorher");
+    shared i64[][] c = Iter::windowed(v, 0, 1);
+    print(c.length.toString());
+    return 0;
+}

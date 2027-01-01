@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115, R-8.29
+// Aussage: R-13.115/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile (Syntaxfehler: a ? b : c steht in einem Platzhalter in Klammern)
+// Das erste einzelne : außerhalb von Klammern beginnt die Formatangabe, davor steht also nur flag ? 1.
+
+i32 main(string[] args) {
+    bool flag = true;
+    print($"{flag ? 1 : 2}");    // FEHLER
+    return 0;
+}

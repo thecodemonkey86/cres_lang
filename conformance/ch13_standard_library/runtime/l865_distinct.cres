@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/n, R-13.111/p
+// Erwartet: Ausgabe "3,1,2\nb,a\n\nk3\ne3\nk1\nk2\ne2\nk5\nk4\n7,8\n05,16\ne1\nkey\nhash\nend"; Exit-Code 0
+// Das erste von gleichen Elementen bleibt. key läuft je Element einmal; das Element selbst braucht weder
+// hash noch eine Kopie (Box). Eine Ausnahme in key oder hash beendet die Kette.
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    nodiscard bool equals(Key other) { return n == other.n; }
+    nodiscard i64 hash() {
+        if (n == 2) { throw new Exception("hash"); }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 3, 2, 1];
+    string[] s = ["b", "a", "b"];
+    i64[] none = [];
+    print(v.seq().distinct().map((i64 x) => $"{x}").join(","));
+    print(s.seq().distinct().join(","));
+    print(none.seq().distinct().map((i64 x) => $"{x}").join(","));
+
+    i64[] w = [3, 1, 2, 5, 4];
+    w.seq().distinctBy((i64 x) => { print($"k{x}"); return x % 2; }).forEach((i64 x) => print($"e{x}"));
+
+    Box[] boxes = [new Box(7), new Box(8), new Box(7)];
+    print(boxes.seq().distinctBy((Box b) => b.n).map((Box b) => $"{b.n}").join(","));
+    i64[] u = [5, 6, 7];
+    print(u.seq().enumerate().distinctBy((i64 i, i64 x) => i % 2).map((i64 i, i64 x) => $"{i}{x}").join(","));
+
+    try {
+        v.seq().distinctBy((i64 x) => { if (x == 1) { throw new Exception("key"); } return x; })
+            .map((i64 x) => 1).forEach((i32 x) => print($"e{x}"));
+    } catch (Exception e) {
+        print(e.message);
+    }
+    try {
+        w[2..].seq().distinctBy((i64 x) => new Key(x)).forEach((i64 x) => print($"e{x}"));
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print("end");
+    return 0;
+}

@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-5.23
+// Aussage: R-13.119/l
+// Erwartet: Ausgabe "3 true\n1 true\nnull\n4"; Exit-Code 0
+// Direkt hinter `seq()` sind die Stücke Slices der Quelle. Geht sie von `this` aus, darf eine Methode mit Ergebnis `ref T?`
+// ein Element eines Stücks zurückgeben: Es ist das Objekt der Quelle (`same`), auch nach dem Ende der Kette.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Shelf {
+public:
+    Item[] items;
+    i64[] numbers;
+    constructor() {
+        this.items = [new Item(1), new Item(2), new Item(3)];
+        this.numbers = [4, 5];
+    }
+
+    // das erste Element des ersten Stücks, das mit einem Wert ab low beginnt
+    ref Item? head(i64 low) {
+        for (Slice<Item> s : items.seq().chunked(2)) {
+            if (s[0].n >= low) { return s[0]; }
+        }
+        return null;
+    }
+
+    ref i64? number() {
+        for (Slice<i64> s : numbers.seq().windowed(2)) { return s[0]; }
+        return null;
+    }
+}
+
+class Show {
+public:
+    static void head(Shelf shelf, i64 low) {
+        ref Item? i = shelf.head(low);
+        if (i == null) {
+            print("null");
+        } else {
+            bool eq = same(i, shelf.items[i.n - 1]);
+            print($"{i.n} {eq}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Shelf shelf = new Shelf();
+    Show::head(shelf, 2);
+    Show::head(shelf, 0);
+    Show::head(shelf, 9);
+    print($"{shelf.number() ?? 0}");
+    return 0;
+}

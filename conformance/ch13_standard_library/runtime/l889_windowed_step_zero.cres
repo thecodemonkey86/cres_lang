@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.119
+// Aussage: R-13.111/y
+// Erwartet: Ausgabe "size\nstep"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// size ist gültig, step unter 1 ist ein Programmfehler gleich nach seiner Auswertung.
+
+class Help {
+public:
+    static i64 val(string name, i64 n) {
+        print(name);
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    i64 n = v.seq().windowed(Help::val("size", 2), Help::val("step", 0)).take(Help::val("take", 1)).count();
+    print($"never {n}");
+    return 0;
+}

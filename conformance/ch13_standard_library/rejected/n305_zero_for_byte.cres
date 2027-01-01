@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/m, R-13.115/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// byte ist kein Zahltyp (R-4.5, R-13.11).
+
+i32 main(string[] args) {
+    byte b = "a".byteAt(0);
+    print($"{b:05}");    // FEHLER
+    return 0;
+}

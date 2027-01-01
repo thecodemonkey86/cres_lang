@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104
+// Aussage: R-13.104/m
+// Erwartet: Ausgabe "[a d bb ee ccc]\n[ccc a bb d ee]\n[]"; Exit-Code 0
+// Sortiert wird nach der Länge; a vor d und bb vor ee wie in der Quelle, weil das Sortieren stabil ist.
+// Die Quelle behält ihre Reihenfolge.
+
+using cres.iter.Iter;
+
+class Show {
+public:
+    static string words(Slice<shared string> v) {
+        string r = "";
+        for (string x : v) {
+            r = r == "" ? x : r + " " + x;
+        }
+        return "[" + r + "]";
+    }
+    static string numbers(Slice<shared i64> v) {
+        string r = "";
+        for (i64 x : v) {
+            r = r == "" ? x.toString() : r + " " + x.toString();
+        }
+        return "[" + r + "]";
+    }
+}
+
+i32 main(string[] args) {
+    string[] words = ["ccc", "a", "bb", "d", "ee"];
+    string[] none = [];
+    print(Show::words(Iter::sortedBy(words, (string a, string b) => cast<i32>(a.length - b.length))));
+    print(Show::words(words));
+    print(Show::words(Iter::sortedBy(none, (string a, string b) => cast<i32>(a.length - b.length))));
+    return 0;
+}

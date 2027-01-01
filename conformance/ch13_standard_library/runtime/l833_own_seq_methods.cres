@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109
+// Aussage: R-13.109/f, R-13.109/g
+// Erwartet: Ausgabe "2\n15\n2\n2\n6\n5\n6\n10\n4\n16"; Exit-Code 0
+// Eine eigene, geerbte oder durch eine Schranke bekannte Methode seq() und ein Feld seq mit einem
+// Funktionstyp machen x.seq() zu einem gewöhnlichen Aufruf; eine Methode seq(n) nicht. Es zählt der statische Typ.
+
+mixin HasSeq {
+    i64[] seq();
+}
+
+class Own {
+    import HasSeq;
+    import Iterable<i64, i64>;
+    i64[] v = [1, 2, 3];
+public:
+    i64[] seq() { return [7, 8]; }
+    i64[] seqFrom(i64 k) { return [k, k, k, k]; }
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= v.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+}
+
+class Sub : Own {
+}
+
+class WithField {
+    import Iterable<i64, i64>;
+    i64[] v = [1, 2, 3];
+public:
+    Func<i64[]> seq = own () => [7, 8, 9, 10, 11];
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= v.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+}
+
+class WithParameter {
+    import Iterable<i64, i64>;
+    i64[] v = [1, 2, 3];
+public:
+    i64 seq(i64 n) { return n * 2; }
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= v.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+}
+
+class Help {
+public:
+    static void show(i64 n) { print($"{n}"); }
+    static i64 size<T : HasSeq>(T x) { return x.seq().length; }
+    static i64 total<T : Iterable<i64, i64>>(T x) { return x.seq().sum(); }
+}
+
+i32 main(string[] args) {
+    Own o = new Own();
+    Sub s = new Sub();
+    WithField f = new WithField();
+    WithParameter p = new WithParameter();
+    Help::show(o.seq().length);          // der Vektor [7, 8]
+    Help::show(o.seq().seq().sum());     // Aufruf, dann eine Kette über sein Ergebnis
+    Help::show(s.seq().length);          // geerbt
+    Help::show(Help::size(o));           // aus der Schranke
+    Help::show(Help::total(o));          // die Schranke kennt kein seq(): Kette über 1, 2, 3
+    Help::show(f.seq().length);          // Feld
+    Help::show(p.seq().sum());           // seq(n) zählt nicht: Kette
+    Help::show(p.seq(5));
+    Help::show(o.seqFrom(4).length);
+    Help::show(o.seqFrom(4).seq().sum());
+    return 0;
+}

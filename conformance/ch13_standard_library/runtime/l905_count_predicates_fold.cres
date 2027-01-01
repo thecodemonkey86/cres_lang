@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Aussage: R-13.112/a, R-13.112/b, R-13.112/c, R-13.112/d
+// Erwartet: Ausgabe "3\n0\ntrue false true\nfalse true false\nfalse true true\nf3\nf1\nf2\n10312\n10\n<312\n6,2,4"; Exit-Code 0
+// `count`, `any`, `all`, `none`, `forEach` und `fold` über drei, und über keine Elemente: leer sind `all` und `none` wahr,
+// `any` ist falsch, `forEach` ruft nichts, und `fold` liefert den Startwert, auch einen verschobenen Vektor.
+
+class Show {
+public:
+    static void flags(bool a, bool b, bool c) { print($"{a} {b} {c}"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    i64[] e = [];
+    print(v.seq().count().toString());
+    print(e.seq().count().toString());
+    Show::flags(v.seq().any((i64 x) => x > 2), v.seq().all((i64 x) => x > 1), v.seq().none((i64 x) => x > 3));
+    Show::flags(v.seq().any((i64 x) => x > 3), v.seq().all((i64 x) => x > 0), v.seq().none((i64 x) => x > 2));
+    Show::flags(e.seq().any((i64 x) => true), e.seq().all((i64 x) => false), e.seq().none((i64 x) => true));
+    e.seq().forEach((i64 x) => print("never"));
+    v.seq().forEach((i64 x) => print($"f{x}"));
+    i64 start = 10;
+    print(v.seq().fold(start, (own i64 a, i64 x) => a * 10 + x).toString());
+    print(e.seq().fold(start, (own i64 a, i64 x) => a * 10 + x).toString());
+    string open = "<";
+    print(v.seq().fold(open, (own string a, i64 x) => a + x.toString()));
+    i64[] empty = [];
+    i64[] doubled = v.seq().fold(empty, (own i64[] a, i64 x) => { a.push(x * 2); return a; });
+    print(doubled.seq().map((i64 x) => x.toString()).join(","));
+    return 0;
+}

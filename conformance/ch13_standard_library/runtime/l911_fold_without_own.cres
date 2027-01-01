@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.111, R-10.14
+// Aussage: R-13.112/e
+// Erwartet: Ausgabe "16\n<12\nfrei 0\nfrei 1\nErgebnis 3\nfrei 3\nfrei 0\nfrei 1\nErgebnis 3\nfrei 3\nfrei 9\n9"; Exit-Code 0
+// Ohne `own` leiht der erste Parameter den Akkumulator lesend; nach dem Aufruf ersetzt ihn das Ergebnis, und der alte Wert
+// endet. Mit `own` ist die Ausgabe dieselbe. Ohne Element kommt der Startwert zurück, auch ein Objekt.
+
+class Acc {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"frei {n}"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 start = 13;
+    print(v.seq().fold(start, (i64 a, i64 x) => a + x).toString());
+    string open = "<";
+    print(v.seq().fold(open, (string a, i64 x) => a + x.toString()));
+    {
+        Acc r = v.seq().fold(new Acc(0), (Acc a, i64 x) => new Acc(a.n + x));
+        print($"Ergebnis {r.n}");
+    }
+    {
+        Acc r = v.seq().fold(new Acc(0), (own Acc a, i64 x) => new Acc(a.n + x));
+        print($"Ergebnis {r.n}");
+    }
+    i64[] none = [];
+    i64 n = 0;
+    {
+        Acc r = none.seq().fold(new Acc(9), (Acc a, i64 x) => new Acc(a.n + x));
+        n = r.n;
+    }
+    print($"{n}");
+    return 0;
+}

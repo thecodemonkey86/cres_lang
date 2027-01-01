@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.14
+// Aussage: R-13.16/c
+// Erwartet: Ausgabe "bye 1\nbye 2\nbye 3"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Scheitert der Destruktor eines Elements, gibt clear die übrigen noch frei (R-9.14), danach endet das Programm.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() {
+        print($"bye {n}");
+        if (n == 2) { fail("two"); }
+    }
+}
+
+i32 main(string[] args) {
+    Item[] v = [new Item(1), new Item(2), new Item(3)];
+    v.clear();
+    print("not reached");
+    return 0;
+}

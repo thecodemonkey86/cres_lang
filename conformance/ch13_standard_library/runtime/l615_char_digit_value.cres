@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/l
+// Erwartet: Ausgabe "7 0 9\nnull null null\nnull null null null"; Exit-Code 0
+// Eine Ziffer gilt nur, wenn ihr Wert kleiner als die Basis ist. -, Leerzeichen, _ und NUL sind zu keiner Basis Ziffern.
+
+class Show {
+public:
+    static string digit(char c, i32 radix) {
+        i32? d = c.digitValue(radix);
+        return d == null ? "null" : d.toString();
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::digit('7', 10) + " " + Show::digit('0', 2) + " " + Show::digit('9', 36));
+    print(Show::digit('2', 2) + " " + Show::digit('8', 8) + " " + Show::digit('9', 9));
+    print(Show::digit('-', 36) + " " + Show::digit(' ', 36) + " " + Show::digit('_', 36) + " " + Show::digit('\0', 36));
+    return 0;
+}

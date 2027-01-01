@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/q
+// Erwartet: Ausgabe "1"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Ein negativer Exponent ist immer ein FailError, auch wenn das mathematische Ergebnis ganz wäre.
+
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print(Math::powInt(1, 0).toString());
+    print(Math::powInt(1, -1).toString());
+    return 0;
+}

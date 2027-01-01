@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, V-1
+// Aussage: R-13.16/a
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// push verlangt ein freies Objekt: Die Schleife über b.items sperrt es, auch gegen den zweiten Halter.
+
+class Box {
+public:
+    i64[] items = [1, 2];
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    shared Box other = b;
+    print("before");
+    for (i64 x : b.items) { other.items.push(x); }
+    print("not reached");
+    return 0;
+}

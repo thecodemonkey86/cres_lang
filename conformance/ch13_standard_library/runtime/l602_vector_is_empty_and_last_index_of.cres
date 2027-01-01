@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.99
+// Aussage: R-13.99/a, R-13.99/b
+// Erwartet: Ausgabe "true null\nfalse\n2 3 null\n2\n1 null\n1 2\ntrue true"; Exit-Code 0
+// Key vergleicht nur id, das tag zählt nicht; bei shared Key wird ebenso das Objekt verglichen (R-4.42, R-13.16).
+// Nach dem letzten pop ist der Vektor wieder leer.
+
+class Show {
+public:
+    static string pos(i64? p) {
+        return p == null ? "null" : p.toString();
+    }
+}
+
+class Key {
+    import Equatable<Key>;
+public:
+    i64 id;
+    string tag;
+    constructor(i64 id, string tag) {
+        this.id = id;
+        this.tag = tag;
+    }
+    bool equals(Key other) { return this.id == other.id; }
+}
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [];
+    print(v.isEmpty().toString() + " " + Show::pos(v.lastIndexOf(1)));
+    v.push(3);
+    print(v.isEmpty().toString());
+    i64[] w = [3, 1, 3, 2];
+    print(Show::pos(w.lastIndexOf(3)) + " " + Show::pos(w.lastIndexOf(2)) + " " + Show::pos(w.lastIndexOf(9)));
+    string[] s = ["a", "b", "a"];
+    print(Show::pos(s.lastIndexOf("a")));
+    Key[] k = [new Key(1, "x"), new Key(1, "y"), new Key(2, "z")];
+    print(Show::pos(k.lastIndexOf(new Key(1, "q"))) + " " + Show::pos(k.lastIndexOf(new Key(3, "x"))));
+    shared Key one = new Key(1, "x");
+    shared Key[] h = [one, new Key(1, "y"), new Key(2, "z")];
+    print(Show::pos(h.lastIndexOf(one)) + " " + Show::pos(h.lastIndexOf(new Key(2, "q"))));
+    discard v.pop();
+    // isEmpty() verlangt nichts vom Elementtyp
+    Item[] items = [];
+    print(v.isEmpty().toString() + " " + items.isEmpty().toString());
+    return 0;
+}

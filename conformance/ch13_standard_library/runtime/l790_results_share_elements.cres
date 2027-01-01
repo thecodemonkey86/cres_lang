@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.42
+// Aussage: R-13.42/a, R-13.42/c
+// Erwartet: Ausgabe "true true\n10\n3 4\n1\nfrei 3\nnach dem Block\nfrei 10\nfrei 2"; Exit-Code 0
+// Das Ergebnis hält Verweise auf dieselben Objekte: Eine Änderung ist auf beiden Seiten sichtbar, und die zwei
+// genommenen Objekte überleben die Quelle. Es ist ein neuer Vektor, auch wenn take alle Elemente nimmt, und
+// bleibt, wie es ist, wenn die Quelle sich danach ändert.
+using cres.iter.Iter;
+
+class P {
+public:
+    i64 n;
+
+    constructor(i64 n) { this.n = n; }
+
+    destructor() { print($"frei {n}"); }
+}
+
+i32 main(string[] args) {
+    shared P[] kept = [];
+    {
+        shared P[] v = [new P(1), new P(2), new P(3)];
+        kept = Iter::take(v, 2);
+        print($"{same(kept[0], v[0])} {same(kept[1], v[1])}");
+        v[0].n = 10;
+        print(kept[0].n.toString());
+
+        shared P[] all = Iter::take(v, 3);
+        all.push(kept[0]);
+        print($"{v.length} {all.length}");
+
+        // die Quelle ändert sich nach dem Aufruf
+        shared P[] w = [kept[0]];
+        shared P[] copyOfW = Iter::filter(w, (shared P p) => true);
+        w.clear();
+        print(copyOfW.length.toString());
+    }
+    print("nach dem Block");
+    return 0;
+}

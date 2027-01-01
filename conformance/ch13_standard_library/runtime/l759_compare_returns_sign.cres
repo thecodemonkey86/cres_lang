@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26, R-13.7, R-4.50
+// Aussage: R-13.26/n
+// Erwartet: Ausgabe "-1 1 0\n-1 1\n1 -1\n-1 1 0\n-1 1 0\n1 -1 0\n-1 1 0\n-1 1\n500"; Exit-Code 0
+// Bei Typen, die Comparable von selbst erfüllen, ist das Ergebnis genau -1, 0 oder 1, auch wenn die Werte weit
+// auseinander liegen (i64::MIN und i64::MAX, 'a' und 'z'). Eine Klasse behält das Ergebnis ihres compareTo (500).
+using cres.collections.Vectors;
+
+class Far {
+    import Comparable<Far>;
+public:
+    i64 n;
+
+    constructor(i64 n) { this.n = n; }
+
+    bool equals(Far o) { return n == o.n; }
+    i32 compareTo(Far o) { return cast<i32>(n - o.n); }
+}
+
+class Demo {
+public:
+    static i32 cmp<T : Comparable<T>>(T a, T b) { return Vectors::compare(a, b); }
+}
+
+i32 main(string[] args) {
+    i64 low = i64::MIN;
+    i64 high = i64::MAX;
+    print($"{Demo::cmp(low, high)} {Demo::cmp(high, low)} {Demo::cmp(low, low)}");
+    ui8 small = 3;
+    ui8 big = 250;
+    print($"{Demo::cmp(small, big)} {Demo::cmp(big, small)}");
+    byte x = cast<byte>(big);
+    byte y = cast<byte>(small);
+    print($"{Demo::cmp(x, y)} {Demo::cmp(y, x)}");
+    print($"{Demo::cmp('a', 'z')} {Demo::cmp('z', 'a')} {Demo::cmp('q', 'q')}");
+    print($"{Demo::cmp("a", "abcd")} {Demo::cmp("z", "abcd")} {Demo::cmp("ab", "ab")}");
+    f64 nan = f64::NAN;
+    f64 huge = 1.0e300;
+    print($"{Demo::cmp(nan, huge)} {Demo::cmp(huge, nan)} {Demo::cmp(nan, nan)}");
+    (i64, string) s = (1, "a");
+    (i64, string) t = (1, "k");
+    print($"{Demo::cmp(s, t)} {Demo::cmp(t, s)} {Demo::cmp(s, s)}");
+    f32 wide = 9.0e30;
+    f32 zero = 0.0;
+    print($"{Demo::cmp(zero, wide)} {Demo::cmp(wide, zero)}");
+    print($"{Demo::cmp(new Far(700), new Far(200))}");
+    return 0;
+}

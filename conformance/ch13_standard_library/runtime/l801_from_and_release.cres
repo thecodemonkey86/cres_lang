@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120
+// Aussage: R-13.120/p, R-13.120/q, R-13.120/r
+// Erwartet: Ausgabe "1a 2c 3d\n0\nfrei W4\nfrei S4\nfrei W5\nfrei S5\ngeleert 0\n9 9 1\nfrei W6\nfrei S6\nBlockende\nfrei W7\nfrei S7\nfrei W8\nfrei S8\nEnde\nfrei W9\nfrei S9"; Exit-Code 0
+// from setzt die Paare der Reihe nach wie put ein: Das spätere Paar mit dem Schlüssel 2 ersetzt den Wert. clear und
+// das Ende der Map geben in der Reihenfolge der Schlüssel frei, je Eintrag den Wert vor dem Schlüssel; ein mit
+// popFirst entnommener Eintrag gehört der Variable.
+using cres.collections.Entry;
+using cres.collections.SortedMap;
+using cres.collections.SortedMaps;
+
+class Key {
+    import Comparable<Key>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Key o) { return k == o.k; }
+
+    i32 compareTo(Key o) {
+        if (k < o.k) {
+            return -1;
+        }
+        if (k > o.k) {
+            return 1;
+        }
+        return 0;
+    }
+
+    destructor() { print($"frei S{k}"); }
+}
+
+class Val {
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    destructor() { print($"frei W{k}"); }
+}
+
+i32 main(string[] args) {
+    (i64, string)[] pairs = [(3, "d"), (2, "b"), (1, "a"), (2, "c")];
+    SortedMap<i64, string> m = SortedMaps::from(pairs);
+    string line = "";
+    for ((i64 k, string v) : m) {
+        line += $"{k}{v} ";
+    }
+    print(line.trim());
+    (i64, string)[] noPairs = [];
+    SortedMap<i64, string> none = SortedMaps::from(noPairs);
+    print(none.length().toString());
+
+    (Key, Val)[] first = [(new Key(5), new Val(5)), (new Key(4), new Val(4))];
+    SortedMap<Key, Val> c = SortedMaps::from(first);
+    c.clear();
+    print($"geleert {c.length()}");
+    // nach clear weiter benutzbar; der einzige Eintrag ist der erste und der letzte
+    c.put(new Key(9), new Val(9));
+    print($"{c.first()?.key.k ?? 0} {c.last()?.key.k ?? 0} {c.length()}");
+    {
+        (Key, Val)[] second = [(new Key(8), new Val(8)), (new Key(6), new Val(6)), (new Key(7), new Val(7))];
+        SortedMap<Key, Val> d = SortedMaps::from(second);
+        {
+            Entry<Key, Val>? e = d.popFirst();
+        }
+        print("Blockende");
+    }
+    print("Ende");
+    return 0;
+}

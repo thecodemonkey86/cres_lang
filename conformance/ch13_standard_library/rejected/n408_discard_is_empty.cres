@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.123
+// Aussage: R-13.123/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// isEmpty() ist nodiscard; das Ergebnis von pop() darf man dagegen verwerfen.
+using cres.collections.PriorityQueue;
+
+i32 main(string[] args) {
+    PriorityQueue<i64> q = new PriorityQueue<i64>();
+    q.push(1);
+    discard q.pop();
+    discard q.isEmpty();    // FEHLER
+    return 0;
+}

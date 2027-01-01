@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18
+// Aussage: R-13.18/s
+// Erwartet: Ausgabe "add 4\n== true 2\nintersect 1 3\nsubtract 1 3\nunite 3 5\ncontains true 1"; Exit-Code 0
+// Gezählt werden die Aufrufe von hash. Wie viele es in einer Operation sind, ist nicht zugesagt (R-12.5), es ist aber
+// in allen Laufzeiten und beiden Modi dieselbe Zahl.
+
+using cres.collections.Set;
+
+class Count {
+public:
+    i64 hashes = 0;
+    i64 take() mut {
+        i64 n = hashes;
+        hashes = 0;
+        return n;
+    }
+}
+
+class K {
+public:
+    i64 n;
+    shared Count count;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n, shared Count count) {
+        this.n = n;
+        this.count = count;
+    }
+    i64 hash() {
+        shared Count c = count;
+        c.hashes++;
+        return n;
+    }
+    bool equals(K o) { return n == o.n; }
+}
+
+i32 main(string[] args) {
+    shared Count count = new Count();
+    Set<shared K> a = new Set<shared K>();
+    Set<shared K> b = new Set<shared K>();
+    a.add(new K(1, count));
+    a.add(new K(2, count));
+    b.add(new K(2, count));
+    b.add(new K(3, count));
+    print($"add {count.take()}");
+    bool equal = a == a;
+    print($"== {equal} {count.take()}");
+    Set<shared K> both = a.intersect(b);
+    print($"intersect {both.length()} {count.take()}");
+    Set<shared K> only = a.subtract(b);
+    print($"subtract {only.length()} {count.take()}");
+    Set<shared K> all = a.unite(b);
+    print($"unite {all.length()} {count.take()}");
+    bool has = a.contains(new K(1, count));
+    print($"contains {has} {count.take()}");
+    return 0;
+}

@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.100
+// Aussage: R-13.100/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// addAll leiht v veränderbar, der Abschnitt leiht v lesend; beides zugleich geht nicht.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    v.addAll(v[0..1]);  // FEHLER
+    print(v.length.toString());
+    return 0;
+}

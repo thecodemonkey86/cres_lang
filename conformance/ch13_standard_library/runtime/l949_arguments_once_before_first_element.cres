@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-13.110
+// Aussage: R-13.119/h
+// Erwartet: Ausgabe "size\nstep\ntake\nm1\nm2\nm3\np12\nsize\n0"; Exit-Code 0
+// `size` und `step` laufen je einmal, in der Reihenfolge des Textes und vor dem ersten Element, auch bei einer leeren Kette;
+// danach werden alle Elemente gelesen, ehe das erste Fenster die Stufe verlässt.
+
+class Show {
+public:
+    static i64 arg(string name, i64 n) { print(name); return n; }
+    static i64 see(i64 x) { print($"m{x}"); return x; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    v.seq().map((i64 x) => Show::see(x)).windowed(Show::arg("size", 2), Show::arg("step", 1)).take(Show::arg("take", 1))
+        .forEach((Slice<i64> s) => print($"p{s[0]}{s[1]}"));
+    i64[] e = [];
+    print(e.seq().chunked(Show::arg("size", 1)).count().toString());
+    return 0;
+}

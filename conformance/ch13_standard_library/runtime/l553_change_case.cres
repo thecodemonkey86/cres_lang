@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.40
+// Aussage: R-13.40/d, R-13.40/h
+// Erwartet: Ausgabe "[Hello world]\n[Already]\n[Already]\n[X]\n[Äöü 1ab]\n[]\n[ABC ABC ÄÖÜ ЖУК]\n[abc abc äöü жук]\n[]\n[]\ntrue\ntrue"; Exit-Code 0
+// Alle Buchstaben hier haben eine Abbildung auf genau ein Zeichen, volle und einfache Abbildung stimmen also überein. capitalize
+// macht den Rest klein, auch in weiteren Wörtern; Zeichen ohne große oder kleine Form bleiben.
+using cres.text.Text;
+
+i32 main(string[] args) {
+    print("[" + Text::capitalize("hELLO wORLD") + "]");   // → [Hello world]
+    print("[" + Text::capitalize("already") + "]");   // → [Already]
+    print("[" + Text::capitalize("Already") + "]");   // → [Already]
+    print("[" + Text::capitalize("x") + "]");   // → [X]
+    print("[" + Text::capitalize("äÖÜ 1Ab") + "]");   // → [Äöü 1ab]
+    print("[" + Text::capitalize("") + "]");   // → []
+
+    print("[" + Text::toUpperCase("abc ABC äöü жук") + "]");   // → [ABC ABC ÄÖÜ ЖУК]
+    print("[" + Text::toLowerCase("ABC abc ÄÖÜ ЖУК") + "]");   // → [abc abc äöü жук]
+    print("[" + Text::toUpperCase("") + "]");   // → []
+    print("[" + Text::toLowerCase("") + "]");   // → []
+
+    // ohne große und kleine Form
+    string other = "1-2_\0\u6F22\u{1F600} ";
+    print((Text::toUpperCase(other) == other).toString());   // → true
+    print((Text::toLowerCase(other) == other).toString());   // → true
+    return 0;
+}

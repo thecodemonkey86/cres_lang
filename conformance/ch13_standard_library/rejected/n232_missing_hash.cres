@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.20, R-13.8
+// Aussage: R-13.8/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Hashable verlangt i64 hash(); die Klasse hat keine solche Methode.
+class Point { import Hashable; public: i32 size() { return 1; } }  // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

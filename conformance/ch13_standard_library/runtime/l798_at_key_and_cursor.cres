@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120, R-13.17
+// Aussage: R-13.120/s
+// Erwartet: Ausgabe "eins\n1=eins 5=fünf 7=sieben\na b"; Exit-Code 0
+// Mit K = i64 meint m.at(x) den Schlüssel: at(1) ist "eins". Über die Schranke SortedIterable erreicht man das at des
+// Cursors. Mit K = string wählt der Typ des Arguments: ein i64 ist ein Cursor, ein string ein Schlüssel.
+using cres.collections.Entry;
+using cres.collections.SortedMap;
+
+class Walk {
+public:
+    static string entries<S : SortedIterable<Entry<i64, string>, i64, i64>>(S s) {
+        string r = "";
+        for (i64 c = s.begin(); !s.done(c); c = s.next(c)) {
+            r += $"{s.at(c).key}={s.at(c).value} ";
+        }
+        return r.trim();
+    }
+}
+
+i32 main(string[] args) {
+    SortedMap<i64, string> m = new SortedMap<i64, string>();
+    m.put(7, "sieben");
+    m.put(1, "eins");
+    m.put(5, "fünf");
+    print(m.at(1));
+    print(Walk::entries(m));
+
+    SortedMap<string, string> t = new SortedMap<string, string>();
+    t.put("a", "b");
+    i64 c = t.begin();
+    string key = t.at(c).key;
+    string value = t.at("a");
+    print($"{key} {value}");
+    return 0;
+}

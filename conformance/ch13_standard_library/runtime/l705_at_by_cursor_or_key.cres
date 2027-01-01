@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-7.17, R-13.9
+// Aussage: R-13.17/ab, R-13.17/ad, R-13.17/ae
+// Erwartet: Ausgabe "true\na 10\nb 20\n20\nfive\nzero\nfive\nfive"; Exit-Code 0
+// Der Typ des Arguments wählt: Bei Map<string, V> nennt ein i64 den Cursor und liefert den Eintrag, auch an einer
+// veränderlichen Map. Ist K selbst i64, meint at den Schlüssel; bei ui64 tut es eine Variable oder ein cast.
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    print($"{m.done(m.begin())}");
+    m.put("a", 10);
+    m.put("b", 20);
+    i64 c = m.begin();
+    while (!m.done(c)) {
+        print($"{m.at(c).key} {m.at(c).value}");
+        c = m.next(c);
+    }
+    print($"{m.at("b")}");
+
+    Map<i64, string> byNumber = new Map<i64, string>();
+    byNumber.put(5, "five");
+    byNumber.put(0, "zero");
+    i64 k = 0;
+    print($"{byNumber.at(5)}");
+    print($"{byNumber.at(k)}");
+
+    Map<ui64, string> numbers = new Map<ui64, string>();
+    numbers.put(5, "five");
+    ui64 u = 5;
+    print($"{numbers.at(u)}");
+    print($"{numbers.at(cast<ui64>(5))}");
+    return 0;
+}

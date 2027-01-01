@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.14, R-13.42, R-4.43
+// Aussage: R-13.42/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Funktionstypen, die sich nur in shared vor einem kopierbaren Typ unterscheiden, sind nach R-13.42 verschiedene Typen;
+// ein Funktionswert mit genau dem verlangten Typ passt.
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    i64[] n = [1, 2];
+    Func<shared i64, shared i64> exact = own (shared i64 x) => x + 1;
+    shared i64[] a = Iter::map(n, exact);
+    Func<i64, i64> plain = own (i64 x) => x + 1;
+    shared i64[] b = Iter::map(n, plain);    // FEHLER
+    print($"{a.length} {b.length}");
+    return 0;
+}

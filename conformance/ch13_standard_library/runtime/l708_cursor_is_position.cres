@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.9, R-9.2
+// Aussage: R-13.17/ac
+// Erwartet: Ausgabe "0 a 1 b 2 c end\nc 3\n0 b 1 c end\nc a"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Der Cursor zählt die Einträge ab 0 in der Reihenfolge des Einfügens; nach dem Entfernen von a rückt er auf, und ein
+// neues a steht hinten. Der letzte gültige Cursor ist length() - 1, der nächste ist ein Programmfehler.
+
+using cres.collections.Map;
+
+class Show {
+public:
+    static string walk(Map<string, i64> m) {
+        string s = "";
+        for (i64 c = m.begin(); !m.done(c); c = m.next(c)) { s += $"{c} {m.at(c).key} "; }
+        return s + "end";
+    }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    m.put("b", 2);
+    m.put("c", 3);
+    print(Show::walk(m));
+    print($"{m.at(2).key} {m.at(2).value}");
+    discard m.remove("a");
+    print(Show::walk(m));
+    m.put("a", 4);
+    print($"{m.at(1).key} {m.at(2).key}");
+    print(m.at(m.length()).key);
+    return 0;
+}

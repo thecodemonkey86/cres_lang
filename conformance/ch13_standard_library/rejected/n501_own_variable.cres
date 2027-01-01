@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.23, R-13.113
+// Aussage: R-13.113/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile (Syntaxfehler: `own` ist vor der Schleifenvariable nicht erlaubt)
+// Die Grammatik kennt vor der Schleifenvariable kein own, auch nach einem map nicht.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (own Item x : v.seq().map((i64 y) => new Item(y))) {  // FEHLER
+        print($"{x.n}");
+    }
+    return 0;
+}

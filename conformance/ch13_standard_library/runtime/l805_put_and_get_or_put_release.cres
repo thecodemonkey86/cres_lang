@@ -1,0 +1,71 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120, R-13.33
+// Aussage: R-13.120/i, R-13.120/k
+// Erwartet: Ausgabe "frei Wert x\nfrei Schlüssel b\nnach put\nfrei Schlüssel d\nFabrik\nfrei Schlüssel e\ny\n1a=y 2c=z 2\nEnde\nfrei Wert y\nfrei Schlüssel a\nfrei Wert z\nfrei Schlüssel c"; Exit-Code 0
+// Ersetzt put einen Wert, endet zuerst der alte Wert, dann der neue Schlüssel; ein neuer Eintrag gibt nichts frei. Wirft
+// die Factory von getOrPut, endet der übergebene Schlüssel vor dem catch, und die Map bleibt, wie sie war. Gibt es den
+// Schlüssel, läuft die Factory nicht.
+using cres.collections.SortedMap;
+using cres.collections.Vectors;
+
+class Key {
+    import Comparable<Key>;
+public:
+    i64 k;
+    string id;
+
+    constructor(i64 k, string id) {
+        this.k = k;
+        this.id = id;
+    }
+
+    bool equals(Key o) { return k == o.k; }
+    i32 compareTo(Key o) { return Vectors::compare(k, o.k); }
+
+    destructor() { print($"frei Schlüssel {id}"); }
+}
+
+class Val {
+public:
+    string id;
+
+    constructor(string id) { this.id = id; }
+
+    destructor() { print($"frei Wert {id}"); }
+}
+
+i32 main(string[] args) {
+    SortedMap<Key, Val> m = new SortedMap<Key, Val>();
+    m.put(new Key(1, "a"), new Val("x"));
+    m.put(new Key(1, "b"), new Val("y"));
+    print("nach put");
+    m.put(new Key(2, "c"), new Val("z"));
+
+    bool broken = true;
+    try {
+        discard m.getOrPut(new Key(3, "d"), () => {
+            if (broken) {
+                throw new ArgumentException("Fabrik");
+            }
+            return new Val("w");
+        });
+        print("ohne Ausnahme");
+    } catch (ArgumentException e) {
+        print(e.message);
+    }
+    {
+        ref mut Val v = mut m.getOrPut(new Key(1, "e"), () => {
+            print("gerufen");
+            return new Val("w");
+        });
+        print(v.id);
+    }
+
+    string line = "";
+    for ((Key k, Val v) : m) {
+        line += $"{k.k}{k.id}={v.id} ";
+    }
+    print($"{line}{m.length()}");
+    print("Ende");
+    return 0;
+}

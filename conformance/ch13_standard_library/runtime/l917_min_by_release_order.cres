@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Aussage: R-13.112/l
+// Erwartet: Ausgabe "-e2 -k2 -k3 -e3 -k1\n-k1 -e1 -e2 -k2 -k3"; Exit-Code 0
+// Elemente 2, 1, 3: Unterliegt das neue Element, endet erst sein Schlüssel (`-k`), dann es selbst (`-e`); unterliegt das
+// bisher beste, erst dieses, dann sein Schlüssel. Der siegende Schlüssel endet mit der Kette.
+
+using cres.collections.Vectors;
+
+class Trace {
+public:
+    string text = "";
+}
+
+class Item {
+    shared Trace trace;
+public:
+    i64 n;
+    constructor(i64 n, shared Trace trace) { this.n = n; this.trace = trace; }
+    destructor() { trace.text += $"-e{n} "; }
+}
+
+class Key {
+    import Comparable<Key>;
+    shared Trace trace;
+public:
+    i64 n;
+    constructor(i64 n, shared Trace trace) { this.n = n; this.trace = trace; }
+    bool equals(Key other) { return n == other.n; }
+    i32 compareTo(Key other) { return Vectors::compare(n, other.n); }
+    destructor() { trace.text += $"-k{n} "; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [2, 1, 3];
+    shared Trace t = new Trace();
+    Item? least = v.seq().map((i64 x) => new Item(x, t)).minBy((Item i) => new Key(i.n, t));
+    print(t.text.trim());
+    t.text = "";
+    Item? most = v.seq().map((i64 x) => new Item(x, t)).maxBy((Item i) => new Key(i.n, t));
+    print(t.text.trim());
+    return 0;
+}

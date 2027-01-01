@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-10.7
+// Aussage: R-13.110/s
+// Erwartet: Ausgabe "21,22"; Exit-Code 0
+// Das Argument von take ändert n, bevor das erste Element gelesen wird; das Lambda davor leiht n nur für seinen
+// eigenen Aufruf (F-101 (a)) und liest danach den neuen Wert.
+
+class Help {
+public:
+    static i64 raise(mut i64 n) {
+        n += 10;
+        return 2;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    i64 n = 10;
+    print(v.seq().map((i64 x) => $"{x + n}").take(Help::raise(mut n)).join(","));
+    return 0;
+}

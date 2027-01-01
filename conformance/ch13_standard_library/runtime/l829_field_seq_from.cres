@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.125, R-13.109
+// Aussage: R-13.125/c
+// Erwartet: Ausgabe "12\n-4\n13\n8"; Exit-Code 0
+// Ein Feld seqFrom mit einem Funktionstyp mit einem Parameter macht x.seqFrom(k) zum Aufruf des Funktionswerts, auch an
+// einer Klasse mit SortedIterable, deren seek sich sonst mit einer Zeile meldete, und an einer geerbten. Liefert er einen
+// Vektor, beginnt erst dessen seq() eine Kette.
+class Plain {
+public:
+    Func<i64, i64> seqFrom = own (i64 k) => k * 3;
+}
+
+class Sorted {
+    import SortedIterable<i64, i64, i64>;
+public:
+    i64[] items = [1, 3];
+    Func<i64, i64> seqFrom = own (i64 k) => -k;
+
+    i64 begin() { return 0; }
+    bool done(i64 cursor) { return cursor >= items.length; }
+    i64 next(i64 cursor) { return cursor + 1; }
+    ref i64 at(i64 cursor) { return items[cursor]; }
+
+    i64 seek(i64 key) {
+        print("seek");
+        return 0;
+    }
+}
+
+class Child : Plain {
+public:
+    Func<i64, i64[]> other = own (i64 k) => [k, k];
+}
+
+class Lists {
+public:
+    Func<i64, i64[]> seqFrom = own (i64 k) => [k, k + 1, 0];
+}
+
+i32 main(string[] args) {
+    Plain p = new Plain();
+    print($"{p.seqFrom(4)}");
+    Sorted s = new Sorted();
+    print($"{s.seqFrom(4)}");
+    Lists l = new Lists();
+    print($"{l.seqFrom(6).seq().sum()}");
+    Child c = new Child();
+    i64 double = c.seqFrom(2) + c.other(1).length;
+    print($"{double}");
+    return 0;
+}

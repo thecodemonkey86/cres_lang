@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.29
+// Aussage: R-13.29/a, R-13.29/b, R-13.29/e
+// Erwartet: Ausgabe "5.5\n0\n10\n10\n-5\n3\n3\n10\n0\n7\nInfinity\n-Infinity\n-0\n0\n-0\n-0\n0\nNaN\nNaN"; Exit-Code 0
+// clamp mit gültigen Grenzen: kleiner als lo wird lo, größer als hi wird hi, sonst bleibt x. 0 und -0 sind gleich (R-4.17),
+// deshalb bleibt -0 über der Grenze 0, und lo = 0 mit hi = -0 ist erlaubt. Nur x darf NaN sein.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    f64 inf = f64::INFINITY;
+    f64 negInf = f64::NEGATIVE_INFINITY;
+
+    print(Math::clamp(5.5, 0.0, 10.0).toString());   // → 5.5
+    print(Math::clamp(-3.0, 0.0, 10.0).toString());   // → 0
+    print(Math::clamp(12.0, 0.0, 10.0).toString());   // → 10
+    print(Math::clamp(10.0, 0.0, 10.0).toString());   // → 10
+    print(Math::clamp(-7.0, -5.0, -1.0).toString());   // → -5
+
+    // lo == hi
+    print(Math::clamp(7.0, 3.0, 3.0).toString());   // → 3
+    print(Math::clamp(-7.0, 3.0, 3.0).toString());   // → 3
+
+    // unendlich als Wert und als Grenze
+    print(Math::clamp(inf, 0.0, 10.0).toString());   // → 10
+    print(Math::clamp(negInf, 0.0, 10.0).toString());   // → 0
+    print(Math::clamp(7.0, negInf, inf).toString());   // → 7
+    print(Math::clamp(inf, negInf, inf).toString());   // → Infinity
+    print(Math::clamp(negInf, negInf, inf).toString());   // → -Infinity
+
+    // Vorzeichen von null
+    print(Math::clamp(-0.0, 0.0, 1.0).toString());   // → -0
+    print(Math::clamp(0.0, -0.0, 1.0).toString());   // → 0
+    print(Math::clamp(-0.0, -1.0, 0.0).toString());   // → -0
+    print(Math::clamp(0.5, 0.0, -0.0).toString());   // → -0
+    print(Math::clamp(-0.5, 0.0, -0.0).toString());   // → 0
+
+    // nur x ist NaN
+    print(Math::clamp(f64::NAN, 0.0, 1.0).toString());   // → NaN
+    print(Math::clamp(f64::NAN, 2.0, 2.0).toString());   // → NaN
+    return 0;
+}

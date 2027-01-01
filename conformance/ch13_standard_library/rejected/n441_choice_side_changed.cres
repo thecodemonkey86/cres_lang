@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110
+// Aussage: R-13.110/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Bei einer Auswahl sind beide Seiten geliehen, auch die nicht gewählte.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[] w = [3];
+    bool b = true;
+    for (i64 x : (b ? v : w).seq()) {
+        w.push(x);  // FEHLER
+    }
+    return 0;
+}

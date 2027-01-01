@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.125
+// Aussage: R-13.125/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Set importiert Iterable, aber nicht SortedIterable.
+using cres.collections.Set;
+
+i32 main(string[] args) {
+    Set<i64> s = new Set<i64>();
+    print(s.seqFrom(3).count().toString());    // FEHLER
+    return 0;
+}

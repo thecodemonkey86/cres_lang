@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.118
+// Aussage: R-13.111/w
+// Erwartet: Ausgabe "key 2\ncmp 4\ncompareTo 6"; Exit-Code 0
+// Wirft key, cmp oder compareTo, sind beide schon abgelegten Box freigegeben, bevor catch läuft; der
+// Zähler steigt je Box um 1. Kein Element erreicht forEach.
+
+class Counter {
+public:
+    i64 n = 0;
+    void add() mut { n++; }
+}
+
+class Box {
+    import Comparable<Box>;
+public:
+    i64 n;
+    shared Counter freed;
+    constructor(i64 n, shared Counter freed) {
+        this.n = n;
+        this.freed = freed;
+    }
+    destructor() { freed.add(); }
+    nodiscard bool equals(Box other) { return n == other.n; }
+    nodiscard i32 compareTo(Box other) {
+        if (n > 0) { throw new Exception("compareTo"); }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    shared Counter freed = new Counter();
+    try {
+        v.seq().map((i64 x) => new Box(x, freed))
+            .sortedBy((Box b) => { if (b.n == 2) { throw new Exception("key"); } return b.n; })
+            .forEach((Box b) => print("never"));
+    } catch (Exception e) {
+        print($"{e.message} {freed.n}");
+    }
+    try {
+        v.seq().map((i64 x) => new Box(x, freed))
+            .sortedWith((Box a, Box b) => { if (a.n > 0) { throw new Exception("cmp"); } return 0; })
+            .forEach((Box b) => print("never"));
+    } catch (Exception e) {
+        print($"{e.message} {freed.n}");
+    }
+    try {
+        v.seq().map((i64 x) => new Box(x, freed)).sorted().forEach((Box b) => print("never"));
+    } catch (Exception e) {
+        print($"{e.message} {freed.n}");
+    }
+    return 0;
+}

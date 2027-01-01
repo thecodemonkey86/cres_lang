@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.8, R-7.29, R-5.26
+// Aussage: R-13.8/p
+// Erwartet: Ausgabe "7 wort true\n2 b null\n4 4"; Exit-Code 0
+// Copyable ist ohne using sichtbar. Grundtypen, string, ein Enum ohne Daten, ein Tupel aus kopierbaren
+// Teilen, i64?, shared Foo und weak Foo erfüllen es durch ihre Form; der Verweis teilt das Objekt.
+enum Color { Red, Blue }
+
+class Foo {
+public:
+    i64 n;
+    constructor(i64 start) { n = start; }
+}
+
+class Cell<T : Copyable> {
+    T[] items = [];
+public:
+    void add(own T x) mut { items.push(x); }
+    T at(i64 i) { return items[i]; }
+}
+
+i32 main(string[] args) {
+    Cell<i64> numbers = new Cell<i64>();
+    numbers.add(7);
+    Cell<string> words = new Cell<string>();
+    words.add("wort");
+    Cell<Color> colors = new Cell<Color>();
+    colors.add(Color::Blue);
+    bool blue = colors.at(0) == Color::Blue;
+    print(numbers.at(0).toString() + " " + words.at(0) + " " + blue.toString());
+    Cell<(i64, string)> pairs = new Cell<(i64, string)>();
+    pairs.add((2, "b"));
+    (i64, string) p = pairs.at(0);
+    Cell<i64?> maybe = new Cell<i64?>();
+    maybe.add(null);
+    i64? none = maybe.at(0);
+    print(p.0.toString() + " " + p.1 + " " + (none == null ? "null" : none.toString()));
+    shared Foo foo = new Foo(3);
+    Cell<shared Foo> strong = new Cell<shared Foo>();
+    strong.add(foo);
+    weak Foo link = foo;
+    Cell<weak Foo> loose = new Cell<weak Foo>();
+    loose.add(link);
+    foo.n = 4;
+    shared Foo? found = loose.at(0).lock();
+    print(strong.at(0).n.toString() + " " + (found == null ? "null" : found.n.toString()));
+    return 0;
+}

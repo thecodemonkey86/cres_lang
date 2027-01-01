@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.60
+// Aussage: R-13.60/d, R-13.60/e
+// Erwartet: Ausgabe "2 Zeichen\nStelle 1\nStelle 0\nStelle 0\nStelle 2\nStelle 0\nStelle 0\nStelle 2\n2 Zeichen\nStelle 2\nStelle 2\nStelle 0\nStelle 0\nStelle 4\nungerade\nungerade\nungerade"; Exit-Code 0
+// Jede Eingabe hat höchstens einen Fehler. Die Stelle ist der Anfang der Einheit ohne Partner, bei fromUnits in Einheiten, bei
+// decode in Bytes. Bei einer ungeraden Zahl von Bytes prüft der Test nur, dass es eine EncodingException ist.
+using cres.encoding.Utf16;
+using cres.encoding.EncodingException;
+
+class Decoding {
+public:
+    static string units(ui16[] data) {
+        try {
+            string s = Utf16::fromUnits(data);
+            return $"{s.length} Zeichen";
+        } catch (EncodingException e) {
+            return $"Stelle {e.position}";
+        }
+    }
+
+    static string bytes(ui8[] values, bool bigEndian) {
+        byte[] data = [];
+        for (ui8 u : values) {
+            data.push(cast<byte>(u));
+        }
+        try {
+            string s = Utf16::decode(data, bigEndian);
+            return $"{s.length} Zeichen";
+        } catch (EncodingException e) {
+            return data.length % 2 == 0 ? $"Stelle {e.position}" : "ungerade";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Decoding::units([0x41, 0xD83D, 0xDE00]));   // → 2 Zeichen
+    print(Decoding::units([0x41, 0xDC00]));   // → Stelle 1
+    print(Decoding::units([0xDC00, 0x41]));   // → Stelle 0
+    print(Decoding::units([0xD800]));   // → Stelle 0
+    print(Decoding::units([0x41, 0x42, 0xDBFF]));   // → Stelle 2
+    print(Decoding::units([0xD800, 0x41]));   // → Stelle 0
+    print(Decoding::units([0xD800, 0xD800, 0xDC00]));   // → Stelle 0
+    print(Decoding::units([0xD83D, 0xDE00, 0xDE00]));   // → Stelle 2
+
+    print(Decoding::bytes([0, 0x41, 0xD8, 0x3D, 0xDE, 0], true));   // → 2 Zeichen
+    print(Decoding::bytes([0, 0x41, 0xDC, 0], true));   // → Stelle 2
+    print(Decoding::bytes([0x41, 0, 0, 0xDC], false));   // → Stelle 2
+    print(Decoding::bytes([0xD8, 0], true));   // → Stelle 0
+    print(Decoding::bytes([0, 0xD8, 0x41, 0], false));   // → Stelle 0
+    print(Decoding::bytes([0, 0x41, 0, 0x42, 0xDB, 0xFF], true));   // → Stelle 4
+
+    print(Decoding::bytes([0], true));   // → ungerade
+    print(Decoding::bytes([0, 0x41, 0], true));   // → ungerade
+    print(Decoding::bytes([0x41, 0, 0x42], false));   // → ungerade
+    return 0;
+}

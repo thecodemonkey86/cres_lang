@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120, R-13.121, R-13.9
+// Aussage: R-13.120/t
+// Erwartet: Ausgabe "1 3 5\n3"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Eine SortedSet geht mit begin, next und done durch ihre Elemente, und at liefert das Element zum Cursor aus seek. Ein
+// negativer Cursor liegt außerhalb der Menge.
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+
+i32 main(string[] args) {
+    i64[] items = [5, 1, 3];
+    SortedSet<i64> s = SortedSets::from(items);
+    string line = "";
+    for (i64 c = s.begin(); !s.done(c); c = s.next(c)) {
+        line += $"{s.at(c)} ";
+    }
+    print(line.trim());
+    print($"{s.at(s.seek(2))}");
+    print($"{s.at(-1)}");
+    return 0;
+}

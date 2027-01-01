@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.4, R-13.17, R-9.2
+// Aussage: R-13.4/e
+// Erwartet: Ausgabe "1"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// at mit einem fehlenden Schlüssel einer Map heißt IndexError wie ein Index außerhalb der Grenzen.
+// Ein vorhandener Schlüssel liefert davor seinen Wert.
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    print(m.at("a").toString());
+    try {
+        print(m.at("b").toString());
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    print("nachher");
+    return 0;
+}

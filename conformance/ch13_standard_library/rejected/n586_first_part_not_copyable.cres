@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.126, R-13.112
+// Aussage: R-13.126/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch aus einem eigenen Tupel sind die Teile Borrows; `first` müsste das nicht kopierbare `Item` kopieren.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    (i64, Item)? f = v.seq().map((i64 x) => (x, new Item(x))).unpack().first();      // FEHLER
+    if (f != null) { print(f.0.toString()); }
+    return 0;
+}

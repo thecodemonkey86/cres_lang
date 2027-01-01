@@ -1,0 +1,90 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.123
+// Aussage: R-13.123/d, R-13.123/i, R-13.123/k
+// Erwartet: Ausgabe "1 2\n6 27\ntrue\n6 27\ntrue"; Exit-Code 0
+// Der Durchlauf zeigt jedes Element genau einmal, in welcher Reihenfolge, sagt der Test nicht. Dieselbe Reihenfolge
+// haben die Freigaben bei clear und am Ende der Warteschlange; der Destruktor schreibt sie in das gemeinsame Heft.
+using cres.collections.PriorityQueue;
+
+class Book {
+public:
+    string text = "";
+}
+
+class Job {
+    import Comparable<Job>;
+public:
+    i64 rank;
+    shared Book book;
+
+    constructor(i64 rank, shared Book book) {
+        this.rank = rank;
+        this.book = book;
+    }
+
+    bool equals(Job o) { return rank == o.rank; }
+
+    i32 compareTo(Job o) {
+        if (rank < o.rank) {
+            return -1;
+        }
+        if (rank > o.rank) {
+            return 1;
+        }
+        return 0;
+    }
+
+    destructor() { book.text += $"{rank} "; }
+}
+
+class Demo {
+public:
+    static void fill(mut PriorityQueue<Job> q, shared Book book) {
+        i64[] ranks = [5, 3, 8, 1, 7, 3];
+        for (i64 r : ranks) {
+            q.push(new Job(r, book));
+        }
+    }
+
+    // die Ränge in der Reihenfolge des Durchlaufs; gibt Anzahl und Summe aus
+    static string walk(PriorityQueue<Job> q) {
+        string seen = "";
+        i64 count = 0;
+        i64 sum = 0;
+        for (Job j : q) {
+            seen += $"{j.rank} ";
+            count++;
+            sum += j.rank;
+        }
+        print($"{count} {sum}");
+        return seen;
+    }
+}
+
+i32 main(string[] args) {
+    shared Book book = new Book();
+    {
+        PriorityQueue<Job> own2 = new PriorityQueue<Job>();
+        own2.push(new Job(2, book));
+        own2.push(new Job(1, book));
+        Job one = own2.pop();
+        Job two = own2.pop();
+        print($"{one.rank} {two.rank}");
+    }
+    book.text = "";
+
+    PriorityQueue<Job> q = new PriorityQueue<Job>();
+    Demo::fill(mut q, book);
+    string seen = Demo::walk(q);
+    q.clear();
+    print((book.text == seen).toString());
+    book.text = "";
+    string seenAgain = "";
+    {
+        PriorityQueue<Job> p = new PriorityQueue<Job>(true);
+        Demo::fill(mut p, book);
+        seenAgain = Demo::walk(p);
+    }
+    print((book.text == seenAgain).toString());
+    return 0;
+}

@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.51, R-13.111
+// Aussage: R-13.111/x
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Stück ist eine Slice und kein Element eines Vektors.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq().chunked(2).toVector().length;  // FEHLER
+    print($"{n}");
+    return 0;
+}

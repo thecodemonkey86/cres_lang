@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.17
+// Aussage: R-13.9/k, R-13.9/p
+// Erwartet: Ausgabe "key bb\nkey a\nkey cc\nkey bb\n2 3\n1 1\n0\nNaN 2\n1 2\nzero 2"; Exit-Code 0
+// keySelector läuft einmal je Element; die Schlüssel stehen in der Reihenfolge ihres ersten Auftretens.
+// Gleich sind sie wie in jeder Map: Alle NaN sind ein Schlüssel, ebenso -0.0 und 0.0.
+using cres.collections.Map;
+
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+i32 main(string[] args) {
+    Items<string> words = new Items<string>(["bb", "a", "cc", "bb"]);
+    Map<i64, i64> byLength = words.countBy((string s) => {
+        print("key " + s);
+        return s.length;
+    });
+    for ((i64 k, i64 n) : byLength) { print(k.toString() + " " + n.toString()); }
+    Items<string> empty = new Items<string>([]);
+    Map<string, i64> nothing = empty.countBy((string s) => s);
+    print(nothing.length().toString());
+    f64 zero = 0.0;
+    Items<f64> reals = new Items<f64>([f64::NAN, 1.0, -0.0, zero / zero, 1.0, 0.0]);
+    Map<f64, i64> counts = reals.countBy((f64 x) => x);
+    for ((f64 k, i64 n) : counts) {
+        string key = k == 0.0 ? "zero" : k.toString();
+        print(key + " " + n.toString());
+    }
+    return 0;
+}

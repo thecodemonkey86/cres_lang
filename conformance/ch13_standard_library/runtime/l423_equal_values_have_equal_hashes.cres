@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.8, R-13.17, R-4.50
+// Aussage: R-13.8/a, R-13.8/c, R-13.8/e, R-13.8/f, R-13.8/h
+// Erwartet: Ausgabe "true true\ntrue true true\ntrue true\ntrue true\ntrue true true true true\n9\ntrue true"; Exit-Code 0
+// Gleiche Werte haben gleiche Hashwerte, auch wenn sie verschieden entstanden sind. Alle NaN haben
+// denselben, ebenso -0.0 und 0.0, auch in Tupeln. Nochmals gefragt, ist der Hashwert derselbe.
+enum Level { low = 1, high = 10 }
+
+class Point {
+    import Hashable;
+public:
+    i64 hash() { return 9; }
+}
+
+class Check {
+public:
+    static i64 hashOf<T : Hashable>(T a) { return a.hash(); }
+    static bool alike<T : Hashable>(T a, T b) { return a.hash() == b.hash(); }
+}
+
+i32 main(string[] args) {
+    string text = "ab";
+    text += "c";
+    string empty = "";
+    print($"{Check::alike(text, "abc")} {Check::alike(empty, "")}");
+    f64 zero = 0.0;
+    f64 minus = -0.0;
+    f64 nan = zero / zero;
+    f64 inf = f64::INFINITY;
+    print($"{Check::alike(nan, f64::NAN)} {Check::alike(inf - inf, -nan)} {Check::alike(zero, minus)}");
+    f32 zero32 = 0.0;
+    f32 minus32 = -0.0;
+    print($"{Check::alike(zero32 / zero32, f32::NAN)} {Check::alike(zero32, minus32)}");
+    (f64, string) t = (nan, text);
+    (f64, string) u = (f64::NAN, "abc");
+    (f64, string) v = (zero, "");
+    (f64, string) w = (minus, empty);
+    print($"{Check::alike(t, u)} {Check::alike(v, w)}");
+    ui8 raw = 200;
+    byte b = cast<byte>(raw);
+    bool yes = true;
+    print($"{Check::alike(i64::MIN, i64::MIN)} {Check::alike('x', 'x')} {Check::alike(yes, true)} {Check::alike(b, b)} {Check::alike(Level::high, Level::high)}");
+    print(Check::hashOf(new Point()).toString());
+    i64 before = Check::hashOf(text);
+    i64 pair = Check::hashOf(t);
+    print($"{before == Check::hashOf(text)} {pair == Check::hashOf(u)}");
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.122
+// Aussage: R-13.122/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// SortedIterable verlangt nodiscard C seek(K key); das Ergebnis lässt sich nicht verwerfen.
+class Demo {
+public:
+    static void run<S : SortedIterable<i64, i64, i64>>(S s) {
+        discard s.seek(1);    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

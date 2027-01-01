@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/s
+// Erwartet: Ausgabe "abc"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Eine negative Länge ist ein IndexError.
+
+using cres.text.StringBuilder;
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    b.append("abc");
+    print(b.toString());
+    b.truncate(-1);
+    print(b.toString());
+    return 0;
+}

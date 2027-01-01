@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109, R-13.125
+// Aussage: R-13.109/h
+// Erwartet: Ausgabe "2\n9\n3\n5\n7"; Exit-Code 0
+// Ein Feld seqFrom mit einem Funktionstyp mit einem Parameter macht x.seqFrom(k) zu einem gewöhnlichen Aufruf,
+// ohne SortedIterable und auch mit ihm. Ein Funktionstyp mit zwei Parametern zählt nicht: Kette ab seek(k).
+
+class Plain {
+public:
+    Func<i64, i64[]> seqFrom = own (i64 k) => [k, k + 1];
+}
+
+class Both {
+    import SortedIterable<i64, i64, i64>;
+    i64[] v = [1, 2, 3];
+public:
+    Func<i64, i64[]> seqFrom = own (i64 k) => [k, k, k];
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= v.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+    nodiscard i64 seek(i64 k) { return v.partitionPoint((i64 x) => x < k); }
+}
+
+class Two {
+    import SortedIterable<i64, i64, i64>;
+    i64[] v = [1, 2, 3];
+public:
+    Func<i64, i64, i64> seqFrom = own (i64 a, i64 b) => a * b + 1;
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= v.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+    nodiscard i64 seek(i64 k) { return v.partitionPoint((i64 x) => x < k); }
+}
+
+i32 main(string[] args) {
+    Plain p = new Plain();
+    Both b = new Both();
+    Two t = new Two();
+    print($"{p.seqFrom(4).length}");
+    print($"{p.seqFrom(4).seq().sum()}");    // Aufruf, dann eine Kette über sein Ergebnis
+    print($"{b.seqFrom(2).length}");
+    print($"{t.seqFrom(2).sum()}");          // Kette über 2, 3
+    print($"{t.seqFrom(2, 3)}");
+    return 0;
+}

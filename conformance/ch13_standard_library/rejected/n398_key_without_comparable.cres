@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.120
+// Aussage: R-13.120/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// SortedMap verlangt K : Comparable<K>; Plain importiert es nicht.
+using cres.collections.SortedMap;
+
+class Plain {
+public:
+    i64 n;
+
+    constructor(i64 n) { this.n = n; }
+}
+
+class Demo {
+public:
+    static void show(SortedMap<Plain, i64> m) {    // FEHLER
+        print("nie");
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

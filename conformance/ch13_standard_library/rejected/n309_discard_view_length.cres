@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.148
+// Aussage: R-13.148/o
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// length an einer Sicht ist nodiscard: Das Ergebnis lässt sich auch mit discard nicht verwerfen.
+using cres.text.StringView;
+
+i32 main(string[] args) {
+    StringView v = new StringView("a,b");
+    print(v.length().toString());
+    discard v.length();  // FEHLER
+    return 0;
+}

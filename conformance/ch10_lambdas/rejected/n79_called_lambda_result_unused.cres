@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.17, R-8.13
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Ergebnis eines sofort gerufenen Lambdas bleibt unbenutzt. Bei einer Kette meldet der Prüfer dafür R-8.13.
+
+i32 main(string[] args) {
+    discard (() => 1)();
+    (() => 1)();  // FEHLER
+    return 0;
+}

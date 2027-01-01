@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.113
+// Aussage: R-13.113/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das map steht vor flatMap; x ist ein Borrow auf ein Element von items. Mit map in der inneren Kette lässt x sich
+// verschieben.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(8)];
+    Item[] all = [];
+    for (Item x : Seq::range(0, 2).flatMap((i64 i) => items.seq().map((Item y) => new Item(y.n)))) {
+        all.push(x);
+    }
+    for (Item x : Seq::range(0, 2).map((i64 i) => i + 1).flatMap((i64 i) => items)) {
+        all.push(x);  // FEHLER
+    }
+    print($"{all.length}");
+    return 0;
+}

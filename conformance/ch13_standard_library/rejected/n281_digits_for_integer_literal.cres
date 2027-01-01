@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115, R-4.7
+// Aussage: R-13.115/m, R-13.115/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ohne Zusammenhang hat das Literal 3 den Typ i32, und Nachkommastellen gibt es nur an Gleitkommatypen.
+
+i32 main(string[] args) {
+    print($"{3:.2}");    // FEHLER
+    return 0;
+}

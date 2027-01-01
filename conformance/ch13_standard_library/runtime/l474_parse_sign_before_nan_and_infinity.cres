@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11
+// Aussage: R-13.11/k
+// Erwartet: Ausgabe "NaN Infinity -Infinity\nFormatException FormatException FormatException\nFormatException FormatException FormatException\nFormatException FormatException -Infinity\ntrue true false"; Exit-Code 0
+// Von den Texten mit Vorzeichen vor NaN und Infinity ist nur -Infinity eine Zahl, weil nur ihn toString
+// erzeugt; tryParse liefert für die anderen null.
+class Read {
+public:
+    static string wide(string s) {
+        try {
+            return f64::parse(s).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+    static string narrow(string s) {
+        try {
+            return f32::parse(s).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Read::wide("NaN") + " " + Read::wide("Infinity") + " " + Read::wide("-Infinity"));
+    print(Read::wide("-NaN") + " " + Read::wide("--Infinity") + " " + Read::wide("+Infinity"));
+    print(Read::wide("+NaN") + " " + Read::wide("- Infinity") + " " + Read::wide("-infinity"));
+    print(Read::narrow("-NaN") + " " + Read::narrow("--Infinity") + " " + Read::narrow("-Infinity"));
+    print($"{f64::tryParse("-NaN") == null} {f64::tryParse("--Infinity") == null} {f64::tryParse("-Infinity") == null}");
+    return 0;
+}

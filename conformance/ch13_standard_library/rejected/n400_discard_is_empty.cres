@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.121
+// Aussage: R-13.121/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// isEmpty() ist nodiscard; remove liefert nichts und steht allein als Anweisung.
+using cres.collections.SortedSet;
+
+i32 main(string[] args) {
+    SortedSet<i64> s = new SortedSet<i64>();
+    s.remove(1);
+    discard s.isEmpty();    // FEHLER
+    return 0;
+}

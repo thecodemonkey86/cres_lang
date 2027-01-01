@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112, R-4.50
+// Aussage: R-13.112/ad
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `min()` gibt es nur für Zahlen und `string`, auch wenn das Tupel `Comparable` erfüllt (R-4.50).
+
+i32 main(string[] args) {
+    (i64, i64)[] t = [(1, 2)];
+    var m = t.seq().min();      // FEHLER
+    return 0;
+}

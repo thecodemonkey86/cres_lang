@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109
+// Aussage: R-13.109/c
+// Erwartet: Ausgabe "3\n10\n6\n11\n3\n21\n3\n2"; Exit-Code 0
+// Feld, Element, Abschnitt und Ergebnis ref T unter einem Zwischenwert und unter einer Auswahl
+// sind Quellen wie jede andere.
+
+class Store {
+public:
+    i64[] items;
+    i64[][] rows;
+    constructor(own i64[] items, own i64[][] rows) {
+        this.items = items;
+        this.rows = rows;
+    }
+    ref i64[] all() { return items; }
+}
+
+class Help {
+public:
+    static Store make(i64 n) { return new Store([n, n + 1], [[n], [n, n]]); }
+    static void show(i64 n) { print($"{n}"); }
+}
+
+i32 main(string[] args) {
+    bool b = args.length == 0;
+    Store x = Help::make(1);
+    Store y = Help::make(10);
+    Help::show(new Store([1, 2], [[3], [4, 5]]).items.seq().sum());   // 1 + 2
+    Help::show(Help::make(5).rows[1].seq().sum());                    // 5 + 5
+    Help::show(Help::make(5).items[1..].seq().sum());                 // 6
+    Help::show(Help::make(5).all().seq().sum());                      // 5 + 6
+    Help::show((b ? x : y).items.seq().sum());                        // 1 + 2
+    Help::show((b ? y : x).all().seq().sum());                        // 10 + 11
+    Help::show((b ? x : y).rows.seq().map((i64[] r) => r.length).sum());   // 1 + 2
+    Help::show((b ? x.items : y.items).seq().count());
+    return 0;
+}

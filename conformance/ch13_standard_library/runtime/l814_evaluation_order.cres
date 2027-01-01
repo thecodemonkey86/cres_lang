@@ -1,0 +1,79 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.122, R-13.110
+// Aussage: R-13.122/a, R-13.122/d, R-13.122/g
+// Erwartet: Ausgabe "Quelle\nSchlüssel\nseek 4\nGrenze\nat 2\n5\nat 3\n7\n--\nQuelle\nSchlüssel\nseek 4\nGrenze\n0\n--\nbegin\n4\n--\nQuelle\nseek -1\nkein Schlüssel"; Exit-Code 0
+// Zuerst die Quelle, dann der Schlüssel, gleich danach seek, alles vor dem Argument von take und je einmal, auch bei
+// take(0), das kein Element liest. begin läuft nur hinter seq(). Wirft seek, läuft das Argument von take nicht mehr.
+class Steps {
+    import SortedIterable<i64, i64, i64>;
+public:
+    i64[] items = [1, 3, 5, 7];
+    bool loud;
+
+    constructor(bool loud) { this.loud = loud; }
+
+    i64 begin() {
+        print("begin");
+        return 0;
+    }
+
+    bool done(i64 cursor) { return cursor >= items.length; }
+
+    i64 next(i64 cursor) { return cursor + 1; }
+
+    ref i64 at(i64 cursor) {
+        if (loud) {
+            print($"at {cursor}");
+        }
+        return items[cursor];
+    }
+
+    i64 seek(i64 key) {
+        print($"seek {key}");
+        if (key < 0) {
+            throw new ArgumentException("kein Schlüssel");
+        }
+        i64 i = 0;
+        while (i < items.length && items[i] < key) {
+            i++;
+        }
+        return i;
+    }
+}
+
+class Demo {
+public:
+    static Steps source() {
+        print("Quelle");
+        return new Steps(true);
+    }
+
+    static i64 key() {
+        print("Schlüssel");
+        return 4;
+    }
+
+    static i64 limit(i64 n) {
+        print("Grenze");
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 x : Demo::source().seqFrom(Demo::key()).take(Demo::limit(2))) {
+        print(x.toString());
+    }
+    print("--");
+    i64 n = Demo::source().seqFrom(Demo::key()).take(Demo::limit(0)).count();
+    print(n.toString());
+    print("--");
+    Steps quiet = new Steps(false);
+    print(quiet.seq().count().toString());
+    print("--");
+    try {
+        print(Demo::source().seqFrom(-1).take(Demo::limit(2)).count().toString());
+    } catch (ArgumentException e) {
+        print(e.message);
+    }
+    return 0;
+}

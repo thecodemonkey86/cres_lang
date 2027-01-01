@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.99, R-13.106
+// Aussage: R-13.106/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// swap steht nur in der Tabelle für T[]; f selbst wäre veränderbar.
+
+i32 main(string[] args) {
+    i64[3] f = [1, 2, 3];
+    f[0] = 4;
+    f.swap(0, 1);  // FEHLER
+    return 0;
+}

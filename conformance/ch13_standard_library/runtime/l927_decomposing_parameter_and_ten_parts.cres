@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.116, R-10.19
+// Aussage: R-13.116/a, R-13.116/e
+// Erwartet: Ausgabe "0:7a\n1:8b\n017\n128\n07\n2"; Exit-Code 0
+// Ein zerlegender Parameter zählt als einer, auch neben der Stelle aus `enumerate`. Die Zahl der Teile hat keine Obergrenze:
+// `enumerate` und acht `zip` ergeben zehn Teile und mit `first` ein Tupel aus zehn Elementen.
+
+i32 main(string[] args) {
+    (i64, string)[] t = [(7, "a"), (8, "b")];
+    t.seq().enumerate().forEach((i64 i, (i64 n, string s)) => print($"{i}:{n}{s}"));
+
+    i64[] v = [1, 2];
+    i64[] w = [7, 8];
+    v.seq().enumerate().zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq())
+        .zip(w.seq())
+        .forEach((i64 a, i64 b, i64 c, i64 d, i64 e, i64 f, i64 g, i64 h, i64 i, i64 j) => print($"{a}{b}{j}"));
+    var first = v.seq().enumerate().zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq())
+        .zip(v.seq()).zip(w.seq()).first();
+    if (first != null) { print($"{first.0}{first.9}"); }
+    print(v.seq().enumerate().zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq()).zip(v.seq())
+        .zip(v.seq()).zip(w.seq()).count().toString());
+    return 0;
+}

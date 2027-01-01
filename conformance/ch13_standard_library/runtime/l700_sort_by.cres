@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/l, R-13.16/u
+// Erwartet: Ausgabe "bdac\n3 2 1\n1 2 3\n0"; Exit-Code 0
+// sortBy ordnet stabil nach cmp. Das rechte Element wird nur bei einem Ergebnis über null genommen: Ein cmp, das
+// immer 1 liefert, kehrt [1, 2, 3] um, eines mit 0 oder i32::MIN ändert nichts. Ein leerer Vektor ruft cmp nicht.
+
+class Show {
+public:
+    static string list(Slice<i64> v) {
+        string s = "";
+        for (i64 x : v) {
+            if (s.length > 0) { s += " "; }
+            s += x.toString();
+        }
+        return s;
+    }
+}
+
+class Item {
+public:
+    i64 key;
+    string tag;
+    import Comparable<Item>;
+    constructor(i64 key, string tag) {
+        this.key = key;
+        this.tag = tag;
+    }
+    bool equals(Item o) { return key == o.key; }
+    i32 compareTo(Item o) {
+        if (key < o.key) { return -1; }
+        if (key > o.key) { return 1; }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1, "a"), new Item(3, "b"), new Item(1, "c"), new Item(3, "d")];
+    items.sortBy((Item x, Item y) => y.compareTo(x));   // absteigend
+    string tags = "";
+    for (Item x : items) { tags += x.tag; }
+    print(tags);
+
+    i64[] v = [1, 2, 3];
+    v.sortBy((i64 a, i64 b) => 1);
+    print(Show::list(v));
+    i64[] w = [1, 2, 3];
+    w.sortBy((i64 a, i64 b) => 0);
+    w.sortBy((i64 a, i64 b) => i32::MIN);
+    print(Show::list(w));
+
+    i64 calls = 0;
+    i64[] none = [];
+    none.sortBy((i64 a, i64 b) => { calls++; return 0; });
+    i64[] one = [1];
+    one.sortBy((i64 a, i64 b) => { calls++; return 0; });
+    print($"{calls}");
+    return 0;
+}

@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-9.13, V-14
+// Aussage: R-13.17/p
+// Erwartet: Ausgabe "base 1 2 end\nval 2\nkey 2\nval 1\nkey 1\ncaught\nwhole\nderived 1 2 end\nbase 1 2 end\nval 2\nkey 2\nval 1\nkey 1\nend"; Exit-Code 0
+// Der Destruktor sieht alle Einträge, auch die des Unterklassenkonstruktors. Wirft dieser, läuft nur der Destruktor der
+// fertigen Basisklasse, ebenfalls vor der Freigabe der Einträge; am gewöhnlichen Ende laufen beide.
+
+using cres.collections.Map;
+
+class Key {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<Key>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return n; }
+    bool equals(Key o) { return n == o.n; }
+    destructor() { print($"key {n}"); }
+}
+
+class Val {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"val {n}"); }
+}
+
+class Pairs : Map<Key, Val> {
+public:
+    constructor() { put(new Key(1), new Val(1)); }
+    string text() {
+        string s = "";
+        for ((Key k, Val v) : this) { s += $"{k.n} "; }
+        return s + "end";
+    }
+    destructor() { print("base " + text()); }
+}
+
+class More : Pairs {
+public:
+    constructor(bool broken) : base() {
+        put(new Key(2), new Val(2));
+        if (broken) { throw new Exception("caught"); }
+    }
+    destructor() { print("derived " + text()); }
+}
+
+i32 main(string[] args) {
+    try {
+        More m = new More(true);
+        print($"{m.length()}");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    {
+        More m = new More(false);
+        print("whole");
+    }
+    print("end");
+    return 0;
+}

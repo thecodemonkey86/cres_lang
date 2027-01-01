@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109, R-13.125
+// Aussage: R-13.125/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die eigene Methode seqFrom hat zwei Parameter, also nicht den einen, mit dem der Aufruf ein gewöhnlicher wäre.
+class Steps {
+    import Iterable<i64, i64>;
+public:
+    i64[] items = [1, 3];
+
+    i64 begin() { return 0; }
+    bool done(i64 cursor) { return cursor >= items.length; }
+    i64 next(i64 cursor) { return cursor + 1; }
+    ref i64 at(i64 cursor) { return items[cursor]; }
+    i64 seqFrom(i64 key, i64 limit) { return 0; }
+}
+
+i32 main(string[] args) {
+    Steps s = new Steps();
+    print(s.seqFrom(3).toString());    // FEHLER
+    return 0;
+}

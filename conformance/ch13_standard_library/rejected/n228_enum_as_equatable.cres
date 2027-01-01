@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-13.8
+// Aussage: R-13.8/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch ein Enum ohne Daten wird nicht in den Mixin-Typ umgewandelt.
+enum Color { Red, Blue }
+
+i32 main(string[] args) {
+    Color c = Color::Red;
+    Equatable<Color> e = c;  // FEHLER
+    return 0;
+}

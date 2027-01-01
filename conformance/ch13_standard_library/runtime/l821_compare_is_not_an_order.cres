@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124
+// Aussage: R-13.124/f
+// Erwartet: Ausgabe "0 160 true\n1 160 true\n2 160 true"; Exit-Code 0
+// Drei Vergleiche, die keine Ordnung sind: im Kreis (0 < 1 < 2 < 0), abwechselnd -1 und 1, immer -1. Alle Operationen
+// enden ohne Programmfehler, und am Ende ist jedes der 160 angelegten Objekte genau einmal freigegeben.
+using cres.collections.PriorityQueue;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+
+class Log {
+public:
+    i64 made = 0;
+    i64 freed = 0;
+    i64 calls = 0;
+}
+
+class Odd {
+    import Comparable<Odd>;
+public:
+    i64 k;
+    i64 kind;
+    shared Log log;
+
+    constructor(i64 k, i64 kind, shared Log log) {
+        this.k = k;
+        this.kind = kind;
+        this.log = log;
+        log.made++;
+    }
+
+    bool equals(Odd o) { return false; }
+
+    i32 compareTo(Odd o) {
+        if (kind == 2) {
+            return -1;
+        }
+        if (kind == 1) {
+            shared Log l = log;
+            l.calls++;
+            if (l.calls % 2 == 0) {
+                return 1;
+            }
+            return -1;
+        }
+        i64 d = (o.k - k + 300) % 3;
+        if (d == 0) {
+            return 0;
+        }
+        if (d == 1) {
+            return -1;
+        }
+        return 1;
+    }
+
+    destructor() { log.freed++; }
+}
+
+class Demo {
+public:
+    static void run(i64 kind, shared Log log) {
+        SortedMap<Odd, i64> m = new SortedMap<Odd, i64>();
+        Odd[] noItems = [];
+        SortedSet<Odd> s = SortedSets::from(noItems);
+        PriorityQueue<Odd> q = new PriorityQueue<Odd>();
+        for (i64 i = 0; i < 40; i++) {
+            i64 k = i * 7 % 40;
+            m.put(new Odd(k, kind, log), i);
+            s.add(new Odd(k, kind, log));
+            q.push(new Odd(k, kind, log));
+        }
+        i64 found = 0;
+        for (i64 i = 0; i < 40; i++) {
+            Odd probe = new Odd(i, kind, log);
+            discard m.remove(probe);
+            if (m.floor(probe) != null) {
+                found++;
+            }
+            if (s.higher(probe) != null) {
+                found++;
+            }
+            if (s.contains(probe)) {
+                found++;
+            }
+        }
+        for (i64 i = 0; i < 20 && !q.isEmpty(); i++) {
+            discard q.pop();
+        }
+        if (found < 0) {
+            print("nie");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 kind = 0; kind < 3; kind++) {
+        shared Log log = new Log();
+        Demo::run(kind, log);
+        print($"{kind} {log.made} {log.made == log.freed}");
+    }
+    return 0;
+}

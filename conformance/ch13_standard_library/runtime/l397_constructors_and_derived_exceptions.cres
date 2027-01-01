@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.5, R-9.4, R-9.7
+// Aussage: R-13.5/f
+// Erwartet: Ausgabe "FormatException text true 0\nArgumentException arg true 0\nIOException msg a/b.txt true 0\nBadDate date 12\nArgumentException size true 0\nIOException locked c.txt true 0\nouter inner"; Exit-Code 0
+// FormatException und ArgumentException haben den Konstruktor (string message), IOException hat
+// (string message, string path); eine Ursache setzt man am Feld cause (F-85). Abgeleitete Klassen rufen
+// dieselben Konstruktoren mit base auf, dürfen eigene Felder haben und laufen in den catch ihrer Oberklasse.
+class BadDate : FormatException {
+public:
+    i64 line;
+    constructor(string text, i64 where) : base(text) { line = where; }
+}
+
+class BadSize : ArgumentException {
+public:
+    constructor() : base("size") { }
+}
+
+class Locked : IOException {
+public:
+    constructor(string where) : base("locked", where) { }
+}
+
+class Check {
+    static void raise(i32 which) {
+        if (which == 0) { throw new FormatException("text"); }
+        if (which == 1) { throw new ArgumentException("arg"); }
+        if (which == 2) { throw new IOException("msg", "a/b.txt"); }
+        if (which == 3) { throw new BadDate("date", 12); }
+        if (which == 4) { throw new BadSize(); }
+        throw new Locked("c.txt");
+    }
+public:
+    static void each(i32 which) {
+        try {
+            raise(which);
+        } catch (BadDate e) {
+            print($"BadDate {e.message} {e.line}");
+        } catch (FormatException e) {
+            print($"FormatException {e.message} {e.cause == null} {e.suppressed.length}");
+        } catch (ArgumentException e) {
+            print($"ArgumentException {e.message} {e.cause == null} {e.suppressed.length}");
+        } catch (IOException e) {
+            print($"IOException {e.message} {e.path} {e.cause == null} {e.suppressed.length}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    for (i32 i = 0; i < 6; i++) { Check::each(i); }
+    FormatException outer = new FormatException("outer");
+    outer.cause = new Exception("inner");
+    try {
+        throw outer;
+    } catch (FormatException e) {
+        print(e.message + " " + (e.cause?.message ?? "keine"));
+    }
+    return 0;
+}

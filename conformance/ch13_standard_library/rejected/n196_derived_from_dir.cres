@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.1
+// Aussage: R-13.1/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Dasselbe für Dir, hier mit einem eigenen Konstruktor in derselben Zeile.
+using cres.io.Dir;
+
+class MyDir : Dir { public: constructor() { } }  // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

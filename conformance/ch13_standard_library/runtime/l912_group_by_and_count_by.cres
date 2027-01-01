@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Aussage: R-13.112/v, R-13.112/w
+// Erwartet: Ausgabe "2:bb,cc\n1:a,d\nkbb\nvbb\nka\nva\nkcc\nvcc\n2:BB,CC\n1:A\n2=2\n1=2\n1=2\n0=1\nNaN=2\n1=1\n0 0 0"; Exit-Code 0
+// Die Schlüssel stehen in der Reihenfolge ihres ersten Auftretens, jede Gruppe in der der Kette; `key` läuft je Element
+// einmal und vor `value`. `countBy` zählt auch nicht kopierbare Elemente, und alle NaN sind ein Schlüssel.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Show {
+public:
+    static i64 key(string s) { print($"k{s}"); return s.length; }
+    static string value(string s) { print($"v{s}"); return s.toUpper(); }
+}
+
+i32 main(string[] args) {
+    string[] w = ["bb", "a", "cc", "d"];
+    for ((i64 k, string[] x) : w.seq().groupBy((string s) => s.length)) {
+        string t = x.seq().join(",");
+        print($"{k}:{t}");
+    }
+    for ((i64 k, string[] x) : w.seq().take(3).groupBy((string s) => Show::key(s), (string s) => Show::value(s))) {
+        string t = x.seq().join(",");
+        print($"{k}:{t}");
+    }
+    for ((i64 k, i64 x) : w.seq().countBy((string s) => s.length)) { print($"{k}={x}"); }
+
+    Item[] items = [new Item(1), new Item(2), new Item(3)];
+    for ((i64 k, i64 x) : items.seq().countBy((Item i) => i.n % 2)) { print($"{k}={x}"); }
+    f64[] z = [f64::NAN, 1.0, f64::NAN];
+    for ((f64 k, i64 x) : z.seq().countBy((f64 y) => y)) { print($"{k}={x}"); }
+
+    string[] none = [];
+    i64 a = none.seq().groupBy((string s) => s.length).length();
+    i64 b = none.seq().groupBy((string s) => s.length, (string s) => s).length();
+    i64 c = none.seq().countBy((string s) => s.length).length();
+    print($"{a} {b} {c}");
+    return 0;
+}

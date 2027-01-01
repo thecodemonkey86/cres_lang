@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss übersetzen.
+// Regel: R-6.17, R-13.109
+// Erwartet: keine Meldung
+// Hinter ?. steht eine Kette, und hinter ihrem Ergebnis ein Aufruf ohne Wert. Die ganze Anweisung hat dann keinen Wert.
+
+class Log {
+public:
+    i64[] sizes = [3, 5];
+}
+
+i32 main(string[] args) {
+    Log? log = args.length > 5 ? null : new Log();
+    log?.sizes.seq().map((i64 n) => n + 1).toVector().clear();
+    log?.sizes.seq().map((i64 n) => n + 1).forEach((i64 n) => print($"{n}"));
+    return 0;
+}

@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17
+// Aussage: R-13.17/z
+// Erwartet: Ausgabe "a=3 b=2 c=4 3\n0\n1 3"; Exit-Code 0
+// Maps::from fügt die Paare in ihrer Reihenfolge nach der Regel von put ein: Das spätere a ersetzt den Wert, die
+// Position bleibt die des ersten.
+
+using cres.collections.Map;
+using cres.collections.Maps;
+
+i32 main(string[] args) {
+    (string, i64)[] pairs = [("a", 1), ("b", 2), ("a", 3), ("c", 4)];
+    Map<string, i64> m = Maps::from(pairs);
+    string s = "";
+    for ((string k, i64 v) : m) { s += $"{k}={v} "; }
+    print($"{s}{m.length()}");
+    (string, i64)[] none = [];
+    Map<string, i64> empty = Maps::from(none);
+    print($"{empty.length()}");
+    empty.put("x", 1);
+    print($"{empty.length()} {m.length()}");
+    return 0;
+}

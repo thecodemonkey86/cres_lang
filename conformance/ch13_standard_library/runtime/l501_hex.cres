@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15, R-7.17
+// Aussage: R-13.15/c, R-13.15/d
+// Erwartet: Ausgabe "ffffffffffffffff ffffffffffffffff fffffffffffffffe\n8000000000000000 7fffffffffffffff\nffffffff ffffffffffffffff\n80000000 8888888888888888\ntrue true false\n7fffffff 80000000 ffffffff\n7fffffffffffffff 8000000000000000 ffffffffffffffff\nffffffffffffffff 8000000000000000"; Exit-Code 0
+// hex ohne Präfix; eine negative Zahl jedes Typs steht im Zweierkomplement mit 64 Bit. Ein Literal wählt die Fassung nach seinem Wert.
+// Die Werte sind so gewählt, dass keine führenden Nullen in Frage kommen; toLower nimmt die Schreibung der Buchstaben aus dem Vergleich.
+
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    i64 minusOne = -1;
+    i8 narrow = -1;
+    i32 medium = -2;
+    print(Fmt::hex(minusOne).toLower() + " " + Fmt::hex(narrow).toLower() + " " + Fmt::hex(medium).toLower());
+    print(Fmt::hex(i64::MIN) + " " + Fmt::hex(i64::MAX).toLower());
+    print(Fmt::hex(ui32::MAX).toLower() + " " + Fmt::hex(ui64::MAX).toLower());
+    ui32 top = 2147483648;
+    ui64 bits = 9838263505978427528;
+    print(Fmt::hex(top) + " " + Fmt::hex(bits));
+    print($"{Fmt::hex(ui8::MAX).toLower().endsWith("ff")} {Fmt::hex(ui16::MAX).toLower().endsWith("ffff")} {Fmt::hex(ui8::MAX).startsWith("0x")}");
+
+    // Literale: bis 2147483647 ui32, darüber i64, über i64::MAX ui64, negative i64
+    print(Fmt::hex(2147483647).toLower() + " " + Fmt::hex(2147483648) + " " + Fmt::hex(4294967295).toLower());
+    print(Fmt::hex(9223372036854775807).toLower() + " " + Fmt::hex(9223372036854775808) + " " + Fmt::hex(18446744073709551615).toLower());
+    print(Fmt::hex(-1).toLower() + " " + Fmt::hex(-9223372036854775808));
+    return 0;
+}

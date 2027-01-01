@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, R-13.17
+// Aussage: R-13.18/f, R-13.18/g
+// Erwartet: Ausgabe "bye c\nadded\nend of block\nbye d\nbye b\nbye a\nbye e\nbye f\ncleared 0"; Exit-Code 0
+// Ein gleiches Element bleibt außen vor und endet sofort, das vorhandene bleibt. Am Ende der Menge gehen die Elemente
+// von hinten nach vorn, mit clear von vorn nach hinten.
+
+using cres.collections.Set;
+
+class P {
+public:
+    i64 n;
+    string tag;
+    import Hashable;
+    import Equatable<P>;
+    constructor(i64 n, string tag) {
+        this.n = n;
+        this.tag = tag;
+    }
+    i64 hash() { return n; }
+    bool equals(P o) { return n == o.n; }
+    destructor() { print("bye " + tag); }
+}
+
+i32 main(string[] args) {
+    {
+        Set<P> s = new Set<P>();
+        s.add(new P(1, "a"));
+        s.add(new P(2, "b"));
+        s.add(new P(1, "c"));
+        print("added");
+        s.add(new P(3, "d"));
+        print("end of block");
+    }
+    Set<P> t = new Set<P>();
+    t.add(new P(1, "e"));
+    t.add(new P(2, "f"));
+    t.clear();
+    print($"cleared {t.length()}");
+    return 0;
+}

@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-5.26, R-7.28
+// Aussage: R-13.16/r
+// Erwartet: Ausgabe "bye x1\nafter contains\nfalse\nbye x2\nafter indexOf\ntrue\nbye k1\nafter contains\ntrue\nbye k2\nafter get\ntrue\nbye k3\nafter at\n10\nbye k4\nafter remove\ntrue\nbye s1\nafter contains\ntrue\nend\nbye member\nbye key\nbye element"; Exit-Code 0
+// Ein Argument T x mit T = shared P gehört dem Aufruf und endet mit ihm, also vor dem nächsten Argument der
+// Anweisung; ein Zwischenwert lebte bis zu ihrem Ende. Das gilt ebenso für die Schlüssel von Map und Set.
+
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Sets;
+
+class P {
+public:
+    i64 n;
+    string tag;
+    import Hashable;
+    import Equatable<P>;
+    constructor(i64 n, string tag) {
+        this.n = n;
+        this.tag = tag;
+    }
+    i64 hash() { return n; }
+    bool equals(P o) { return n == o.n; }
+    destructor() { print("bye " + tag); }
+}
+
+class Say {
+public:
+    static string after(string name) {
+        print("after " + name);
+        return name;
+    }
+    static void both(bool b, string name) { print($"{b}"); }
+    static void value(i64 n, string name) { print($"{n}"); }
+}
+
+i32 main(string[] args) {
+    shared P[] v = [new P(1, "element")];
+    Say::both(v.contains(new P(2, "x1")), Say::after("contains"));
+    Say::both(v.indexOf(new P(1, "x2")) != null, Say::after("indexOf"));
+
+    Map<shared P, i64> m = new Map<shared P, i64>();
+    m.put(new P(1, "key"), 10);
+    Say::both(m.contains(new P(1, "k1")), Say::after("contains"));
+    Say::both(m.get(new P(1, "k2")) != null, Say::after("get"));
+    Say::value(m.at(new P(1, "k3")), Say::after("at"));
+    Say::both(m.remove(new P(9, "k4")) == null, Say::after("remove"));
+
+    shared P[] items = [new P(1, "member")];
+    Set<shared P> s = Sets::from(items);
+    Say::both(s.contains(new P(1, "s1")), Say::after("contains"));
+    print("end");
+    return 0;
+}

@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.23, R-13.9
+// Aussage: R-13.9/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Borrow auf ein Feld des Knotens geht nicht von this aus: Der Cursor darf nur einen Platz nennen.
+// Der Zweig davor liefert ein Element von this und ist erlaubt.
+class Node {
+public:
+    i64 place;
+    string text;
+    constructor(i64 index, string value) {
+        place = index;
+        text = value;
+    }
+}
+
+class Nodes {
+    import Iterable<string, shared Node>;
+    string[] items = ["a", "b"];
+public:
+    shared Node begin() { return new Node(0, "a"); }
+    bool done(shared Node c) { return c.place >= items.length; }
+    shared Node next(shared Node c) { return new Node(c.place + 1, "b"); }
+    ref string at(shared Node c) {
+        if (c.place == 0) { return items[c.place]; }
+        return c.text;  // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Nodes nodes = new Nodes();
+    for (string s : nodes) { print(s); }
+    return 0;
+}

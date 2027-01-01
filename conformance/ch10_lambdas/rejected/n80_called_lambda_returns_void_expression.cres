@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-8.26, R-10.5
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch in einem sofort gerufenen Lambda steht return nicht vor einem Ausdruck ohne Wert; als Rumpf allein
+// ist er erlaubt (R-10.3).
+
+i32 main(string[] args) {
+    (() => print("a"))();
+    (() => { return print("x"); })();  // FEHLER
+    return 0;
+}

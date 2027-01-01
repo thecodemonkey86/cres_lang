@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.17
+// Aussage: R-13.17/ad
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Mit K = i64 meint m.at(1) den Schlüssel; die Methode ist mut, und der Parameter m ist nur lesend geliehen.
+
+using cres.collections.Map;
+
+class Look {
+public:
+    static string one(Map<i64, string> m) {
+        return m.at(1); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Map<i64, string> m = new Map<i64, string>();
+    m.put(1, "one");
+    print(Look::one(m));
+    return 0;
+}

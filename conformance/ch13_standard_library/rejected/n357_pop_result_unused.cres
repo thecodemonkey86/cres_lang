@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.13, R-13.16
+// Aussage: R-13.16/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// pop liefert own T; ein Ergebnis braucht eine Verwendung oder discard.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    v.pop(); // FEHLER
+    print($"{v.length}");
+    return 0;
+}

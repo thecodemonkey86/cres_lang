@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.59
+// Aussage: R-13.59/a, R-13.59/b
+// Erwartet: Ausgabe "[]\n0001090a7f80ff\n415a\n[]\n[0 1 9 10 127 128 255]\n[171 205 239]\n[171 205 239]\n512\ntrue\ntrue"; Exit-Code 0
+// Je Byte zwei kleine Ziffern, die höhere zuerst; gelesen werden große und kleine, auch gemischt. Alle 256 Werte kommen zurück.
+using cres.encoding.Hex;
+
+class Bytes {
+public:
+    static byte[] of(ui8[] values) {
+        byte[] r = [];
+        for (ui8 u : values) {
+            r.push(cast<byte>(u));
+        }
+        return r;
+    }
+
+    // die Bytes dezimal, in Klammern
+    static string text(Slice<byte> data) {
+        string[] parts = [];
+        for (byte b : data) {
+            parts.push(b.toString());
+        }
+        return "[" + string::join(" ", parts) + "]";
+    }
+
+    static bool same(Slice<byte> a, Slice<byte> b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (i64 i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+i32 main(string[] args) {
+    print("[" + Hex::encode("".bytes()) + "]");   // → []
+    print(Hex::encode(Bytes::of([0, 1, 9, 10, 127, 128, 255])));   // → 0001090a7f80ff
+    print(Hex::encode("AZ".bytes()));   // → 415a
+
+    print(Bytes::text(Hex::decode("")));   // → []
+    print(Bytes::text(Hex::decode("0001090a7f80ff")));   // → [0 1 9 10 127 128 255]
+    print(Bytes::text(Hex::decode("ABCDEF")));   // → [171 205 239]
+    print(Bytes::text(Hex::decode("aBCdEf")));   // → [171 205 239]
+
+    byte[] all = [];
+    for (i64 i = 0; i < 256; i++) {
+        all.push(cast<byte>(cast<ui8>(i)));
+    }
+    string text = Hex::encode(all);
+    print(text.length.toString());   // → 512
+    print(Bytes::same(Hex::decode(text), all).toString());   // → true
+    print(Bytes::same(Hex::decode(text.toUpper()), all).toString());   // → true
+    return 0;
+}

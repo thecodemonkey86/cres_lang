@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/y
+// Erwartet: Ausgabe "[b.tar] [b] [b]\n[.bashrc] [.a] [c]\n[] []\n[b] [y]"; Exit-Code 0
+// stem ist der Dateiname ohne den Teil, den extension liefert, und ohne den Punkt davor (R-13.20). .bashrc hat keine
+// Endung, .a.b die Endung b. Ein Rückstrich trennt auf jedem System; ein Punkt im Verzeichnis zählt nicht.
+
+using cres.io.Path;
+
+class Show {
+public:
+    static string stem(string p) { return "[" + Path::stem(p) + "]"; }
+}
+
+i32 main(string[] args) {
+    print(Show::stem("a/b.tar.gz") + " " + Show::stem("b.txt") + " " + Show::stem("b"));
+    print(Show::stem(".bashrc") + " " + Show::stem(".a.b") + " " + Show::stem("a.b/c"));
+    print(Show::stem("a/") + " " + Show::stem(""));
+    print(Show::stem("a\\b.txt") + " " + Show::stem("C:/x/y.z"));
+    return 0;
+}

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-9.2
+// Aussage: R-13.13/d
+// Erwartet: Ausgabe "3"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// start muss in 0..length liegen; -1 ist bei einem Text aus drei Zeichen außerhalb, auch für den leeren Text.
+
+i32 main(string[] args) {
+    string s = "abc";
+    i64 start = -1;
+    print($"{s.indexOf("", 3) ?? -1}");
+    print($"{s.indexOf("", start) ?? -1}");
+    return 0;
+}

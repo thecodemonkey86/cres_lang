@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-9.14
+// Aussage: R-13.17/v
+// Erwartet: Ausgabe "before\nhash 99\n1=10 2=20 end 2"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// hash scheitert in remove. Der Destruktor von w läuft beim Aufräumen und liest die Map über seinen eigenen Verweis:
+// Sie ist, wie sie vor dem Aufruf war, und nicht mehr gesperrt.
+
+using cres.collections.Map;
+
+class Key {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<Key>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() {
+        if (n == 99) {
+            print("hash 99");
+            fail("hash");
+        }
+        return 0;
+    }
+    bool equals(Key o) { return n == o.n; }
+}
+
+class Home {
+public:
+    Map<Key, i64> m = new Map<Key, i64>();
+}
+
+class Watch {
+public:
+    shared Home home;
+    constructor(shared Home home) { this.home = home; }
+    destructor() {
+        string s = "";
+        for ((Key k, i64 v) : home.m) { s += $"{k.n}={v} "; }
+        print($"{s}end {home.m.length()}");
+    }
+}
+
+i32 main(string[] args) {
+    shared Home h = new Home();
+    h.m.put(new Key(1), 10);
+    h.m.put(new Key(2), 20);
+    Watch w = new Watch(h);
+    print("before");
+    i64 gone = h.m.remove(new Key(99)) ?? -1;
+    print($"not reached {gone}");
+    return 0;
+}

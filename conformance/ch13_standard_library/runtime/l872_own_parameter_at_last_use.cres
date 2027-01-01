@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-5.3
+// Aussage: R-13.111/aj
+// Erwartet: Ausgabe "free 1\nfree 2\n1"; Exit-Code 0
+// Nach F-107 (a) darf own auch in filter stehen, wenn das Element danach nicht mehr gebraucht wird: count zählt
+// nur. Mit toVector dahinter ist es der Fehler aus n111_own_parameter_in_filter.
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+class Help {
+public:
+    static i64 eat(own Box b) { return b.n; }
+}
+
+i32 main(string[] args) {
+    i64 n = Seq::range(1, 3).map((i64 x) => new Box(x)).filter((own Box b) => Help::eat(b) > 1).count();
+    print($"{n}");
+    return 0;
+}

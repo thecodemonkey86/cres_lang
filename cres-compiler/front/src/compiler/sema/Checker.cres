@@ -4551,15 +4551,22 @@ private:
                 // der Rest einer Kette hinter ?. liefert nichts (R-6.17)
                 chainSignal("n", s);
             }
-            string[] none = [];
-            consume(s.kids[0], vt, vt, "R-5.3", none);
+            if (s.text != "lam" && types.kind(vt) == TK::Void) {
+                // R-10.5, R-8.26: return mit einem Ausdruck ohne Wert, wie in einer void-Methode
+                err(s.kids[0].line, s.kids[0].col, "R-8.26", "A void method cannot return a value");
+                vt = types.error();
+            }
+            if (types.kind(vt) != TK::Void) {
+                string[] none = [];
+                consume(s.kids[0], vt, vt, "R-5.3", none);
+            }
             if (types.kind(vt) == TK::Null && frames[t].nullLine == 0) {
                 frames[t].nullLine = s.kids[0].line;
                 frames[t].nullCol = s.kids[0].col;
             }
         }
         frames[top()].inferred.push(vt);
-        frames[top()].inferredIds.push(hasV ? s.kids[0].id : -1);
+        frames[top()].inferredIds.push(hasV && types.kind(vt) != TK::Void ? s.kids[0].id : -1);
     }
 
     void jumpStmt(Node s, bool isBreak) mut {
@@ -7121,9 +7128,24 @@ private:
     // Operatoren
     (i64, i64) operands(Node l, Node r, string over) mut {
         (i64 a, i64 b) = operandsRaw(l, r, over);
+        if (unfitOperands(l, r, a, b)) {
+            return (types.stripNull(a), types.stripNull(b));
+        }
         i64 na = nonNullOperand(a, l, l.line, l.col);
         i64 nb = nonNullOperand(b, r, r.line, r.col);
         return (na, nb);
+    }
+
+    // Rechnen sum, min oder max hier mit einem Element, das schon an der Operation gemeldet ist
+    // (R-13.112)? Dann hat ihre Hilfsvariable den Fehlertyp; cur != cur sucht ein NaN.
+    bool unfitOperands(Node l, Node r, i64 a, i64 b) {
+        if (l.kind != "name" || r.kind != "name") {
+            return false;
+        }
+        if (l.text == r.text && l.text.startsWith("$seq")) {
+            return true;
+        }
+        return l.text.startsWith("$seqo_") && types.isError(a) || r.text.startsWith("$seqo_") && types.isError(b);
     }
 
     (i64, i64) operandsRaw(Node l, Node r, string over) mut {
@@ -7954,7 +7976,8 @@ private:
                     setType(callee.id, ft);
                 }
             }
-            retFacts = 2;
+            // Das Lambda um eine Kette mit Endoperation steht nicht im Quelltext: kein Funktionswert (R-8.13)
+            retFacts = callee.text == "chain" ? 0 : 2;
             return t;
         }
         i64 t0 = expr(callee, -1);

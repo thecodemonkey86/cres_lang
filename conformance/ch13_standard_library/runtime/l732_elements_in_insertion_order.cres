@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, R-13.14
+// Aussage: R-13.18/b, R-13.18/d, R-13.18/g, R-13.18/j
+// Erwartet: Ausgabe "0 false end\n3 true false 3 1 2 end\n2 false 1 2 end\n1 2 3 end\n0 false end\n7 end\nfalse true"; Exit-Code 0
+// add hängt ein neues Element an; ein vorhandenes behält seinen Platz. Ein entferntes und neu aufgenommenes steht am
+// Ende, clear leert die Menge. Eine Klasse über Set hat Methoden und Konstanten.
+
+using cres.collections.Set;
+using cres.collections.Sets;
+
+class Sets64 {
+public:
+    static Set<i64> of(own i64[] items) { return Sets::from(items); }
+    static string text(Set<i64> s) {
+        string r = "";
+        for (i64 x : s) { r += x.toString() + " "; }
+        return r + "end";
+    }
+}
+
+class Tags : Set<string> {
+public:
+    static const i64 LIMIT = 2;
+    bool full() { return length() >= LIMIT; }
+}
+
+i32 main(string[] args) {
+    Set<i64> s = new Set<i64>();
+    print($"{s.length()} {s.contains(1)} {Sets64::text(s)}");
+    s.add(3);
+    s.add(1);
+    s.add(3);
+    s.add(2);
+    print($"{s.length()} {s.contains(1)} {s.contains(9)} {Sets64::text(s)}");
+    s.remove(3);
+    print($"{s.length()} {s.contains(3)} {Sets64::text(s)}");
+    s.add(3);
+    print(Sets64::text(s));
+    s.clear();
+    print($"{s.length()} {s.contains(1)} {Sets64::text(s)}");
+    s.clear();
+    s.add(7);
+    print(Sets64::text(s));
+
+    Tags tags = new Tags();
+    tags.add("x");
+    tags.add("x");
+    bool before = tags.full();
+    tags.add("y");
+    print($"{before} {tags.full()}");
+    return 0;
+}

@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/f
+// Erwartet: Ausgabe "1\n5,2,6\n\n1,5,2,6\n1,5,2,6\n\n\n\nend"; Exit-Code 0
+// takeWhile endet vor dem ersten Element, für das p falsch ist, skipWhile beginnt mit ihm; spätere
+// Elemente, für die p wieder anders ausfällt (die 2), ändern daran nichts.
+
+class Help {
+public:
+    static void show(i64[] v) { print(v.seq().map((i64 x) => $"{x}").join(",")); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 5, 2, 6];
+    i64[] none = [];
+    Help::show(v.seq().takeWhile((i64 x) => x < 3).toVector());
+    Help::show(v.seq().skipWhile((i64 x) => x < 3).toVector());
+    // schon beim ersten falsch
+    Help::show(v.seq().takeWhile((i64 x) => x > 3).toVector());
+    Help::show(v.seq().skipWhile((i64 x) => x > 3).toVector());
+    // nie falsch
+    Help::show(v.seq().takeWhile((i64 x) => x < 9).toVector());
+    Help::show(v.seq().skipWhile((i64 x) => x < 9).toVector());
+    // leer
+    Help::show(none.seq().takeWhile((i64 x) => true).toVector());
+    Help::show(none.seq().skipWhile((i64 x) => false).toVector());
+    print("end");
+    return 0;
+}

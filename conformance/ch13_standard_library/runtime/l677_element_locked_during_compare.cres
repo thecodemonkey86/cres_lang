@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, V-1
+// Aussage: R-13.16/t
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Die Elemente sind Verweise: Während compareTo ist das Objekt lesend gesperrt, auch gegen einen weiteren Verweis
+// auf es selbst.
+
+class K {
+public:
+    i64 n;
+    weak K? me;
+    import Comparable<K>;
+    constructor(i64 n) { this.n = n; }
+    bool equals(K o) { return n == o.n; }
+    i32 compareTo(K o) {
+        weak K? w = me;
+        if (w != null) {
+            shared K? s = w.lock();
+            if (s != null) { s.n = 0; }
+        }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    shared K a = new K(2);
+    a.me = a;
+    shared K[] v = [a, new K(1)];
+    print("before");
+    v.sort();
+    print("not reached");
+    return 0;
+}

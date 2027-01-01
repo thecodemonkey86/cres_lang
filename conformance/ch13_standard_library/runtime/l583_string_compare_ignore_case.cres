@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/h
+// Erwartet: Ausgabe "0 0\n-1 1\n-1 1 -1\n-1\n-1 1\n-1"; Exit-Code 0
+// Verglichen wird nach den Skalarwerten der Zeichen nach toLower: _ (95) liegt vor a (97), z (122) vor ä (228),
+// U+FFFD vor U+1F600. Ein Anfangsstück ist kleiner.
+
+i32 main(string[] args) {
+    print("".compareIgnoreCase("").toString() + " " + "aBc".compareIgnoreCase("AbC").toString());
+    print("apple".compareIgnoreCase("BANANA").toString() + " " + "BANANA".compareIgnoreCase("apple").toString());
+    print("ab".compareIgnoreCase("ABC").toString() + " " + "ABC".compareIgnoreCase("ab").toString() + " "
+          + "".compareIgnoreCase("a").toString());
+    // nach toUpper läge A (65) vor _
+    print("_".compareIgnoreCase("A").toString());
+    print("Z".compareIgnoreCase("ä").toString() + " " + "Ä".compareIgnoreCase("z").toString());
+    print("\u{FFFD}".compareIgnoreCase("\u{1F600}").toString());
+    return 0;
+}

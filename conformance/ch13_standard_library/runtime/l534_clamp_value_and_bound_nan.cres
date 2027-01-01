@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.29
+// Aussage: R-13.29/d
+// Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// x und hi sind NaN. Das Ergebnis NaN gibt es nur, wenn allein x NaN ist.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print("davor");   // → davor
+    f64 r = Math::clamp(f64::NAN, 0.0, f64::NAN);
+    print($"danach {r}");
+    return 0;
+}

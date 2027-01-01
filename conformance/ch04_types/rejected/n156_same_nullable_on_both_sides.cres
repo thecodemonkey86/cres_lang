@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-6.23, R-6.2
+// Erwartet: je ein Fehler für beide Operanden in der mit FEHLER markierten Zeile
+// Dieselbe nullbare Variable steht links und rechts. Jede der beiden Stellen braucht eine Prüfung auf null.
+
+i32 main(string[] args) {
+    i64 n = 2;
+    i64? u = args.length > 5 ? 1 : null;
+    print($"{n + n}");
+    print($"{u + u}");  // FEHLER
+    return 0;
+}

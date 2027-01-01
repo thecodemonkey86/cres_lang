@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.42
+// Aussage: R-13.42/l
+// Erwartet: Ausgabe "m3 m1 m2 3\np3 p1 p2 1\nf3 f1 f2 4\n0"; Exit-Code 0
+// map, filter und flatMap rufen ihr Lambda einmal je Element in der Reihenfolge der Quelle, auch für Elemente, die
+// filter verwirft oder zu denen flatMap nichts beiträgt; bei leerer Quelle nie.
+using cres.iter.Iter;
+
+class Demo {
+public:
+    static shared i64[] copies(i64 x) {
+        shared i64[] r = [];
+        for (i64 i = 1; i < x; i++) {
+            r.push(x);
+            r.push(-x);
+        }
+        return x == 3 ? r : [];
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    string log = "";
+    shared i64[] m = Iter::map(v, (shared i64 x) => {
+        log += $"m{x} ";
+        return x * 2;
+    });
+    print($"{log}{m.length}");
+    log = "";
+    shared i64[] p = Iter::filter(v, (shared i64 x) => {
+        log += $"p{x} ";
+        return x == 1;
+    });
+    print($"{log}{p.length}");
+    log = "";
+    shared i64[] f = Iter::flatMap(v, (shared i64 x) => {
+        log += $"f{x} ";
+        return Demo::copies(x);
+    });
+    print($"{log}{f.length}");
+    log = "";
+    i64[] none = [];
+    shared i64[] e = Iter::map(none, (shared i64 x) => {
+        log += "gerufen ";
+        return x;
+    });
+    print($"{log}{e.length}");
+    return 0;
+}

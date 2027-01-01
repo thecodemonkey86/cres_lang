@@ -1,0 +1,81 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26, R-13.16
+// Aussage: R-13.26/r, R-13.26/s
+// Erwartet: Ausgabe "0 0 0 0\n0-1 2-3 1-2 0-2 0-3 1-4 2-4 0-4 3-4\ntrue\n3 4 0 2 1\n3<1 2<5 1<2 3<2 3<5 1<4 2<4 3<4 5<4\ntrue\n3 4 0 2 1\n1 2 0 4 3"; Exit-Code 0
+// Schlüssel 3 1 2 5 4: Aufsteigend wird wie in sortBy auf 0 1 2 3 4 verglichen. Auch i32::MIN und i32::MAX sind
+// gültige Ergebnisse, in beiden Richtungen. Mit negativem n läuft cmp nicht. Die Folge absteigend zeigt
+// r26_sort_order_descending_calls.
+using cres.collections.Vectors;
+
+class Trace {
+public:
+    string text = "";
+}
+
+class Num {
+    import Comparable<Num>;
+public:
+    i64 k;
+    shared Trace trace;
+
+    constructor(i64 k, shared Trace trace) {
+        this.k = k;
+        this.trace = trace;
+    }
+
+    bool equals(Num o) { return k == o.k; }
+
+    i32 compareTo(Num o) {
+        shared Trace t = trace;
+        t.text += $"{k}<{o.k} ";
+        return Vectors::compare(k, o.k);
+    }
+}
+
+class Demo {
+public:
+    static string list(Slice<i64> v) {
+        string s = "";
+        for (i64 x : v) {
+            s += $"{x} ";
+        }
+        return s.trim();
+    }
+
+    // die weitesten Ergebnisse, die es gibt
+    static i32 far(i64 a, i64 b) { return a < b ? i32::MIN : (a > b ? i32::MAX : 0); }
+}
+
+i32 main(string[] args) {
+    i64 calls = 0;
+    i64[] a = Vectors::sortOrderWith(-1, (i64 x, i64 y) => { calls++; return 0; }, false);
+    i64[] b = Vectors::sortOrderWith(-1, (i64 x, i64 y) => { calls++; return 0; }, true);
+    i64[] c = Vectors::sortOrderWith(i64::MIN, (i64 x, i64 y) => { calls++; return 0; }, false);
+    print($"{a.length} {b.length} {c.length} {calls}");
+
+    i64[] keys = [3, 1, 2, 5, 4];
+    string up = "";
+    i64[] order = Vectors::sortOrderWith(5, (i64 x, i64 y) => {
+        up += $"{x}-{y} ";
+        return Vectors::compare(keys[x], keys[y]);
+    }, false);
+    print(up.trim());
+    i64[] places = [0, 1, 2, 3, 4];
+    string byHand = "";
+    places.sortBy((i64 x, i64 y) => {
+        byHand += $"{x}-{y} ";
+        return Vectors::compare(keys[x], keys[y]);
+    });
+    print($"{up == byHand}");
+    print(Demo::list(order));
+
+    shared Trace trace = new Trace();
+    Num[] nums = keys.seq().map((i64 k) => new Num(k, trace)).toVector();
+    i64[] e = Vectors::sortOrder(nums, false);
+    print(trace.text.trim());
+    print($"{Vectors::equals(e, order)}");
+
+    print(Demo::list(Vectors::sortOrderWith(5, (i64 x, i64 y) => Demo::far(keys[x], keys[y]), false)));
+    print(Demo::list(Vectors::sortOrderWith(5, (i64 x, i64 y) => Demo::far(keys[x], keys[y]), true)));
+    return 0;
+}

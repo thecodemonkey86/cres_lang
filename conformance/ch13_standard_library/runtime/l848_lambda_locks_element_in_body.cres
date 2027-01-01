@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-5.17
+// Aussage: R-13.110/w
+// Erwartet: Ausgabe "0"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Gegenstück zu r110_lambda_lock_ends_with_body: Im Rumpf selbst ist das Objekt hinter dem Parameter D lesend
+// gesperrt; es über den zweiten Verweis zu ändern ist ein Programmfehler.
+
+class D {
+public:
+    i64 n = 0;
+    void bump() mut { n++; }
+}
+
+i32 main(string[] args) {
+    shared D a = new D();
+    shared D[] v = [a];
+    v.seq().forEach((D d) => {
+        print($"{d.n}");
+        a.bump();
+        print("never");
+    });
+    return 0;
+}

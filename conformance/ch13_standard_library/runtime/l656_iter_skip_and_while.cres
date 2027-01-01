@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104
+// Aussage: R-13.104/a, R-13.104/d, R-13.104/e, R-13.104/f
+// Erwartet: Ausgabe "[3 1] [1 2 3 1] [1 2 3 1]\n[] [] []\n[3 1] [1 2 3 1] []\n[1 2 3 1] []\n[1 2 3 1] true"; Exit-Code 0
+// skipWhile behält die spätere 1, obwohl p für sie wahr ist, denn es liefert alles ab dem ersten false.
+// takeWhile und skipWhile mit einem p, das nie false liefert, nehmen alles bzw. nichts.
+
+using cres.iter.Iter;
+
+class Show {
+public:
+    static string words(Slice<shared string> v) {
+        string r = "";
+        for (string x : v) {
+            r = r == "" ? x : r + " " + x;
+        }
+        return "[" + r + "]";
+    }
+    static string numbers(Slice<shared i64> v) {
+        string r = "";
+        for (i64 x : v) {
+            r = r == "" ? x.toString() : r + " " + x.toString();
+        }
+        return "[" + r + "]";
+    }
+}
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3, 1];
+    i64[] none = [];
+    print(Show::numbers(Iter::skip(v, 2)) + " " + Show::numbers(Iter::skip(v, 0)) + " "
+          + Show::numbers(Iter::skip(v, -3)));
+    print(Show::numbers(Iter::skip(v, 4)) + " " + Show::numbers(Iter::skip(v, 9)) + " "
+          + Show::numbers(Iter::skip(none, 1)));
+    print(Show::numbers(Iter::skipWhile(v, (i64 n) => n < 3)) + " "
+          + Show::numbers(Iter::skipWhile(v, (i64 n) => n > 1)) + " "
+          + Show::numbers(Iter::skipWhile(v, (i64 n) => n < 9)));
+    print(Show::numbers(Iter::takeWhile(v, (i64 n) => n < 9)) + " "
+          + Show::numbers(Iter::takeWhile(none, (i64 n) => n < 9)));
+    shared Item[] items = [new Item(1), new Item(2)];
+    shared Item[] rest = Iter::skip(items, 1);
+    print(Show::numbers(v) + " " + same(rest[0], items[1]).toString());
+    return 0;
+}

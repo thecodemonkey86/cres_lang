@@ -603,6 +603,12 @@ crescc:methodsWith:+17:if-negate:0  # BH
 crescc:methodsWith:+20:bool-flip:0  # BH
 crescc:methodsWith:+21:if-negate:0  # BH
 crescc:methodsWith:+21:relop:0  # BH
+# BI: Der Name beginnt mit $seqo_, und den vergibt nur Desugar: In sum, min und max steht auf beiden Seiten ein Name.
+crescc:unfitOperands:+1:logic:0  # BI
+# BJ: rmut zählt nur, wenn die Methode ein Ergebnis hat (hasRet); ohne ret ist hasRet falsch.
+crescc:returnStmt:+8:bool-flip:0  # BJ
+# BK: returned liest nur tryStmt, und das setzt die Liste am Anfang zurück. Ohne umgebendes try liest sie niemand.
+crescc:returnStmt:+58:relop:0  # BK
 # BL: 0 ist der Fehlertyp. Eine Basisklasse dieses Typs ist schon gemeldet, und Methoden hat er nicht.
 crescc:abstractFindings:+7:relop:0  # BL
 crescc:abstractFindings:+35:relop:0  # BL

@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.27
+// Aussage: R-13.27/a, R-13.27/h
+// Erwartet: Ausgabe "4 3 2 1\n5 4 3\n0 7\n3 2 1\nfrei 3\nfrei 2\nfrei 1"; Exit-Code 0
+// Gerade und ungerade Länge, leer und ein Element. Die eigenen Objekte werden nur getauscht: Kein Destruktor läuft
+// vor dem Ende von main, und dann gibt der Vektor sie in der neuen Reihenfolge frei (V-7).
+using cres.collections.Vectors;
+
+class Num {
+    import Equatable<Num>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Num o) {
+        return k == o.k;
+    }
+
+    destructor() { print($"frei {k}"); }
+}
+
+class Demo {
+public:
+    static string list(Slice<Num> v) {
+        string s = "";
+        for (Num x : v) {
+            s += $"{x.k} ";
+        }
+        return s.trim();
+    }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 2, 3, 4];
+    Vectors::reverse(mut a);
+    print($"{a[0]} {a[1]} {a[2]} {a[3]}");
+    i64[] b = [3, 4, 5];
+    Vectors::reverse(mut b);
+    print($"{b[0]} {b[1]} {b[2]}");
+    i64[] none = [];
+    Vectors::reverse(mut none);
+    i64[] single = [7];
+    Vectors::reverse(mut single);
+    print($"{none.length} {single[0]}");
+
+    Num[] v = [new Num(1), new Num(2), new Num(3)];
+    Vectors::reverse(mut v);
+    print(Demo::list(v));
+    return 0;
+}

@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.16, R-7.26, R-13.99
+// Aussage: R-13.99/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Item importiert Equatable nicht, also erfüllt der Elementtyp die Schranke von lastIndexOf nicht.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] v = [new Item(1)];
+    Item x = new Item(1);
+    i64? p = v.lastIndexOf(x);  // FEHLER
+    print((p == null).toString());
+    return 0;
+}

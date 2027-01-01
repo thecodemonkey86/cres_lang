@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10
+// Aussage: R-13.10/o
+// Erwartet: Ausgabe "1 1\n2 1\n3"; Exit-Code 0
+// Gegenstück zu r10_shared_source_is_locked: Lesen über den anderen Verweis ist während der Schleife
+// erlaubt, und nach ihr darf er die Sammlung ändern.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+i32 main(string[] args) {
+    shared Items<i64> a = new Items<i64>([1, 2]);
+    shared Items<i64> b = a;
+    for (i64 x : a) { print(x.toString() + " " + b.at(0).toString()); }
+    b.add(3);
+    print(a.seq().count().toString());
+    return 0;
+}

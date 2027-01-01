@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.17
+// Aussage: R-13.17/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Schlüsseltyp muss Hashable und Equatable erfüllen; Half importiert nur Equatable.
+
+using cres.collections.Map;
+
+class Half {
+public:
+    i64 n = 0;
+    import Equatable<Half>;
+    bool equals(Half o) { return n == o.n; }
+}
+
+class Holder { public: Map<Half, i64>? all; } // FEHLER
+
+i32 main(string[] args) {
+    print("x");
+    return 0;
+}

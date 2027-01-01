@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98, R-13.148
+// Aussage: R-13.98/n
+// Erwartet: Ausgabe "8 5 4\nä b <äb c >\näb|c \nc 1\n0 true 0"; Exit-Code 0
+// Das Ergebnis hat den Typ StringView und dessen Methoden; Stellen zählen ab dem ersten Zeichen, das kein Leerraum ist.
+// Es lebt weiter, wenn der Text und die erste Sicht ersetzt sind, und reicht nie über das Ende der ersten Sicht.
+
+using cres.text.StringView;
+
+i32 main(string[] args) {
+    string s = " \u{00A0} äb c ";
+    StringView view = new StringView(s);
+    StringView start = view.trimStart();
+    print($"{view.length()} {start.length()} {start.trimEnd().length()}");
+    s = "?";
+    view = new StringView("!");
+    print($"{start.charAt(0)} {start.charAt(1)} <{start.toString()}>");
+    (StringView, StringView)? halves = start.splitOnce(" ");
+    if (halves != null) {
+        print($"{halves.0.toString()}|{halves.1.toString()}");
+    }
+    StringView part = start.slice(2, 5).trimStart().trimEnd();
+    print($"{part.toString()} {part.length()}");
+    StringView gap = new StringView("a   b").slice(1, 4).trimStart();
+    print($"{gap.length()} {gap.isEmpty()} {gap.trimStart().length()}");
+    return 0;
+}

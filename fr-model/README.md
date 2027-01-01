@@ -34,6 +34,7 @@ py -X utf8 compare.py 2000 --run                  # Also compare execution with 
 | `places/` | Reference model for places, write permission and loans; `cres-compiler/combos.py` derives the verdicts of the decision tables from it (V-14.8) |
 | `transfer/` | Reference model for transferability (R-16.7 to R-16.10, M68), see below |
 | `calls/` | Reference model for the resolution of overloaded methods and the inference of type arguments (R-4.44, R-7.16, R-7.17, R-7.28, R-10.18, M69), see below |
+| `library/` | Reference model for the pure functions of the standard library (chapter 13, M70), see below |
 | [Comparison report](comparison-report.txt) · [Deutsch](comparison-report.de.txt) | Output of the first comparison (21.11.2026, still against `cresc`) |
 
 ## Transferability (`transfer/`)
@@ -73,6 +74,23 @@ py -X utf8 ../cres-compiler/combos.py --calls --show static/i8,v32/T.Tv
 | `calls/table.py` | Arguments, parameter types, ways to call and cases of the decision table; their program text and their output |
 | `calls/model.py` | The model; every place names the statement it follows. `READINGS` names the open questions with the other reading (none at present; F-57 to F-75 and F-112 are decided) |
 | `calls/test_model.py`, `calls/crosscheck.txt` | Check of the model; 270 verdicts of two readers who knew only the chapters |
+
+## Standard library (`library/`)
+
+The functions of chapter 13 that depend only on their arguments: the methods of the numbers, of `char` and `string`, `Math`, `Text`, `Fmt`, `Base64`, `Hex`, `Utf16` and the charsets (M70). The model is written in Python from the wording of the rules, without a look at the implementation. Where Python itself knows a standard (Unicode, IEEE 754, RFC 4648), it serves as a second opinion. The transcendental functions are left out with a reason, because their last digits depend on the platform (R-13.37).
+
+```
+py -X utf8 library/test_model.py                          # model against examples of the chapters, Python and laws
+py -X utf8 library/compare.py --count 1000                # random values against cresc, cresi and native programs in both modes
+py -X utf8 library/compare.py --only Base64 --impls cresc # only these functions
+```
+
+| Path | Purpose |
+|---|---|
+| `library/model.py` | the model; every function names its rule |
+| `library/table.py` | for each function the rule, the kinds of its arguments, the kind of its result, the expression in Cres and the function of the model; `Draw` draws the arguments, edges preferred |
+| `library/compare.py` | comparison with the runtimes; program errors run one by one and must end with their name |
+| `library/test_model.py` | check of the model and of its completeness: every function of these classes is in the table or in `LEFT_OUT` with a reason |
 
 ## Text form
 

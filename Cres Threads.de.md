@@ -315,7 +315,7 @@ public:
 
 **R-16.43 (Erneutes Anfordern).** Fordert ein Thread eine Sperre an, die er schon hält, ist das ein Programmfehler `ThreadError` (V-16.27): ein Aufruf von `lock`, `lockWhen`, `lockWhenWithin`, `read` oder `write` derselben Sperre über irgendein Handle in `body` oder `ready`, auch `read` in `read`.
 
-**R-16.44 (Atomare Werte).** Jede Methode eines atomaren Werts ist unteilbar. `load()` liefert den Zustand, `store(value)` ersetzt ihn. `add(delta)` addiert `delta` und liefert den neuen Wert; ein Überlauf verhält sich wie bei `+` (R-9.2), und im Debugmodus bleibt der Zustand dann unverändert. `swap(value)` ersetzt den Zustand und liefert den alten. `compareSet(expected, value)` ersetzt den Zustand nur, wenn er gleich `expected` ist, und liefert, ob es ihn ersetzt hat. Alle Methoden sind sequenziell konsistent (V-16.28).
+**R-16.44 (Atomare Werte).** Jede Methode eines atomaren Werts ist unteilbar. `load()` liefert den Zustand, `store(value)` ersetzt ihn. `add(delta)` addiert `delta` und liefert den neuen Wert; ein Überlauf verhält sich wie bei `+` (R-4.14), und im Debugmodus bleibt der Zustand dann unverändert. `swap(value)` ersetzt den Zustand und liefert den alten. `compareSet(expected, value)` ersetzt den Zustand nur, wenn er gleich `expected` ist, und liefert, ob es ihn ersetzt hat. Alle Methoden sind sequenziell konsistent (V-16.28).
 
 **R-16.45 (Übertragbar).** Sperren und atomare Werte sind übertragbar (R-16.7); ihr Typ-Parameter ist es nach R-16.38 immer. An einen anderen Thread gelangt ein Handle wie jeder übertragbare Wert: als Erfassung eines `own`-Lambdas, über `spawnWith` oder einen Kanal, meist als Ergebnis von `clone()`.
 

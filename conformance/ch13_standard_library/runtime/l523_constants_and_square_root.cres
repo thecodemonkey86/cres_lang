@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.28
+// Aussage: R-13.28/b, R-13.28/c, R-13.28/d, R-13.28/e
+// Erwartet: Ausgabe "3.141592653589793\n2.718281828459045\n1.4142135623730951\n1.7320508075688772\n3\n0.5\n0.31622776601683794\ntrue\ntrue\nNaN\nNaN\nNaN\n0\n-0\nInfinity\nNaN\n3 2 3 2 3"; Exit-Code 0
+// Konstanten und Wurzel: Jeder Text ist die kürzeste Darstellung des nächsten f64-Werts (R-13.11); die Wurzel ist korrekt
+// gerundet, deshalb sind auch die Ränder auf die letzte Stelle festgelegt. i32 und f32 wandeln sich nach R-4.6 um.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print(Math::PI.toString());   // → 3.141592653589793
+    print(Math::E.toString());   // → 2.718281828459045
+
+    // korrekt gerundet
+    print(Math::sqrt(2.0).toString());   // → 1.4142135623730951
+    print(Math::sqrt(3.0).toString());   // → 1.7320508075688772
+    print(Math::sqrt(9.0).toString());   // → 3
+    print(Math::sqrt(0.25).toString());   // → 0.5
+    print(Math::sqrt(0.1).toString());   // → 0.31622776601683794
+    print((Math::sqrt(f64::MAX) == 1.3407807929942596e154).toString());   // → true
+    print((Math::sqrt(5.0e-324) == 2.2227587494850775e-162).toString());   // → true
+
+    // außerhalb des Bereichs und an den Rändern
+    print(Math::sqrt(-1.0).toString());   // → NaN
+    print(Math::sqrt(-5.0e-324).toString());   // → NaN
+    print(Math::sqrt(f64::MIN).toString());   // → NaN
+    print(Math::sqrt(0.0).toString());   // → 0
+    print(Math::sqrt(-0.0).toString());   // → -0
+    print(Math::sqrt(f64::INFINITY).toString());   // → Infinity
+    print(Math::sqrt(f64::NAN).toString());   // → NaN
+
+    // i32 und f32 als Argument
+    i32 whole = 9;
+    f32 half = 2.5;
+    f64 root = Math::sqrt(whole);
+    f64 down = Math::floor(half);
+    f64 up = Math::ceil(half);
+    f64 cut = Math::trunc(half);
+    f64 near = Math::round(half);
+    print($"{root} {down} {up} {cut} {near}");   // → 3 2 3 2 3
+    return 0;
+}

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.23, R-13.111
+// Aussage: R-13.111/aa
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Wert von Seq::range ist ein eigener Wert und gehört nicht zu this; ein Element der Quelle k.v dagegen ist
+// ein Borrow auf einen Ort darin und darf zurückgegeben werden.
+
+class R {
+    i64 k = 7;
+    i64[] v = [1];
+public:
+    ref i64 stored() {
+        for (i64 x : v.seq()) { return x; }
+        return k;
+    }
+    ref i64 counted() {
+        for (i64 x : Seq::range(0, 3)) {
+            return x;  // FEHLER
+        }
+        return k;
+    }
+}
+
+i32 main(string[] args) {
+    R r = new R();
+    print($"{r.stored()} {r.counted()}");
+    return 0;
+}

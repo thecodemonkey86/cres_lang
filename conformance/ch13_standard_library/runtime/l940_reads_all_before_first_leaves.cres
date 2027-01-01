@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118
+// Aussage: R-13.118/a
+// Erwartet: Ausgabe "r2\nr1\ns1\ns2\nr2\nr1\ns2\ns1\nr2\nr1\ns1\ns2\nr2\nr1\ns2\ns1\nr2\nr1\ns1\ns2\nr2\nr1\ns1\ns2\nr2\nr1\ns2\ns1\nr2\nr1\ns2\ns1\nr2\nr1\n0\nr2\ns2\n0 0 0"; Exit-Code 0
+// Jede der acht sammelnden Stufen liest beide Elemente (`r`), bevor das erste sie verlässt (`s`), auch mit `take(0)` dahinter;
+// `take(1)` davor lässt nur eines zu ihr. Aus einer leeren Kette verlässt kein Element die Stufe.
+
+class Show {
+public:
+    static i64 read(i64 x) { print($"r{x}"); return x; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [2, 1];
+    v.seq().map((i64 x) => Show::read(x)).sorted().forEach((i64 x) => print($"s{x}"));
+    v.seq().map((i64 x) => Show::read(x)).sortedDescending().forEach((i64 x) => print($"s{x}"));
+    v.seq().map((i64 x) => Show::read(x)).sortedBy((i64 x) => x).forEach((i64 x) => print($"s{x}"));
+    v.seq().map((i64 x) => Show::read(x)).sortedByDescending((i64 x) => x).forEach((i64 x) => print($"s{x}"));
+    v.seq().map((i64 x) => Show::read(x)).sortedWith((i64 a, i64 b) => a < b ? -1 : (a > b ? 1 : 0))
+        .forEach((i64 x) => print($"s{x}"));
+    v.seq().map((i64 x) => Show::read(x)).reversed().forEach((i64 x) => print($"s{x}"));
+    v.seq().map((i64 x) => Show::read(x)).chunked(1).forEach((Slice<i64> s) => print($"s{s[0]}"));
+    v.seq().map((i64 x) => Show::read(x)).windowed(1).forEach((Slice<i64> s) => print($"s{s[0]}"));
+
+    print(v.seq().map((i64 x) => Show::read(x)).reversed().take(0).count().toString());
+    v.seq().map((i64 x) => Show::read(x)).take(1).sorted().forEach((i64 x) => print($"s{x}"));
+    i64[] e = [];
+    i64 a = e.seq().sorted().count();
+    i64 b = e.seq().reversed().count();
+    i64 c = e.seq().sortedBy((i64 x) => x).count();
+    print($"{a} {b} {c}");
+    return 0;
+}

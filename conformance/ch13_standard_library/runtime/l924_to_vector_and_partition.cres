@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Aussage: R-13.112/n, R-13.112/o
+// Erwartet: Ausgabe "5,2,3,4,9\n5,2,3,4\n0\np5\np2\np3\np4\n2,4\n5,3\n4 0\n0 0"; Exit-Code 0
+// `toVector` und `partition` behalten die Reihenfolge der Kette; `partition` liefert zuerst die Elemente, für die `p`
+// wahr ist, und ruft `p` je Element einmal. Der neue Vektor ist von der Quelle unabhängig.
+
+class Show {
+public:
+    static string list(Slice<i64> s) { return s.seq().map((i64 x) => x.toString()).join(","); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [5, 2, 3, 4];
+    i64[] e = [];
+    i64[] c = v.seq().toVector();
+    c.push(9);
+    print(Show::list(c));
+    print(Show::list(v));
+    i64[] empty = e.seq().toVector();
+    print(empty.length.toString());
+
+    (i64[] even, i64[] odd) = v.seq().partition((i64 x) => { print($"p{x}"); return x % 2 == 0; });
+    print(Show::list(even));
+    print(Show::list(odd));
+    (i64[] all, i64[] none) = v.seq().partition((i64 x) => x > 0);
+    print($"{all.length} {none.length}");
+    (i64[] a, i64[] b) = e.seq().partition((i64 x) => true);
+    print($"{a.length} {b.length}");
+    return 0;
+}

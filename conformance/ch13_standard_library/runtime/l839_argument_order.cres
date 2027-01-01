@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Aussage: R-13.110/g, R-13.110/h, R-13.110/i
+// Erwartet: Ausgabe "a\nb\nc\nd\ne\n3\na\nt\nacc\nm1\nm2\n13\na\nb\nc\nt\n0\na\nb\nt\ns\n1\na\nt\nm2\nm1\ne1\n1\n4"; Exit-Code 0
+// Quellen und Argumente laufen in der Reihenfolge des Textes und genau einmal, auch wenn kein Element
+// gelesen wird; erst danach kommt das erste Element. take(n) liest n vor der Kette (1), am Ende ist n 4.
+
+class Help {
+public:
+    static i64[] vec(string name, own i64[] v) {
+        print(name);
+        return v;
+    }
+    static i64 val(string name, i64 n) {
+        print(name);
+        return n;
+    }
+    static void show(i64 n) { print($"{n}"); }
+}
+
+i32 main(string[] args) {
+    Help::show(Help::vec("a", [1, 2]).seq()
+        .zip(Help::vec("b", [3, 4]))
+        .concat(Help::vec("c", [5]).seq().zip(Help::vec("d", [6])))
+        .zip(Help::vec("e", [7, 8, 9]))
+        .count());
+
+    // die Argumente vor dem ersten Element
+    Help::show(Help::vec("a", [1, 2, 3]).seq()
+        .take(Help::val("t", 2))
+        .map((i64 x) => { print($"m{x}"); return x; })
+        .fold(Help::val("acc", 10), (i64 total, i64 x) => total + x));
+
+    // kein Element gelesen, trotzdem alle Quellen ausgewertet
+    Help::show(Help::vec("a", [1]).seq()
+        .concat(Help::vec("b", [2]))
+        .zip(Help::vec("c", [3]))
+        .take(Help::val("t", 0))
+        .count());
+
+    // die Argumente der rechten Seite stehen an ihrer Stelle
+    Help::show(Help::vec("a", [1, 2]).seq()
+        .zip(Help::vec("b", [3, 4]).seq().take(Help::val("t", 1)))
+        .skip(Help::val("s", 0))
+        .count());
+
+    // auch das Argument hinter einer sammelnden Stufe
+    Help::vec("a", [2, 1]).seq()
+        .map((i64 x) => { print($"m{x}"); return x; })
+        .sorted()
+        .take(Help::val("t", 1))
+        .forEach((i64 x) => print($"e{x}"));
+
+    i64[] v = [3, 2, 1];
+    i64 n = 1;
+    i64 k = v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n).count();
+    Help::show(k);
+    Help::show(n);
+    return 0;
+}

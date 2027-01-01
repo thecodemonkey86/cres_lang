@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.144, R-13.143
+// Aussage: R-13.144/e
+// Erwartet: Ausgabe "239 187 191 65\n255 254\n239 187 191 65\n254 255\nStelle 0\nStelle 1\nStelle 0\nStelle 1\nStelle 0\nStelle 1"; Exit-Code 0
+// Latin-1 und Windows-1252 lesen die Bytes einer BOM als die Zeichen mit diesem Codepunkt. In ASCII bedeuten
+// sie nichts wie jedes Byte ab 0x80. U+FEFF stellt keiner der drei dar.
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.EncodingException;
+
+class Show {
+public:
+    static string read(Charset charset, ui8[] values) {
+        byte[] data = [];
+        for (ui8 u : values) { data.push(cast<byte>(u)); }
+        try {
+            string[] parts = [];
+            for (char c : Charsets::decode(charset, data)) { parts.push(cast<i64>(c).toString()); }
+            return string::join(" ", parts);
+        } catch (EncodingException e) {
+            return $"Stelle {e.position}";
+        }
+    }
+    static string write(Charset charset, string text) {
+        try {
+            return $"{Charsets::encode(charset, text).length} Bytes";
+        } catch (EncodingException e) {
+            return $"Stelle {e.position}";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::read(Charset::Latin1, [0xEF, 0xBB, 0xBF, 0x41]));
+    print(Show::read(Charset::Latin1, [0xFF, 0xFE]));
+    print(Show::read(Charset::Windows1252, [0xEF, 0xBB, 0xBF, 0x41]));
+    print(Show::read(Charset::Windows1252, [0xFE, 0xFF]));
+    print(Show::read(Charset::Ascii, [0xEF, 0xBB, 0xBF, 0x41]));
+    print(Show::read(Charset::Ascii, [0x41, 0xFF, 0xFE]));
+    print(Show::write(Charset::Latin1, "\u{FEFF}A"));
+    print(Show::write(Charset::Windows1252, "A\u{FEFF}"));
+    print(Show::write(Charset::Ascii, "\u{FEFF}"));
+    print(Show::write(Charset::Ascii, "A\u{FEFF}"));
+    return 0;
+}

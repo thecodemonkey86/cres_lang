@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109
+// Aussage: R-13.109/a, R-13.109/b
+// Erwartet: Ausgabe "6\n5\n9\nb6 a7\n17\n97 233 128512 101 769 0\n30\n0\nyz\nyz\nxyz\n0\n1n\nn\n6\n12\n3\n5"; Exit-Code 0
+// Jede Art von Quelle und jeder Anfang einer Kette. Zeichen sind Unicode-Skalarwerte,
+// seqFrom beginnt beim ersten Schlüssel, der nicht kleiner ist; NaN steht hinter allen Zahlen.
+
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Sets;
+using cres.collections.SortedMap;
+
+class Nums {
+    import Iterable<i64, i64>;
+    i64[] v = [10, 20];
+public:
+    nodiscard i64 begin() { return 0; }
+    nodiscard bool done(i64 c) { return c >= v.length; }
+    nodiscard i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+}
+
+class Help {
+public:
+    static void show(i64 n) { print($"{n}"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    i64[2] fixed = [4, 5];
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("b", 6);
+    m.put("a", 7);
+    i64[] items = [8, 9, 8];
+    Set<i64> s = Sets::from(items);
+    SortedMap<i64, string> sm = new SortedMap<i64, string>();
+    sm.put(30, "z");
+    sm.put(10, "x");
+    sm.put(20, "y");
+    SortedMap<f64, string> fm = new SortedMap<f64, string>();
+    fm.put(1.0, "1");
+    fm.put(f64::NAN, "n");
+    fm.put(-1.0, "m");
+    string text = "a\u{E9}\u{1F600}e\u{301}\0";
+    i64[] none = [];
+
+    Help::show(v.seq().sum());
+    Help::show(v[1..].seq().sum());
+    Help::show(fixed.seq().sum());
+    print(m.seq().map((Entry<string, i64> e) => $"{e.key}{e.value}").join(" "));
+    Help::show(s.seq().sum());
+    print(text.seq().map((char c) => $"{cast<i64>(c)}").join(" "));
+    Help::show(new Nums().seq().sum());
+    Help::show(none.seq().count());
+
+    // seqFrom: zwischen zwei Schlüsseln, auf einem, vor allen, hinter allen
+    print(sm.seqFrom(15).map((Entry<i64, string> e) => e.value).join(""));
+    print(sm.seqFrom(20).map((Entry<i64, string> e) => e.value).join(""));
+    print(sm.seqFrom(-1).map((Entry<i64, string> e) => e.value).join(""));
+    Help::show(sm.seqFrom(31).count());
+    print(fm.seqFrom(0.0).map((Entry<f64, string> e) => e.value).join(""));
+    print(fm.seqFrom(f64::NAN).map((Entry<f64, string> e) => e.value).join(""));
+
+    Help::show(Seq::range(0, 4).sum());
+    Help::show(Seq::range(0, 10, 4).sum());
+    Help::show(cres.core.Seq::range(1, 3).sum());
+
+    // Klammern ändern nichts
+    Help::show(((v.seq()).skip(1)).sum());
+    return 0;
+}

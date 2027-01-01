@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.17, R-13.15, R-4.6, R-4.7
+// Aussage: R-13.15/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein char wird nie automatisch umgewandelt (R-4.6), also passt keine Fassung von hex.
+
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    char c = 'a';
+    print(Fmt::hex(c));    // FEHLER
+    return 0;
+}

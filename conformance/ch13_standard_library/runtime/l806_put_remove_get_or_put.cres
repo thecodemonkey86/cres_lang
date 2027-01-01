@@ -1,0 +1,93 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120, R-13.33
+// Aussage: R-13.120/f, R-13.120/h, R-13.120/j, R-13.120/l
+// Erwartet: Ausgabe "frei Wert x\ny 1\nfrei Schlüssel b\na 20 1\n5\nFactory\n7\n8\n8 2\nfrei Schlüssel a\n20\nnull 0\ny\nfrei Wert y\nEnde\nfrei Schlüssel q"; Exit-Code 0
+// put mit einem gleichen Schlüssel ersetzt den Wert und gibt den alten frei; der vorhandene Schlüssel a bleibt, der
+// neue b wird frei. at und getOrPut liefern den Ort des Werts, die Factory läuft nur beim fehlenden Schlüssel.
+// remove gibt den Schlüssel frei und den Wert heraus, null ohne Eintrag.
+using cres.collections.SortedMap;
+
+class Key {
+    import Comparable<Key>;
+public:
+    i64 k;
+    string id;
+
+    constructor(i64 k, string id) {
+        this.k = k;
+        this.id = id;
+    }
+
+    bool equals(Key o) { return k == o.k; }
+
+    i32 compareTo(Key o) {
+        if (k < o.k) {
+            return -1;
+        }
+        if (k > o.k) {
+            return 1;
+        }
+        return 0;
+    }
+
+    destructor() { print($"frei Schlüssel {id}"); }
+}
+
+class Val {
+public:
+    string id;
+
+    constructor(string id) { this.id = id; }
+
+    destructor() { print($"frei Wert {id}"); }
+}
+
+i32 main(string[] args) {
+    Key q = new Key(1, "q");
+
+    SortedMap<i64, Val> vals = new SortedMap<i64, Val>();
+    vals.put(1, new Val("x"));
+    vals.put(1, new Val("y"));
+    string id = vals.get(1)?.id ?? "-";
+    print($"{id} {vals.length()}");
+
+    SortedMap<Key, i64> keys = new SortedMap<Key, i64>();
+    keys.put(new Key(1, "a"), 10);
+    keys.put(new Key(1, "b"), 20);
+    string first = keys.first()?.key.id ?? "-";
+    print($"{first} {keys.get(q) ?? 0} {keys.length()}");
+
+    SortedMap<string, i64> counts = new SortedMap<string, i64>();
+    counts.put("a", 1);
+    {
+        ref mut i64 r = mut counts.at("a");
+        r = 5;
+    }
+    i64 a = counts.get("a") ?? 0;
+    print(a.toString());
+    {
+        ref mut i64 r = mut counts.getOrPut("b", () => { print("Factory"); return 7; });
+        print(r.toString());
+        r += 1;
+    }
+    {
+        ref mut i64 r = mut counts.getOrPut("b", () => { print("Factory"); return 0; });
+        print(r.toString());
+    }
+    i64 b = counts.get("b") ?? 0;
+    print($"{b} {counts.length()}");
+
+    i64? removed = keys.remove(q);
+    print(removed == null ? "null" : removed.toString());
+    i64? again = keys.remove(q);
+    string shown = again == null ? "null" : again.toString();
+    print($"{shown} {keys.length()}");
+    {
+        Val? v = vals.remove(1);
+        if (v != null) {
+            print(v.id);
+        }
+    }
+    print("Ende");
+    return 0;
+}

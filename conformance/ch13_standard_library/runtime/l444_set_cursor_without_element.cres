@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.18, R-9.2
+// Aussage: R-13.9/y
+// Erwartet: Ausgabe "a"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// at mit einem negativen Cursor an einer Set ist der Programmfehler IndexError.
+using cres.collections.Set;
+
+i32 main(string[] args) {
+    Set<string> s = new Set<string>();
+    s.add("a");
+    i64 c = 0;
+    print(s.at(c));
+    c = -1;
+    print(s.at(c));
+    return 0;
+}

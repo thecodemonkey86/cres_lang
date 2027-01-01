@@ -1530,8 +1530,8 @@ static int64_t char_pos(RStr* s, int64_t k) {
 }
 
 /* ---------------------------------------------------------------- Unicode */
-/* Tabellen aus der Standardbibliothek von Rust (gen_unicode.rs), damit char und Strings sich wie im
- * Interpreter verhalten */
+/* Tabellen nach Unicode 16.0 (R-13.12); gen_unicode.js schreibt dieselben für beide
+ * Implementierungen */
 #include "cres_unicode.h"
 
 static int u_in(const uint32_t (*r)[2], int n, uint32_t c) {
@@ -6862,6 +6862,20 @@ static wchar_t* win_program(const char* path, int bare) {
     return w;
 }
 
+/* R-13.103: Eine vorhandene Variable behält ihre Schreibweise. SetEnvironmentVariableW hält sich daran, aber für einen
+ * leeren Wert nimmt _wputenv_s die Variable vorher heraus; deshalb bekommt `name` hier die vorhandene Schreibweise.
+ * Der Aufrufer hält env_mu. */
+static void env_spelling(wchar_t* name, size_t len) {
+    wchar_t* all = GetEnvironmentStringsW();
+    if (!all) return;
+    for (wchar_t* e = all; *e; e += wcslen(e) + 1)
+        if (wcslen(e) > len && e[len] == L'=' && CompareStringOrdinal(e, (int)len, name, (int)len, TRUE) == CSTR_EQUAL) {
+            memcpy(name, e, len * sizeof *name);
+            break;
+        }
+    FreeEnvironmentStringsW(all);
+}
+
 /* Sucht ein Programm ohne Pfad in den Verzeichnissen von PATH, und nur dort: CreateProcessW sähe
  * zuerst neben dem eigenen Programm und im Arbeitsverzeichnis nach. */
 static wchar_t* win_search(const char* name) {
@@ -10372,6 +10386,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             /* Die C-Laufzeit führt eine eigene Umgebung, die C-Bibliotheken mit getenv lesen. Sie
              * bricht bei ENV_MAX Zeichen ab, statt einen Fehler zu melden, und ein leerer Wert
              * entfernt eine Variable; die Umgebung des Prozesses gilt für Env::get und für Kinder. */
+            if (!unset) env_spelling(wk, nk);
             if (nk < ENV_MAX) _wputenv_s(wk, nv < ENV_MAX ? wv : L"");
             if (!SetEnvironmentVariableW(wk, unset ? NULL : wv)) r = !unset;
         }

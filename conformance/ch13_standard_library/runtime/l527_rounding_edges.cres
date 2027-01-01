@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.28
+// Aussage: R-13.28/k, R-13.28/l, R-13.28/m
+// Erwartet: Ausgabe "0.49999999999999994: 0 1 0 0\n-0.49999999999999994: -1 -0 -0 -0\n2251799813685249.5: 2251799813685249 2251799813685250 2251799813685249 2251799813685250\n-2251799813685249.5: -2251799813685250 -2251799813685249 -2251799813685249 -2251799813685250\n4503599627370497: 4503599627370497 4503599627370497 4503599627370497 4503599627370497\ntrue\ntrue\ntrue\ntrue\nNaN: NaN NaN NaN NaN\nInfinity: Infinity Infinity Infinity Infinity\n-Infinity: -Infinity -Infinity -Infinity -Infinity\n0: 0 0 0 0\n-0: -0 -0 -0 -0\n0.25: 0 1 0 0\n-0.25: -1 -0 -0 -0\n-0.5: -1 -0 -0 -1"; Exit-Code 0
+// Ränder von floor, ceil, trunc und round: Werte, bei denen x + 0.5 schon gerundet wäre, NaN, ±∞ und das Vorzeichen von null.
+// Ein negativer Wert, der zu null wird, ergibt -0; round(-0.5) ist -1, weil die Mitte von null weg gerundet wird.
+using cres.math.Math;
+
+class Rounding {
+public:
+    // floor, ceil, trunc, round
+    static void show(f64 x) {
+        f64 down = Math::floor(x);
+        f64 up = Math::ceil(x);
+        f64 cut = Math::trunc(x);
+        f64 near = Math::round(x);
+        print($"{x}: {down} {up} {cut} {near}");
+    }
+}
+
+i32 main(string[] args) {
+    // exakt, auch wo x + 0.5 nicht darstellbar ist
+    Rounding::show(0.49999999999999994);   // → 0.49999999999999994: 0 1 0 0
+    Rounding::show(-0.49999999999999994);   // → -0.49999999999999994: -1 -0 -0 -0
+    Rounding::show(2251799813685249.5);   // → 2251799813685249.5: 2251799813685249 2251799813685250 2251799813685249 2251799813685250
+    Rounding::show(-2251799813685249.5);   // → -2251799813685249.5: -2251799813685250 -2251799813685249 -2251799813685249 -2251799813685250
+    Rounding::show(4503599627370497.0);   // → 4503599627370497: 4503599627370497 4503599627370497 4503599627370497 4503599627370497
+    print((Math::floor(f64::MAX) == f64::MAX && Math::ceil(f64::MAX) == f64::MAX).toString());   // → true
+    print((Math::trunc(f64::MAX) == f64::MAX && Math::round(f64::MAX) == f64::MAX).toString());   // → true
+    print((Math::floor(f64::MIN) == f64::MIN && Math::ceil(f64::MIN) == f64::MIN).toString());   // → true
+    print((Math::trunc(f64::MIN) == f64::MIN && Math::round(f64::MIN) == f64::MIN).toString());   // → true
+
+    // bleiben, wie sie sind
+    Rounding::show(f64::NAN);   // → NaN: NaN NaN NaN NaN
+    Rounding::show(f64::INFINITY);   // → Infinity: Infinity Infinity Infinity Infinity
+    Rounding::show(f64::NEGATIVE_INFINITY);   // → -Infinity: -Infinity -Infinity -Infinity -Infinity
+    Rounding::show(0.0);   // → 0: 0 0 0 0
+    Rounding::show(-0.0);   // → -0: -0 -0 -0 -0
+
+    // zu null gerundet
+    Rounding::show(0.25);   // → 0.25: 0 1 0 0
+    Rounding::show(-0.25);   // → -0.25: -1 -0 -0 -0
+    Rounding::show(-0.5);   // → -0.5: -1 -0 -0 -1
+    return 0;
+}

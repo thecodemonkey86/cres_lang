@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.110
+// Aussage: R-13.111/ak
+// Erwartet: Ausgabe "map\ne1\nfree 1\ne2\nfree 2\nnull\nfree 1\ne2\nfree 2\nfilter\nfree 1\ne2\nfree 2\nwhile\ne1\nfree 1\nfree 2\nskip\nfree 1\ne2\nfree 2\nflat\ne10\ne11\nfree 1\ne20\ne21\nfree 2\ntwo\ne10\nfree 10\nfree 1\nend"; Exit-Code 0
+// Ein eigener Wert, den eine Stufe ersetzt, verbraucht oder verwirft, endet mit dem Durchlauf seines Elements,
+// nicht schon in der Stufe und nicht erst mit der Kette; zwei eigene Werte eines Durchlaufs rückwärts.
+
+class Box {
+public:
+    i64 n;
+    i64[] items;
+    constructor(i64 n) {
+        this.n = n;
+        items = [n * 10, n * 10 + 1];
+    }
+    destructor() { print($"free {n}"); }
+}
+
+i32 main(string[] args) {
+    print("map");
+    Seq::range(1, 3).map((i64 x) => new Box(x)).map((Box b) => b.n).forEach((i64 n) => print($"e{n}"));
+    print("null");
+    Seq::range(1, 3).map((i64 x) => new Box(x)).mapNotNull((Box b) => b.n > 1 ? b.n : null).forEach((i64 n) => print($"e{n}"));
+    print("filter");
+    Seq::range(1, 3).map((i64 x) => new Box(x)).filter((Box b) => b.n > 1).forEach((Box b) => print($"e{b.n}"));
+    print("while");
+    Seq::range(1, 5).map((i64 x) => new Box(x)).takeWhile((Box b) => b.n < 2).forEach((Box b) => print($"e{b.n}"));
+    print("skip");
+    Seq::range(1, 3).map((i64 x) => new Box(x)).skip(1).forEach((Box b) => print($"e{b.n}"));
+    print("flat");
+    Seq::range(1, 3).map((i64 x) => new Box(x)).flatMap((Box b) => b.items).forEach((i64 n) => print($"e{n}"));
+    print("two");
+    Seq::range(1, 2).map((i64 x) => new Box(x)).map((Box b) => new Box(b.n * 10)).forEach((Box b) => print($"e{b.n}"));
+    print("end");
+    return 0;
+}

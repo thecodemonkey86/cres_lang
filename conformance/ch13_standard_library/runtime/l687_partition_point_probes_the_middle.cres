@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/n
+// Erwartet: Ausgabe "5 8 7 6 = 7\n5 2 1 0 = 0\n5 8 9 = 10\n5 3 4 = 2\n0 = 1\n= 0"; Exit-Code 0
+// Geprüft wird jeweils (lo + hi) / 2, abgerundet: bei 10 Elementen zuerst die Stelle 5, danach die Mitte des Rests.
+// Die vierte Zeile sucht in v[2..9] mit 7 Elementen, die letzten beiden in einem und in keinem Element.
+
+class Find {
+public:
+    static string probes(Slice<i64> v, i64 limit) {
+        string trace = "";
+        i64 at = v.partitionPoint((i64 x) => {
+            trace += $"{x} ";
+            return x < limit;
+        });
+        return $"{trace}= {at}";
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    print(Find::probes(v, 7));
+    print(Find::probes(v, 0));
+    print(Find::probes(v, 100));
+    print(Find::probes(v[2..9], 4));
+    print(Find::probes(v[0..1], 1));
+    print(Find::probes(v[0..0], 1));
+    return 0;
+}

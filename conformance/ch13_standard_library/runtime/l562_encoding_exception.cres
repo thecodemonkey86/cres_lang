@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.58
+// Aussage: R-13.58/a
+// Erwartet: Ausgabe "falsches Zeichen 7\n5000000000\nals FormatException"; Exit-Code 0
+// EncodingException ist eine FormatException und damit eine Exception; position ist i64 und öffentlich, die Meldung ist die
+// aus dem Konstruktor.
+using cres.encoding.EncodingException;
+
+i32 main(string[] args) {
+    try {
+        throw new EncodingException("falsches Zeichen", 7);
+    } catch (EncodingException e) {
+        print($"{e.message} {e.position}");   // → falsches Zeichen 7
+    }
+    try {
+        throw new EncodingException("weit hinten", 5000000000);
+    } catch (EncodingException e) {
+        i64 place = e.position;
+        print(place.toString());   // → 5000000000
+    }
+    try {
+        throw new EncodingException("als FormatException", 1);
+    } catch (FormatException e) {
+        print(e.message);   // → als FormatException
+    }
+    return 0;
+}

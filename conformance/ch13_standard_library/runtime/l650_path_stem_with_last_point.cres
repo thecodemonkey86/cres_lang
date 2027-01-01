@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103, R-13.20
+// Aussage: R-13.103/z
+// Erwartet: Ausgabe "[a.] []\n[..] []\n[a..] []\n[a] [b]\n[a.] [b]"; Exit-Code 0
+// Steht der letzte Punkt am Ende, gibt es keine Erweiterung, und der Stamm ist der ganze Name.
+using cres.io.Path;
+
+i32 main(string[] args) {
+    for (string p : ["x/a.", "x/..", "a..", "x/a.b", "a..b"]) {
+        print($"[{Path::stem(p)}] [{Path::extension(p)}]");
+    }
+    return 0;
+}

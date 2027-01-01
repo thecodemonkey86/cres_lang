@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.16, R-13.16
+// Aussage: R-13.16/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// push behält sein Argument; ein normales Lambda, das nur leiht, lässt sich deshalb nicht anfügen.
+
+i32 main(string[] args) {
+    i64 k = 1;
+    Func<i64>[] all = [];
+    all.push(() => k); // FEHLER
+    print($"{all.length}");
+    return 0;
+}

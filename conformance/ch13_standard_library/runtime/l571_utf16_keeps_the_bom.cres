@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.60
+// Aussage: R-13.60/h
+// Erwartet: Ausgabe "0 65\n65 0\n254 255 0 65\n255 254 65 0\n65279 65\n65279 65\n65534 65\n65279 65\n65279 65"; Exit-Code 0
+// Geschrieben wird eine BOM nur, wenn U+FEFF (65279) im Text steht. Beim Lesen bleibt sie ein Zeichen und
+// ändert die Reihenfolge der Bytes nicht: Mit der falschen gelesen ist sie U+FFFE (65534).
+using cres.encoding.Utf16;
+
+class Show {
+public:
+    static string bytes(byte[] data) {
+        string[] parts = [];
+        for (byte b : data) { parts.push(b.toString()); }
+        return string::join(" ", parts);
+    }
+    static string units(ui16[] data) {
+        string[] parts = [];
+        for (ui16 u : data) { parts.push(u.toString()); }
+        return string::join(" ", parts);
+    }
+    static string codes(string s) {
+        string[] parts = [];
+        for (char c : s) { parts.push(cast<i64>(c).toString()); }
+        return string::join(" ", parts);
+    }
+    static string read(ui8[] values, bool bigEndian) {
+        byte[] data = [];
+        for (ui8 u : values) { data.push(cast<byte>(u)); }
+        return codes(Utf16::decode(data, bigEndian));
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::bytes(Utf16::encode("A", true)));
+    print(Show::bytes(Utf16::encode("A", false)));
+    print(Show::bytes(Utf16::encode("\u{FEFF}A", true)));
+    print(Show::bytes(Utf16::encode("\u{FEFF}A", false)));
+    print(Show::read([0xFE, 0xFF, 0, 0x41], true));
+    print(Show::read([0xFF, 0xFE, 0x41, 0], false));
+    print(Show::read([0xFF, 0xFE, 0, 0x41], true));
+    print(Show::units(Utf16::units("\u{FEFF}A")));
+    print(Show::codes(Utf16::fromUnits([0xFEFF, 0x41])));
+    return 0;
+}

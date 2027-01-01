@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17
+// Aussage: R-13.17/s
+// Erwartet: Ausgabe "empty\nhash 11\nput\nhash 11\nhash 21\nhash 12\nequals 11 12\nhash 12\nequals 11 12\nequals 12 12\ncontains\nhash 13\nequals 11 13\nequals 12 13\nget\nhash 12\nequals 11 12\nequals 12 12\nat\nhash 21\nequals 21 21\ngetOrPut\nhash 31\nremove\nhash 12\nequals 11 12\nequals 12 12\nfalse false 4 2 5 4 3"; Exit-Code 0
+// Jede Methode mit einem Schlüssel ruft hash einmal für den übergebenen und danach equals nur für Schlüssel mit
+// demselben Hashwert (hier die Zehnerstelle), in der Reihenfolge der Einträge. Der gesuchte Schlüssel ist jeweils der
+// letzte mit seinem Hashwert oder fehlt; equals nennt die kleinere Zahl zuerst.
+
+using cres.collections.Map;
+
+class K {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() {
+        print($"hash {n}");
+        return n / 10;
+    }
+    bool equals(K o) {
+        print($"equals {n.min(o.n)} {n.max(o.n)}");
+        return n == o.n;
+    }
+}
+
+i32 main(string[] args) {
+    Map<K, i64> m = new Map<K, i64>();
+    print("empty");
+    bool any = m.contains(new K(11));
+    print("put");
+    m.put(new K(11), 1);
+    m.put(new K(21), 2);
+    m.put(new K(12), 3);
+    m.put(new K(12), 4);
+    print("contains");
+    bool has = m.contains(new K(13));
+    print("get");
+    i64 got = m.get(new K(12)) ?? -1;
+    print("at");
+    i64 there = m.at(new K(21));
+    print("getOrPut");
+    i64 made = m.getOrPut(new K(31), () => 5);
+    print("remove");
+    i64 gone = m.remove(new K(12)) ?? -1;
+    print($"{any} {has} {got} {there} {made} {gone} {m.length()}");
+    return 0;
+}

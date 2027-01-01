@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.126
+// Aussage: R-13.126/a, R-13.126/b
+// Erwartet: Ausgabe "1a 2b\n1a\n2b\n19\n0\nx1 y2\na2 b1\nk3\n0 5 true\n1 6 true\n12z\n2"; Exit-Code 0
+// `unpack` zerlegt Tupel mit 2 bis 9 Elementen und `Entry` aus `Map`, `SortedMap` und einer Klasse mit `Iterable`. Jeder Teil
+// ist ein Borrow auf das Element des Tupels (`same`), auch wenn es nicht kopierbar ist; ein Tupel im Tupel bleibt ein Teil.
+
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.SortedMap;
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Table {
+    import Iterable<Entry<string, i64>, i64>;
+    Entry<string, i64>[] rows;
+public:
+    constructor() {
+        this.rows = [];
+        this.rows.push(new Entry<string, i64>("k", 3));
+    }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= rows.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref Entry<string, i64> at(i64 c) { return rows[c]; }
+}
+
+i32 main(string[] args) {
+    (i64, string)[] t = [(1, "a"), (2, "b")];
+    print(t.seq().unpack().map((i64 n, string s) => $"{n}{s}").join(" "));
+    for ((i64 n, string s) : t.seq().unpack()) { print($"{n}{s}"); }
+    (i64, i64, i64, i64, i64, i64, i64, i64, i64)[] nine = [(1, 2, 3, 4, 5, 6, 7, 8, 9)];
+    print(nine.seq().unpack()
+        .map((i64 a, i64 b, i64 c, i64 d, i64 e, i64 f, i64 g, i64 h, i64 i) => a * 10 + i).sum().toString());
+    (i64, string)[] none = [];
+    print(none.seq().unpack().count().toString());
+
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("x", 1);
+    m.put("y", 2);
+    print(m.seq().unpack().map((string k, i64 n) => $"{k}{n}").join(" "));
+    SortedMap<string, i64> sorted = new SortedMap<string, i64>();
+    sorted.put("b", 1);
+    sorted.put("a", 2);
+    print(sorted.seq().unpack().map((string k, i64 n) => $"{k}{n}").join(" "));
+    Table table = new Table();
+    print(table.seq().unpack().map((string k, i64 n) => $"{k}{n}").join(" "));
+
+    (i64, Item)[] p = [(0, new Item(5)), (1, new Item(6))];
+    p.seq().unpack().forEach((i64 k, Item i) => { bool eq = same(i, p[k].1); print($"{k} {i.n} {eq}"); });
+    ((i64, i64), string)[] nested = [((1, 2), "z")];
+    print(nested.seq().unpack().map(((i64 a, i64 b), string s) => $"{a}{b}{s}").join(" "));
+    print(nested.seq().unpack().map(((i64, i64) q, string s) => q.1).sum().toString());
+    return 0;
+}

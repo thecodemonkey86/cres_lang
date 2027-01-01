@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Aussage: R-13.116/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `toSet` verlangt ein Element mit einem Teil; nach `enumerate` sind es zwei.
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    var n = w.seq().enumerate().toSet();      // FEHLER
+    return 0;
+}

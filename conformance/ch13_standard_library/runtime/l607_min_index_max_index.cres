@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100
+// Aussage: R-13.100/h
+// Erwartet: Ausgabe "1 0\nnull null\n1 0\n0 0\n1 2\n0 2"; Exit-Code 0
+// In 3 1 3 1 stehen das kleinste und das größte Element je zweimal; es gilt die kleinste Stelle.
+// Der Abschnitt v[2..4] zählt ab 0. Weight ist nicht kopierbar.
+
+using cres.collections.Vectors;
+
+class Show {
+public:
+    static string pos(i64? p) {
+        return p == null ? "null" : p.toString();
+    }
+}
+
+class Weight {
+    import Comparable<Weight>;
+public:
+    i64 g;
+    constructor(i64 g) { this.g = g; }
+    bool equals(Weight other) { return this.g == other.g; }
+    i32 compareTo(Weight other) { return this.g < other.g ? -1 : (this.g > other.g ? 1 : 0); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 3, 1];
+    i64[] none = [];
+    i64[] one = [7];
+    print(Show::pos(Vectors::minIndex(v)) + " " + Show::pos(Vectors::maxIndex(v)));
+    print(Show::pos(Vectors::minIndex(none)) + " " + Show::pos(Vectors::maxIndex(none)));
+    print(Show::pos(Vectors::minIndex(v[2..4])) + " " + Show::pos(Vectors::maxIndex(v[2..4])));
+    print(Show::pos(Vectors::minIndex(one)) + " " + Show::pos(Vectors::maxIndex(one)));
+    string[] s = ["b", "a", "c"];
+    print(Show::pos(Vectors::minIndex(s)) + " " + Show::pos(Vectors::maxIndex(s)));
+    Weight[] w = [new Weight(1), new Weight(1), new Weight(5), new Weight(5)];
+    print(Show::pos(Vectors::minIndex(w)) + " " + Show::pos(Vectors::maxIndex(w)));
+    return 0;
+}

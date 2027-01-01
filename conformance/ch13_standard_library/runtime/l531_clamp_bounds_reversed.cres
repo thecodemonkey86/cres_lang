@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.29
+// Aussage: R-13.29/c
+// Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// lo ist größer als hi: ein Programmfehler in beiden Modi, auch wenn x zwischen den Grenzen liegt.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print("davor");   // → davor
+    f64 r = Math::clamp(5.0, 10.0, 0.0);
+    print($"danach {r}");
+    return 0;
+}

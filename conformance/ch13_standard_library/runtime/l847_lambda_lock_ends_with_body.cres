@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-5.17
+// Aussage: R-13.110/w
+// Erwartet: Ausgabe "1\n2\n2\n3"; Exit-Code 0
+// Das Lambda von filter und map sperrt das geteilte Objekt nur, solange sein Rumpf läuft, als Ausdruck und als
+// Block: Die nächste Stufe darf es im selben Durchlauf ändern.
+
+class D {
+public:
+    i64 n = 0;
+    bool ok = true;
+    void bump() mut { n++; }
+}
+
+i32 main(string[] args) {
+    shared D a = new D();
+    shared D[] v = [a];
+    v.seq().filter((D d) => d.ok).forEach((shared D e) => { e.bump(); print($"{e.n}"); });
+    v.seq().filter((D d) => { return d.ok; }).forEach((shared D e) => { e.bump(); print($"{e.n}"); });
+    v.seq().map((D d) => d.n).forEach((i64 n) => { a.bump(); print($"{n}"); });
+    print($"{a.n}");
+    return 0;
+}

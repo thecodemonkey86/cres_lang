@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.117, R-13.126
+// Aussage: R-13.126/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die rechte Seite von `zip` darf nur die in R-13.117 genannten Stufen haben; `unpack` gehört nicht dazu. Hinter `zip`
+// oder links davon ist es erlaubt.
+
+i32 main(string[] args) {
+    i64[] v = [3, 1];
+    (i64, string)[] t = [(1, "a"), (2, "b")];
+    i64 a = t.seq().unpack().zip(v.seq()).count();
+    i64 b = v.seq().zip(t.seq().unpack()).count();      // FEHLER
+    print($"{a} {b}");
+    return 0;
+}

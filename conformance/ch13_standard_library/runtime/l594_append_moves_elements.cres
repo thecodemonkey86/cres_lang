@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.99
+// Aussage: R-13.99/f
+// Erwartet: Ausgabe "1 2 3 4\n4\n1 2 3 4 5\na b c\n3 4"; Exit-Code 0
+// append hängt alle Elemente in ihrer Reihenfolge an, auch eigene Objekte und Vektoren, die sich nicht kopieren lassen.
+// Ein leerer Vektor auf einer der beiden Seiten ist erlaubt.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Show {
+public:
+    static string all(Slice<Item> v) {
+        string r = "";
+        for (Item x : v) {
+            r = r == "" ? x.n.toString() : r + " " + x.n.toString();
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    Item[] a = [];
+    Item[] first = [new Item(1), new Item(2)];
+    Item[] second = [new Item(3), new Item(4)];
+    Item[] nothing = [];
+    a.append(first);
+    a.append(second);
+    print(Show::all(a));
+    a.append(nothing);
+    print(a.length.toString());
+    Item[] last = [new Item(5)];
+    a.append(last);
+    print(Show::all(a));
+    string[] s = ["a"];
+    string[] t = ["b", "c"];
+    s.append(t);
+    print(s[0] + " " + s[1] + " " + s[2]);
+    i64[][] rows = [[1], [2, 3]];
+    i64[][] more = [[4]];
+    rows.append(more);
+    print(rows.length.toString() + " " + rows[2][0].toString());
+    return 0;
+}

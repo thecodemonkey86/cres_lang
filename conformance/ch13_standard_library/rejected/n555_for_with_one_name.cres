@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116, R-13.113
+// Aussage: R-13.116/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Element mit zwei Teilen ist kein Wert; `for` muss es zerlegen.
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    for (string s : w.seq().enumerate()) {      // FEHLER
+        print(s);
+    }
+    return 0;
+}

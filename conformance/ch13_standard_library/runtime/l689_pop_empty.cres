@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.2
+// Aussage: R-13.16/q
+// Erwartet: Ausgabe "7 0"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Das letzte Element lässt sich noch entnehmen, danach ist der Vektor leer und pop ein Programmfehler.
+
+i32 main(string[] args) {
+    i64[] v = [7];
+    i64 last = v.pop();
+    print($"{last} {v.length}");
+    i64 none = v.pop();
+    print($"not reached {none}");
+    return 0;
+}

@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118
+// Aussage: R-13.118/b, R-13.118/c
+// Erwartet: Ausgabe "1a\n2a\n3a\n1b\n2b\n3b\nb\na\nbdcae\naecbd\ndbeac\nabcde\nbb cc a d\n-1 0 -0 NaN\nNaN 0 -0 -1"; Exit-Code 0
+// Alle Schlüssel eines Elements laufen, bevor das nächste gelesen wird. Der erste Unterschied entscheidet, jeder Schlüssel in
+// seiner Richtung, und bei lauter gleichen Schlüsseln bleibt die Reihenfolge, auch absteigend (`0.0` vor `-0.0`).
+
+class Row {
+public:
+    i64 a;
+    i64 b;
+    string name;
+    constructor(i64 a, i64 b, string name) { this.a = a; this.b = b; this.name = name; }
+}
+
+class Show {
+public:
+    static i64 key(string which, string name, i64 k) { print($"{which}{name}"); return k; }
+}
+
+i32 main(string[] args) {
+    Row[] r = [new Row(2, 1, "a"), new Row(1, 1, "b"), new Row(2, 3, "c"), new Row(1, 1, "d"), new Row(2, 1, "e")];
+    r.seq().take(2).sortedBy((Row x) => Show::key("1", x.name, x.a)).thenByDescending((Row x) => Show::key("2", x.name, x.b))
+        .thenBy((Row x) => Show::key("3", x.name, 0)).forEach((Row x) => print(x.name));
+    print(r.seq().sortedBy((Row x) => x.a).thenByDescending((Row x) => x.b).map((Row x) => x.name).join(""));
+    print(r.seq().sortedByDescending((Row x) => x.a).thenBy((Row x) => x.b).map((Row x) => x.name).join(""));
+    print(r.seq().sortedBy((Row x) => x.a).thenBy((Row x) => x.b).thenByDescending((Row x) => x.name)
+        .map((Row x) => x.name).join(""));
+    print(r.seq().sortedByDescending((Row x) => 0).thenByDescending((Row x) => 0).map((Row x) => x.name).join(""));
+    string[] w = ["bb", "a", "cc", "d"];
+    print(w.seq().sortedByDescending((string s) => s.length).join(" "));
+    f64[] f = [f64::NAN, 0.0, -1.0, -0.0];
+    print(f.seq().sorted().map((f64 x) => x.toString()).join(" "));
+    print(f.seq().sortedDescending().map((f64 x) => x.toString()).join(" "));
+    return 0;
+}

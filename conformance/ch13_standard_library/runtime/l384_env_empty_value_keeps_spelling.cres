@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103, R-13.107
+// Erwartet: Ausgabe "one 1\none 0\none 1\none 0\n0"; Exit-Code 0
+// Unter Windows behält eine vorhandene Variable ihre Schreibweise, auch wenn set einen leeren Wert setzt (M70);
+// anderswo sind die beiden Namen zwei Variablen, und der Test setzt dort nur die erste.
+
+using cres.env.Env;
+using cres.env.Os;
+
+class Probe {
+public:
+    static const string FIRST = "Cres_Spelling";
+
+    static string second() {
+        return Env::os() == Os::Windows ? "CRES_SPELLING" : FIRST;
+    }
+
+    // wie viele Variablen so heißen, ob in der ersten Schreibweise, und wie lang der Wert ist
+    static string seen() {
+        i64 count = 0;
+        i64 length = -1;
+        for ((string name, string value) : Env::vars()) {
+            if (name.equalsIgnoreCase(FIRST)) {
+                count++;
+                if (name == FIRST) { length = value.length; }
+            }
+        }
+        return count == 1 ? $"one {length}" : $"{count}";
+    }
+}
+
+i32 main(string[] args) {
+    Env::set(Probe::FIRST, "1");
+    print(Probe::seen());
+    Env::set(Probe::second(), "");
+    print(Probe::seen());
+    Env::set(Probe::second(), "2");
+    print(Probe::seen());
+    Env::set(Probe::second(), "");
+    print(Probe::seen());
+    Env::unset(Probe::second());
+    print(Probe::seen());
+    return 0;
+}

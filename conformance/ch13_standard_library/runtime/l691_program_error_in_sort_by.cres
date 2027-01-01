@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.14
+// Aussage: R-13.16/x
+// Erwartet: Ausgabe "3: 4 3 2 1"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Der dritte Vergleich scheitert, nachdem beide Läufe der Länge 2 schon gemischt sind. Der finally-Block sieht trotzdem
+// die bisherige Reihenfolge; catch wird bei einem Programmfehler nicht gewählt.
+
+class Show {
+public:
+    static string list(Slice<i64> v) {
+        string s = "";
+        for (i64 x : v) { s += $" {x}"; }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [4, 3, 2, 1];
+    i64 calls = 0;
+    try {
+        v.sortBy((i64 a, i64 b) => {
+            calls++;
+            if (calls == 3) { fail("cmp"); }
+            return a < b ? -1 : 1;
+        });
+    } catch (Exception e) {
+        print("caught");
+    } finally {
+        print($"{calls}:{Show::list(v)}");
+    }
+    print("not reached");
+    return 0;
+}

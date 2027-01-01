@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.8
+// Aussage: R-13.8/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// string erfüllt Hashable, hat außerhalb eines generischen Rumpfs aber keine Methode hash.
+i32 main(string[] args) {
+    string s = "a";
+    i64 h = s.hash();  // FEHLER
+    return 0;
+}

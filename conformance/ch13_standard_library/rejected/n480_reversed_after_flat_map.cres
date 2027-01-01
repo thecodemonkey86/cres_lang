@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.118, R-13.111
+// Aussage: R-13.111/v
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die inneren Quellen sind nach ihrem Durchlauf nicht mehr geliehen; reversed müsste kopieren, und Item
+// ist nicht kopierbar.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Order {
+public:
+    Item[] lines = [new Item(1)];
+}
+
+i32 main(string[] args) {
+    Order[] orders = [new Order()];
+    i64 n = orders.seq()
+        .flatMap((Order o) => o.lines)
+        .reversed()  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

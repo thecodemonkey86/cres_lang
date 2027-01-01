@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15
+// Aussage: R-13.15/n
+// Erwartet: Ausgabe "|-42|-42|-42|-42|-42|\n|NaN|NaN|NaN|\n|-042|"; Exit-Code 0
+// Breite gleich der Länge, kleiner, 0, negativ und der kleinste i64: Der Text bleibt, wie er ist.
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    string all = "|";
+    i64[] widths = [3, 2, 0, -5, i64::MIN];
+    for (i64 width : widths) {
+        all += Fmt::padZero("-42", width) + "|";
+    }
+    print(all);
+    print("|" + Fmt::padZero("NaN", 3) + "|" + Fmt::padZero("NaN", 0) + "|" + Fmt::padZero("NaN", -1) + "|");
+    print("|" + Fmt::padZero("-42", 4) + "|");
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.23, R-13.10
+// Aussage: R-13.10/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// for (mut …) verlangt MutIterable; Deque importiert nur Iterable<T, i64>.
+using cres.collections.Deque;
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    d.pushBack(1);
+    for (mut i64 x : mut d) {  // FEHLER
+        print(x.toString());
+    }
+    return 0;
+}

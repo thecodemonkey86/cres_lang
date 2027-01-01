@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-8.23, R-7.24, R-13.113
+// Aussage: R-13.10/d
+// Erwartet: Ausgabe "1 2 3\n1 2 3\n1 2 3\n1 2 3\n1 2 3\n1 3"; Exit-Code 0
+// Die Quelle darf den Typ der Klasse haben, den einer abgeleiteten Klasse, den eines Mixins, das Iterable
+// ist oder importiert, oder den eines Typ-Parameters mit dieser Schranke; auch eine Kette ist erlaubt.
+class Cells {
+    import MutIterable<i64, i64>;
+    i64[] items;
+public:
+    constructor(own i64[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+    ref mut i64 atMut(i64 c) mut { return mut items[c]; }
+    string text() { return items.seq().map((i64 x) => x.toString()).join(" "); }
+}
+
+class Derived : Cells {
+public:
+    constructor(own i64[] values) : base(values) { }
+}
+
+class Check {
+public:
+    static string ofMixin(Iterable<i64, i64> c) {
+        string text = "";
+        for (i64 x : c) { text += x.toString() + " "; }
+        return text.trim();
+    }
+    static string ofMutMixin(MutIterable<i64, i64> c) {
+        string text = "";
+        for (i64 x : c) { text += x.toString() + " "; }
+        return text.trim();
+    }
+    static string ofParameter<S : Iterable<i64, i64>>(S c) {
+        string text = "";
+        for (i64 x : c) { text += x.toString() + " "; }
+        return text.trim();
+    }
+}
+
+i32 main(string[] args) {
+    Cells cells = new Cells([1, 2, 3]);
+    Derived derived = new Derived([1, 2, 3]);
+    string text = "";
+    for (i64 x : cells) { text += x.toString() + " "; }
+    print(text.trim());
+    text = "";
+    for (i64 x : derived) { text += x.toString() + " "; }
+    print(text.trim());
+    print(Check::ofMixin(cells));
+    print(Check::ofMutMixin(cells));
+    print(Check::ofParameter(cells));
+    text = "";
+    for (i64 x : cells.seq().filter((i64 n) => n != 2)) { text += x.toString() + " "; }
+    print(text.trim());
+    return 0;
+}

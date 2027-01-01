@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.8, R-7.24, R-4.42
+// Aussage: R-13.8/o
+// Erwartet: Ausgabe "true false true false\ntrue false true false\ntrue false true false\ntrue false true false\ntrue false true false\ntrue true true\n-1 1 0"; Exit-Code 0
+// Im generischen Rumpf wird a vom Typ T in Equatable<T> umgewandelt, als Argument und hinter ref. Das gilt
+// auch, wenn T für ein Tupel oder ein Enum ohne Daten steht, die außerhalb nicht umgewandelt werden
+// (n08_tuple_as_hashable, n08_enum_as_equatable). Für Hashable und Comparable gilt dasselbe.
+enum Color { Red, Green }
+
+class Point {
+    import Equatable<Point>;
+    i64 x;
+public:
+    constructor(i64 n) { x = n; }
+    bool equals(Point other) { return x == other.x; }
+}
+
+class Check {
+    static bool same<U>(Equatable<U> e, U x) { return e.equals(x); }
+    static i64 hashOf(Hashable h) { return h.hash(); }
+public:
+    static bool argument<T : Equatable<T>>(T a, T b) { return same(a, b); }
+    static bool borrow<T : Equatable<T>>(T a, T b) {
+        ref Equatable<T> e = a;
+        return e.equals(b);
+    }
+    static string both<T : Equatable<T>>(T a, T equal, T other) {
+        return $"{argument(a, equal)} {argument(a, other)} {borrow(a, equal)} {borrow(a, other)}";
+    }
+    static bool sameHash<T : Hashable>(T a) { return hashOf(a) == a.hash(); }
+    static i32 order<T : Comparable<T>>(T a, T b) {
+        ref Comparable<T> c = a;
+        return c.compareTo(b);
+    }
+}
+
+i32 main(string[] args) {
+    (i64, string) t = (1, "a");
+    (i64, string) u = (1, "a");
+    (i64, string) w = (1, "b");
+    print(Check::both(t, u, w));
+    Color red = Color::Red;
+    Color green = Color::Green;
+    print(Check::both(red, red, green));
+    i64 five = 5;
+    i64 six = 6;
+    print(Check::both(five, five, six));
+    print(Check::both("x", "x", "y"));
+    Point p = new Point(1);
+    Point q = new Point(1);
+    Point r = new Point(2);
+    print(Check::both(p, q, r));
+    print($"{Check::sameHash(t)} {Check::sameHash(red)} {Check::sameHash(five)}");
+    print($"{Check::order(t, w)} {Check::order(w, t)} {Check::order(t, u)}");
+    return 0;
+}

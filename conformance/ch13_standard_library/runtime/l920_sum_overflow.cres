@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-4.14
+// Aussage: R-13.112/f
+// Erwartet (debug): Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "-56"; Exit-Code 0
+// 100 + 100 passt nicht in `i8`, gleich wie gerechnet wird: im Debugmodus ein Programmfehler, im Releasemodus
+// modulo 256 gleich -56 (R-4.14).
+
+i32 main(string[] args) {
+    i8[] v = [100, 100];
+    i8 s = v.seq().sum();
+    print(s.toString());
+    return 0;
+}

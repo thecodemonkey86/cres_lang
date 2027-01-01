@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.113
+// Aussage: R-13.113/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die linke Seite kommt aus map, die rechte aus einem Vektor: x ist nur ein Borrow. Mit map auf beiden Seiten
+// lässt x sich verschieben.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(8)];
+    Item[] all = [];
+    for (Item x : Seq::range(0, 2).map((i64 i) => new Item(i)).concat(Seq::range(2, 3).map((i64 i) => new Item(i)))) {
+        all.push(x);
+    }
+    for (Item x : Seq::range(0, 2).map((i64 i) => new Item(i)).concat(items)) {
+        all.push(x);  // FEHLER
+    }
+    print($"{all.length}");
+    return 0;
+}

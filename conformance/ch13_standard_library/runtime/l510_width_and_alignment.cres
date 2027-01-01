@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.115, R-8.29
+// Aussage: R-13.115/b, R-13.115/d, R-13.115/c
+// Erwartet: Ausgabe "[   ab][  -42][  1.5][   97][    c][ true][   (1,2)]\n[ab   ][-42  ][1.5  ][97   ][c    ][true ][(1,2)   ]\n[ab][ab][ab][-42]\n[ ä😀][ä😀 ][ä😀]\n[  ][  ][ ]\n999 true 999 true\n[  42][  1][ abc]\nbroken"; Exit-Code 0
+// Eine Breite füllt links mit Leerzeichen auf, mit - davor rechts, bei jedem Typ, der in einem Platzhalter stehen darf.
+// Gezählt werden Zeichen, längerer Text bleibt ganz; 1 und 999 sind die Grenzen der Breite. Wirft ein Platzhalter, entsteht kein String.
+
+class Point {
+public:
+    i64 x = 1;
+    i64 y = 2;
+
+    string toString() {
+        return $"({x},{y})";
+    }
+}
+
+class Broken {
+public:
+    string toString() {
+        throw new Exception("broken");
+    }
+}
+
+i32 main(string[] args) {
+    string s = "ab";
+    i32 n = -42;
+    f64 x = 1.5;
+    byte b = s.byteAt(0);
+    char c = 'c';
+    bool flag = true;
+    Point p = new Point();
+    print($"[{s:5}][{n:5}][{x:5}][{b:5}][{c:5}][{flag:5}][{p:8}]");
+    print($"[{s:-5}][{n:-5}][{x:-5}][{b:-5}][{c:-5}][{flag:-5}][{p:-8}]");
+    print($"[{s:1}][{s:-1}][{s:2}][{n:-2}]");
+    string wide = "ä\u{1F600}";
+    print($"[{wide:3}][{wide:-3}][{wide:2}]");
+    string empty = "";
+    print($"[{empty:2}][{empty:-2}][{empty:1}]");
+    string longest = $"{n:999}";
+    string longestRight = $"{s:-999}";
+    print($"{longest.length} {longest.endsWith(" -42")} {longestRight.length} {longestRight.startsWith("ab ")}");
+    print($"[{42:4}][{(flag ? 1 : 2):3}][{s + "c":4}]");
+
+    Broken broken = new Broken();
+    try {
+        print($"text {broken:20}");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    return 0;
+}

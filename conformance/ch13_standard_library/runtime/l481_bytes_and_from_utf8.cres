@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-4.18
+// Aussage: R-13.13/m, R-13.13/n
+// Erwartet: Ausgabe "97,195,164,226,130,172,240,159,152,128,0,\ntrue 0\na bä\n[][Aä]\n2 65279\n1 1114111\nFormatException\nFormatException\nFormatException\nFormatException\nFormatException\nFormatException\nFormatException\nFormatException\nFormatException"; Exit-Code 0
+// bytes liefert die Bytes der UTF-8-Darstellung als Kopie, string::fromUtf8 den Text dazu; eine BOM bleibt als Zeichen U+FEFF stehen.
+// Ungültig sind ein einzelnes Folgebyte, eine abgeschnittene oder überlange Folge, ein Surrogat, ein Wert über U+10FFFF und 0xFF.
+
+class Bytes {
+public:
+    static byte[] of(ui8[] values) {
+        byte[] out = [];
+        for (ui8 v : values) {
+            out.push(cast<byte>(v));
+        }
+        return out;
+    }
+
+    static string list(byte[] bytes) {
+        string out = "";
+        for (byte b : bytes) {
+            out = out + b.toString() + ",";
+        }
+        return out;
+    }
+
+    static string read(ui8[] values) {
+        byte[] bytes = Bytes::of(values);
+        try {
+            return "[" + string::fromUtf8(bytes) + "]";
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string s = "aä€\u{1F600}\0";
+    byte[] bytes = s.bytes();
+    print(Bytes::list(bytes));
+    print($"{string::fromUtf8(bytes) == s} {"".bytes().length}");
+
+    // eine Kopie: der Text ändert sich nicht mit
+    ui8 other = 98;
+    bytes[0] = cast<byte>(other);
+    print($"{s.substring(0, 1)} {string::fromUtf8(bytes[0..3])}");
+
+    print(Bytes::read([]) + Bytes::read([65, 195, 164]));
+    byte[] withMark = Bytes::of([239, 187, 191, 65]);
+    string marked = string::fromUtf8(withMark);
+    print($"{marked.length} {cast<i64>(marked[0])}");
+    byte[] highest = Bytes::of([244, 143, 191, 191]);
+    string last = string::fromUtf8(highest);
+    print($"{last.length} {cast<i64>(last[0])}");
+
+    print(Bytes::read([128]));
+    print(Bytes::read([65, 195]));
+    print(Bytes::read([195, 40]));
+    print(Bytes::read([226, 130]));
+    print(Bytes::read([192, 128]));
+    print(Bytes::read([224, 128, 128]));
+    print(Bytes::read([237, 160, 128]));
+    print(Bytes::read([244, 144, 128, 128]));
+    print(Bytes::read([255]));
+    return 0;
+}

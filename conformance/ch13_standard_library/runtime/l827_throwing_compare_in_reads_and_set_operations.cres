@@ -1,0 +1,112 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124
+// Aussage: R-13.124/c
+// Erwartet: Ausgabe "get: aus\nat: aus\ncontains: aus\n1=10 50=20\nset contains: aus\n==: aus\nintersect: aus\nunite: aus\nsubtract: aus\n1a 2a 50a | 1b 3b 50b\n0\n6"; Exit-Code 0
+// Ein Vergleich mit der 50 wirft, solange der Schalter an ist. Die Operanden bleiben, wie sie waren. Das angefangene
+// Ergebnis hielte weitere Verweise; weil nach clear alle sechs Objekte frei sind, ist es selbst freigegeben.
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+using cres.collections.Vectors;
+
+class Switch {
+public:
+    bool on = false;
+    i64 freed = 0;
+}
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 k;
+    string id;
+    shared Switch sw;
+
+    constructor(i64 k, string id, shared Switch sw) {
+        this.k = k;
+        this.id = id;
+        this.sw = sw;
+    }
+
+    bool equals(Item o) { return k == o.k; }
+
+    i32 compareTo(Item o) {
+        if (sw.on && (k == 50 || o.k == 50)) {
+            throw new ArgumentException("aus");
+        }
+        return Vectors::compare(k, o.k);
+    }
+
+    destructor() { sw.freed++; }
+}
+
+class Demo {
+public:
+    static void attempt(string name, Func<void> f) {
+        try {
+            f();
+            print($"{name}: ohne Ausnahme");
+        } catch (ArgumentException e) {
+            print($"{name}: {e.message}");
+        }
+    }
+
+    static string list(SortedSet<shared Item> s) {
+        string r = "";
+        for (shared Item x : s) {
+            r += $"{x.k}{x.id} ";
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    shared Switch quiet = new Switch();
+    Item q = new Item(50, "q", quiet);
+    shared Switch sw = new Switch();
+    {
+        SortedMap<Item, i64> m = new SortedMap<Item, i64>();
+        m.put(new Item(1, "m", quiet), 10);
+        m.put(new Item(50, "m", quiet), 20);
+        quiet.on = true;
+        Demo::attempt("get", () => { print($"{m.get(q) ?? 0}"); });
+        Demo::attempt("at", () => { print($"{m.at(q)}"); });
+        Demo::attempt("contains", () => { print($"{m.contains(q)}"); });
+        quiet.on = false;
+        string line = "";
+        for ((Item k, i64 v) : m) {
+            line += $"{k.k}={v} ";
+        }
+        print(line.trim());
+    }
+
+    shared Item[] av = [new Item(1, "a", sw), new Item(2, "a", sw), new Item(50, "a", sw)];
+    shared Item[] bv = [new Item(1, "b", sw), new Item(3, "b", sw), new Item(50, "b", sw)];
+    SortedSet<shared Item> a = SortedSets::from(av);
+    SortedSet<shared Item> b = SortedSets::from(bv);
+    SortedSet<shared Item> twin = a.unite(a);
+    shared Item probe = new Item(50, "p", quiet);
+    sw.on = true;
+    Demo::attempt("set contains", () => { print($"{a.contains(probe)}"); });
+    Demo::attempt("==", () => { print($"{a == twin}"); });
+    Demo::attempt("intersect", () => {
+        SortedSet<shared Item> c = a.intersect(b);
+        print($"{c.length()}");
+    });
+    Demo::attempt("unite", () => {
+        SortedSet<shared Item> c = a.unite(b);
+        print($"{c.length()}");
+    });
+    Demo::attempt("subtract", () => {
+        SortedSet<shared Item> c = a.subtract(b);
+        print($"{c.length()}");
+    });
+    sw.on = false;
+    print($"{Demo::list(a)}| {Demo::list(b)}".trim());
+    print($"{sw.freed}");
+    a.clear();
+    b.clear();
+    twin.clear();
+    print($"{sw.freed}");
+    return 0;
+}

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116, R-13.113
+// Aussage: R-13.113/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Zwei Teile sind kein Tupel; eine einzelne Variable kann sie nicht halten.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for ((i64, i64) x : v.seq().enumerate()) {  // FEHLER
+        print("never");
+    }
+    return 0;
+}

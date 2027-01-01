@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.111
+// Aussage: R-13.111/an
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// T ist kopierbar und erfüllt Equatable, aber nicht Hashable: ein Fehler an distinct. distinctBy mit einer Zahl
+// als Schlüssel verlangt vom Element nichts.
+
+class Count {
+public:
+    static i64 different<T : Copyable & Equatable<T>>(T[] xs) {
+        i64 a = xs.seq().distinctBy((T x) => 1).count();
+        i64 b = xs.seq()
+            .distinct()  // FEHLER
+            .filter((T x) => true)
+            .count();
+        return a + b;
+    }
+}
+
+i32 main(string[] args) {
+    print($"{Count::different([1, 2, 1])}");
+    return 0;
+}

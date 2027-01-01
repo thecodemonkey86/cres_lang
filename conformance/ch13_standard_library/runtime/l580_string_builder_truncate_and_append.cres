@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/o, R-13.98/p, R-13.98/r
+// Erwartet: Ausgabe "true true\nfalse\n3 true\ntrue\n-72.52\ntrue true\nende"; Exit-Code 0
+// truncate zählt Zeichen, nicht Bytes, und behält den Anfang. Danach wird am neuen Ende angehängt:
+// -7, 2.5 und 2.0 mit den Texten von toString() (R-13.11).
+
+using cres.text.StringBuilder;
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    bool first = b.isEmpty();
+    b.append("");
+    print(first.toString() + " " + b.isEmpty().toString());
+    b.append("äb\u{1F600}de");
+    print(b.isEmpty().toString());
+    b.truncate(3);
+    print(b.length().toString() + " " + (b.toString() == "äb\u{1F600}").toString());
+    b.truncate(3);
+    b.appendInt(-7);
+    b.appendFloat(2.5);
+    b.appendFloat(2.0);
+    print((b.toString() == "äb\u{1F600}-72.52").toString());
+    print(b.toString().substring(3, b.length()));
+    b.truncate(0);
+    print(b.isEmpty().toString() + " " + (b.toString() == "").toString());
+    b.truncate(0);
+    b.append("ende");
+    print(b.toString());
+    return 0;
+}

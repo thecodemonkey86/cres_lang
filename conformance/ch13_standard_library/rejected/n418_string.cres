@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.125
+// Aussage: R-13.125/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein string ist Quelle einer Kette mit seq(), aber nicht mit seqFrom.
+i32 main(string[] args) {
+    string s = "abc";
+    print(s.seqFrom(1).count().toString());    // FEHLER
+    return 0;
+}

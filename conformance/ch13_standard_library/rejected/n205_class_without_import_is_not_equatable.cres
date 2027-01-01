@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.6, R-4.42
+// Aussage: R-13.6/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Klasse hat ein passendes equals, importiert Equatable<Point> aber nicht.
+class Same<T : Equatable<T>> {
+public:
+    bool ready = true;
+}
+
+class Point {
+public:
+    bool equals(Point other) { return true; }
+}
+
+i32 main(string[] args) {
+    var s = new Same<Point>();  // FEHLER
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.114, R-13.116
+// Aussage: R-13.114/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Links hat das Element zwei Teile, rechts einen.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq()
+        .enumerate()
+        .concat(v)  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

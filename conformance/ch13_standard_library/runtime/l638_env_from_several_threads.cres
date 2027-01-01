@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/q
+// Erwartet: Ausgabe "0"; Exit-Code 0
+// Vier Threads setzen, lesen, zählen auf und entfernen zugleich, jeder nur seine eigene Variable.
+// Jeder Aufruf wirkt als Ganzes, also sieht jeder Thread genau, was er gesetzt hat.
+
+using cres.env.Env;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+class Work {
+public:
+    static void run(string name, AtomicI64 wrong) {
+        for (i64 i = 0; i < 200; i++) {
+            string value = i.toString();
+            Env::set(name, value);
+            if ((Env::get(name) ?? "fehlt") != value) {
+                discard wrong.add(1);
+            }
+            if (!Env::vars().contains(name)) {
+                discard wrong.add(1);
+            }
+            Env::unset(name);
+            if (Env::get(name) != null) {
+                discard wrong.add(1);
+            }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    AtomicI64 wrong = AtomicI64::open(0);
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => Work::run("CRES_PROBE_1", wrong));
+        s.spawn(() => Work::run("CRES_PROBE_2", wrong));
+        s.spawn(() => Work::run("CRES_PROBE_3", wrong));
+        s.spawn(() => Work::run("CRES_PROBE_4", wrong));
+    });
+    print(wrong.load().toString());
+    return 0;
+}

@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.10
+// Aussage: R-13.9/w
+// Erwartet: Ausgabe "begin done0 at0 [10] next0 done1 at1 [20] next1 done2 at2 [30] next2 done3\ntrue fold 60\ntrue mapNotNull 2\ntrue countBy 2\ntrue any false\ntrue all true\nany true: begin done0 at0 [10] next0 done1 at1 [20]\nall false: begin done0 at0 [10] next0 done1 at1 [20]"; Exit-Code 0
+// Die erste Zeile ist die Folge der Aufrufe einer for-Schleife, [n] das Element im Rumpf. Die fünf Methoden
+// rufen das Protokoll genauso auf (true: dieselbe Folge); nach dem ersten Treffer von any und dem ersten
+// Gegenbeispiel von all läuft next nicht mehr (F-88).
+using cres.collections.Map;
+
+class Log {
+    string text = "";
+public:
+    void add(string s) mut { text += (text == "" ? "" : " ") + s; }
+    string flush() mut {
+        string old = text;
+        text = "";
+        return old;
+    }
+}
+
+class Trace {
+    import Iterable<i64, i64>;
+    i64[] items;
+    shared Log log;
+public:
+    constructor(own i64[] values, shared Log target) {
+        items = values;
+        log = target;
+    }
+    // über eine eigene shared-Variable, weil das Protokoll keine mut-Methoden hat
+    void note(string s) {
+        shared Log l = log;
+        l.add(s);
+    }
+    i64 begin() {
+        note("begin");
+        return 0;
+    }
+    bool done(i64 c) {
+        note("done" + c.toString());
+        return c >= items.length;
+    }
+    i64 next(i64 c) {
+        note("next" + c.toString());
+        return c + 1;
+    }
+    ref i64 at(i64 c) {
+        note("at" + c.toString());
+        return items[c];
+    }
+}
+
+class Body {
+public:
+    static bool less(mut Log log, i64 x, i64 limit) {
+        log.add($"[{x}]");
+        return x < limit;
+    }
+    static bool equal(mut Log log, i64 x, i64 wanted) {
+        log.add($"[{x}]");
+        return x == wanted;
+    }
+    static i64? unless(mut Log log, i64 x, i64 skipped) {
+        log.add($"[{x}]");
+        if (x == skipped) { return null; }
+        return x;
+    }
+}
+
+i32 main(string[] args) {
+    shared Log log = new Log();
+    Trace trace = new Trace([10, 20, 30], log);
+    for (i64 x : trace) { log.add($"[{x}]"); }
+    string loop = log.flush();
+    print(loop);
+
+    i64 start = 0;
+    i64 sum = trace.fold(start, (own i64 acc, i64 x) => {
+        log.add($"[{x}]");
+        return acc + x;
+    });
+    print($"{log.flush() == loop} fold {sum}");
+    i64[] kept = trace.mapNotNull((i64 x) => Body::unless(mut log, x, 20));
+    print($"{log.flush() == loop} mapNotNull {kept.length}");
+    Map<bool, i64> counts = trace.countBy((i64 x) => Body::less(mut log, x, 20));
+    print($"{log.flush() == loop} countBy {counts.length()}");
+    bool none = trace.any((i64 x) => Body::equal(mut log, x, 99));
+    print($"{log.flush() == loop} any {none}");
+    bool every = trace.all((i64 x) => Body::less(mut log, x, 99));
+    print($"{log.flush() == loop} all {every}");
+
+    bool hit = trace.any((i64 x) => Body::equal(mut log, x, 20));
+    print($"any {hit}: {log.flush()}");
+    bool below = trace.all((i64 x) => Body::less(mut log, x, 20));
+    print($"all {below}: {log.flush()}");
+    return 0;
+}

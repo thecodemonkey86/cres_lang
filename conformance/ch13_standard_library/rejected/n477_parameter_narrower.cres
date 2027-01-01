@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.6, R-13.111
+// Aussage: R-13.111/ai
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Breiter darf der Parameter sein, schmaler nicht.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq()
+        .skip(1)
+        .filter((i32 x) => x > 1)  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

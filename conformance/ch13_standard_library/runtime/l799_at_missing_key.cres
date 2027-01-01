@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120
+// Aussage: R-13.120/g
+// Erwartet: Ausgabe "1"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// at mit einem vorhandenen Schlüssel liefert den Wert, mit einem fehlenden ist es ein Programmfehler.
+using cres.collections.SortedMap;
+
+i32 main(string[] args) {
+    SortedMap<string, i64> m = new SortedMap<string, i64>();
+    m.put("a", 1);
+    print(m.at("a").toString());
+    print(m.at("b").toString());
+    return 0;
+}

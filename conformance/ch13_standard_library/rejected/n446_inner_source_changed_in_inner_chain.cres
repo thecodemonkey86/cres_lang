@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-5.17, R-13.110
+// Aussage: R-13.110/r
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// w ist als innere Quelle geliehen, solange die innere Kette läuft. Eine Stufe der inneren Kette über w darf
+// einen anderen Vektor ändern.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[] w = [3];
+    i64[] other = [];
+    i64 a = v.seq()
+        .flatMap((i64 x) => w.seq().map((i64 y) => { other.push(y); return y; }))
+        .count();
+    i64 b = v.seq()
+        .flatMap((i64 x) => w.seq().map((i64 y) => { w.push(y); return y; }))  // FEHLER
+        .count();
+    print($"{a} {b} {other.length}");
+    return 0;
+}

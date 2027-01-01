@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109
+// Aussage: R-13.109/m
+// Erwartet: Ausgabe "12\n-1\nn\n3\ne1\ne2\ne3\nend\n-1\n1+2+3"; Exit-Code 0
+// Hinter ?. hat die Kette den Typ R?; ist der Empfänger null, läuft kein Argument einer Stufe
+// (das zweite n fehlt in der Ausgabe) und kein Lambda.
+
+class Store {
+public:
+    i64[] items = [1, 2, 3];
+}
+
+class Help {
+public:
+    static Store? find(bool there) {
+        if (there) { return new Store(); }
+        return null;
+    }
+    static i64[]? vector(bool there) {
+        if (there) { return [1]; }
+        return null;
+    }
+    static i64 val(string name, i64 n) {
+        print(name);
+        return n;
+    }
+    static void show(i64 n) { print($"{n}"); }
+}
+
+i32 main(string[] args) {
+    i64? a = Help::find(true)?.items.seq().map((i64 x) => x * 2).sum();
+    Help::show(a ?? -1);
+    i64? b = Help::find(false)?.items.seq().take(Help::val("n", 2)).sum();
+    Help::show(b ?? -1);
+    i64? c = Help::find(true)?.items.seq().take(Help::val("n", 2)).sum();
+    Help::show(c ?? -1);
+    Help::find(true)?.items.seq().forEach((i64 x) => print($"e{x}"));
+    Help::find(false)?.items.seq().forEach((i64 x) => print($"e{x}"));
+    print("end");
+    i64[]? w = Help::vector(false);
+    i64? d = w?.seq().count();
+    Help::show(d ?? -1);
+    string? s = Help::find(true)?.items.seq().map((i64 x) => $"{x}").join("+");
+    print(s ?? "null");
+    return 0;
+}

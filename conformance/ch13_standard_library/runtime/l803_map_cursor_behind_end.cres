@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.120, R-13.9
+// Aussage: R-13.120/t
+// Erwartet: Ausgabe "a1 b2 c3\ntrue"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Zugesagt ist die Folge von begin, next und done. seek hinter dem letzten Schlüssel liefert einen Cursor ohne Element:
+// done ist wahr, at ein Programmfehler.
+using cres.collections.SortedMap;
+
+i32 main(string[] args) {
+    SortedMap<string, i64> m = new SortedMap<string, i64>();
+    m.put("b", 2);
+    m.put("c", 3);
+    m.put("a", 1);
+    string line = "";
+    for (i64 c = m.begin(); !m.done(c); c = m.next(c)) {
+        line += $"{m.at(c).key}{m.at(c).value} ";
+    }
+    print(line.trim());
+    i64 behind = m.seek("d");
+    print($"{m.done(behind)}");
+    print(m.at(behind).key);
+    return 0;
+}

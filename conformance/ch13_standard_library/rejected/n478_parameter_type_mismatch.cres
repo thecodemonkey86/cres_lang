@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-13.111
+// Aussage: R-13.111/ai
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein i64 lässt sich nicht in string umwandeln; der Fehler steht am Argument.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq()
+        .skip(1)
+        .map((string s) => s.length)  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

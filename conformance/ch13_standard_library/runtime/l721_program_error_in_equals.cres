@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-9.14
+// Aussage: R-13.17/v
+// Erwartet: Ausgabe "1 98\n2 98\n1=10 2=20 end 2"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// equals scheitert in put am zweiten Schlüssel. Der finally-Block findet die Map ohne den neuen Eintrag und mit den
+// alten Werten; catch wird bei einem Programmfehler nicht gewählt.
+
+using cres.collections.Map;
+
+class Key {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<Key>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return 0; }
+    bool equals(Key o) {
+        if (o.n == 98) {
+            print($"{n} {o.n}");
+            if (n == 2) { fail("equals"); }
+        }
+        return n == o.n;
+    }
+}
+
+i32 main(string[] args) {
+    Map<Key, i64> m = new Map<Key, i64>();
+    m.put(new Key(1), 10);
+    m.put(new Key(2), 20);
+    try {
+        m.put(new Key(98), 30);
+    } catch (Exception e) {
+        print("caught");
+    } finally {
+        string s = "";
+        for ((Key k, i64 v) : m) { s += $"{k.n}={v} "; }
+        print($"{s}end {m.length()}");
+    }
+    print("not reached");
+    return 0;
+}

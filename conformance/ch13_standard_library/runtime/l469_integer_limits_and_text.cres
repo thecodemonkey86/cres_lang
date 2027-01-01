@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11, R-4.1
+// Aussage: R-13.11/a, R-13.11/b, R-13.11/r
+// Erwartet: Ausgabe "-128 127\n-32768 32767\n-2147483648 2147483647\n-9223372036854775808 9223372036854775807\n0 255\n0 65535\n0 4294967295\n0 18446744073709551615\n0 -305 -1\n340282350000000000000000000000000000000\n309 17976931348623157\ntrue\ntrue\ntrue\ntrue true\n0 7 255"; Exit-Code 0
+// Kleinster und größter Wert jedes Zahltyps als Dezimaltext, dazu null, negative Zahlen und byte.
+// Die Grenzen folgen aus R-4.1; bei Gleitkomma ist MIN der Wert -MAX, und hinter MAX kommt unendlich.
+
+i32 main(string[] args) {
+    print(i8::MIN.toString() + " " + i8::MAX.toString());
+    print(i16::MIN.toString() + " " + i16::MAX.toString());
+    print(i32::MIN.toString() + " " + i32::MAX.toString());
+    print(i64::MIN.toString() + " " + i64::MAX.toString());
+    print(ui8::MIN.toString() + " " + ui8::MAX.toString());
+    print(ui16::MIN.toString() + " " + ui16::MAX.toString());
+    print(ui32::MIN.toString() + " " + ui32::MAX.toString());
+    print(ui64::MIN.toString() + " " + ui64::MAX.toString());
+
+    i32 zero = 0;
+    i16 small = -305;
+    i64 minusOne = -1;
+    print(zero.toString() + " " + small.toString() + " " + minusOne.toString());
+
+    // Gleitkomma: der größte endliche Wert und sein Gegenstück
+    print(f32::MAX.toString());
+    string big = f64::MAX.toString();
+    print($"{big.length} {big.substring(0, 17)}");
+    print((big.replace("0", "") == "17976931348623157").toString());
+    print((f32::MIN == -f32::MAX).toString());
+    print((f64::MIN == -f64::MAX).toString());
+    f64 above = f64::MAX + 1.0e292;
+    print($"{f64::MAX.isFinite()} {above.isInfinite()}");
+
+    // byte ist kein Zahltyp, hat aber denselben Dezimaltext
+    ui8 low = 0;
+    ui8 mid = 7;
+    ui8 high = 255;
+    print(cast<byte>(low).toString() + " " + cast<byte>(mid).toString() + " " + cast<byte>(high).toString());
+    return 0;
+}

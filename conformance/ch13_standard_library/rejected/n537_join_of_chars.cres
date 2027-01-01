@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112
+// Aussage: R-13.112/ad
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `join` verlangt `string`-Elemente; die Elemente eines `string` sind `char`.
+
+i32 main(string[] args) {
+    string s = "ab";
+    string t = s.seq().join("-");      // FEHLER
+    print(t);
+    return 0;
+}

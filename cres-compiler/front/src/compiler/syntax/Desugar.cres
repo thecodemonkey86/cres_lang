@@ -842,12 +842,12 @@ private:
         return called(inner);
     }
 
-    // (() => { … })()
+    // (() => { … })(); chain: ohne Funktionswert im Quelltext (R-8.13 statt R-10.17)
     Node called(own Node inner) {
         Node lam = nn("lambda", "");
         lam.add(nn("params", ""));
         lam.add(inner);
-        Node par = nn("paren", "");
+        Node par = nn("paren", "chain");
         par.add(lam);
         Node call = nn("call", "");
         call.add(par);
@@ -1502,7 +1502,9 @@ private:
             }
             setParts(ns, os);
         } else if (m == "distinct" || m == "distinctBy") {
-            // M45: wie toSet; das erste Element (bzw. sein Schlüssel) legt die Menge an
+            // M45: wie toSet; das erste Element (bzw. sein Schlüssel) legt die Menge an; sie endet mit
+            // der Kette, nicht erst mit dem Block um die Anweisung
+            needScope = true;
             string key = cur;
             if (m == "distinct") {
                 if (needParts(1, m, sl, sc) != "") {
@@ -1906,7 +1908,9 @@ private:
         if (t == "minBy" || t == "maxBy") {
             // M49: wie min und max, verglichen werden die Schlüssel über
             // cres.collections.Vectors::compare (wie sortedBy); ersetzt wird nur bei einem echt
-            // kleineren bzw. größeren Schlüssel (von gleichen bleibt das erste)
+            // kleineren bzw. größeren Schlüssel (von gleichen bleibt das erste). Der behaltene
+            // Schlüssel endet mit der Kette, nicht erst mit dem Block um die Anweisung
+            needScope = true;
             Node kf = replace(mut c.targs[0], Desugar::dummy());
             Node tb = blk();
             string k = value(kf, mut tb, t, tl, tc);
@@ -3561,6 +3565,7 @@ private:
         // M49: weitere Schlüssel aus thenBy (Name, absteigend)
         string[] more = [];
         bool[] moreDesc = [];
+        (i32, i32)[] moreAt = [];
         Node? cmp = null;
         string[] sizes = [];
         if (op == "sortedBy" || op == "sortedByDescending") {
@@ -3589,6 +3594,7 @@ private:
                 Desugar::moveKids(mut tb, mut body);
                 more.push(k);
                 moreDesc.push(th.name == "thenByDescending");
+                moreAt.push((th.line, th.col));
             }
             if (bad) {
                 keyv = "";
@@ -3653,7 +3659,14 @@ private:
             }
             i64 firstKey = parts.length - nkeys;
             Node lb = blk();
+            i32 stageLine = line;
+            i32 stageCol = col;
             for (i64 j = 0; j < dirs.length; j++) {
+                // Ein Schlüssel ohne Comparable wird an seiner eigenen Stufe gemeldet
+                if (j > 0) {
+                    line = moreAt[j - 1].0;
+                    col = moreAt[j - 1].1;
+                }
                 string kb = parts[firstKey + j].buf;
                 string x = dirs[j] ? pb : pa;
                 string y = dirs[j] ? pa : pb;
@@ -3680,6 +3693,8 @@ private:
                 ret.add(name(cv));
                 lb.add(ifs(bin("!=", name(cv), lit("int", "0")), blk1(ret), null));
             }
+            line = stageLine;
+            col = stageCol;
             Node ps = nn("params", "");
             ps.add(i64Param(pa));
             ps.add(i64Param(pb));

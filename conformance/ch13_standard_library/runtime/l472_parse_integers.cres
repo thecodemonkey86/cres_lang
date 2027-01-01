@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11
+// Aussage: R-13.11/h, R-13.11/c
+// Erwartet: Ausgabe "42\n-42\n0\n777\n31\n255\n-16\n127 -128 -128\nFormatException\nFormatException\nFormatException\n255 255 0\nFormatException\nFormatException\n-9223372036854775808 9223372036854775807\nFormatException\nFormatException\nFormatException\n18446744073709551615 18446744073709551615\nFormatException\nFormatException\n-32768 true true\n65535 true true\n2147483647 true true\n4294967295 true true\n42 -16 18446744073709551615"; Exit-Code 0
+// Ganzzahltext: ein optionales Minuszeichen, dann Dezimalziffern oder 0x und Hexziffern, mit führenden Nullen.
+// Ein Wert außerhalb des Typs passt nicht, auch in Hexziffern; -0 ist auch bei einem vorzeichenlosen Typ 0.
+
+class Read {
+public:
+    static string signed8(string s) {
+        try {
+            return i8::parse(s).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+
+    static string unsigned8(string s) {
+        try {
+            return ui8::parse(s).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+
+    static string signed64(string s) {
+        try {
+            return i64::parse(s).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+
+    static string unsigned64(string s) {
+        try {
+            return ui64::parse(s).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(i32::parse("42").toString());
+    print(i32::parse("-42").toString());
+    print(i32::parse("-0").toString());
+    print(i32::parse("000777").toString());
+    print(i32::parse("0x1F").toString());
+    print(i32::parse("0xfF").toString());
+    print(i32::parse("-0x10").toString());
+
+    print(Read::signed8("127") + " " + Read::signed8("-128") + " " + Read::signed8("-0x80"));
+    print(Read::signed8("128"));
+    print(Read::signed8("-129"));
+    print(Read::signed8("0xFF"));
+
+    print(Read::unsigned8("255") + " " + Read::unsigned8("0xFF") + " " + Read::unsigned8("-0"));
+    print(Read::unsigned8("256"));
+    print(Read::unsigned8("-1"));
+
+    print(Read::signed64("-9223372036854775808") + " " + Read::signed64("0x7FFFFFFFFFFFFFFF"));
+    print(Read::signed64("9223372036854775808"));
+    print(Read::signed64("-9223372036854775809"));
+    print(Read::signed64("0xFFFFFFFFFFFFFFFF"));
+
+    print(Read::unsigned64("18446744073709551615") + " " + Read::unsigned64("0xFFFFFFFFFFFFFFFF"));
+    print(Read::unsigned64("18446744073709551616"));
+    print(Read::unsigned64("99999999999999999999999999999999"));
+
+    // die übrigen Typen an ihren Grenzen; tryParse liefert null, wo parse wirft
+    print($"{i16::parse("-32768")} {i16::tryParse("32768") == null} {i16::tryParse("-32769") == null}");
+    print($"{ui16::parse("65535")} {ui16::tryParse("65536") == null} {ui16::tryParse("-1") == null}");
+    print($"{i32::parse("2147483647")} {i32::tryParse("2147483648") == null} {i32::tryParse("-2147483649") == null}");
+    print($"{ui32::parse("4294967295")} {ui32::tryParse("4294967296") == null} {ui32::tryParse("-1") == null}");
+    print($"{i32::tryParse("42") ?? 0} {i32::tryParse("-0x10") ?? 0} {ui64::tryParse("18446744073709551615") ?? 0}");
+    return 0;
+}

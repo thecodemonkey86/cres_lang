@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111
+// Aussage: R-13.111/z
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Vor dem ersten map leiht das Element die Quelle; toVector müsste es herausverschieben.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2)];
+    Item[] a = items.seq().filter((Item i) => i.n > 1).toVector();  // FEHLER
+    print($"{a.length}");
+    return 0;
+}

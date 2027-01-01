@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-13.16, R-9.11
+// Aussage: R-13.7/d
+// Erwartet: Ausgabe "< stop\nsort stop\n3 1 13 2"; Exit-Code 0
+// Eine Exception aus compareTo verlässt den Operator wie jeden Aufruf; wirft ein Vergleich in sort, behält
+// der Vektor seine bisherige Reihenfolge.
+class Mark {
+    import Comparable<Mark>;
+public:
+    i64 n;
+    constructor(i64 start) { n = start; }
+    bool equals(Mark other) { return n == other.n; }
+    i32 compareTo(Mark other) {
+        if (n == 13 || other.n == 13) { throw new Exception("stop"); }
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+}
+
+i32 main(string[] args) {
+    Mark a = new Mark(1);
+    Mark bad = new Mark(13);
+    try {
+        print((a < bad).toString());
+    } catch (Exception e) {
+        print("< " + e.message);
+    }
+    Mark[] v = [new Mark(3), new Mark(1), new Mark(13), new Mark(2)];
+    try {
+        v.sort();
+    } catch (Exception e) {
+        print("sort " + e.message);
+    }
+    print(v.seq().map((Mark x) => x.n.toString()).join(" "));
+    return 0;
+}

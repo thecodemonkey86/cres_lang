@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.41
+// Aussage: R-13.41/a, R-13.41/b, R-13.41/d, R-13.41/e, R-13.41/g
+// Erwartet: Ausgabe "nah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah\nnah"; Exit-Code 0
+// log10, hypot, atan2 und die hyperbolischen Funktionen mit einem Abstand unter 1.0e-6, weil sie nicht bitgleich festliegen.
+// atan2 nimmt zuerst y: (1, 2) und (2, 1) ergeben Verschiedenes, und jeder Quadrant hat seinen eigenen Winkel.
+using cres.math.Math;
+
+class Near {
+public:
+    // weiter Abstand: Die letzten Stellen hängen von der Plattform ab
+    static string check(f64 value, f64 expected) {
+        return (value - expected).abs() < 1.0e-6 ? "nah" : $"fern: {value}";
+    }
+}
+
+i32 main(string[] args) {
+    f64 pi = Math::PI;
+    print(Near::check(Math::log10(1000.0), 3.0));   // → nah
+    print(Near::check(Math::log10(0.01), -2.0));   // → nah
+    print(Near::check(Math::log10(1.0), 0.0));   // → nah
+
+    print(Near::check(Math::hypot(3.0, 4.0), 5.0));   // → nah
+    print(Near::check(Math::hypot(-3.0, 4.0), 5.0));   // → nah
+    print(Near::check(Math::hypot(-5.0, -12.0), 13.0));   // → nah
+    print(Near::check(Math::hypot(0.0, -2.0), 2.0));   // → nah
+
+    // vier Quadranten, zuerst y, dann x
+    print(Near::check(Math::atan2(1.0, 1.0), pi / 4.0));   // → nah
+    print(Near::check(Math::atan2(1.0, -1.0), 3.0 * pi / 4.0));   // → nah
+    print(Near::check(Math::atan2(-1.0, -1.0), -3.0 * pi / 4.0));   // → nah
+    print(Near::check(Math::atan2(-1.0, 1.0), -pi / 4.0));   // → nah
+    print(Near::check(Math::atan2(1.0, 2.0), 0.4636476090008061));   // → nah
+    print(Near::check(Math::atan2(2.0, 1.0), 1.1071487177940904));   // → nah
+    print(Near::check(Math::atan2(0.0, 1.0), 0.0));   // → nah
+
+    // auf der y-Achse
+    print(Near::check(Math::atan2(1.0, 0.0), pi / 2.0));   // → nah
+    print(Near::check(Math::atan2(-3.0, 0.0), -pi / 2.0));   // → nah
+
+    print(Near::check(Math::sinh(1.0), 1.1752011936438014));   // → nah
+    print(Near::check(Math::sinh(-1.0), -1.1752011936438014));   // → nah
+    print(Near::check(Math::cosh(1.0), 1.5430806348152437));   // → nah
+    print(Near::check(Math::cosh(-1.0), 1.5430806348152437));   // → nah
+    print(Near::check(Math::tanh(1.0), 0.7615941559557649));   // → nah
+    print(Near::check(Math::tanh(-1.0), -0.7615941559557649));   // → nah
+    return 0;
+}

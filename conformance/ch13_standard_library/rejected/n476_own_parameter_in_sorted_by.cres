@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111
+// Aussage: R-13.111/aj
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// sortedBy legt das Element ab und gibt es weiter; der Schlüssel darf es nur lesen.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Help {
+public:
+    static i64 eat(own Item i) { return i.n; }
+}
+
+i32 main(string[] args) {
+    Item[] a = Seq::range(0, 3).map((i64 x) => new Item(x)).sortedBy((Item i) => i.n).toVector();
+    Item[] b = Seq::range(0, 3).map((i64 x) => new Item(x)).sortedBy((own Item i) => Help::eat(i)).toVector();  // FEHLER
+    print($"{a.length} {b.length}");
+    return 0;
+}

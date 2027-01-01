@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.14, R-9.13
+// Aussage: R-13.17/o, R-13.17/q
+// Erwartet: Ausgabe "first=1 second=2 false true\nval 2\nkey 2\nval 1\nkey 1\ncaught\n2\nval 2\nkey 2\nval 1\nkey 1"; Exit-Code 0
+// Eine Klasse über Map hat Methoden, Konstanten und Konstruktoren. Wirft ihr Konstruktor, enden die schon eingefügten
+// Einträge wie am Lebensende: von hinten nach vorn, der Wert vor dem Schlüssel, noch vor dem catch-Block.
+
+using cres.collections.Map;
+
+class Key {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<Key>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return n; }
+    bool equals(Key o) { return n == o.n; }
+    destructor() { print($"key {n}"); }
+}
+
+class Val {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"val {n}"); }
+}
+
+class Names : Map<string, i64> {
+public:
+    static const i64 LIMIT = 2;
+    constructor() { put("first", 1); }
+    bool full() { return length() >= LIMIT; }
+}
+
+class Pairs : Map<Key, Val> {
+public:
+    constructor(bool broken) {
+        put(new Key(1), new Val(1));
+        put(new Key(2), new Val(2));
+        if (broken) { throw new Exception("caught"); }
+    }
+}
+
+i32 main(string[] args) {
+    Names names = new Names();
+    bool before = names.full();
+    names.put("second", 2);
+    string s = "";
+    for ((string k, i64 v) : names) { s += $"{k}={v} "; }
+    print($"{s}{before} {names.full()}");
+    try {
+        Pairs p = new Pairs(true);
+        print($"{p.length()}");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    Pairs whole = new Pairs(false);
+    print($"{whole.length()}");
+    return 0;
+}

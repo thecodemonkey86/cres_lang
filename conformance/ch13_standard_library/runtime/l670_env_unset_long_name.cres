@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.107, R-13.103
+// Aussage: R-13.107/h
+// Erwartet: Ausgabe "fertig\na null null"; Exit-Code 0
+// 32768 UTF-16-Einheiten sind unter Windows zu viel für einen Namen, auch als 16384-mal U+1F600. unset wirft nicht, und
+// die Variable mit dem Anfang des langen Namens bleibt. Auf anderen Systemen fehlt die Variable nur.
+
+using cres.env.Env;
+using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    string long1 = Fmt::padRight("CRES_LONG", 32768, 'N');
+    string long2 = Fmt::padRight("", 16384, '\u{1F600}');
+    Env::set("CRES_LONG", "a");
+    try {
+        Env::unset(long1);
+        Env::unset(long2);
+        print("fertig");
+    } catch (ArgumentException e) {
+        print("ArgumentException");
+    }
+    print((Env::get("CRES_LONG") ?? "null") + " " + (Env::get(long1) ?? "null") + " " + (Env::get(long2) ?? "null"));
+    Env::unset("CRES_LONG");
+    return 0;
+}

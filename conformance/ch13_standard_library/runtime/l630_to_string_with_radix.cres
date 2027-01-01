@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/g
+// Erwartet: Ausgabe "ff -ff 0 11111111 255\n-1000000000000000000000000000000000000000000000000000000000000000\n-8000000000000000 -9223372036854775808\n1y2p0ij32e8e7 63\n-80 ffffffffffffffff z"; Exit-Code 0
+// Kleinbuchstaben, ein - vor negativen Werten, kein Präfix und keine Nullen am Anfang; auch der kleinste Wert,
+// dessen Betrag nicht in den Typ passt.
+
+i32 main(string[] args) {
+    i64 n = 255;
+    i64 m = -255;
+    i64 zero = 0;
+    print(n.toString(16) + " " + m.toString(16) + " " + zero.toString(16) + " " + n.toString(2) + " " + n.toString(10));
+    i64 low = i64::MIN;
+    i64 high = i64::MAX;
+    print(low.toString(2));
+    print(low.toString(16) + " " + low.toString(10));
+    print(high.toString(36) + " " + high.toString(2).length.toString());
+    i8 a = i8::MIN;
+    ui64 b = ui64::MAX;
+    i32 c = 35;
+    print(a.toString(16) + " " + b.toString(16) + " " + c.toString(36));
+    return 0;
+}

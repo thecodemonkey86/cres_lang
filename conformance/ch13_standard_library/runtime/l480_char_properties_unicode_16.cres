@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12
+// Aussage: R-13.12/b
+// Erwartet: Ausgabe "68944 L--U-\n68976 L---l\n68928 -D---\n42955 L--U-\n7305 L--U-\n7306 L---l\n67904 -----\n42958 -----"; Exit-Code 0
+// Die Fassung ist Unicode 16.0: Die Garay-Zeichen ab U+10D40, U+A7CB, U+1C89 und U+1C8A kamen mit ihr dazu.
+// U+10940 und U+A7CE gibt es erst seit 17.0; in 16.0 haben sie keine der Eigenschaften.
+
+class Show {
+public:
+    // L Buchstabe, D Dezimalziffer, W Leerraum, U groß, l klein
+    static string flags(char c) {
+        string out = $"{cast<i64>(c)} ";
+        out = out + (c.isLetter() ? "L" : "-");
+        out = out + (c.isDigit() ? "D" : "-");
+        out = out + (c.isWhitespace() ? "W" : "-");
+        out = out + (c.isUpper() ? "U" : "-");
+        out = out + (c.isLower() ? "l" : "-");
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    char[] chars = [
+        '\u{10D50}', '\u{10D70}', '\u{10D40}', '\u{A7CB}', '\u{1C89}', '\u{1C8A}', '\u{10940}', '\u{A7CE}'
+    ];
+    for (char c : chars) {
+        print(Show::flags(c));
+    }
+    return 0;
+}

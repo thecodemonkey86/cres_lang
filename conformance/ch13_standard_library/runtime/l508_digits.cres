@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.115, R-13.15
+// Aussage: R-13.115/i
+// Erwartet: Ausgabe "[3.14][3][3.1415900][3.1415900][3][2.0][0.1000000015]\n[0.12][0.38][2][-2]\n[NaN][Infinity][-Infinity][   NaN]\n1001 true"; Exit-Code 0
+// .n rundet wie Fmt::fixed: den genauen Wert, eine Mitte zur geraden Ziffer; .0 schreibt keinen Punkt.
+// Die Stellenzahl hat ein bis drei Dezimalziffern, also ist .007 dasselbe wie .7. NaN und unendlich bleiben, wie sie sind.
+
+i32 main(string[] args) {
+    f64 x = 3.14159;
+    f32 single = 0.1;
+    f64 two = 2.0;
+    print($"[{x:.2}][{x:.0}][{x:.7}][{x:.007}][{x:.000}][{two:.1}][{single:.10}]");
+    f64 a = 0.125;
+    f64 b = 0.375;
+    f64 c = 2.5;
+    print($"[{a:.2}][{b:.2}][{c:.0}][{-c:.0}]");
+    print($"[{f64::NAN:.2}][{f64::INFINITY:.2}][{f64::NEGATIVE_INFINITY:.2}][{f64::NAN:6.2}]");
+    string many = $"{x:.999}";
+    print($"{many.length} {many.startsWith("3.14158999999999988")}");
+    return 0;
+}

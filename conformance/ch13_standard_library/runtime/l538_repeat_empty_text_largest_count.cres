@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.30
+// Aussage: R-13.30/g
+// Erwartet: Ausgabe "[]"; Exit-Code 0
+// Höchstdauer: 10 s
+// Ein leerer Text ergibt für jedes erlaubte n den leeren Text, auch für die größte Zahl. Die Höchstdauer hält nur einen Lauf an,
+// der die Schleife wirklich i64::MAX-mal durchläuft.
+using cres.text.Text;
+
+i32 main(string[] args) {
+    string s = Text::repeat("", i64::MAX);
+    print($"[{s}]");   // → []
+    return 0;
+}

@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/a, R-13.111/b, R-13.111/c
+// Erwartet: Ausgabe "2,4\n\n1,2,3,4\n10,20,30,40\n4\n2\n60\n20,40\n30,40\n1,2,3,4"; Exit-Code 0
+// filter behält die passenden Elemente in ihrer Reihenfolge, map ersetzt jedes, mapNotNull lässt null weg
+// und liefert den nicht nullbaren Typ U (sonst ginge sum nicht); ohne null wirkt es wie map.
+
+class Help {
+public:
+    static void show(i64[] v) { print(v.seq().map((i64 x) => $"{x}").join(",")); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3, 4];
+    Help::show(v.seq().filter((i64 x) => x % 2 == 0).toVector());
+    Help::show(v.seq().filter((i64 x) => x > 9).toVector());
+    Help::show(v.seq().filter((i64 x) => true).toVector());
+    Help::show(v.seq().map((i64 x) => x * 10).toVector());
+
+    // map behält null als Element, mapNotNull nicht
+    i64 all = v.seq().map((i64 x) => x % 2 == 0 ? x : null).count();
+    i64 some = v.seq().mapNotNull((i64 x) => x % 2 == 0 ? x : null).count();
+    print($"{all}");
+    print($"{some}");
+    i64 total = v.seq().mapNotNull((i64 x) => x % 2 == 0 ? x * 10 : null).sum();
+    print($"{total}");
+    Help::show(v.seq().mapNotNull((i64 x) => x % 2 == 0 ? x * 10 : null).toVector());
+    Help::show(v.seq().map((i64 x) => x * 10).filter((i64 x) => x > 20).toVector());
+    Help::show(v.seq().mapNotNull((i64 x) => x).toVector());
+    return 0;
+}

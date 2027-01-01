@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, R-13.17
+// Aussage: R-13.18/t
+// Erwartet: Ausgabe "bye 99\nadd hash: 1 2\nbye 98\nadd equals: 1 2\nbye 99\nremove hash: 1 2\nbye 98\nremove equals: 1 2\nbye 98\ncontains equals: 1 2\nbye 2\nbye 1\nintersect equals: 1 1\nbye 98\nbye 3"; Exit-Code 0
+// Wirft hash oder equals, bleibt die Menge, wie sie war, und das übergebene Element endet vor dem catch-Block. Auch
+// intersect lässt beide Operanden unverändert.
+
+using cres.collections.Set;
+
+class K {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() {
+        if (n == 99) { throw new Exception("hash"); }
+        return 0;
+    }
+    bool equals(K o) {
+        if (n == 98 || o.n == 98) { throw new Exception("equals"); }
+        return n == o.n;
+    }
+    destructor() { print($"bye {n}"); }
+}
+
+class Show {
+public:
+    static void set(string title, Set<K> s) {
+        string r = title + ":";
+        for (K k : s) { r += $" {k.n}"; }
+        print(r);
+    }
+}
+
+i32 main(string[] args) {
+    {
+        Set<K> s = new Set<K>();
+        s.add(new K(1));
+        s.add(new K(2));
+        try { s.add(new K(99)); } catch (Exception e) { Show::set("add " + e.message, s); }
+        try { s.add(new K(98)); } catch (Exception e) { Show::set("add " + e.message, s); }
+        try { s.remove(new K(99)); } catch (Exception e) { Show::set("remove " + e.message, s); }
+        try { s.remove(new K(98)); } catch (Exception e) { Show::set("remove " + e.message, s); }
+        try { print($"{s.contains(new K(98))}"); } catch (Exception e) { Show::set("contains " + e.message, s); }
+    }
+    Set<shared K> a = new Set<shared K>();
+    Set<shared K> b = new Set<shared K>();
+    a.add(new K(3));
+    b.add(new K(98));
+    try {
+        Set<shared K> c = a.intersect(b);
+        print($"{c.length()}");
+    } catch (Exception e) {
+        print($"intersect {e.message}: {a.length()} {b.length()}");
+    }
+    return 0;
+}

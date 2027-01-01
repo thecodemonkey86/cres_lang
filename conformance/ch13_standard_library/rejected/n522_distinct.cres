@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.117
+// Aussage: R-13.117/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// distinct ist im Argument von zip nicht erlaubt; der Fehler steht an zip.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[] w = [3, 4];
+    i64 n = v.seq()
+        .zip(w.seq().distinct())  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

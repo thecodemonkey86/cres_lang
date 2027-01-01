@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.123, R-9.2
+// Aussage: R-13.9/y
+// Erwartet: Ausgabe "5"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// Ein Cursor, dessen Element die Warteschlange nicht mehr enthält, ist bei at der Programmfehler IndexError.
+using cres.collections.PriorityQueue;
+
+i32 main(string[] args) {
+    PriorityQueue<i64> q = new PriorityQueue<i64>();
+    q.push(5);
+    i64 c = q.begin();
+    print(q.at(c).toString());
+    discard q.pop();
+    print(q.at(c).toString());
+    return 0;
+}

@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-7.30, R-13.121
+// Aussage: R-13.121/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// unite kopiert die Elemente und verlangt T : Copyable; die Menge besitzt ihre Item-Objekte aber allein.
+using cres.collections.SortedSet;
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 k;
+
+    constructor(i64 k) { this.k = k; }
+
+    bool equals(Item o) { return k == o.k; }
+
+    i32 compareTo(Item o) {
+        if (k < o.k) {
+            return -1;
+        }
+        if (k > o.k) {
+            return 1;
+        }
+        return 0;
+    }
+}
+
+class Demo {
+public:
+    static i64 both(SortedSet<Item> a, SortedSet<Item> b) {
+        return a.unite(b).length();    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

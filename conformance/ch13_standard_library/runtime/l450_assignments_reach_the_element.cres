@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-8.19, R-8.23, R-5.26
+// Aussage: R-13.10/h, R-13.10/j
+// Erwartet: Ausgabe "2 5 7\n0 5 7\n100 105 7\n-1 105 7\n9 9 9\n4 4 4"; Exit-Code 0
+// x ist der Ort, den atMut liefert: =, +=, ++ und f(mut x) ändern das Element auf jedem Weg aus dem
+// Durchlauf, auch bei continue, break, return und einer Exception, und ebenso in generischem Code.
+class Cells {
+    import MutIterable<i64, i64>;
+    i64[] items;
+public:
+    constructor(own i64[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+    ref mut i64 atMut(i64 c) mut { return mut items[c]; }
+    string text() { return items.seq().map((i64 x) => x.toString()).join(" "); }
+}
+
+class Check {
+public:
+    static void addUntil(mut Cells c, i64 limit) {
+        for (mut i64 x : mut c) {
+            x += 100;
+            if (x == limit) { return; }
+        }
+    }
+    static void nine(mut i64 x) { x = 9; }
+    static void setAll<T : Copyable, S : MutIterable<T, i64>>(mut S c, T value) {
+        for (mut T x : mut c) { x = value; }
+    }
+}
+
+i32 main(string[] args) {
+    Cells cells = new Cells([1, 2, 3]);
+    for (mut i64 x : mut cells) {
+        x = x + x;
+        if (x == 2) { continue; }
+        x++;
+    }
+    print(cells.text());
+    for (mut i64 x : mut cells) {
+        x = 0;
+        break;
+    }
+    print(cells.text());
+    Check::addUntil(mut cells, 105);
+    print(cells.text());
+    try {
+        for (mut i64 x : mut cells) {
+            x = -1;
+            throw new Exception("stop");
+        }
+    } catch (Exception e) {
+        print(cells.text());
+    }
+    for (mut i64 x : mut cells) { Check::nine(mut x); }
+    print(cells.text());
+    i64 four = 4;
+    Check::setAll(mut cells, four);
+    print(cells.text());
+    return 0;
+}

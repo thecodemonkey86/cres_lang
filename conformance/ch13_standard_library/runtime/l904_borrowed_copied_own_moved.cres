@@ -1,0 +1,78 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-5.26
+// Aussage: R-13.112/z, R-13.112/ac, R-13.112/ae
+// Erwartet: Ausgabe "2 7\n2 9\nxx 2\nall 3\n~\n~\n~\n~\n~\nlast 3\n~\n~\nfind 2\n~\n~\n~\nmin 1\n~\n1 2\n~\n~\n~\n2\n~\n~\n~\n23\n3 12\n0x\n1y\n1y\n0x\ntrue"; Exit-Code 0
+// Ein geliehenes Element wird kopiert (bei `shared Item` der Verweis auf dasselbe Objekt), die Quelle bleibt ganz. Ein
+// eigenes Element nach `map` wird verschoben und genau einmal freigegeben (`~`). An mehreren Teilen entsteht ein Tupel,
+// dessen Teile ebenso kopiert oder verschoben werden.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Noisy {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~"); }
+}
+
+i32 main(string[] args) {
+    shared Item[] s = [];
+    s.push(new Item(2));
+    s.push(new Item(1));
+    shared Item? least = s.seq().minBy((shared Item i) => i.n);
+    if (least != null) { least.n = 7; }
+    print($"{s.length} {s[1].n}");
+    shared Item[] c = s.seq().toVector();
+    c[0].n = 9;
+    print($"{c.length} {s[0].n}");
+    string[] w = ["x", "y"];
+    string head = w.seq().first() ?? "-";
+    print($"{head}{w[0]} {w.length}");
+
+    i64[] v = [1, 2, 3];
+    {
+        Noisy[] all = v.seq().map((i64 x) => new Noisy(x)).toVector();
+        print($"all {all.length}");
+    }
+    {
+        Noisy? last = v.seq().map((i64 x) => new Noisy(x)).last();
+        if (last != null) { print($"last {last.n}"); }
+    }
+    {
+        Noisy? found = v.seq().map((i64 x) => new Noisy(x)).find((Noisy a) => a.n == 2);
+        if (found != null) { print($"find {found.n}"); }
+    }
+    {
+        Noisy? min = v.seq().map((i64 x) => new Noisy(x)).minBy((Noisy a) => a.n);
+        if (min != null) { print($"min {min.n}"); }
+    }
+    {
+        (Noisy[] lo, Noisy[] hi) = v.seq().map((i64 x) => new Noisy(x)).partition((Noisy a) => a.n < 2);
+        print($"{lo.length} {hi.length}");
+    }
+    {
+        var groups = v.seq().map((i64 x) => new Noisy(x)).groupBy((Noisy a) => a.n % 2);
+        print(groups.length().toString());
+    }
+
+    (i64, Item)? p = v.seq().map((i64 x) => new Item(x)).enumerate().last();
+    if (p != null) { print($"{p.0}{p.1.n}"); }
+    (i64, Item)[] t = v.seq().map((i64 x) => new Item(x)).enumerate().toVector();
+    print($"{t.length} {t[1].0}{t[1].1.n}");
+    (i64, string)? first = w.seq().enumerate().first();
+    if (first != null) { print($"{first.0}{first.1}"); }
+    (i64, string)? hit = w.seq().enumerate().find((i64 i, string z) => z == "y");
+    if (hit != null) { print($"{hit.0}{hit.1}"); }
+    (i64, string)? small = w.seq().enumerate().minBy((i64 i, string z) => -i);
+    if (small != null) { print($"{small.0}{small.1}"); }
+    (i64, string)? big = w.seq().enumerate().maxBy((i64 i, string z) => -i);
+    if (big != null) { print($"{big.0}{big.1}"); }
+    string[] none = [];
+    bool missing = none.seq().enumerate().first() == null;
+    print($"{missing}");
+    return 0;
+}

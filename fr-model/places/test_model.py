@@ -67,7 +67,9 @@ def check_catalog():
         m = re.match(r"^\| (R-\d+\.\d+/[a-z]+) \| .* \| ([^|]+) \|$", line)
         if not m:
             continue
-        for w in [x.strip() for x in m.group(2).split(",")]:
+        # a reason is a sentence and may contain commas
+        duties = [m.group(2)] if m.group(2).startswith("none: ") else m.group(2).split(",")
+        for w in [x.strip() for x in duties]:
             if w not in words_en and not w.startswith("none: "):
                 fail(f"catalog: {m.group(1)} has obligation {w!r}")
     return set(en)

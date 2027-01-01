@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.33
+// Aussage: R-13.33/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Aufruf ist kein Ziel einer Zuweisung, auch nicht mit dem Ergebnis ref mut V; man bindet ihn zuerst.
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.getOrPut("a", () => 0) += 1; // FEHLER
+    print($"{m.length()}");
+    return 0;
+}

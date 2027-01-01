@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-9.19
+// Aussage: R-13.119/i
+// Erwartet: Ausgabe "size"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// `chunked(0)` ist ein Programmfehler gleich nach der Auswertung von `size`, auch bei einer leeren Kette; das spätere Argument
+// von `take` läuft nicht mehr.
+
+class Show {
+public:
+    static i64 arg(string name, i64 n) { print(name); return n; }
+    static i64 see(i64 x) { print($"m{x}"); return x; }
+}
+
+i32 main(string[] args) {
+    i64[] e = [];
+    i64 n = e.seq().chunked(Show::arg("size", 0)).take(Show::arg("take", 1)).count();
+    print(n.toString());
+    print("never");
+    return 0;
+}

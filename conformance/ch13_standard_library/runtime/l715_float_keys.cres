@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.7
+// Aussage: R-13.17/x, R-13.17/y
+// Erwartet: Ausgabe "2 third minus\nthird false 1\n1 2\n2 6 8\n2\nfalse true true 1\nfalse true"; Exit-Code 0
+// Als Schlüssel sind alle NaN gleich, ebenso -0.0 und 0.0, auch im Tupel. Eine Klasse entscheidet in equals selbst:
+// Sign hält -0.0 und 0.0 auseinander. contains und indexOf eines Vektors vergleichen dagegen nach IEEE und finden NaN nie.
+
+using cres.collections.Map;
+
+class Sign {
+public:
+    f64 x;
+    import Hashable;
+    import Equatable<Sign>;
+    constructor(f64 x) { this.x = x; }
+    i64 hash() { return 0; }
+    bool equals(Sign o) { return x.toString() == o.x.toString(); }
+}
+
+i32 main(string[] args) {
+    f64 zero = 0.0;
+    f64 computed = zero / zero;
+    Map<f64, string> m = new Map<f64, string>();
+    m.put(f64::NAN, "first");
+    m.put(-f64::NAN, "second");
+    m.put(computed, "third");
+    m.put(0.0, "zero");
+    m.put(-0.0, "minus");
+    print($"{m.length()} {m.get(f64::NAN) ?? "none"} {m.get(0.0) ?? "none"}");
+    print($"{m.remove(computed) ?? "none"} {m.contains(f64::NAN)} {m.length()}");
+
+    Map<f32, i64> small = new Map<f32, i64>();
+    small.put(f32::NAN, 1);
+    small.put(f32::NAN, 2);
+    print($"{small.length()} {small.get(f32::NAN) ?? -1}");
+
+    Map<(f64, i64), i64> pairs = new Map<(f64, i64), i64>();
+    pairs.put((f64::NAN, 1), 5);
+    pairs.put((f64::NAN, 1), 6);
+    pairs.put((0.0, 1), 7);
+    pairs.put((-0.0, 1), 8);
+    print($"{pairs.length()} {pairs.get((f64::NAN, 1)) ?? -1} {pairs.get((0.0, 1)) ?? -1}");
+
+    Map<Sign, i64> signs = new Map<Sign, i64>();
+    signs.put(new Sign(0.0), 1);
+    signs.put(new Sign(-0.0), 2);
+    print($"{signs.length()}");
+
+    f64[] v = [f64::NAN, 0.0];
+    print($"{v.contains(f64::NAN)} {v.indexOf(f64::NAN) == null} {v.contains(-0.0)} {v.indexOf(-0.0) ?? -1}");
+    (f64, i64)[] t = [(f64::NAN, 1), (0.0, 2)];
+    print($"{t.contains((f64::NAN, 1))} {t.contains((-0.0, 2))}");
+    return 0;
+}

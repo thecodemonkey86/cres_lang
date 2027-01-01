@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.114, R-13.117
+// Aussage: R-13.118/q
+// Erwartet: Ausgabe "1 2 3 1 2 3\n9 1 2 3\n7c 8b\n3 2\n6"; Exit-Code 0
+// Endet der Ausdruck im Lambda von `flatMap` oder im Argument von `concat` und `zip` mit einer Endoperation, ist er ein Wert
+// und damit eine gewöhnliche Quelle; die sammelnden Stufen davor sind dort erlaubt.
+
+i32 main(string[] args) {
+    i64[] w = [3, 1, 2];
+    i64[] twice = [0, 0];
+    print(twice.seq().flatMap((i64 x) => w.seq().sorted().toVector()).map((i64 y) => y.toString()).join(" "));
+    i64[] nine = [9];
+    print(nine.seq().concat(w.seq().sorted().toVector()).map((i64 y) => y.toString()).join(" "));
+    i64[] v = [7, 8];
+    string[] names = ["a", "b", "c"];
+    print(v.seq().zip(names.seq().reversed().toVector()).map((i64 y, string s) => $"{y}{s}").join(" "));
+    // auch mit eigenen Stufen hinter dem Wert
+    print(nine.seq().flatMap((i64 x) => w.seq().sortedDescending().toVector().seq().take(2))
+        .map((i64 y) => y.toString()).join(" "));
+    print(nine.seq().flatMap((i64 x) => w.seq().reversed().toSet()).sum().toString());
+    return 0;
+}

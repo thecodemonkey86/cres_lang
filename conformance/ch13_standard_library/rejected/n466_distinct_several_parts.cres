@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116, R-13.111
+// Aussage: R-13.111/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// distinct verlangt ein Element mit einem Teil.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq()
+        .enumerate()
+        .distinct()  // FEHLER
+        .count();
+    print($"{n}");
+    return 0;
+}

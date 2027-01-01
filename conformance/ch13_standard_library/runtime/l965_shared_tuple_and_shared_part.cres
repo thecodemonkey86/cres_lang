@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.126, R-4.53, R-13.113
+// Aussage: R-13.126/a, R-13.126/b
+// Erwartet: Ausgabe "78\n15\n15"; Exit-Code 0
+// Auch ein geteiltes Tupel wird zerlegt (R-4.53). Ein Parameter `shared Item` an einem Teil dieses Typs hält einen eigenen
+// Verweis und sperrt nichts (R-13.113), das Objekt des Tupels lässt sich darüber ändern.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    shared (i64, Item)[] u = [];
+    u.push((7, new Item(8)));
+    u.seq().unpack().forEach((i64 k, Item i) => print($"{k}{i.n}"));
+
+    shared Item item = new Item(5);
+    (i64, shared Item)[] q = [(10, item)];
+    q.seq().unpack().forEach((i64 k, shared Item i) => { i.n = i.n + k; });
+    print(item.n.toString());
+    print(q[0].1.n.toString());
+    return 0;
+}

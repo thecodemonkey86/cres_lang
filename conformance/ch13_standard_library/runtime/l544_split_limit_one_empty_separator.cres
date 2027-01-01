@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.30, R-9.2
+// Aussage: R-13.30/n
+// Erwartet: Ausgabe "1 a,b"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Der verbotene leere Trenner geht vor: Auch mit limit gleich 1, wo sonst [s] herauskommt, ist er ein
+// Programmfehler (F-79).
+using cres.text.Text;
+
+i32 main(string[] args) {
+    string[] whole = Text::splitLimit("a,b", ",", 1);
+    print($"{whole.length} {whole[0]}");
+    string[] bad = Text::splitLimit("a,b", "", 1);
+    print($"{bad.length}");
+    return 0;
+}

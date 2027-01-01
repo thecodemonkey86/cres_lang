@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110
+// Aussage: R-13.110/x
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Lambda könnte mehrmals laufen; was es erfasst, leiht es nur.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Help {
+public:
+    static void eat(own Item i) { print($"{i.n}"); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    Item it = new Item(1);
+    v.seq().forEach((i64 x) => Help::eat(it));  // FEHLER
+    return 0;
+}

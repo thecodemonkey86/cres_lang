@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.23, R-13.119
+// Aussage: R-13.119/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Hinter `filter` sind die Stücke Slices einer eigenen Ablage, die mit der Kette endet; ihr Element geht nicht von `this`
+// aus. Direkt hinter `seq()` ist dasselbe `return` erlaubt.
+
+class Shelf {
+    i64[] numbers;
+public:
+    constructor() { this.numbers = [4, 5]; }
+
+    ref i64? direct() {
+        for (Slice<i64> s : numbers.seq().chunked(2)) { return s[0]; }
+        return null;
+    }
+
+    ref i64? filtered() {
+        for (Slice<i64> s : numbers.seq().filter((i64 x) => x > 4).chunked(2)) { return s[0]; }      // FEHLER
+        return null;
+    }
+}
+
+i32 main(string[] args) {
+    Shelf shelf = new Shelf();
+    print($"{shelf.direct() ?? 0} {shelf.filtered() ?? 0}");
+    return 0;
+}

@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-9.19
+// Aussage: R-13.119/i
+// Erwartet: Ausgabe "size"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// `size` wird gleich nach seiner Auswertung geprüft, also bevor `step` läuft.
+
+class Show {
+public:
+    static i64 arg(string name, i64 n) { print(name); return n; }
+    static i64 see(i64 x) { print($"m{x}"); return x; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq().windowed(Show::arg("size", 0), Show::arg("step", 1)).count();
+    print(n.toString());
+    print("never");
+    return 0;
+}

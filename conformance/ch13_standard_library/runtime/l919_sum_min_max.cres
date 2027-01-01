@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Aussage: R-13.112/f, R-13.112/h, R-13.112/i
+// Erwartet: Ausgabe "9\n0\n0\n127\n255\n3.75\nNaN\nInfinity\n-7\n12\nnull\nnull\n-9223372036854775808\n9223372036854775807\n0\n18446744073709551615\n[] [bb]\n128512\n0 0\n-0 -0\nNaN NaN\nNaN NaN\nNaN NaN\n-Infinity Infinity"; Exit-Code 0
+// `sum` hat den Elementtyp und ist leer 0; `min` und `max` sind leer `null`, nehmen von `0.0` und `-0.0` das erste,
+// ordnen Texte nach Skalarwerten (U+1F600 hinter U+FFFD) und sind NaN, gleich an welcher Stelle es steht.
+
+class Show {
+public:
+    static string whole(i64? x) { if (x == null) { return "null"; } return x.toString(); }
+    static string real(f64? x) { if (x == null) { return "null"; } return x.toString(); }
+    static void both(f64[] s) {
+        string lo = Show::real(s.seq().min());
+        string hi = Show::real(s.seq().max());
+        print($"{lo} {hi}");
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [4, -7, 12];
+    i64[] e = [];
+    f64[] none = [];
+    print(v.seq().sum().toString());
+    print(e.seq().sum().toString());
+    print(none.seq().sum().toString());
+    i8[] small = [100, 27];
+    i8 top = small.seq().sum();
+    print(top.toString());
+    ui8[] bytes = [200, 55];
+    ui8 full = bytes.seq().sum();
+    print(full.toString());
+    f64[] parts = [1.5, 2.25];
+    print(parts.seq().sum().toString());
+    f64[] odd = [1.0, f64::NAN, 2.0];
+    print(odd.seq().sum().toString());
+    f64[] open = [f64::INFINITY, 1.0];
+    print(open.seq().sum().toString());
+
+    print(Show::whole(v.seq().min()));
+    print(Show::whole(v.seq().max()));
+    print(Show::whole(e.seq().min()));
+    print(Show::whole(e.seq().max()));
+    i64[] ends = [0, i64::MAX, i64::MIN];
+    print(Show::whole(ends.seq().min()));
+    print(Show::whole(ends.seq().max()));
+    ui64[] wide = [1, ui64::MAX, 0];
+    print((wide.seq().min() ?? 7).toString());
+    print((wide.seq().max() ?? 7).toString());
+
+    string[] words = ["b", "", "bb", "a"];
+    string low = words.seq().min() ?? "?";
+    string high = words.seq().max() ?? "?";
+    print($"[{low}] [{high}]");
+    string[] far = ["\u{1F600}", "\u{FFFD}"];
+    string last = far.seq().max() ?? "?";
+    print(cast<i64>(last[0]).toString());
+
+    Show::both([0.0, -0.0]);
+    Show::both([-0.0, 0.0]);
+    Show::both([f64::NAN, 1.0, 2.0]);
+    Show::both([1.0, f64::NAN, 2.0]);
+    Show::both([1.0, 2.0, f64::NAN]);
+    Show::both([1.0, f64::INFINITY, f64::NEGATIVE_INFINITY]);
+    return 0;
+}

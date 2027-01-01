@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/e, R-13.101/f
+// Erwartet: Ausgabe "13 FormatException, 13 null\nFormatException FormatException FormatException\nFormatException FormatException\nFormatException"; Exit-Code 0
+// Keiner der 13 Texte ist eine Zahl zur Basis 16: Präfixe gibt es nicht, und +, Leerraum, _, Punkt, NUL und U+0661 sind
+// keine Ziffern. 80 und 100 (Basis 16) und -81 liegen außerhalb von i8, 100 und -1 außerhalb von ui8.
+
+class Try {
+public:
+    static string small(string s, i32 radix) {
+        string r = "angenommen";
+        try {
+            r = i8::parse(s, radix).toString();
+        } catch (FormatException e) {
+            r = "FormatException";
+        }
+        return r;
+    }
+    static string unsigned(string s, i32 radix) {
+        string r = "angenommen";
+        try {
+            r = ui8::parse(s, radix).toString();
+        } catch (FormatException e) {
+            r = "FormatException";
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    string[] bad = ["", "-", "+1", "0x10", "0X10", "g", " 1", "1 ", "1_0", "--1", "1.0", "1\0", "\u{0661}"];
+    i64 thrown = 0;
+    i64 missing = 0;
+    for (string s : bad) {
+        try {
+            i64 n = i64::parse(s, 16);
+            print("angenommen: " + n.toString());
+        } catch (FormatException e) {
+            thrown++;
+        }
+        i64? m = i64::tryParse(s, 16);
+        if (m == null) {
+            missing++;
+        }
+    }
+    print(thrown.toString() + " FormatException, " + missing.toString() + " null");
+    print(Try::small("80", 16) + " " + Try::small("100", 16) + " " + Try::small("-81", 16));
+    print(Try::unsigned("100", 16) + " " + Try::unsigned("-1", 16));
+    // 2 ist keine Ziffer zur Basis 2
+    print(Try::small("12", 2));
+    return 0;
+}

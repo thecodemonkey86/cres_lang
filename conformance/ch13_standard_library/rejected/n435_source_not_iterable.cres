@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.23, R-13.109
+// Aussage: R-13.109/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Eine Zahl lässt sich nicht mit for durchlaufen und ist keine Quelle.
+
+i32 main(string[] args) {
+    i64 k = 3;
+    i64 n = k.seq().count();  // FEHLER
+    print($"{n}");
+    return 0;
+}

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112, R-4.5
+// Aussage: R-13.112/ad
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// `byte` ist kein Zahltyp (R-4.5), `sum` verlangt Zahlen.
+
+i32 main(string[] args) {
+    byte[] b = [cast<byte>(cast<ui8>(1))];
+    var s = b.seq().sum();      // FEHLER
+    return 0;
+}

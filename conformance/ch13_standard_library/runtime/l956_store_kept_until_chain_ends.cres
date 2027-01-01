@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-13.118
+// Aussage: R-13.119/j
+// Erwartet: Ausgabe "p1:2 p3:1 -a1 -a2 -a3\np1:2 -a1 -a2 -a3\np1:2 p2:2 -a1 -a2 -a3\n-a1 -a2 -a3 stop"; Exit-Code 0
+// Die eigene Ablage hält alle Elemente, bis die Kette endet, auch die schon gelieferter Stücke (`p`), und gibt sie von vorn
+// nach hinten frei: nach dem letzten Stück, nach `take(1)`, bei Fenstern, die sich Elemente teilen, und nach einer Ausnahme.
+
+class Trace {
+public:
+    string text = "";
+    void flush() mut { print(text.trim()); text = ""; }
+}
+
+class Noisy {
+    shared Trace trace;
+public:
+    string tag;
+    i64 n;
+    constructor(string tag, i64 n, shared Trace trace) { this.tag = tag; this.n = n; this.trace = trace; }
+    destructor() { trace.text += $"-{tag}{n} "; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    shared Trace t = new Trace();
+    v.seq().map((i64 x) => new Noisy("a", x, t)).chunked(2)
+        .forEach((Slice<Noisy> s) => { t.text += $"p{s[0].n}:{s.length} "; });
+    t.flush();
+    v.seq().map((i64 x) => new Noisy("a", x, t)).chunked(2).take(1)
+        .forEach((Slice<Noisy> s) => { t.text += $"p{s[0].n}:{s.length} "; });
+    t.flush();
+    v.seq().map((i64 x) => new Noisy("a", x, t)).windowed(2)
+        .forEach((Slice<Noisy> s) => { t.text += $"p{s[0].n}:{s.length} "; });
+    t.flush();
+    try {
+        v.seq().map((i64 x) => new Noisy("a", x, t)).chunked(2).forEach((Slice<Noisy> s) => {
+            if (s.length == 2) { throw new Exception("stop"); }
+        });
+    } catch (Exception e) {
+        t.text += e.message;
+    }
+    t.flush();
+    return 0;
+}

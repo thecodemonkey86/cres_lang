@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.42, R-4.31, R-4.52
+// Aussage: R-13.42/d
+// Erwartet: Ausgabe "3 4\n3 4 5 3\na b a\n4 5 6\n4 5"; Exit-Code 0
+// Vor Grundwerten und string ändert shared nichts: Ein i64[] und ein string[] sind auch Quellen für Slice<shared T>,
+// und ein Lambda mit dem Parameter shared i64 bekommt den Wert.
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    i64[] n = [3, 4, 5];
+    shared i64[] t = Iter::take(n, 2);
+    print($"{t[0]} {t[1]}");
+    shared i64[] c = Iter::chain(n, n[0..1]);
+    print($"{c[0]} {c[1]} {c[2]} {c[3]}");
+    string[] w = ["a", "b"];
+    shared string[] s = Iter::chain(w, w[0..1]);
+    print($"{s[0]} {s[1]} {s[2]}");
+    shared i64[] m = Iter::map(n, (shared i64 x) => x + 1);
+    print($"{m[0]} {m[1]} {m[2]}");
+    shared i64[] f = Iter::filter(n, (shared i64 x) => x > 3);
+    print($"{f[0]} {f[1]}");
+    return 0;
+}

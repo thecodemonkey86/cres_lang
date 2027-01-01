@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.115
+// Aussage: R-13.115/g
+// Erwartet: Ausgabe "|  NaN|  Infinity| -Infinity| +Infinity|  NaN|\n|-01.5|+01.5|"; Exit-Code 0
+// Mit 0 werden NaN und die unendlichen Werte mit Leerzeichen aufgefüllt, auch vor einem Vorzeichen; eine Zahl bekommt
+// Nullen hinter dem Vorzeichen.
+i32 main(string[] args) {
+    f64 zero = 0.0;
+    f64 nan = zero / zero;
+    f64 inf = 1.0 / zero;
+    print($"|{nan:05}|{inf:010}|{-inf:010}|{inf:+010}|{nan:+05}|");
+    print($"|{-1.5:05}|{1.5:+05}|");
+    return 0;
+}

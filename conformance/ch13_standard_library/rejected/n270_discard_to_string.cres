@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.14
+// Aussage: R-13.14/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// toString ist nodiscard: Das Ergebnis lässt sich auch mit discard nicht verwerfen.
+
+using cres.text.StringBuilder;
+
+i32 main(string[] args) {
+    StringBuilder b = new StringBuilder();
+    b.append("a");
+    discard b.toString();    // FEHLER
+    return 0;
+}

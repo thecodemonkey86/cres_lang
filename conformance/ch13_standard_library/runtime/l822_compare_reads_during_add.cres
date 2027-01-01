@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124, V-1
+// Aussage: R-13.124/h
+// Erwartet: Ausgabe "2\nwarten"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Während add ist die Menge schreibend gesperrt: Schon ein Lesen aus compareTo über den geteilten Halter ist ein
+// Programmfehler. Liest compareTo sie nicht, geht add.
+using cres.collections.SortedSet;
+using cres.collections.Vectors;
+
+class Mode {
+public:
+    bool reads = false;
+}
+
+class Box {
+public:
+    SortedSet<Item> items;
+    constructor() { items = new SortedSet<Item>(); }
+}
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 k;
+    weak Box home;
+    shared Mode mode;
+
+    constructor(i64 k, weak Box home, shared Mode mode) {
+        this.k = k;
+        this.home = home;
+        this.mode = mode;
+    }
+
+    bool equals(Item o) { return k == o.k; }
+
+    i32 compareTo(Item o) {
+        if (mode.reads) {
+            shared Box? b = home.lock();
+            if (b != null) {
+                print($"nie {b.items.length()}");
+            }
+        }
+        return Vectors::compare(k, o.k);
+    }
+}
+
+i32 main(string[] args) {
+    shared Mode mode = new Mode();
+    shared Box box = new Box();
+    Item first = new Item(1, box, mode);
+    box.items.add(first);
+    Item second = new Item(2, box, mode);
+    box.items.add(second);
+    print($"{box.items.length()}");
+    Item three = new Item(3, box, mode);
+    mode.reads = true;
+    print("warten");
+    box.items.add(three);
+    print("nie");
+    return 0;
+}

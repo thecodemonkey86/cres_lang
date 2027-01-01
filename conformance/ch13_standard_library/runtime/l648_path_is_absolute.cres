@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/aa
+// Erwartet: Ausgabe "true true true\ntrue true true\nfalse false false\nfalse false"; Exit-Code 0
+// Entschieden wird nur nach dem Text, also auf jedem System gleich: C:/x ist auch unter Linux absolut, C:x nirgends.
+
+using cres.io.Path;
+
+i32 main(string[] args) {
+    print(Path::isAbsolute("/x").toString() + " " + Path::isAbsolute("//server/share").toString() + " "
+          + Path::isAbsolute("C:/x").toString());
+    print(Path::isAbsolute("\\x").toString() + " " + Path::isAbsolute("\\\\server\\share").toString() + " "
+          + Path::isAbsolute("C:\\x").toString());
+    print(Path::isAbsolute("x").toString() + " " + Path::isAbsolute("./x").toString() + " "
+          + Path::isAbsolute("C:x").toString());
+    print(Path::isAbsolute("").toString() + " " + Path::isAbsolute(".\\x").toString());
+    return 0;
+}

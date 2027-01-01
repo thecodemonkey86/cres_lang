@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11
+// Aussage: R-13.11/p, R-13.11/q
+// Erwartet: Ausgabe "0.1 0.3333333333333333 0.30000000000000004\n0.1 0.33333334\n2 100 -0.5 0\n100000000000000000000000\n0.0000001\n9223372036854776000\n128.10000610351562 128.00009155273438\n128.1 128.10000610351562\n326 true .5\n0.000000000000000000000000000000000000000000001\n-0 -0\nInfinity -Infinity NaN\nInfinity -Infinity NaN"; Exit-Code 0
+// Der Text einer Gleitkommazahl hat die wenigsten Ziffern, die parse zu ihr zurückführt, und keinen Exponenten.
+// Von gleich kurzen gilt der nächste, von gleich nahen der mit gerader letzter Ziffer; f32 und f64 haben je eigene Texte.
+
+i32 main(string[] args) {
+    f64 tenth = 0.1;
+    f64 third = 1.0 / 3.0;
+    f64 sum = 0.1 + 0.2;
+    print(tenth.toString() + " " + third.toString() + " " + sum.toString());
+    f32 narrowTenth = 0.1;
+    f32 one = 1.0;
+    f32 narrowThird = one / 3.0;
+    print(narrowTenth.toString() + " " + narrowThird.toString());
+
+    // ein Punkt nur vor Ziffern, mindestens eine Ziffer davor
+    f64 two = 2.0;
+    f64 hundred = 100.0;
+    f64 half = -0.5;
+    f64 zero = 0.0;
+    print(two.toString() + " " + hundred.toString() + " " + half.toString() + " " + zero.toString());
+
+    // kein Exponent, sondern alle Nullen
+    f64 large = 1.0e23;
+    f64 small = 1.0e-7;
+    f64 power = 9223372036854775808.0;
+    print(large.toString());
+    print(small.toString());
+    print(power.toString());
+
+    // zwei gleich nahe Texte: die gerade letzte Ziffer
+    f64 down = 128.100006103515625;
+    f64 up = 128.000091552734375;
+    print(down.toString() + " " + up.toString());
+    f32 single = 128.1;
+    f64 widened = single;
+    print(single.toString() + " " + widened.toString());
+
+    // die kleinste Zahl jedes Typs: eine Ziffer genügt, und die nächste gilt
+    f64 tiny = 5.0e-324;
+    string text = tiny.toString();
+    print($"{text.length} {text.startsWith("0.000")} {text.replace("0", "")}");
+    f32 narrowTiny = 1.0e-45;
+    print(narrowTiny.toString());
+
+    f64 negativeZero = -0.0;
+    f32 narrowZero = -0.0;
+    print(negativeZero.toString() + " " + narrowZero.toString());
+    print(f64::INFINITY.toString() + " " + f64::NEGATIVE_INFINITY.toString() + " " + f64::NAN.toString());
+    print(f32::INFINITY.toString() + " " + f32::NEGATIVE_INFINITY.toString() + " " + f32::NAN.toString());
+    return 0;
+}

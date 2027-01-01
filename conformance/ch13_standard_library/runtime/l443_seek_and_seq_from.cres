@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.122, R-13.121, R-13.7
+// Aussage: R-13.9/g, R-13.9/h
+// Erwartet: Ausgabe "10 20 20 true\ntrue\nNaN true\nseek 15\nzwanzig dreißig\nseek 31\n0\nbegin\n3"; Exit-Code 0
+// seek liefert den Cursor des ersten Elements, dessen Schlüssel nicht kleiner ist, sonst einen mit done;
+// NaN steht hinter allen Zahlen. c.seqFrom(k) beginnt bei seek(k) und ruft begin nicht auf.
+using cres.collections.SortedSet;
+
+class Names {
+    import SortedIterable<string, i64, i64>;
+    i64[] keys = [10, 20, 30];
+    string[] names = ["zehn", "zwanzig", "dreißig"];
+public:
+    i64 begin() {
+        print("begin");
+        return 0;
+    }
+    bool done(i64 c) { return c >= keys.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref string at(i64 c) { return names[c]; }
+    i64 seek(i64 key) {
+        print("seek " + key.toString());
+        i64 i = 0;
+        while (i < keys.length && keys[i] < key) { i++; }
+        return i;
+    }
+}
+
+i32 main(string[] args) {
+    SortedSet<i64> s = new SortedSet<i64>();
+    s.add(20);
+    s.add(10);
+    print(s.at(s.seek(5)).toString() + " " + s.at(s.seek(15)).toString() + " "
+        + s.at(s.seek(20)).toString() + " " + s.done(s.seek(21)).toString());
+    SortedSet<i64> empty = new SortedSet<i64>();
+    print(empty.done(empty.seek(1)).toString());
+    SortedSet<f64> reals = new SortedSet<f64>();
+    reals.add(f64::NAN);
+    reals.add(1.0);
+    SortedSet<f64> finite = new SortedSet<f64>();
+    finite.add(1.0);
+    print(reals.at(reals.seek(2.0)).toString() + " " + finite.done(finite.seek(f64::NAN)).toString());
+    Names names = new Names();
+    print(names.seqFrom(15).join(" "));
+    print(names.seqFrom(31).count().toString());
+    print(names.seq().count().toString());
+    return 0;
+}

@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.111
+// Aussage: R-13.111/an
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Item erfüllt Comparable nicht: ein Fehler an sorted, keiner an den Stufen davor und danach.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(2), new Item(1)];
+    i64 n = items.seq()
+        .filter((Item i) => i.n > 0)
+        .sorted()  // FEHLER
+        .map((Item i) => i.n)
+        .sum();
+    print($"{n}");
+    return 0;
+}

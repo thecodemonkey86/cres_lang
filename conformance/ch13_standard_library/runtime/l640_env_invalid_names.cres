@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/n
+// Erwartet: Ausgabe "5 5\na fehlt"; Exit-Code 0
+// Der leere Name und jeder Name mit = oder NUL werfen, gleich an welcher Stelle. Danach ist die Umgebung, wie sie war:
+// CRES_PROBE behält seinen Wert, und CRES_PROBE_N ist nicht entstanden.
+
+using cres.env.Env;
+
+i32 main(string[] args) {
+    Env::set("CRES_PROBE", "a");
+    string[] bad = ["", "=", "=CRES_PROBE", "CRES_PROBE=x", "CRES_PROBE\0x"];
+    i64 set = 0;
+    i64 unset = 0;
+    for (string name : bad) {
+        try {
+            Env::set(name, "b");
+        } catch (ArgumentException e) {
+            set++;
+        }
+        try {
+            Env::unset(name);
+        } catch (ArgumentException e) {
+            unset++;
+        }
+    }
+    print(set.toString() + " " + unset.toString());
+    try {
+        Env::set("CRES_PROBE_N\0", "b");
+    } catch (ArgumentException e) {
+        print((Env::get("CRES_PROBE") ?? "fehlt") + " " + (Env::get("CRES_PROBE_N") ?? "fehlt"));
+    }
+    return 0;
+}

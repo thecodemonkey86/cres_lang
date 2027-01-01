@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.30
+// Aussage: R-13.30/e, R-13.30/f
+// Erwartet: Ausgabe "[happy]\n[happy]\n[happy]\n[unun]\n[]\n[]\n[un]\n[Unhappy]\n[not un]\n[file]\n[file.md]\n[file.txt]\n[a.txt]\n[]\n[]\n[txt]\n[a.txt.md]\n[e]\n1"; Exit-Code 0
+// removePrefix und removeSuffix entfernen genau einmal und nur am Rand; verglichen werden Zeichen (R-4.20), ein Akzent als
+// eigenes Zeichen lässt sich also entfernen.
+using cres.text.Text;
+
+i32 main(string[] args) {
+    print("[" + Text::removePrefix("unhappy", "un") + "]");   // → [happy]
+    print("[" + Text::removePrefix("happy", "un") + "]");   // → [happy]
+    print("[" + Text::removePrefix("happy", "") + "]");   // → [happy]
+    print("[" + Text::removePrefix("ununun", "un") + "]");   // → [unun]
+    print("[" + Text::removePrefix("un", "un") + "]");   // → []
+    print("[" + Text::removePrefix("", "un") + "]");   // → []
+    print("[" + Text::removePrefix("un", "unhappy") + "]");   // → [un]
+    print("[" + Text::removePrefix("Unhappy", "un") + "]");   // → [Unhappy]
+    print("[" + Text::removePrefix("not un", "un") + "]");   // → [not un]
+
+    print("[" + Text::removeSuffix("file.txt", ".txt") + "]");   // → [file]
+    print("[" + Text::removeSuffix("file.md", ".txt") + "]");   // → [file.md]
+    print("[" + Text::removeSuffix("file.txt", "") + "]");   // → [file.txt]
+    print("[" + Text::removeSuffix("a.txt.txt", ".txt") + "]");   // → [a.txt]
+    print("[" + Text::removeSuffix(".txt", ".txt") + "]");   // → []
+    print("[" + Text::removeSuffix("", ".txt") + "]");   // → []
+    print("[" + Text::removeSuffix("txt", ".txt") + "]");   // → [txt]
+    print("[" + Text::removeSuffix("a.txt.md", ".txt") + "]");   // → [a.txt.md]
+
+    // e und ein Akzent als eigenes Zeichen
+    print("[" + Text::removeSuffix("e\u0301", "\u0301") + "]");   // → [e]
+    print(Text::removePrefix("e\u0301", "e").length.toString());   // → 1
+    return 0;
+}

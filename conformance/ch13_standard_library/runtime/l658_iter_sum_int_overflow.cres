@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104
+// Aussage: R-13.104/i
+// Erwartet (debug): Ausgabe "9223372036854775807"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "9223372036854775807\n-9223372036854775808"; Exit-Code 0
+// i64::MAX - 1 + 1 passt noch. Mit i64::MAX + 1 ist es im Debugmodus ein OverflowError, im Releasemodus der kleinste Wert.
+
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    i64[] v = [i64::MAX - 1, 1];
+    print(Iter::sumInt(v, (i64 n) => n).toString());
+    i64[] w = [i64::MAX, 1];
+    print(Iter::sumInt(w, (i64 n) => n).toString());
+    return 0;
+}

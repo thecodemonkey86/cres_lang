@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113, R-8.23
+// Aussage: R-13.113/k
+// Erwartet: Ausgabe "a7\n1v1\n2v2\n2b\n1 2 3\n2y\nb1\nfree 1\nend"; Exit-Code 0
+// Das Element hat einen Teil, ein Entry oder ein Tupel, und die Schleife zerlegt ihn: aus einer Map und einer
+// SortedMap, als eigener Wert nach map, mit var. Ein eigenes Tupel endet mit seinem Durchlauf.
+
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.SortedMap;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"free {n}"); }
+}
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("b", 6);
+    m.put("a", 7);
+    for ((string k, i64 n) : m.seq().filter((Entry<string, i64> e) => e.value > 6)) { print($"{k}{n}"); }
+    for ((var k, var s) : Seq::range(1, 3).map((i64 x) => new Entry<i64, string>(x, $"v{x}"))) { print($"{k}{s}"); }
+    (i64, string)[] t = [(1, "a"), (2, "b")];
+    for ((i64 a, string b) : t.seq().skip(1)) { print($"{a}{b}"); }
+    for ((i64 a, var b, i64 c) : Seq::range(1, 2).map((i64 x) => (x, x * 2, x * 3))) { print($"{a} {b} {c}"); }
+    SortedMap<i64, string> sm = new SortedMap<i64, string>();
+    sm.put(2, "y");
+    sm.put(1, "x");
+    for ((i64 k, string s) : sm.seqFrom(2)) { print($"{k}{s}"); }
+    for ((i64 k, Box b) : Seq::range(1, 2).map((i64 x) => (x, new Box(x)))) { print($"b{b.n}"); }
+    print("end");
+    return 0;
+}

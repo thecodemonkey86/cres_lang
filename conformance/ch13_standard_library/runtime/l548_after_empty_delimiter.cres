@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.40
+// Aussage: R-13.40/j
+// Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Ein leerer delimiter ist wie ein leerer sep bei splitLimit ein Programmfehler.
+using cres.text.Text;
+
+i32 main(string[] args) {
+    print("davor");   // → davor
+    string r = Text::substringAfter("abc", "");
+    print($"danach {r.length}");
+    return 0;
+}

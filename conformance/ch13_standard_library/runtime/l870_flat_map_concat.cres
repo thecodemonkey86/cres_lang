@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111
+// Aussage: R-13.111/h, R-13.111/i
+// Erwartet: Ausgabe "1,2,3\n\n1,2,7,8\n7,8\n1,2\n1,2,1,2\n10,20,7,8\n2,3,8,9\n1,7,8\n1,2,7,8,1"; Exit-Code 0
+// flatMap reiht die inneren Elemente auf, auch leere innere Quellen; concat hängt an, auch an leere
+// Seiten und dieselbe Quelle. Stufen davor gelten für den ersten Teil, die danach für beide.
+
+class Help {
+public:
+    static void show(i64[] v) { print(v.seq().map((i64 x) => $"{x}").join(",")); }
+}
+
+i32 main(string[] args) {
+    i64[][] rows = [[1, 2], [], [3]];
+    i64[][] empty = [[], []];
+    i64[] v = [1, 2];
+    i64[] w = [7, 8];
+    i64[] none = [];
+    Help::show(rows.seq().flatMap((i64[] r) => r).toVector());
+    Help::show(empty.seq().flatMap((i64[] r) => r).toVector());
+    Help::show(v.seq().concat(w).toVector());
+    Help::show(none.seq().concat(w).toVector());
+    Help::show(v.seq().concat(none).toVector());
+    Help::show(v.seq().concat(v).toVector());
+    Help::show(v.seq().map((i64 x) => x * 10).concat(w).toVector());
+    Help::show(v.seq().concat(w).map((i64 x) => x + 1).toVector());
+    Help::show(v.seq().take(1).concat(w).toVector());
+    Help::show(v.seq().concat(w).concat(v.seq().take(1)).toVector());
+    return 0;
+}

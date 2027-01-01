@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.122, R-7.17
+// Aussage: R-13.122/e
+// Erwartet: Ausgabe "i64\n12\ni32\n7\nstring\n15\nstring\n3\ni64\n16"; Exit-Code 0
+// seqFrom(k) wählt unter den Methoden seek wie der geschriebene Aufruf seek(k): das Literal 4 die mit i32, eine
+// Variable vom Typ i64 die mit i64, ein Text die mit string. Hinter der Schranke ist es das seek des Mixins.
+class Steps {
+    import SortedIterable<i64, i64, i64>;
+public:
+    i64[] items = [1, 3, 5, 7];
+
+    i64 begin() { return 0; }
+    bool done(i64 cursor) { return cursor >= items.length; }
+    i64 next(i64 cursor) { return cursor + 1; }
+    ref i64 at(i64 cursor) { return items[cursor]; }
+
+    i64 seek(i64 key) {
+        print("i64");
+        return items.partitionPoint((i64 x) => x < key);
+    }
+
+    // die Stelle selbst
+    i64 seek(i32 place) {
+        print("i32");
+        return place;
+    }
+
+    // so viele Elemente, wie der Text Zeichen hat, überspringen
+    i64 seek(string key) {
+        print("string");
+        return key.length;
+    }
+}
+
+class Demo {
+public:
+    static i64 sumFrom<S : SortedIterable<i64, i64, i64>>(S s, i64 k) { return s.seqFrom(k).sum(); }
+}
+
+i32 main(string[] args) {
+    Steps s = new Steps();
+    i64 four = 4;
+    print($"{s.seqFrom(four).sum()}");
+    print($"{s.seqFrom(3).sum()}");
+    print($"{s.seqFrom("a").sum()}");
+    print($"{s.at(s.seek("a"))}");
+    i64 zero = 0;
+    print($"{Demo::sumFrom(s, zero)}");
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-9.2
+// Aussage: R-13.13/b
+// Erwartet: Ausgabe "[äbc][ä]"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// start muss mindestens 0 sein; 0 selbst ist erlaubt. Ein IndexError lässt sich nicht fangen.
+i32 main(string[] args) {
+    string s = "äbc";
+    print("[" + s.substring(0, 3) + "][" + s.substring(0, 1) + "]");
+    try {
+        print(s.substring(-1, 2));
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    return 0;
+}

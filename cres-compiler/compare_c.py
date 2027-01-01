@@ -2,7 +2,7 @@
 
     python cres-compiler/compare_c.py [-v] [--gcc] [--fr N] [--only-fr] [-j N] [--nospec]
                                      [--nocompact] [--exe CRESCC] [--cflags FLAGS]
-                                     [--sanitize KIND] [--skip PATTERN] [PATTERN ...]
+                                     [--sanitize KIND] [--skip PATTERN] [--part K/N] [PATTERN ...]
     python cres-compiler/compare_c.py --interp [--check-invariants] [-v] [--fr N] [--only-fr]
                                      [-j N] [--exe CRESCC] [PATTERN ...]
 
@@ -33,7 +33,8 @@ the others count as matched (unchanged.py, for faults.py).
 
 Cases run in N threads (-j, default: number of processors, at most 16); cases whose result
 depends on time run afterwards one at a time. --skip PATTERN (also several times) leaves out the
-runtime tests whose path contains PATTERN, such as a known difference in the CI.
+runtime tests whose path contains PATTERN, such as a known difference in the CI. --part K/N keeps
+only those whose number leaves the remainder K - 1 when divided by N (M70: chapter 13 in two jobs).
 
 FCres programs (--fr N: the handwritten ones in fr-model/tests and N random programs; only
 those crescc accepts) are first run in the FCres model (fr-model/fcres/interp.py) and put in a
@@ -601,6 +602,13 @@ def main():
         k = argv.index("--skip")
         skip.append(argv[k + 1])
         del argv[k:k + 2]
+    part = None
+    if "--part" in argv:
+        k = argv.index("--part")
+        part = re.fullmatch(r"([1-9])/([1-9])", argv[k + 1])
+        if not part or int(part[1]) > int(part[2]):
+            tool_error("--part: K/N with K from 1 to N")
+        del argv[k:k + 2]
     jobs = min(os.cpu_count() or 4, 16)
     if "-j" in argv:
         k = argv.index("-j")
@@ -642,6 +650,9 @@ def main():
     only_fr = "--only-fr" in argv or "--nur-fr" in argv
     todo = [] if only_fr else cases(patterns)
     todo = [p for p in todo if not any(m in str(p).replace("\\", "/") for m in skip)]
+    if part:
+        number = lambda p: int(next((m[1] for m in re.finditer(r"/l(\d+)_", p.as_posix())), 0))
+        todo = [p for p in todo if number(p) % int(part[2]) == int(part[1]) - 1]
     fr_classes = {}
     if fr_count or only_fr:
         frdir = build / "fr"

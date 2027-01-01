@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13
+// Aussage: R-13.13/l, R-13.13/s
+// Erwartet: Ausgabe "bb ba xba\nab-abab-ab aaaa\nba banana []\naäa\n-a-b-c- x abc\n3 true"; Exit-Code 0
+// replace ersetzt jedes Vorkommen von links nach rechts und ohne Überlappung; was eingesetzt ist, wird nicht wieder durchsucht.
+// Der leere Text kommt vor jedem Zeichen und am Ende vor.
+
+i32 main(string[] args) {
+    print("aaaa".replace("aa", "b") + " " + "aaa".replace("aa", "b") + " " + "ababa".replace("aba", "x"));
+    print("abab".replace("ab", "ab-ab") + " " + "aa".replace("a", "aa"));
+    print("banana".replace("an", "") + " " + "banana".replace("x", "y") + " [" + "".replace("a", "b") + "]");
+    print("a\u{1F600}a".replace("\u{1F600}", "ä"));
+    print("abc".replace("", "-") + " " + "".replace("", "x") + " " + "abc".replace("", ""));
+    print($"{"\u{1F600}".replace("", "-").length} {"\u{1F600}".replace("", "-") == "-\u{1F600}-"}");
+    return 0;
+}

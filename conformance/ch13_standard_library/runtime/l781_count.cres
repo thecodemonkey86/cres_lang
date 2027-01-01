@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.38
+// Aussage: R-13.38/a
+// Erwartet: Ausgabe "3 0 0\n3 2 1\n2 1\n2"; Exit-Code 0
+// Gezählt wird nach equals: ganzer Vektor, fehlender Wert, leerer Vektor, ein Element des Vektors als gesuchter Wert,
+// Abschnitt, festes Array, eine Klasse mit eigenem equals und geteilte Elemente, für die equals gilt und nicht die
+// Identität.
+using cres.collections.Vectors;
+
+class Name {
+    import Equatable<Name>;
+public:
+    string text;
+
+    constructor(string text) { this.text = text; }
+
+    bool equals(Name o) { return text.toLower() == o.text.toLower(); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 1, 1];
+    i64[] none = [];
+    print($"{Vectors::count(v, 1)} {Vectors::count(v, 5)} {Vectors::count(none, 1)}");
+    i64[2] fixed = [4, 5];
+    print($"{Vectors::count(v, v[0])} {Vectors::count(v[1..], 1)} {Vectors::count(fixed, 5)}");
+
+    Name[] names = [new Name("Ada"), new Name("bob"), new Name("ADA")];
+    Name ada = new Name("ada");
+    Name bob = new Name("Bob");
+    print($"{Vectors::count(names, ada)} {Vectors::count(names, bob)}");
+
+    shared Name one = new Name("x");
+    shared Name two = new Name("X");
+    shared Name[] refs = [one, two];
+    print(Vectors::count(refs, one).toString());
+    return 0;
+}

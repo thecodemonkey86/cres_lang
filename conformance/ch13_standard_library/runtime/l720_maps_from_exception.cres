@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17
+// Aussage: R-13.17/aa
+// Erwartet: Ausgabe "v99\nk99\nv2\nk2\nv1\nk1\nv5\nk5\nv4\nk4\nhash\nv98\nk98\nv1\nk1\nv4\nk4\nequals\nend"; Exit-Code 0
+// Zuerst endet das Paar, an dem hash bzw. equals wirft, dann die halbfertige Map, dann der Rest von hinten nach vorn
+// (F-91), und in jedem Paar der Wert vor dem Schlüssel. Alles geschieht vor dem catch-Block.
+
+using cres.collections.Map;
+using cres.collections.Maps;
+
+class Key {
+public:
+    i64 n;
+    import Hashable;
+    import Equatable<Key>;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() {
+        if (n == 99) { throw new Exception("hash"); }
+        return 0;
+    }
+    bool equals(Key o) {
+        if (n == 98 || o.n == 98) { throw new Exception("equals"); }
+        return n == o.n;
+    }
+    destructor() { print($"k{n}"); }
+}
+
+class Val {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print($"v{n}"); }
+}
+
+i32 main(string[] args) {
+    (Key, Val)[] first = [(new Key(1), new Val(1)), (new Key(2), new Val(2)), (new Key(99), new Val(99)),
+                          (new Key(4), new Val(4)), (new Key(5), new Val(5))];
+    try {
+        Map<Key, Val> m = Maps::from(first);
+        print($"{m.length()}");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    (Key, Val)[] second = [(new Key(1), new Val(1)), (new Key(98), new Val(98)), (new Key(4), new Val(4))];
+    try {
+        Map<Key, Val> m = Maps::from(second);
+        print($"{m.length()}");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print("end");
+    return 0;
+}

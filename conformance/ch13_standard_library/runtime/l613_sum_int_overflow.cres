@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.100
+// Aussage: R-13.100/l
+// Erwartet (debug): Ausgabe "start"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "start\n-9223372036854775808"; Exit-Code 0
+// 2^63 passt nicht in i64: im Debugmodus ein OverflowError, im Releasemodus modulo 2^64 der kleinste Wert (R-4.14).
+
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    i64[] v = [i64::MAX, 1];
+    print("start");
+    print(Vectors::sumInt(v).toString());
+    return 0;
+}

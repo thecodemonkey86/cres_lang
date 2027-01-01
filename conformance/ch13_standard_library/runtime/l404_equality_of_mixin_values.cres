@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-4.24, R-7.22
+// Aussage: R-13.6/e
+// Erwartet: Ausgabe "Square\nSquare\ntrue false\nRect\nRect\nfalse true\nSquare\nSquare\ntrue false\ntrue false\nfalse true\ntrue false"; Exit-Code 0
+// Der linke Operand hat den Typ eines eigenen Mixins, das Equatable importiert, oder den Typ Equatable
+// selbst. == und != rufen dann equals der tatsächlichen Klasse auf; auch eine Zahl und ein string im
+// Mixin-Typ vergleichen ihren Wert.
+mixin Shape {
+    import Equatable<Shape>;
+    i64 area();
+}
+
+class Square {
+    import Shape;
+    i64 side;
+public:
+    constructor(i64 n) { side = n; }
+    i64 area() { return side * side; }
+    bool equals(Shape other) {
+        print("Square");
+        return area() == other.area();
+    }
+}
+
+class Rect {
+    import Shape;
+    i64 width;
+    i64 height;
+public:
+    constructor(i64 w, i64 h) {
+        width = w;
+        height = h;
+    }
+    i64 area() { return width * height; }
+    bool equals(Shape other) {
+        print("Rect");
+        return area() == other.area();
+    }
+}
+
+class Check {
+public:
+    static string shapes(Shape a, Shape b) { return $"{a == b} {a != b}"; }
+    static string direct(Equatable<Shape> a, Shape b) { return $"{a == b} {a != b}"; }
+    static string numbers(Equatable<i64> a, i64 b) { return $"{a == b} {a != b}"; }
+    static string texts(Equatable<string> a, string b) { return $"{a == b} {a != b}"; }
+}
+
+i32 main(string[] args) {
+    Square square = new Square(2);
+    Rect rect = new Rect(1, 4);
+    Square larger = new Square(3);
+    print(Check::shapes(square, rect));
+    print(Check::shapes(rect, larger));
+    print(Check::direct(square, rect));
+    i64 five = 5;
+    print(Check::numbers(five, 5));
+    print(Check::numbers(five, 6));
+    print(Check::texts("a", "a"));
+    return 0;
+}

@@ -1,0 +1,105 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124
+// Aussage: R-13.124/a, R-13.124/b, R-13.124/d
+// Erwartet: Ausgabe "add: aus 1\nhigher: aus 0\nseek: aus 0\n1 2 3\npush: aus 1\npop: aus 0\n1 2 3 4\nSortedSets::from: aus 4\nSortedMaps::from: aus 4"; Exit-Code 0
+// Hinter dem Namen steht, wie viele Elemente bis zum catch frei wurden: bei add und push das Argument, bei from alle
+// vier, die eingefügten und die übrigen. Menge und Warteschlange sind danach unverändert. 99 wirft in from immer.
+using cres.collections.PriorityQueue;
+using cres.collections.SortedMap;
+using cres.collections.SortedMaps;
+using cres.collections.SortedSet;
+using cres.collections.SortedSets;
+
+class Switch {
+public:
+    bool on = false;
+    i64 freed = 0;
+}
+
+class Item {
+    import Comparable<Item>;
+public:
+    i64 k;
+    shared Switch sw;
+
+    constructor(i64 k, shared Switch sw) {
+        this.k = k;
+        this.sw = sw;
+    }
+
+    bool equals(Item o) { return k == o.k; }
+
+    i32 compareTo(Item o) {
+        if (sw.on || k == 99 || o.k == 99) {
+            throw new ArgumentException("aus");
+        }
+        if (k < o.k) {
+            return -1;
+        }
+        if (k > o.k) {
+            return 1;
+        }
+        return 0;
+    }
+
+    destructor() { sw.freed++; }
+}
+
+class Demo {
+public:
+    static void attempt(string name, shared Switch sw, Func<void> f) {
+        i64 before = sw.freed;
+        try {
+            f();
+            print($"{name}: ohne Ausnahme");
+        } catch (ArgumentException e) {
+            print($"{name}: {e.message} {sw.freed - before}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Switch sw = new Switch();
+    Item q = new Item(2, sw);
+
+    Item[] three = [new Item(2, sw), new Item(3, sw), new Item(1, sw)];
+    SortedSet<Item> s = SortedSets::from(three);
+    sw.on = true;
+    Demo::attempt("add", sw, () => { s.add(new Item(4, sw)); });
+    Demo::attempt("higher", sw, () => { print($"{s.higher(q) == null}"); });
+    Demo::attempt("seek", sw, () => { print($"{s.done(s.seek(q))}"); });
+    sw.on = false;
+    string line = "";
+    for (Item x : s) {
+        line += $"{x.k} ";
+    }
+    print(line.trim());
+
+    PriorityQueue<Item> p = new PriorityQueue<Item>();
+    p.push(new Item(3, sw));
+    p.push(new Item(1, sw));
+    p.push(new Item(4, sw));
+    p.push(new Item(2, sw));
+    sw.on = true;
+    Demo::attempt("push", sw, () => { p.push(new Item(0, sw)); });
+    Demo::attempt("pop", sw, () => { discard p.pop(); });
+    sw.on = false;
+    line = "";
+    while (!p.isEmpty()) {
+        Item x = p.pop();
+        line += $"{x.k} ";
+    }
+    print(line.trim());
+
+    Demo::attempt("SortedSets::from", sw, () => {
+        Item[] four = [new Item(1, sw), new Item(2, sw), new Item(99, sw), new Item(4, sw)];
+        SortedSet<Item> t = SortedSets::from(four);
+        print($"{t.length()}");
+    });
+    Demo::attempt("SortedMaps::from", sw, () => {
+        (Item, i64)[] four = [(new Item(1, sw), 1), (new Item(2, sw), 2), (new Item(99, sw), 3), (new Item(4, sw), 4)];
+        SortedMap<Item, i64> t = SortedMaps::from(four);
+        print($"{t.length()}");
+    });
+    return 0;
+}

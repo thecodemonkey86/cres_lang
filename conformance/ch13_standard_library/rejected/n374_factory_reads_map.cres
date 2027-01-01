@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-10.7, R-13.33
+// Aussage: R-13.33/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Map ist für den Aufruf veränderbar geliehen; die Factory darf sie deshalb nicht lesen.
+
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    i64 n = m.getOrPut("a", () => m.length()); // FEHLER
+    print($"{n}");
+    return 0;
+}

@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.116, R-13.113
+// Aussage: R-13.116/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch in der Zerlegung von `for` ist der Name eines Teils nur lesbar.
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    for ((i64 i, string s) : w.seq().enumerate()) {
+        i++;      // FEHLER
+        print(s);
+    }
+    return 0;
+}

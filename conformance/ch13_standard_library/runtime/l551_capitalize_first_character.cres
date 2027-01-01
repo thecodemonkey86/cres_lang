@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.40, R-13.13
+// Aussage: R-13.40/e, R-13.40/f
+// Erwartet: Ausgabe "1abc\n abc\n-äöü\nAbc def\nSSa\nSSa\n452 120\n65 105\n700 78 97"; Exit-Code 0
+// capitalize sieht nur auf das erste Zeichen: Ziffer, Leerzeichen und Bindestrich bleiben, und der Buchstabe
+// dahinter wird klein. Umgewandelt wird mit der vollen Abbildung wie bei toUpper, auch in zwei Zeichen, und
+// nicht in die Titelform: U+01C6 wird U+01C4 (452) und nicht U+01C5.
+using cres.text.Text;
+
+class Show {
+public:
+    static string codes(string s) {
+        string[] parts = [];
+        for (char c : s) { parts.push(cast<i64>(c).toString()); }
+        return string::join(" ", parts);
+    }
+}
+
+i32 main(string[] args) {
+    print(Text::capitalize("1ABC"));
+    print(Text::capitalize(" ABC"));
+    print(Text::capitalize("-ÄÖÜ"));
+    print(Text::capitalize("aBC DEF"));
+    print(Text::capitalize("ßa"));
+    print(Text::capitalize("ßA"));
+    print(Show::codes(Text::capitalize("\u{1C6}X")));
+    print(Show::codes(Text::capitalize("aI")));
+    print(Show::codes(Text::capitalize("\u{149}A")));
+    return 0;
+}

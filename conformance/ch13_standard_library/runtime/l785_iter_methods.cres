@@ -1,0 +1,78 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.42
+// Aussage: R-13.42/c, R-13.42/g, R-13.42/h, R-13.42/i, R-13.42/j, R-13.42/k
+// Erwartet: Ausgabe "gerufen true\n10 20 30 40\n<1><2><3><4>\n0\n1 3\ntrue\n0\n1 2\n1 2 3 4\n1 2 3 4\n0 0 0\n1 1 3 3 4 4\n0\n1 2 3 4 1 2\n1 2\n1 2\n0"; Exit-Code 0
+// map, filter, take, flatMap und chain über 1 2 3 4 und über leere Quellen. Die Auswertung geschieht im Aufruf: Das
+// Lambda von map ist schon gelaufen, bevor das Ergebnis gelesen wird.
+using cres.iter.Iter;
+
+class P {
+public:
+    i64 n;
+
+    constructor(i64 n) { this.n = n; }
+}
+
+class Demo {
+public:
+    static string list(Slice<shared P> v) {
+        string s = "";
+        for (shared P p : v) {
+            s += $"{p.n} ";
+        }
+        return s.trim();
+    }
+
+    // zweimal p, für 2 nichts
+    static shared P[] twice(shared P p) {
+        shared P[] r = [];
+        if (p.n != 2) {
+            r.push(p);
+            r.push(p);
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    shared P[] v = [new P(1), new P(2), new P(3), new P(4)];
+    shared P[] none = [];
+
+    bool called = false;
+    shared P[] tens = Iter::map(v, (shared P p) => {
+        called = true;
+        shared P q = new P(p.n * 10);
+        return q;
+    });
+    print($"gerufen {called}");
+    print(Demo::list(tens));
+    shared string[] names = Iter::map(v, (shared P p) => $"<{p.n}>");
+    print(names[0] + names[1] + names[2] + names[3]);
+    shared P[] m0 = Iter::map(none, (shared P p) => p);
+    print(m0.length.toString());
+
+    shared P[] odd = Iter::filter(v, (shared P p) => p.n % 2 == 1);
+    print(Demo::list(odd));
+    print(same(odd[1], v[2]).toString());
+    shared P[] f0 = Iter::filter(v, (shared P p) => false);
+    print(f0.length.toString());
+
+    print(Demo::list(Iter::take(v, 2)));
+    print(Demo::list(Iter::take(v, 4)));
+    print(Demo::list(Iter::take(v, i64::MAX)));
+    shared P[] t0 = Iter::take(v, 0);
+    shared P[] t1 = Iter::take(v, -1);
+    shared P[] t2 = Iter::take(none, 3);
+    print($"{t0.length} {t1.length} {t2.length}");
+
+    print(Demo::list(Iter::flatMap(v, (shared P p) => Demo::twice(p))));
+    shared P[] fm0 = Iter::flatMap(none, (shared P p) => Demo::twice(p));
+    print(fm0.length.toString());
+
+    print(Demo::list(Iter::chain(v, v[0..2])));
+    print(Demo::list(Iter::chain(none, v[0..2])));
+    print(Demo::list(Iter::chain(v[0..2], none)));
+    shared P[] c0 = Iter::chain(none, none);
+    print(c0.length.toString());
+    return 0;
+}

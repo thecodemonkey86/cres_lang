@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.32, R-13.9
+// Aussage: R-13.32/b, R-13.32/g, R-13.32/i
+// Erwartet: Ausgabe "true end\n5 10 20 end\n5 10 20 end\n5 10 20\n1 20\n10 20\ntrue false"; Exit-Code 0
+// Die Deque ist ein Iterable<T, i64>, also auch ein Argument für diesen Typ und mit any und all. Ihr Cursor zählt
+// von vorn: Nach pushFront steht das neue Element an der Stelle 0.
+
+using cres.collections.Deque;
+
+class Sum {
+public:
+    static string walk(Iterable<i64, i64> q) {
+        string s = "";
+        for (i64 x : q) { s += x.toString() + " "; }
+        return s + "end";
+    }
+}
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    print($"{d.done(d.begin())} {Sum::walk(d)}");
+    d.pushBack(10);
+    d.pushBack(20);
+    d.pushFront(5);
+    print(Sum::walk(d));
+    string s = "";
+    for (i64 c = d.begin(); !d.done(c); c = d.next(c)) { s += $"{d.at(c)} "; }
+    print(s + "end");
+    print($"{d.at(0)} {d.at(1)} {d.at(2)}");
+    d.pushFront(1);
+    print($"{d.at(0)} {d.at(3)}");
+    discard d.popFront();
+    discard d.popFront();
+    print($"{d.at(0)} {d.at(1)}");
+    bool any = d.any((i64 x) => x > 15);
+    bool all = d.all((i64 x) => x > 15);
+    print($"{any} {all}");
+    return 0;
+}

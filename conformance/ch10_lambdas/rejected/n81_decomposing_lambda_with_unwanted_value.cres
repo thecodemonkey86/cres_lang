@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.14, R-10.19
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Methode nimmt ein Lambda ohne Ergebnis. Der Ausdruck als Rumpf darf dann keinen Wert haben, auch wenn der
+// Parameter zerlegt wird.
+
+class Run {
+public:
+    static void pair(Func<(i64, i64), void> f) { f((1, 2)); }
+}
+
+i32 main(string[] args) {
+    Run::pair(((i64 a, i64 b)) => print($"{a} {b}"));
+    Run::pair(((i64 a, i64 b)) => a + b);  // FEHLER
+    return 0;
+}

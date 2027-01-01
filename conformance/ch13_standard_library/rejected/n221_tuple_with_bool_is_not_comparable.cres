@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.7, R-4.42
+// Aussage: R-13.7/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Tupel erfüllt Comparable nur, wenn jedes Element es erfüllt.
+class Ordered<T : Comparable<T>> {
+public:
+    bool ready = true;
+}
+
+i32 main(string[] args) {
+    var s = new Ordered<(i64, bool)>();  // FEHLER
+    return 0;
+}

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.112, R-5.26
+// Aussage: R-13.112/aa
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Das Element einer `Map` ist ein Borrow auf einen `Entry`, und eine Klasse ist nicht kopierbar.
+
+using cres.collections.Entry;
+using cres.collections.Map;
+
+i32 main(string[] args) {
+    Map<string, i64> m = new Map<string, i64>();
+    m.put("a", 1);
+    Entry<string, i64>? e = m.seq().first();      // FEHLER
+    if (e != null) { print(e.key); }
+    return 0;
+}

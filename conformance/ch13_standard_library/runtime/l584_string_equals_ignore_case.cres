@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/g
+// Erwartet: Ausgabe "true true true\nfalse true\ntrue true\nfalse true\ntrue false\nfalse\ntrue false false"; Exit-Code 0
+// Verglichen wird je Zeichen nach der einfachen Abbildung von toLower (R-13.12): U+1E9E wird ß, U+0130 wird i,
+// U+212A wird k, Σ wird σ und nie ς. ß bleibt ein Zeichen, und é ist nicht e mit U+0301.
+
+i32 main(string[] args) {
+    print("".equalsIgnoreCase("").toString() + " " + "aBc".equalsIgnoreCase("AbC").toString() + " "
+          + "ÄÖ".equalsIgnoreCase("äö").toString());
+    print("straße".equalsIgnoreCase("STRASSE").toString() + " " + "straße".equalsIgnoreCase("STRAßE").toString());
+    print("\u{1E9E}".equalsIgnoreCase("ß").toString() + " " + "\u{212A}".equalsIgnoreCase("k").toString());
+    print("\u{03A3}".equalsIgnoreCase("\u{03C2}").toString() + " "
+          + "\u{03A3}".equalsIgnoreCase("\u{03C3}").toString());
+    print("\u{0130}".equalsIgnoreCase("i").toString() + " " + "I".equalsIgnoreCase("\u{0131}").toString());
+    print("\u{00E9}".equalsIgnoreCase("e\u{0301}").toString());
+    print("a1-".equalsIgnoreCase("A1-").toString() + " " + "ab".equalsIgnoreCase("abc").toString() + " "
+          + "abc".equalsIgnoreCase("ab").toString());
+    return 0;
+}

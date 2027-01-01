@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.18, R-7.30
+// Aussage: R-13.18/o
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Elemente werden kopiert; eine Menge eigener Objekte erfüllt T : Copyable nicht.
+
+using cres.collections.Set;
+
+class K {
+public:
+    i64 n = 0;
+    import Hashable;
+    import Equatable<K>;
+    i64 hash() { return n; }
+    bool equals(K o) { return n == o.n; }
+}
+
+i32 main(string[] args) {
+    Set<K> a = new Set<K>();
+    Set<K> b = new Set<K>();
+    print($"{a.length()}");
+    Set<K> c = a.intersect(b); // FEHLER
+    print($"{c.length()}");
+    return 0;
+}

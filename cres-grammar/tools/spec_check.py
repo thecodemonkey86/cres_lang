@@ -19,6 +19,9 @@ Geschichte festhält) ohne Compiler:
      conformance/ (ein Projekttest als Verzeichnis). Tests, die kein Dokument nennt, zählt der
      Lauf nur: Die Tabellen der Kapitel nennen Beispiele je Regel, die Zuordnung jedes Tests
      leistet sein Kopf (R-14.6); mit -v listet er sie.
+  4. Festlegungen an einer Stelle (M70): Abschnitt 5 des Aussagenkatalogs nennt je Festlegung
+     die normative Regel und die Stellen, die darauf verweisen. Jede dieser Stellen nennt die
+     normative Regel, in beiden Sprachen; die normative Regel steht nicht unter ihren Stellen.
 
 Jeder Befund ist ein Fehlschlag (Exit-Code 1).
 """
@@ -46,6 +49,7 @@ TEST_NAME = re.compile(r"`([a-z]\d+[a-z]?_[A-Za-z0-9_]+)(?:\.cres)?`")
 CODE = re.compile(r"^```[^\n]*\n(.*?)^```", re.M | re.S)
 SENTENCE_END = re.compile(r"[.!?:;](?=\s|$|[“”\"')*|])")
 ABBREVIATION = re.compile(r"\b(?:z\. ?B|d\. ?h|u\. ?a|s\. ?[ou]|bzw|usw|ff|vgl|ca|Nr|etc|e\.g|i\.e|cf|vs)\.")
+DEFINITION_ROW = re.compile(r"^\| [^|]+ \| (R-\d+\.\d+) \| ((?:R-\d+\.\d+(?:, )?)+) \|[ \t]*$", re.M)
 PROPOSAL_NAMES = {"V-x", "V-y", "V-z", "V-w"}
 # Regeln, die eine Entscheidung aus der Standardbibliothek herausgenommen hat; ihre Nummern
 # werden nicht wieder vergeben, und die Entscheidungen nennen sie als „früher“ (V-13.84, V-13.85).
@@ -125,6 +129,43 @@ def compare_paragraphs(name, en, de):
     return problems
 
 
+def rule_texts(docs):
+    """Je Regel ihr Text: von ihrer Kennung bis zur nächsten Regel oder Überschrift."""
+    out = {}
+    for p in docs:
+        if any(x in p.name for x in ("Rule Catalog", "Design Decisions", "Conformance Tests")):
+            continue
+        rule, code = None, False
+        for line in text(p).splitlines():
+            if line.startswith("```"):
+                code = not code
+            m = None if code else RULE_DEF.match(line)
+            if m:
+                rule = f"R-{m.group(1)}.{m.group(2)}"
+            elif not code and re.match(r"#+ ", line):
+                rule = None
+            if rule:
+                out[rule] = out.get(rule, "") + line + "\n"
+    return out
+
+
+def one_place(docs):
+    """Abschnitt 5 des Aussagenkatalogs: (Zahl der Festlegungen, Befunde)."""
+    catalog = next((p for p in docs if "Rule Catalog" in p.name), None)
+    if catalog is None:
+        return 0, []
+    texts, problems, rows = rule_texts(docs), [], DEFINITION_ROW.findall(text(catalog))
+    for rule, places in rows:
+        for place in places.split(", "):
+            if place == rule or place not in texts:
+                problems.append(f"{catalog.name}: {rule}: {place} is no other rule of a chapter")
+            elif not re.search(re.escape(rule) + r"(?![\d/])", texts[place]):
+                problems.append(f"{catalog.name}: {place} repeats what {rule} lays down, but does not name it")
+    if not rows:
+        problems.append(f"{catalog.name}: no table of the definitions in one place")
+    return len(rows), problems
+
+
 def main():
     verbose = "-v" in sys.argv
     english, german = documents()
@@ -196,6 +237,10 @@ def main():
                     show = (x[diff] if diff < len(x) else "<end>")[:70]
                     problems.append(f"{p.name}: code block {k} differs from the German version near: {show}")
 
+    # 4. Festlegungen an einer Stelle
+    defined, found = one_place(english)
+    problems += found + one_place(german)[1]
+
     # 3. Tests
     files = {}
     for f in CONFORMANCE.rglob("*.cres"):
@@ -222,7 +267,7 @@ def main():
     if len(problems) > 400 and not verbose:
         print(f"... {len(problems) - 400} more (-v)")
     print(f"spec_check: {len(english)} documents and their German versions, {len(rules)} rules, "
-          f"{len(statements)} statements, {len(proposals)} proposals, {len(decisions)} decisions, "
+          f"{len(statements)} statements, {len(proposals)} proposals, {len(decisions)} decisions, {defined} definitions in one place, "
           f"{len(files) - len(unnamed)} of {len(files)} tests named: {len(problems)} findings")
     return 1 if problems else 0
 

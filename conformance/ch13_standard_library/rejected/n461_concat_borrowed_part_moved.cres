@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111, R-13.113
+// Aussage: R-13.111/ad
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Teil 2 kommt links aus items und ist darum nach concat ein Borrow, auch wenn er rechts ein eigener Wert ist.
+// Teil 1 ist auf beiden Seiten ein eigener Wert.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(8)];
+    Item[] all = [];
+    for ((Item a, Item b) : Seq::range(0, 1).map((i64 x) => new Item(x)).zip(items)
+            .concat(Seq::range(1, 2).map((i64 x) => new Item(x)).zip(Seq::range(5, 6).map((i64 x) => new Item(x))))) {
+        all.push(a);
+        all.push(b);  // FEHLER
+    }
+    print($"{all.length}");
+    return 0;
+}

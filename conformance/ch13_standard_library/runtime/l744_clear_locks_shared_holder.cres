@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.32, V-1
+// Aussage: R-13.32/f
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// clear sperrt das geteilte Objekt mit der Deque für den Aufruf; ein Destruktor, der sie darin liest, bekommt
+// BorrowError.
+
+using cres.collections.Deque;
+
+class Box {
+public:
+    Deque<Item> items;
+    constructor() { items = new Deque<Item>(); }
+}
+
+class Item {
+public:
+    weak Box home;
+    constructor(weak Box home) { this.home = home; }
+    destructor() {
+        shared Box? b = home.lock();
+        if (b != null) { print($"{b.items.length()}"); }
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Item only = new Item(b);
+    b.items.pushBack(only);
+    print("before");
+    b.items.clear();
+    print("not reached");
+    return 0;
+}

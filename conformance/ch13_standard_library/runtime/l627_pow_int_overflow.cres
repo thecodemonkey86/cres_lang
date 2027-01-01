@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101, R-4.14
+// Aussage: R-13.101/r
+// Erwartet (debug): Ausgabe "4611686018427387904 -9223372036854775808"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "4611686018427387904 -9223372036854775808\n-9223372036854775808 0\n-6289078614652622815 -8446744073709551616\n1 0"; Exit-Code 0
+// 2^62 und (-2)^63 passen noch, 2^63 nicht mehr. Im Releasemodus ist das Ergebnis modulo 2^64, auch nach mehreren
+// Überläufen: 2^64 ist 0, und i64::MAX^2 = 2^126 - 2^64 + 1 ist 1.
+
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print($"{Math::powInt(2, 62)} {Math::powInt(-2, 63)}");
+    i64 first = Math::powInt(2, 63);
+    print($"{first} {Math::powInt(2, 64)}");
+    print($"{Math::powInt(3, 40)} {Math::powInt(10, 19)}");
+    print($"{Math::powInt(i64::MAX, 2)} {Math::powInt(i64::MIN, 2)}");
+    return 0;
+}

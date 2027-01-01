@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.118, R-13.9
+// Aussage: R-13.118/h
+// Erwartet: Ausgabe "a0 a1 a2 a2 e5 a1 e7 a0 e6\na0 a1 a2 3\na0 e6 a1 e7 a2 e5\n5 6 7 true"; Exit-Code 0
+// `reversed` ruft `at` (`a`) je Element einmal beim Lesen und noch einmal, wenn es die Stufe verlässt (`e`); ohne sammelnde
+// Stufe einmal je Element, auch bei `count`. Beim Sortieren kommen Aufrufe zum Vergleichen dazu, wie viele, ist nicht
+// zugesagt (F-103): Der Test prüft dort nur, dass es mindestens zwei je Element sind.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Trace {
+public:
+    string text = "";
+    i64 calls = 0;
+    void flush() mut { print(text.trim()); text = ""; }
+}
+
+class Bag {
+    import Iterable<Item, i64>;
+    Item[] items;
+    shared Trace trace;
+public:
+    constructor(shared Trace trace) {
+        this.items = [new Item(6), new Item(7), new Item(5)];
+        this.trace = trace;
+    }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref Item at(i64 c) {
+        shared Trace t = trace;
+        t.text += $"a{c} ";
+        t.calls++;
+        return items[c];
+    }
+}
+
+i32 main(string[] args) {
+    shared Trace t = new Trace();
+    Bag bag = new Bag(t);
+    bag.seq().reversed().forEach((Item i) => { t.text += $"e{i.n} "; });
+    t.flush();
+    i64 n = bag.seq().count();
+    t.text += $"{n}";
+    t.flush();
+    bag.seq().forEach((Item i) => { t.text += $"e{i.n} "; });
+    t.flush();
+    t.calls = 0;
+    string line = bag.seq().sortedBy((Item i) => i.n).map((Item i) => i.n.toString()).join(" ");
+    print($"{line} {t.calls >= 6}");
+    return 0;
+}

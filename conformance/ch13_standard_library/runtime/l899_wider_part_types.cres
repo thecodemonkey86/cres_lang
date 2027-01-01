@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113, R-4.6
+// Aussage: R-13.113/l
+// Erwartet: Ausgabe "0:2147483648\n1:2147483649\n1 0.25\n2 0.5\n2147483648\n2147483649"; Exit-Code 0
+// Die Teile i32 werden einzeln in i64 und f64 umgewandelt wie bei einer einzelnen Schleifenvariable; die Summe
+// liegt jenseits von i32. Ein Tupel wandelt die Zerlegung nicht um (n113_tuple_part_widened).
+
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    for ((i64 i, i64 x) : v.seq().enumerate()) { print($"{i}:{x + 2147483647}"); }
+    for ((i64 a, f64 b) : v.seq().zip(v)) { print($"{a} {b / 4.0}"); }
+    for (i64 x : v.seq()) { print($"{x + 2147483647}"); }
+    return 0;
+}

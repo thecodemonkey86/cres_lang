@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.23, R-6.2, R-6.13, R-13.110
+// Aussage: R-13.110/aa
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// map hebt die Verengung von s auf; im Lambda danach gilt sie nicht mehr. t, das keine Stufe setzt, bleibt verengt.
+
+class Help {
+public:
+    static string? name(bool there) { return there ? "abc" : null; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    string? s = Help::name(true);
+    string? t = Help::name(true);
+    if (s != null && t != null) {
+        v.seq()
+            .map((i64 x) => { s = null; return x; })
+            .filter((i64 x) => x < t.length)
+            .filter((i64 x) => x < s.length)  // FEHLER
+            .forEach((i64 x) => print($"{x}"));
+    }
+    return 0;
+}

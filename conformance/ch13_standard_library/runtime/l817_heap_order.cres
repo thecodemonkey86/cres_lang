@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.123
+// Aussage: R-13.123/c, R-13.123/h, R-13.123/j
+// Erwartet: Ausgabe "1 3 2\n1b 1d 1f 2a 2e 2c 3g\n1b 1d 1f 2e 2a 2c 3g\n1b 1d 1f 2a 2e 2c 3g\n1b 1d 1f 2e 2a 2c 3g\n3g 2e 2a 1d 1b 1f 2c\n3g 2c 2e 2a 1d 1b 1f"; Exit-Code 0
+// Eingestellt 2a 1b 2c 1d 2e 1f 3g; je Warteschlange erst der Durchlauf, dann die Folge von pop. Von Hand gerechnet: neues
+// Element ans Ende und aufwärts, bei pop das letzte an die Wurzel und abwärts, getauscht nur bei echt kleinerem Rang, bei
+// gleichen Kindern mit dem linken. Mit false ist es dieselbe Ordnung wie ohne Argument, mit true die umgekehrte.
+using cres.collections.PriorityQueue;
+using cres.collections.Vectors;
+
+class Job {
+    import Comparable<Job>;
+public:
+    i64 rank;
+    string id;
+
+    constructor(i64 rank, string id) {
+        this.rank = rank;
+        this.id = id;
+    }
+
+    bool equals(Job o) { return rank == o.rank; }
+    i32 compareTo(Job o) { return Vectors::compare(rank, o.rank); }
+}
+
+class Demo {
+public:
+    static void show(mut PriorityQueue<Job> q) {
+        (i64, string)[] jobs = [(2, "a"), (1, "b"), (2, "c"), (1, "d"), (2, "e"), (1, "f"), (3, "g")];
+        for ((i64 rank, string id) : jobs) {
+            q.push(new Job(rank, id));
+        }
+        string line = "";
+        for (Job j : q) {
+            line += $"{j.rank}{j.id} ";
+        }
+        print(line.trim());
+        line = "";
+        while (!q.isEmpty()) {
+            Job j = q.pop();
+            line += $"{j.rank}{j.id} ";
+        }
+        print(line.trim());
+    }
+}
+
+i32 main(string[] args) {
+    PriorityQueue<i64> numbers = new PriorityQueue<i64>();
+    numbers.push(3);
+    numbers.push(1);
+    numbers.push(2);
+    print(numbers.seq().map((i64 x) => x.toString()).join(" "));
+
+    PriorityQueue<Job> plain = new PriorityQueue<Job>();
+    Demo::show(mut plain);
+    PriorityQueue<Job> smallest = new PriorityQueue<Job>(false);
+    Demo::show(mut smallest);
+    PriorityQueue<Job> largest = new PriorityQueue<Job>(true);
+    Demo::show(mut largest);
+    return 0;
+}

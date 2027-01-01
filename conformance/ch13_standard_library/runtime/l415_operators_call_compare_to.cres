@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.7, R-4.24
+// Aussage: R-13.7/d, R-13.7/e
+// Erwartet: Ausgabe "low ? mid\nlow ? mid\nlow ? mid\nlow ? mid\ntrue true false false\nmid ? high\nmid ? high\nmid ? high\nmid ? high\nfalse true false true\nhigh ? low\nhigh ? low\nhigh ? low\nhigh ? low\nfalse false true true\nlow high"; Exit-Code 0
+// Jeder Operator ruft einmal compareTo am linken Operanden auf, auch > und >=; nur das Vorzeichen des
+// Ergebnisses zählt, hier i32::MIN, 0 und i32::MAX. Beide Operanden sind nur geliehen und bleiben nutzbar.
+class Mark {
+    import Comparable<Mark>;
+    i32 answer;
+public:
+    string name;
+    constructor(string label, i32 result) {
+        name = label;
+        answer = result;
+    }
+    bool equals(Mark other) { return answer == other.answer; }
+    i32 compareTo(Mark other) {
+        print(name + " ? " + other.name);
+        return answer;
+    }
+    static string all(Mark a, Mark b) {
+        bool less = a < b;
+        bool atMost = a <= b;
+        bool greater = a > b;
+        bool atLeast = a >= b;
+        return $"{less} {atMost} {greater} {atLeast}";
+    }
+}
+
+i32 main(string[] args) {
+    Mark low = new Mark("low", i32::MIN);
+    Mark mid = new Mark("mid", 0);
+    Mark high = new Mark("high", i32::MAX);
+    print(Mark::all(low, mid));
+    print(Mark::all(mid, high));
+    print(Mark::all(high, low));
+    print(low.name + " " + high.name);
+    return 0;
+}

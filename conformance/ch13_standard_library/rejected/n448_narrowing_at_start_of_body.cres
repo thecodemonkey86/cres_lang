@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.13, R-13.110
+// Aussage: R-13.110/z
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Beim zweiten Element ist s schon null: Auch am Anfang des Rumpfs gilt die Verengung nicht.
+
+class Help {
+public:
+    static string? name(bool there) { return there ? "abc" : null; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    string? s = Help::name(true);
+    if (s != null) {
+        v.seq().forEach((i64 x) => {
+            print($"{s.length}");  // FEHLER
+            s = null;
+        });
+    }
+    return 0;
+}

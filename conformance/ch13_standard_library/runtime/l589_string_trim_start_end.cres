@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.98
+// Aussage: R-13.98/d
+// Erwartet: Ausgabe "true 6\ntrue 7\n2 2\n0 0 0 0\ntrue true"; Exit-Code 0
+// Leerraum ist White_Space (R-13.12): U+00A0 und U+3000 gehören dazu, U+200B nicht.
+// trimStart lässt das Ende stehen, trimEnd den Anfang.
+
+i32 main(string[] args) {
+    string s = "\u{00A0}\u{3000} \tä b\n \r";
+    string start = s.trimStart();
+    print((start == "ä b\n \r").toString() + " " + start.length.toString());
+    string end = s.trimEnd();
+    print((end == "\u{00A0}\u{3000} \tä b").toString() + " " + end.length.toString());
+    print("\u{200B}x".trimStart().length.toString() + " " + "x\u{200B}".trimEnd().length.toString());
+    string blank = " \t\n";
+    string none = "";
+    print(blank.trimStart().length.toString() + " " + blank.trimEnd().length.toString() + " "
+          + none.trimStart().length.toString() + " " + none.trimEnd().length.toString());
+    print(("a b".trimStart() == "a b").toString() + " " + ("a b".trimEnd() == "a b").toString());
+    return 0;
+}

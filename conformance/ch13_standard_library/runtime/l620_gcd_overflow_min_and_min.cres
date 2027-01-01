@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101, R-4.14
+// Aussage: R-13.101/t
+// Erwartet (debug): Ausgabe "9223372036854775807"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "9223372036854775807\n-9223372036854775808"; Exit-Code 0
+// Der dritte Fall, gcd(i64::MIN, i64::MIN); mit i64::MIN + 1 zweimal passt das Ergebnis noch.
+
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print($"{Math::gcd(i64::MIN + 1, i64::MIN + 1)}");
+    print($"{Math::gcd(i64::MIN, i64::MIN)}");
+    return 0;
+}

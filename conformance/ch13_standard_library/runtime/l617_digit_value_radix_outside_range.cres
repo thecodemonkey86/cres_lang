@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.101
+// Aussage: R-13.101/n
+// Erwartet: Ausgabe "1 1\nnull null\n5 5 5"; Exit-Code 0
+// Die Basen 2 und 36 sind erlaubt. 1, 0, 37, -2 und i32::MAX werfen eine ArgumentException, gleich ob das Zeichen zu
+// irgendeiner Basis eine Ziffer ist (0, z) oder nie (?).
+
+class Show {
+public:
+    static string digit(char c, i32 radix) {
+        i32? d = c.digitValue(radix);
+        return d == null ? "null" : d.toString();
+    }
+    static i64 refused(char c) {
+        i32[] bad = [1, 0, 37, -2, i32::MAX];
+        i64 n = 0;
+        for (i32 radix : bad) {
+            try {
+                print("accepted: " + Show::digit(c, radix));
+            } catch (ArgumentException e) {
+                n++;
+            }
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::digit('1', 2) + " " + Show::digit('1', 36));
+    print(Show::digit('?', 2) + " " + Show::digit('?', 36));
+    print($"{Show::refused('0')} {Show::refused('z')} {Show::refused('?')}");
+    return 0;
+}

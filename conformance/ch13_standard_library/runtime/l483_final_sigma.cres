@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13
+// Aussage: R-13.13/j
+// Erwartet: Ausgabe "963\n49 963\n945 962 49\n945 49 963\n945 39 962\n945 963 39 945\n945 769 962\n945 45 963\n945 963 962\n20013 963"; Exit-Code 0
+// Codepunkte nach toLower(), 963 ist σ und 962 ist ς. Nach Final_Sigma entscheidet, ob davor und danach ein
+// Buchstabe mit Groß- und Kleinform steht; Zeichen wie ' und U+0301 dazwischen zählen dabei nicht, eine
+// Ziffer, ein Bindestrich und ein Buchstabe ohne beide Formen (U+4E2D) beenden das Wort.
+class Show {
+public:
+    static string lower(string s) {
+        string[] parts = [];
+        for (char c : s.toLower()) { parts.push(cast<i64>(c).toString()); }
+        return string::join(" ", parts);
+    }
+}
+
+i32 main(string[] args) {
+    print(Show::lower("\u{3A3}"));
+    print(Show::lower("1\u{3A3}"));
+    print(Show::lower("\u{391}\u{3A3}1"));
+    print(Show::lower("\u{391}1\u{3A3}"));
+    print(Show::lower("\u{391}'\u{3A3}"));
+    print(Show::lower("\u{391}\u{3A3}'\u{391}"));
+    print(Show::lower("\u{391}\u{301}\u{3A3}"));
+    print(Show::lower("\u{391}-\u{3A3}"));
+    print(Show::lower("\u{391}\u{3A3}\u{3A3}"));
+    print(Show::lower("\u{4E2D}\u{3A3}"));
+    return 0;
+}

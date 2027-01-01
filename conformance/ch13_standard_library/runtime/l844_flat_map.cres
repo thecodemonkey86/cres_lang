@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110
+// Aussage: R-13.110/ac, R-13.110/ad, R-13.110/af
+// Erwartet: Ausgabe "s1\nt1\ne1\ns2\nt2\ne1\n1,5,2,6\n5,2,6,1\n1,2\n5,2,6,1\ns1\ne1\ne2\ns2\ne1\ns1\nm1\n1\ne1\ne2\nend"; Exit-Code 0
+// Je äußeres Element laufen die innere Quelle und die Argumente der inneren Stufen vor dem ersten inneren
+// Element; take, skip, takeWhile und skipWhile beginnen dabei neu. Nach take oder first wird nichts mehr gelesen.
+
+class Help {
+public:
+    static i64[] vec(string name, own i64[] v) {
+        print(name);
+        return v;
+    }
+    static i64 val(string name, i64 n) {
+        print(name);
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    [1, 2].seq()
+        .flatMap((i32 i) => Help::vec($"s{i}", [1, 2]).seq().take(Help::val($"t{i}", 1)))
+        .forEach((i64 x) => print($"e{x}"));
+
+    i64[][] rows = [[1, 5, 2], [2, 6, 1]];
+    string a = rows.seq().flatMap((i64[] r) => r.seq().take(2)).map((i64 x) => $"{x}").join(",");
+    print(a);
+    string b = rows.seq().flatMap((i64[] r) => r.seq().skip(1)).map((i64 x) => $"{x}").join(",");
+    print(b);
+    string c = rows.seq().flatMap((i64[] r) => r.seq().takeWhile((i64 x) => x < 3)).map((i64 x) => $"{x}").join(",");
+    print(c);
+    string d = rows.seq().flatMap((i64[] r) => r.seq().skipWhile((i64 x) => x < 3)).map((i64 x) => $"{x}").join(",");
+    print(d);
+
+    // das dritte Element ist das erste aus s2; s3 läuft nicht
+    [1, 2, 3].seq()
+        .flatMap((i32 i) => Help::vec($"s{i}", [1, 2]))
+        .take(3)
+        .forEach((i64 x) => print($"e{x}"));
+
+    i64? f = [1, 2].seq()
+        .flatMap((i32 i) => Help::vec($"s{i}", [1, 2]).seq().map((i64 x) => { print($"m{x}"); return x; }))
+        .first();
+    print($"{f ?? -1}");
+
+    // take(2) ist mit dem ersten Teil erfüllt: aus dem zweiten wird nichts gelesen
+    [1, 2].seq()
+        .concat([3, 4].seq().map((i32 x) => { print("never"); return x; }))
+        .take(2)
+        .forEach((i32 x) => print($"e{x}"));
+    print("end");
+    return 0;
+}

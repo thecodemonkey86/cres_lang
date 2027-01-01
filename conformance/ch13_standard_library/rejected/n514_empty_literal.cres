@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.32, R-13.114
+// Aussage: R-13.114/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// [] braucht einen Kontext, und die linke Seite von concat ist keiner. Ein leerer Vektor mit einem Typ geht.
+
+i32 main(string[] args) {
+    i64[] v = [1];
+    i64[] none = [];
+    i64 a = v.seq().concat(none).count();
+    i64 b = v.seq()
+        .concat([])  // FEHLER
+        .count();
+    print($"{a} {b}");
+    return 0;
+}

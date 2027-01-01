@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.9
+// Aussage: R-13.9/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// done ist nodiscard; discard hebt das nicht auf.
+using cres.collections.Deque;
+
+i32 main(string[] args) {
+    Deque<i64> d = new Deque<i64>();
+    d.pushBack(1);
+    discard d.done(0);  // FEHLER
+    return 0;
+}

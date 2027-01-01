@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.109
+// Aussage: R-13.9/f
+// Erwartet: Ausgabe "1 3\n6\n0\n42"; Exit-Code 0
+// c.seq() beginnt an jeder Klasse mit Iterable eine Kette, auch an einer leeren Sammlung. Hat die Klasse
+// eine eigene Methode seq(), ist c.seq() ein gewöhnlicher Aufruf.
+class Items {
+    import Iterable<i64, i64>;
+    i64[] items;
+public:
+    constructor(own i64[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+}
+
+class WithSeq {
+    import Iterable<i64, i64>;
+    i64[] items = [1];
+public:
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+    i64 seq() { return 42; }
+}
+
+i32 main(string[] args) {
+    Items items = new Items([1, 2, 3]);
+    Items empty = new Items([]);
+    print(items.seq().filter((i64 x) => x != 2).map((i64 x) => x.toString()).join(" "));
+    print(items.seq().sum().toString());
+    print(empty.seq().count().toString());
+    WithSeq other = new WithSeq();
+    print(other.seq().toString());
+    return 0;
+}

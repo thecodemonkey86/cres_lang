@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116, R-13.113
+// Aussage: R-13.116/n
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Zerlegung hat drei Namen, das Element zwei Teile.
+
+i32 main(string[] args) {
+    string[] w = ["b", "a"];
+    for ((i64 i, string s, i64 x) : w.seq().enumerate()) {      // FEHLER
+        print(s);
+    }
+    return 0;
+}

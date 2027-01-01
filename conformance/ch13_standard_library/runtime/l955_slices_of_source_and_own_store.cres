@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119
+// Aussage: R-13.119/b, R-13.119/c
+// Erwartet: Ausgabe "2 1 true\n1 3 true\n2 2\n1 1\n1 2\n1 4\n1 5\nab cd e\n31 2\n12 3\n012 234\n13 5\nab c\n59 5"; Exit-Code 0
+// Direkt nach `seq()` über Vektor, Ausschnitt und festem Array sind die Stücke Slices der Quelle (`same`), auch bei nicht
+// kopierbaren Elementen. Sonst sind sie Slices einer eigenen Ablage: Zahlen, Zeichen und Texte sind Kopien, eigene Werte nach
+// `map` werden verschoben und bis nach der Kette alle fünf genau einmal freigegeben.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Count {
+public:
+    i64 n;
+    constructor() { this.n = 0; }
+}
+
+class Held {
+    shared Count c;
+public:
+    i64 n;
+    constructor(i64 n, shared Count c) { this.n = n; this.c = c; }
+    destructor() { shared Count k = c; k.n++; }
+}
+
+class Bag {
+    import Iterable<i64, i64>;
+    i64[] items;
+public:
+    constructor() { this.items = [1, 2, 3]; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+}
+
+class Show {
+public:
+    static string text(Slice<i64> s) { return s.seq().map((i64 x) => x.toString()).join(""); }
+}
+
+i32 main(string[] args) {
+    Item[] items = [new Item(1), new Item(2), new Item(3)];
+    items.seq().chunked(2).forEach((Slice<Item> s) => {
+        bool eq = same(s[0], items[s[0].n - 1]);
+        print($"{s.length} {s[0].n} {eq}");
+    });
+    items[1..3].seq().windowed(2).forEach((Slice<Item> s) => print($"{s.length} {s[0].n}"));
+    Slice<Item> part = items[0..2];
+    part.seq().chunked(1).forEach((Slice<Item> s) => print($"{s.length} {s[0].n}"));
+    Item[2] pair = [new Item(4), new Item(5)];
+    pair.seq().windowed(1).forEach((Slice<Item> s) => print($"{s.length} {s[0].n}"));
+
+    string text = "abcde";
+    print(text.seq().chunked(2).map((Slice<char> s) => s.seq().map((char c) => c.toString()).join("")).join(" "));
+    i64[] w = [3, 1, 2, 3];
+    print(w.seq().toSet().seq().chunked(2).map((Slice<i64> s) => Show::text(s)).join(" "));
+    Bag bag = new Bag();
+    print(bag.seq().chunked(2).map((Slice<i64> s) => Show::text(s)).join(" "));
+    print(Seq::range(0, 5).windowed(3, 2).map((Slice<i64> s) => Show::text(s)).join(" "));
+    i64[] v = [1, 2, 3, 4, 5];
+    print(v.seq().filter((i64 x) => x % 2 == 1).chunked(2).map((Slice<i64> s) => Show::text(s)).join(" "));
+    string[] lines = ["a,b", "c"];
+    print(lines.seq().flatMap((string s) => s.split(",")).chunked(2).map((Slice<string> s) => s.seq().join("")).join(" "));
+    shared Count count = new Count();
+    i64 sum = v.seq().map((i64 x) => new Held(x, count)).chunked(2).map((Slice<Held> s) => s.length * 10 + s[0].n).sum();
+    print($"{sum} {count.n}");
+    return 0;
+}

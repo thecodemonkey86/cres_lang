@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-8.2
+// Aussage: R-13.10/c
+// Erwartet: Ausgabe "row\n3\n4\n5\nafter"; Exit-Code 0
+// Die Quelle wird einmal ausgewertet, vor dem ersten Durchlauf: Der Index läuft ein einziges Mal.
+class Items<T> {
+    import Iterable<T, i64>;
+    T[] items;
+public:
+    constructor(own T[] values) { items = values; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return items[c]; }
+    void add(own T x) mut { items.push(x); }
+}
+
+class Check {
+public:
+    static i64 row() {
+        print("row");
+        return 1;
+    }
+}
+
+i32 main(string[] args) {
+    Items<i64>[] rows = [new Items<i64>([1, 2]), new Items<i64>([3, 4, 5])];
+    for (i64 x : rows[Check::row()]) { print(x.toString()); }
+    print("after");
+    return 0;
+}

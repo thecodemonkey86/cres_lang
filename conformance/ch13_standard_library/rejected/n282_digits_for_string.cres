@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.115
+// Aussage: R-13.115/m, R-13.115/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Nachkommastellen gibt es nur an Gleitkommatypen, .2 kürzt keinen Text.
+
+i32 main(string[] args) {
+    string s = "ab";
+    print($"{s:.2}");    // FEHLER
+    return 0;
+}

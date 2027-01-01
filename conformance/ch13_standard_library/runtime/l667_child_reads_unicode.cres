@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.107
+// Aussage: R-13.107/c
+// Erwartet: Ausgabe "3\n0"; Exit-Code 0
+// Das Ergebnis ist 3, wenn der Kindprozess die Variable CRES_GRÜN mit dem Wert äß sieht; danach hat sie einen anderen.
+// Unter Windows vergleicht cmd, sonst schreibt env die Variablen in UTF-8.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Spawn {
+public:
+    static i32 compares() {
+        if (Env::os() == Os::Windows) {
+            string[] words = ["/d", "/c", "if", "%CRES_GRÜN%==äß", "exit", "3"];
+            return Process::call("cmd", words, null);
+        }
+        // env gibt jede Variable als Zeile aus; eine Shell übergeht Namen außerhalb von ASCII
+        string[] none = [];
+        ProcessResult r = Process::run("env", none, "", null);
+        return r.output.contains("CRES_GRÜN=äß\n") ? 3 : 0;
+    }
+}
+
+i32 main(string[] args) {
+    Env::set("CRES_GRÜN", "äß");
+    print(Spawn::compares().toString());
+    Env::set("CRES_GRÜN", "ä");
+    print(Spawn::compares().toString());
+    return 0;
+}

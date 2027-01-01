@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.8
+// Aussage: R-13.8/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// hash ist im Mixin nodiscard, also auch an der Klasse, die es erfüllt.
+class Point {
+    import Hashable;
+public:
+    i64 hash() { return 1; }
+}
+
+i32 main(string[] args) {
+    Point p = new Point();
+    discard p.hash();  // FEHLER
+    return 0;
+}

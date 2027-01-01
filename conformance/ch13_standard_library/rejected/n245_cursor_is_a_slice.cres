@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.51, R-13.9
+// Aussage: R-13.9/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Cursor ist ein gewöhnlicher Wert und kein Borrow; eine Slice ist als Typargument nicht erlaubt.
+i32 main(string[] args) {
+    Iterable<i64, Slice<i64>>? it = null;  // FEHLER
+    return 0;
+}

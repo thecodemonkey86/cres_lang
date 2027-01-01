@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11
+// Aussage: R-13.11/u
+// Erwartet: Ausgabe "127 -128 127\ntrue true true\ntrue true -127\n32767 -32768 32767\ntrue true true\ntrue true -32767\n2147483647 -2147483648 2147483647\ntrue true true\ntrue true -2147483647\n9223372036854775807 -9223372036854775808 9223372036854775807\ntrue true true\ntrue true -9223372036854775807\n255 0 255\ntrue true true\n65535 0 65535\ntrue true true\n4294967295 0 4294967295\ntrue true true\n18446744073709551615 0 18446744073709551615\ntrue true true\n-128 true -128\n9223372030926249001 true\n18446744073709551615 true\ntrue 0"; Exit-Code 0
+// tryAdd, trySub und tryMul an den Grenzen jedes Ganzzahltyps: der mathematische Wert, wenn er in den Typ passt, sonst null.
+// In keinem Modus gibt es dabei einen Überlauf, auch nicht bei 0 - 1 ohne Vorzeichen und bei MIN * -1.
+
+i32 main(string[] args) {
+    print($"{i8::MAX.tryAdd(0) ?? 1} {i8::MIN.trySub(0) ?? 1} {i8::MAX.tryMul(1) ?? 1}");
+    print($"{i8::MAX.tryAdd(1) == null} {i8::MIN.trySub(1) == null} {i8::MAX.tryMul(2) == null}");
+    print($"{i8::MIN.tryMul(-1) == null} {i8::MIN.tryAdd(-1) == null} {i8::MAX.tryMul(-1) ?? 1}");
+
+    print($"{i16::MAX.tryAdd(0) ?? 1} {i16::MIN.trySub(0) ?? 1} {i16::MAX.tryMul(1) ?? 1}");
+    print($"{i16::MAX.tryAdd(1) == null} {i16::MIN.trySub(1) == null} {i16::MAX.tryMul(2) == null}");
+    print($"{i16::MIN.tryMul(-1) == null} {i16::MIN.tryAdd(-1) == null} {i16::MAX.tryMul(-1) ?? 1}");
+
+    print($"{i32::MAX.tryAdd(0) ?? 1} {i32::MIN.trySub(0) ?? 1} {i32::MAX.tryMul(1) ?? 1}");
+    print($"{i32::MAX.tryAdd(1) == null} {i32::MIN.trySub(1) == null} {i32::MAX.tryMul(2) == null}");
+    print($"{i32::MIN.tryMul(-1) == null} {i32::MIN.tryAdd(-1) == null} {i32::MAX.tryMul(-1) ?? 1}");
+
+    print($"{i64::MAX.tryAdd(0) ?? 1} {i64::MIN.trySub(0) ?? 1} {i64::MAX.tryMul(1) ?? 1}");
+    print($"{i64::MAX.tryAdd(1) == null} {i64::MIN.trySub(1) == null} {i64::MAX.tryMul(2) == null}");
+    print($"{i64::MIN.tryMul(-1) == null} {i64::MIN.tryAdd(-1) == null} {i64::MAX.tryMul(-1) ?? 1}");
+
+    print($"{ui8::MAX.tryAdd(0) ?? 1} {ui8::MIN.trySub(0) ?? 1} {ui8::MAX.tryMul(1) ?? 1}");
+    print($"{ui8::MAX.tryAdd(1) == null} {ui8::MIN.trySub(1) == null} {ui8::MAX.tryMul(2) == null}");
+
+    print($"{ui16::MAX.tryAdd(0) ?? 1} {ui16::MIN.trySub(0) ?? 1} {ui16::MAX.tryMul(1) ?? 1}");
+    print($"{ui16::MAX.tryAdd(1) == null} {ui16::MIN.trySub(1) == null} {ui16::MAX.tryMul(2) == null}");
+
+    print($"{ui32::MAX.tryAdd(0) ?? 1} {ui32::MIN.trySub(0) ?? 1} {ui32::MAX.tryMul(1) ?? 1}");
+    print($"{ui32::MAX.tryAdd(1) == null} {ui32::MIN.trySub(1) == null} {ui32::MAX.tryMul(2) == null}");
+
+    print($"{ui64::MAX.tryAdd(0) ?? 1} {ui64::MIN.trySub(0) ?? 1} {ui64::MAX.tryMul(1) ?? 1}");
+    print($"{ui64::MAX.tryAdd(1) == null} {ui64::MIN.trySub(1) == null} {ui64::MAX.tryMul(2) == null}");
+
+    // Ergebnisse genau an der Grenze und gleich dahinter
+    i8 half = -64;
+    print($"{half.tryMul(2) ?? 1} {half.tryMul(-2) == null} {half.tryAdd(half) ?? 1}");
+    i64 root = 3037000499;
+    i64 next = 3037000500;
+    print($"{root.tryMul(root) ?? 1} {next.tryMul(next) == null}");
+    ui64 below = 4294967295;
+    ui64 above = 4294967297;
+    ui64 middle = 4294967296;
+    print($"{below.tryMul(above) ?? 1} {middle.tryMul(middle) == null}");
+    ui32 two = 2;
+    print($"{two.trySub(3) == null} {two.trySub(2) ?? 1}");
+    return 0;
+}

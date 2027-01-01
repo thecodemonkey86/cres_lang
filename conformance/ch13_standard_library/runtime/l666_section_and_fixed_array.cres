@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.106
+// Aussage: R-13.106/a, R-13.106/b, R-13.106/c
+// Erwartet: Ausgabe "false true\n2 1 null\nnull\nfalse true\n2 null 1\n2"; Exit-Code 0
+// Der Abschnitt v[1..4] ist 7 5 7: Die 9 und die 5 davor liegen außerhalb, und gezählt wird ab seinem Anfang.
+// Ein festes Array darf die Größe 0 haben (R-4.30).
+
+class Show {
+public:
+    static string pos(i64? p) {
+        return p == null ? "null" : p.toString();
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [5, 7, 5, 7, 9];
+    Slice<i64> s = v[1..4];
+    print(s.isEmpty().toString() + " " + v[2..2].isEmpty().toString());
+    print(Show::pos(s.lastIndexOf(7)) + " " + Show::pos(s.lastIndexOf(5)) + " " + Show::pos(s.lastIndexOf(9)));
+    print(Show::pos(v[2..2].lastIndexOf(5)));
+    i64[4] f = [1, 2, 1, 3];
+    i64[0] z = [];
+    print(f.isEmpty().toString() + " " + z.isEmpty().toString());
+    print(Show::pos(f.lastIndexOf(1)) + " " + Show::pos(f.lastIndexOf(8)) + " " + Show::pos(f[1..3].lastIndexOf(1)));
+    string[3] w = ["a", "b", "a"];
+    print(Show::pos(w.lastIndexOf("a")));
+    return 0;
+}

@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.113
+// Aussage: R-13.113/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch die Namen einer Zerlegung sind nur lesbar, selbst der eigene Teil aus enumerate.
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for ((i64 i, i64 x) : v.seq().enumerate()) {
+        i++;  // FEHLER
+        print($"{x}");
+    }
+    return 0;
+}

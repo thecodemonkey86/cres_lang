@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.16
+// Aussage: R-13.112/l
+// Erwartet: Ausgabe "1?2 3?1\n1?2 3?2"; Exit-Code 0
+// Welcher Schlüssel der Empfänger von `compareTo` ist, ist nicht zugesagt (R-12.5), es ist aber in allen Laufzeiten und
+// beiden Modi gleich.
+
+using cres.collections.Vectors;
+
+class Trace {
+public:
+    string text = "";
+}
+
+class Key {
+    import Comparable<Key>;
+    shared Trace trace;
+public:
+    i64 n;
+    constructor(i64 n, shared Trace trace) { this.n = n; this.trace = trace; }
+    bool equals(Key other) { return n == other.n; }
+    i32 compareTo(Key other) {
+        shared Trace t = trace;
+        t.text += $"{n}?{other.n} ";
+        return Vectors::compare(n, other.n);
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [2, 1, 3];
+    shared Trace t = new Trace();
+    i64? least = v.seq().minBy((i64 x) => new Key(x, t));
+    print(t.text.trim());
+    t.text = "";
+    i64? most = v.seq().maxBy((i64 x) => new Key(x, t));
+    print(t.text.trim());
+    return 0;
+}

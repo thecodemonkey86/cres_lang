@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111, R-13.126
+// Aussage: R-13.111/af
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch aus einem eigenen Tupel leiht unpack seine Teile nur.
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    (i64, Item)[] a = v.seq().map((i64 x) => (x, new Item(x))).unpack().toVector();  // FEHLER
+    print($"{a.length}");
+    return 0;
+}

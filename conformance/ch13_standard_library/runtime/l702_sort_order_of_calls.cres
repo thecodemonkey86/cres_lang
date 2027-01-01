@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/u
+// Erwartet: Ausgabe "3-1 2-5 1-2 3-2 3-5 1-4 2-4 3-4 5-4 end\n1 2 3 4 5\n3-1\n1-2\n3-2"; Exit-Code 0
+// Gemischt wird von unten nach oben, zuerst Läufe der Länge 1, dann 2, dann 4. Links steht das Element des linken
+// Laufs; ein Rest ohne Gegenüber braucht keinen Vergleich. sort ruft compareTo nach derselben Folge.
+
+class Show {
+public:
+    static string list(Slice<i64> v) {
+        string s = "";
+        for (i64 x : v) {
+            if (s.length > 0) { s += " "; }
+            s += x.toString();
+        }
+        return s;
+    }
+}
+
+class Num {
+public:
+    i64 n;
+    import Comparable<Num>;
+    constructor(i64 n) { this.n = n; }
+    bool equals(Num o) { return n == o.n; }
+    i32 compareTo(Num o) {
+        print($"{n}-{o.n}");
+        if (n < o.n) { return -1; }
+        if (n > o.n) { return 1; }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    string trace = "";
+    i64[] v = [3, 1, 2, 5, 4];
+    v.sortBy((i64 a, i64 b) => {
+        trace += $"{a}-{b} ";
+        return a < b ? -1 : (a > b ? 1 : 0);
+    });
+    print(trace + "end");
+    print(Show::list(v));
+    Num[] nums = [new Num(3), new Num(1), new Num(2)];
+    nums.sort();
+    return 0;
+}

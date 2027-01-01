@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.103
+// Aussage: R-13.103/x
+// Erwartet: Ausgabe "0\nIOException\nIOException\ntrue true\nremoved\nfalse"; Exit-Code 0
+// Weder mit einem noch mit zwei Trennern dahinter nimmt remove den Verweis oder sein leeres Ziel weg. Ein echtes
+// Verzeichnis mit einem Trenner am Ende entfernt es dagegen. Unter Windows ist der Verweis eine Junction.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Link {
+public:
+    static i32 make(string dir) {
+        if (Env::os() == Os::Windows) {
+            string[] words = ["/d", "/c", "mklink", "/J", "link", "target"];
+            ProcessResult r = Process::run("cmd", words, "", dir);
+            return r.exitCode;
+        }
+        string[] names = ["-s", "target", "link"];
+        ProcessResult r = Process::run("ln", names, "", dir);
+        return r.exitCode;
+    }
+    static string remove(string path) {
+        try {
+            Dir::remove(path);
+        } catch (IOException e) {
+            return "IOException";
+        }
+        return "removed";
+    }
+}
+
+i32 main(string[] args) {
+    i64 i = 0;
+    while (!Dir::createNew(Path::join(Env::tempDir(), $"cres-dir-remove-link-{i}"))) { i++; }
+    string dir = Path::join(Env::tempDir(), $"cres-dir-remove-link-{i}");
+    string link = Path::join(dir, "link");
+    string target = Path::join(dir, "target");
+    Dir::create(target);
+    print(Link::make(dir).toString());
+    print(Link::remove(link + "/"));
+    print(Link::remove(link + "//"));
+    print($"{Dir::exists(link)} {Dir::exists(target)}");
+    File::delete(link);
+    print(Link::remove(target + "/"));
+    Dir::remove(dir);
+    print(Dir::exists(dir).toString());
+    return 0;
+}

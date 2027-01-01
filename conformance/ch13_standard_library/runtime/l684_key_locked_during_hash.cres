@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-13.17, V-1
+// Aussage: R-13.16/t
+// Erwartet: Ausgabe "before"; Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Auch während hash ist das Objekt hinter einem Schlüssel shared K lesend gesperrt.
+
+using cres.collections.Map;
+
+class K {
+public:
+    i64 n;
+    weak K? me;
+    import Hashable;
+    import Equatable<K>;
+    constructor(i64 n) { this.n = n; }
+    bool equals(K o) { return n == o.n; }
+    i64 hash() {
+        weak K? w = me;
+        if (w != null) {
+            shared K? s = w.lock();
+            if (s != null) { s.n = 0; }
+        }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    shared K a = new K(2);
+    a.me = a;
+    Map<shared K, i64> m = new Map<shared K, i64>();
+    print("before");
+    m.put(a, 1);
+    print("not reached");
+    return 0;
+}

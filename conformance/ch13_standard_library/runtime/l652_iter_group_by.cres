@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104
+// Aussage: R-13.104/n
+// Erwartet: Ausgabe "2 [bb cc]\n1 [a d]\n3 [eee]\ntrue\ntrue\n3 2 2"; Exit-Code 0
+// Die Schlüssel stehen in der Reihenfolge 2, 1, 3 ihres ersten Auftretens, nicht sortiert.
+// Die Gruppen teilen die Objekte mit der Quelle.
+
+using cres.collections.Map;
+using cres.iter.Iter;
+
+class Show {
+public:
+    static string words(Slice<shared string> v) {
+        string r = "";
+        for (string x : v) {
+            r = r == "" ? x : r + " " + x;
+        }
+        return "[" + r + "]";
+    }
+    static string numbers(Slice<shared i64> v) {
+        string r = "";
+        for (i64 x : v) {
+            r = r == "" ? x.toString() : r + " " + x.toString();
+        }
+        return "[" + r + "]";
+    }
+}
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    string[] words = ["bb", "a", "cc", "d", "eee"];
+    string[] none = [];
+    Map<i64, shared string[]> groups = Iter::groupBy(words, (string s) => s.length);
+    for ((i64 key, var group) : groups) {
+        print(key.toString() + " " + Show::words(group));
+    }
+    print(Iter::groupBy(none, (string s) => s.length).isEmpty().toString());
+    shared Item[] items = [new Item(1), new Item(2)];
+    Map<bool, shared Item[]> byParity = Iter::groupBy(items, (shared Item x) => x.n % 2 == 0);
+    for ((bool even, var group) : byParity) {
+        if (even) {
+            print(same(group[0], items[1]).toString());
+        }
+    }
+    // alle NaN sind ein Schlüssel, ebenso -0.0 und 0.0
+    f64[] numbers = [f64::NAN, 1.0, f64::NAN, -0.0, 0.0];
+    Map<f64, shared f64[]> byValue = Iter::groupBy(numbers, (f64 x) => x);
+    i64 nans = 0;
+    i64 zeros = 0;
+    for ((f64 key, var group) : byValue) {
+        nans += key.isNaN() ? group.length : 0;
+        zeros += key == 0.0 ? group.length : 0;
+    }
+    print(byValue.length().toString() + " " + nans.toString() + " " + zeros.toString());
+    return 0;
+}

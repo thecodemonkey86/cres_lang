@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16
+// Aussage: R-13.16/o
+// Erwartet: Ausgabe "127 0\ntrue\n3"; Exit-Code 0
+// Alle 127 Muster von wahr und falsch für 0 bis 6 Elemente: Kein Ergebnis liegt außerhalb von 0 bis length. Auch ein
+// pred, das bei jedem Aufruf die Antwort wechselt, ist kein Programmfehler. Mit Ordnung stimmt die Zahl wieder.
+
+i32 main(string[] args) {
+    i64[] v = [];
+    i64 patterns = 0;
+    i64 outside = 0;
+    for (i64 n = 0; n <= 6; n++) {
+        i64 all = 1;
+        for (i64 i = 0; i < n; i++) { all *= 2; }
+        for (i64 mask = 0; mask < all; mask++) {
+            i64 at = v.partitionPoint((i64 x) => (mask >> x) % 2 == 1);
+            patterns++;
+            if (at < 0 || at > v.length) { outside++; }
+        }
+        v.push(n);
+    }
+    print($"{patterns} {outside}");
+    bool answer = false;
+    i64 any = v.partitionPoint((i64 x) => {
+        answer = !answer;
+        return answer;
+    });
+    print($"{any >= 0 && any <= v.length}");
+    print($"{v.partitionPoint((i64 x) => x < 3)}");
+    return 0;
+}
