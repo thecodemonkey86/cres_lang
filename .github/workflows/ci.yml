@@ -356,7 +356,7 @@ jobs:
           # all cases and 3000 random programs per kind take about 30 minutes: too long beside the other tables
           - { part: transfer, night: true, limit: 60 }
           # combos has taken up to 49 minutes at night without this table (M69)
-          - { part: calls, night: true }
+          - { part: calls, night: true, limit: 60 }
           - { part: faults-1, night: true }
           - { part: faults-2, night: true }
           - { part: faults-3, night: true }
