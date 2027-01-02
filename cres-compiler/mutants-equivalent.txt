@@ -141,7 +141,6 @@ crescc:topFrom:+1:relop:0  # I: ein as als erster Schritt; pathInto probt es nic
 #     der Sperre (geprobt: BorrowError beim Ersetzen des Felds); sonst gibt es keinen anderen Weg,
 #     und auf dem eigenen schließt die Prüfung das Ändern aus. Der Halter unter einem Feld wechselt
 #     also nicht; den unter this behält der Mutant.
-vmlower:callsBack:+5:return-flip:0  # V2
 vmlower:keepRoot:+1:relop:0  # V9
 vmlower:keepRoot:+1:relop:1  # V9
 vmlower:keepRoot:+1:logic:0  # V9: auch außerhalb eines Lambdas; dort ist this gesperrt
@@ -177,7 +176,6 @@ placert:runsCode:+2:relop:0  # V1
 placert:runsCode:+2:relop:1  # V1
 placert:runsCode:+2:relop:2  # V1
 placert:runsCode:+2:relop:3  # V1
-placert:rangeRoots:+10:logic:0  # V4
 placert:rangeRoots:+2:logic:0  # V3
 placert:rangeRoots:+12:bool-flip:0  # V20
 placert:rangeRoots:+12:bool-flip:1  # V22
@@ -625,6 +623,16 @@ crescc:abstractFindings:+35:relop:0  # BL
 crescc:abstractFindings:+40:logic:0  # BM
 # BN: Der zusätzliche Durchlauf beginnt innen hinter dem Ende der Liste und tut nichts.
 crescc:typeArgFindings:+29:relop:0  # BN
+# BO: In der Liste fehlen die Mixins der Basisklasse. Gebraucht werden sie nur, wenn eine Mixin-Methode mit Rumpf die neue
+#     Anforderung erfüllt; die passt dann auch nicht zur offenen Anforderung der Basisklasse und hat an ihrem Import selbst
+#     einen Fehler. Es fehlt also nur die erste von zwei Meldungen. Beide stehen in n286 (Kapitel 7) in einer Zeile; dass
+#     beide Prüfer sie melden, vergleicht compare.py. Stehen dafür oder daneben Klassen in der Liste, ändert das nichts:
+#     Was an ihren Methoden nicht passt, ist vorher als geerbt gemeldet.
+crescc:abstractFindings:+9:if-negate:0  # BO
+crescc:abstractFindings:+9:relop:0  # BO
+crescc:abstractFindings:+9:relop:1  # BO
+crescc:abstractFindings:+9:logic:0  # BO
+cresc:check_abstract:+5:relop:0  # BO
 
 # ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
 # V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist

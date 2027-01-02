@@ -268,6 +268,8 @@ const LIKE: usize = 3;
 struct Reach {
     /// Typen, die schon geprüft sind oder gerade geprüft werden: Es gilt der größte Fixpunkt
     seen: HashSet<Ty>,
+    /// Typen, die schon mit allen ihren Teilen geprüft sind oder gerade geprüft werden (`Program::solid`)
+    solid: HashSet<Ty>,
     /// Wachsen die Typargumente dieser Klasse dabei ohne Ende (`Program::grows`)?
     grows: HashMap<(DefId, bool), bool>,
     /// Steht der Fehlertyp für den Rest eines gekürzten Typs (`Program::cut`)?
@@ -2156,8 +2158,12 @@ impl Program {
         })
     }
 
-    /// Ist `t` mit allen seinen Teilen übertragbar?
+    /// Ist `t` mit allen seinen Teilen übertragbar? Jeder Typ wird nur einmal geprüft: Ein tiefer Teil wird
+    /// wieder gekürzt, und die Zahl der Wege dorthin wächst exponentiell mit der Tiefe.
     fn solid(&self, t: &Ty, reach: &mut Reach) -> bool {
+        if !reach.solid.insert(t.clone()) {
+            return true;
+        }
         self.transferable_in(t, reach) && t.parts().iter().all(|x| self.solid(x, reach))
     }
 

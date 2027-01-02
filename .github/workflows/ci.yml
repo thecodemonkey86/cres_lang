@@ -381,12 +381,14 @@ jobs:
           # only at night and by hand (night). A part with mutants builds one compiler with all of them,
           # which takes 5 to 15 minutes after the bootstrap, and then checks every one of them
           # (mutate_batch.py): its own limit (--limit below) ends 25 minutes before that of the job
-          - { part: checker-mutants-cresc, night: true, limit: 60 }
-          # four parts since M69: 1470 of them took more than 125 minutes together, now there are 2135
-          - { part: checker-mutants-crescc-1, night: true, limit: 150 }
-          - { part: checker-mutants-crescc-2, night: true, limit: 150 }
-          - { part: checker-mutants-crescc-3, night: true, limit: 150 }
-          - { part: checker-mutants-crescc-4, night: true, limit: 150 }
+          # 2100 seconds were too short for 929 mutants and the tests of M70
+          - { part: checker-mutants-cresc, night: true, limit: 100 }
+          # four parts since M69: 1470 of them took more than 125 minutes together, now there are 2616; with the tests
+          # of M70 one part takes between 70 and 125 minutes
+          - { part: checker-mutants-crescc-1, night: true, limit: 210 }
+          - { part: checker-mutants-crescc-2, night: true, limit: 210 }
+          - { part: checker-mutants-crescc-3, night: true, limit: 210 }
+          - { part: checker-mutants-crescc-4, night: true, limit: 210 }
           - { part: codegen-mutants-cresi, night: true, limit: 120 }
           - { part: codegen-mutants-native, night: true, limit: 240 }
           - { part: codegen-mutants-steps, night: true, limit: 120 }
@@ -670,12 +672,12 @@ jobs:
           restore-keys: ${{ matrix.part }}-
       - name: Mutants of the checker in cresc, all of them (M55)
         if: matrix.part == 'checker-mutants-cresc' && github.event_name != 'push' && github.event_name != 'pull_request'
-        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --fresh --jobs 4 --limit 2100
+        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --fresh --jobs 4 --limit 4800
       - name: Mutants of the checker of crescc, every fourth one in each of four parts (M55, M69)
         if: startsWith(matrix.part, 'checker-mutants-crescc-') && github.event_name != 'push' && github.event_name != 'pull_request'
         env:
           PART: ${{ matrix.part }}
-        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --part "$(( ${PART##*-} - 1 ))/4" --fresh --jobs 4 --limit 7500
+        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --part "$(( ${PART##*-} - 1 ))/4" --fresh --jobs 4 --limit 10800
       # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi, placert-cgen
       # natively): both targets of a program share the build and every check of a program
       - name: Mutants of the code generator of cresi, all of them (M58, M59)

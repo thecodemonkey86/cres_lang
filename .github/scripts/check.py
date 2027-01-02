@@ -4661,12 +4661,13 @@ def lsp_fuzz_sequence(worker, path, original, seed, steps, crescc, scratch, muta
                     rows = text.split("\n")
                     def units(line, col):
                         return len(rows[line][:col].encode("utf-16-le")) // 2 if line < len(rows) else col
-                    expected = sorted({(int(m[3]) - 1, units(int(m[3]) - 1, int(m[4])), m[5], m[6]) for m in
-                                       (DIAGNOSTIC.match(line) for line in (out + err).splitlines())
-                                       if m and m[2].replace("\\", "/").endswith(rel)
+                    reports = [m for m in map(DIAGNOSTIC.match, (out + err).splitlines()) if m]
+                    expected = sorted({(int(m[3]) - 1, units(int(m[3]) - 1, int(m[4])), m[5], m[6]) for m in reports
+                                       if m[2].replace("\\", "/").endswith(rel)
                                        and (project is not None or Path(m[2]).name == path.name)})
-                    # M54: both report two reports of one error with the further rules united
-                    if sorted(set(got[0])) != expected:
+                    # diagnose ends after a syntax error in any file of the project, the server goes on with the
+                    # other files. M54: both report two reports of one error with the further rules united
+                    if sorted(set(got[0])) != expected and all(m[5] != "Syntax" for m in reports):
                         raise LspFinding(f"step {step} ({name}): diagnostics differ from crescc diagnose:\n"
                                          f"  lsp:      {got[0][:6]!r}\n  diagnose: {expected[:6]!r}")
             if step % 3 == 2 and step != steps - 1:

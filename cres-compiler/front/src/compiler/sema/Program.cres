@@ -38,6 +38,8 @@ export class Reach {
 public:
     // Typen, die schon geprüft sind oder gerade geprüft werden: Es gilt der größte Fixpunkt
     Set<i64> seen = new Set<i64>();
+    // Typen, die schon mit allen ihren Teilen geprüft sind oder gerade geprüft werden (Program.solid)
+    Set<i64> solid = new Set<i64>();
     // Wachsen die Typargumente dieser Klasse dabei ohne Ende, ohne und mit einem offenen Typ-Parameter
     // (Program.grows)?
     Map<(i64, bool), bool> grows = new Map<(i64, bool), bool>();
@@ -3358,8 +3360,13 @@ public:
         return T.make(k, "", id, size, targs, modes);
     }
 
-    // Ist t mit allen seinen Teilen übertragbar?
+    // Ist t mit allen seinen Teilen übertragbar? Jeder Typ wird nur einmal geprüft: Ein tiefer Teil wird wieder
+    // gekürzt, und die Zahl der Wege dorthin wächst exponentiell mit der Tiefe.
     bool solid(mut Types T, i64 t, mut Reach reach) {
+        if (reach.solid.contains(t)) {
+            return true;
+        }
+        reach.solid.add(t);
         if (!transferableIn(mut T, t, mut reach)) {
             return false;
         }

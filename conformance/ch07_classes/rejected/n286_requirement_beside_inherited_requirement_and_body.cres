@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20
+// Erwartet: je ein Fehler an M und an N, in der mit FEHLER markierten Zeile (die Anforderung f von A ist geerbt und offen;
+// weder die Anforderung f von M noch die Methode f von N, die jene erfüllt, passt zu ihr).
+mixin A {
+    i32 f(i32 x);
+}
+
+mixin M {
+    string f(i32 x);
+}
+
+mixin N {
+    string f(i32 x) { return ""; }
+}
+
+abstract class Base {
+    import A;
+}
+
+abstract class Derived : Base {
+    import M; import N; // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}
