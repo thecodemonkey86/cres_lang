@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (V bleibt offen und gilt wie im Rumpf; Equatable<i32> erfüllen auch Klassen, die es hier nicht gibt).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Base { }
+
+class Kid<V : Equatable<i32>> : Base {
+public:
+    V? value;
+}
+
+i32 main(string[] args) {
+    Base x = new Base();
+    Check::test(x); // FEHLER
+    return 0;
+}

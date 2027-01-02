@@ -1,0 +1,19 @@
+-- Übertragbarkeit in Lean 4 (M71). Wurzel der Bibliothek.
+import Transfer.Types
+import Transfer.Relation
+import Transfer.Match
+import Transfer.Paths
+import Transfer.Search
+import Transfer.Closed
+import Transfer.Check
+import Transfer.Mono
+import Transfer.MatchLe
+import Transfer.Sound
+import Transfer.Lift
+import Transfer.Exact
+import Transfer.Complete
+import Transfer.Judge
+import Transfer.Programs
+import Transfer.Facts
+import Transfer.Paradox
+import Transfer.Examples

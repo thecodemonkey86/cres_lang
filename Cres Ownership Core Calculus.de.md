@@ -710,3 +710,75 @@ Mit `--run` laufen Programme, die beide annehmen, auch im Modell und mit `crescc
 Stand 18.12.2026 (M57): Alle 14 angenommenen und 29 abgelehnten handgeschriebenen Programme werden gleich beurteilt, auch mit derselben Regel und Zeile, und liefern ungeprüft dieselbe Ausgabe einschließlich der Destruktoren; die 11 unsicheren bleiben in Lean stecken, eines endet mit `BorrowError`. Von 10.000 Zufallsprogrammen (3.203 angenommen, 6.797 abgelehnt) werden alle gleich beurteilt; 7.579 laufen vergleichbar und mit gleichem Ergebnis, bei den übrigen erschöpft das Modell sein Schrittbudget. Mit `--cres 300` beurteilen Lean, `crescc` und `cresc` alle 314 übersetzbaren Programme gleich (106 angenommen, 208 abgelehnt). Die Gegenproben aus 10.3 sind in Lean bewiesen (`lean/mutants.py --build`): Für jede der sieben Regeln nimmt der geschwächte Prüfer ein Programm an, das nach der geschwächten Relation wohlgetypt ist und stecken bleibt. Seit M57 kommen drei dazu: Satz 5.1 gilt für die Relation ohne die Überlappung ganzer `shared`-Wurzeln, und ohne die Prüfung der Sperre bzw. ohne `rc > 0` bei `upgrade` bleibt je ein wohlgetyptes Programm stecken.
 
 Abweichungen, die der Vergleich während des Aufbaus fand, sind behoben. Der Beweis fand zwei Lücken im Kalkül (F-14 und F-15, Abschnitt 6.2); nach F-14 sind Modell, `crescc` und `cresc` geändert (Test `l85`).
+
+## 11. Übertragbarkeit in Lean 4
+
+Ob ein Wert in einen anderen Thread gehen darf, legt Kapitel 16 fest (R-16.7, R-16.8). FCres kennt keine Typ-Parameter; die Regel steht deshalb in einer eigenen Bibliothek neben FCres, `fr-model/lean/Transfer/` (M71): als Relation, als Prüfung, die antwortet, und mit den Beweisen, dass beides zusammenpasst. Über die Auswertung sagt sie nichts. „Ein übertragbarer Wert erlaubt keinen Wettlauf“ ist hier kein Satz, denn FCres hat nur einen Thread.
+
+### 11.1 Typen und Klassentabelle
+
+```
+t ::= X | X? | c⟨t₁, …, tₙ⟩ | c⟨t₁, …, tₙ⟩?
+c ::= prim | cls | vec | arr n | tup | shared | weak | func | alien
+```
+
+`prim` ist ein Grundtyp, `cls` eine Klasse, ein Mixin oder ein Enum. `?` ist ein Merker am Typ. Zweimal `?` gibt es deshalb nicht, und `U?? = U?` (R-6.20) gilt von selbst. Ein Typ ohne Typ-Parameter heißt geschlossen. Eine Deklaration nennt ihre Typ-Parameter mit deren Einschränkungen, die Typen über ihr (Basisklasse und Mixins) und die Typen ihrer Felder, bei einem Enum die seiner Daten. `alien` ist eine Klasse, die nicht zum Programm gehört: Sie erfüllt jede Einschränkung, die eine Klasse erfüllen kann, und ist nicht übertragbar.
+
+### 11.2 Die Relation
+
+`S ⊢ t → S' ⊢ s` heißt: Ein Wert vom geschlossenen Typ `t` kann einen vom Typ `s` halten. In `S` stehen Typen, die nach Annahme übertragbar sind.
+
+| Regel | Von `t` führt ein Schritt zu `s`, wenn |
+|---|---|
+| Teil | `t` ein Vektor, Array, Tupel oder `shared` ist und `s` eines seiner Argumente; `S' = S` |
+| Feld | `s` der Typ eines Felds von `t` oder einer Basisklasse ist, mit eingesetzten Typargumenten; `S' = S` |
+| Darunter | es eine Klasse `d`, einen Typ `h` über ihr und eine erlaubte Belegung `σ` ihrer Typ-Parameter gibt, sodass `h` mit `σ` der Typ `t` ist (ohne sein `?`) und `s` der Typ eines Felds von `d` mit `σ`; `S'` enthält zusätzlich `σ(V)` für jeden Typ-Parameter `V : Transferable`, den `h` offen lässt |
+
+Verboten sind `weak`, ein Funktionswert, ein fremder Typ und `shared` vor einem nicht kopierbaren Typ. Ein Typ ist **übertragbar**, wenn von ihm kein Weg zu einem verbotenen Typ führt, der nur über Typen geht, die nicht in `S` stehen und nicht Teil eines solchen sind. Das ist der größte Fixpunkt aus R-16.7, als Nichterreichbarkeit geschrieben; `greatest` und `transferable_iff` beweisen, dass es einer ist und der größte.
+
+Erlaubt ist eine Belegung, wenn jeder Typ die Einschränkungen seines Typ-Parameters erfüllt. Nennt eine Einschränkung einen anderen Typ-Parameter, den `h` offen lässt, genügt es, dass sie erfüllt sein kann (R-16.7/g, §24z), und `Transferable` schließt nichts aus (F-55).
+
+An drei Stellen lehnt R-16.7 mehr ab als die Relation:
+
+- Bei endlos wachsenden Typargumenten zählt nur der obere Teil eines Typs, und der Rest muss übertragbar sein, auch wenn kein Feld ihn benutzt (R-16.7/k).
+- Bei einem offenen `T : Transferable` zählt auch eine Klasse, die `T` auf einen nicht übertragbaren Typ festlegt (R-16.7/o, F-56).
+- Ein offener Typ-Parameter ohne `Transferable` gilt immer als nicht übertragbar (R-16.7/g), in der Relation nur, wenn seine Einschränkungen einen solchen Typ zulassen. Einen Unterschied macht das allein für `Copyable` neben `Equatable` oder `Comparable` eines anderen Typs; es hängt an F-164.
+
+Die Sätze sagen darüber nichts. Dass die Prüfung auch dort ablehnt, zeigen Beispiele in Lean und der Vergleich (11.6).
+
+### 11.3 Die Prüfung
+
+`check` rechnet mit Platzhaltern. Einer steht für einen Typ-Parameter der prüfenden Methode, für einen, den der Typ über einer Klasse offen lässt, oder für den Rest eines Typs, der tiefer ist als eine Grenze. Er passt zu jedem Kopf, den seine Einschränkungen zulassen. Die Prüfung sammelt alle Typen, die ein Wert halten kann, jeden einmal, und lehnt ab, sobald ein verbotener darunter ist; was das Kürzen weglässt, prüft sie mit allen Teilen für sich. Das ist nicht das Verfahren von `cresc` oder `crescc`; verglichen werden die Urteile.
+
+### 11.4 Sätze
+
+Alle Sätze gelten ohne `sorry` und mit keinen Axiomen außer `propext`, `Quot.sound` und `Classical.choice`.
+
+| Satz | Aussage |
+|---|---|
+| `match_sound` | Jede Belegung, die die Prüfung für einen geschlossenen Typ findet, macht den Kopf zu diesem Typ. Legt der Kopf alle Typ-Parameter fest, erfüllt sie auch deren Einschränkungen. |
+| `match_complete` | Jede Belegung, die das tut, ist ein Sonderfall einer gefundenen. |
+| `transfer_sound` | Nimmt die Prüfung einen Typ an, ist er mit jeder erlaubten Belegung seiner Typ-Parameter übertragbar. Das gilt für jedes Programm, auch in generischem Code und für wachsende Typen. |
+| `transfer_complete` | Einen übertragbaren geschlossenen Typ nimmt sie mit genügend großen Grenzen an, wenn von ihm aus nur endlich viele Typen erreichbar sind und jede Klasse unter einem davon durch ihn festgelegt ist. |
+| `transferable_bound_paradox` | Schlösse auch die Schranke `Transferable` Klassen aus, hätte das Programm aus F-55 kein Urteil: Weder „übertragbar“ noch „nicht übertragbar“ erfüllte die Regel. |
+
+Für `U?` gegen `X?` gibt es danach genau zwei Belegungen, `U = X` und `U = X?`; dass eine davon fehlte, war CRES-065. Die zweite Voraussetzung von `transfer_complete` schließt Klassen aus, die einen Typ-Parameter offen lassen (R-16.7/g). Für sie beweist ein eigenes Verfahren viele Ablehnungen einzeln (`refute_sound`). `judge` fasst das zusammen: Sein Ja ist immer bewiesen, sein Nein mit `refuted` ebenfalls, und erfüllt der Typ die Voraussetzungen, ist jedes Urteil genau (`judge_accepted`, `judge_refuted`, `judge_exact`). Zu jedem Satz steht in `Examples.lean` ein Programm, das seine Voraussetzungen erfüllt.
+
+### 11.5 Gegenproben
+
+Jede schwächt die Prüfung an einer Stelle. Lean beweist, dass der Satz für die geschwächte Fassung nicht gilt (`lean/mutants.py --build`).
+
+| Geschwächt | Satz, der dann falsch ist | Programm |
+|---|---|---|
+| nur eine Belegung für `U?` | `transfer_sound` | `n47_nullable_argument_base` (CRES-065) |
+| ohne die Einschränkungen der Typ-Parameter | `transfer_complete` | `a14_transferable_excluded_by_bound` (CRES-052) |
+| ein gekürzter Rest passt zu keinem Kopf statt zu jedem | `transfer_sound` | nach `n43_growing_type_with_shared_part` |
+| `Base<shared i32>` zählt als `Base<i32>` | `transfer_complete` | `n39_derived_from_base_with_shared_number` |
+
+### 11.6 Vergleich
+
+`transfer-lean` liest die Programme aus `fr-model/transfer` und urteilt neben dem Modell, `cresc` und `crescc` (`fr-model/compare_lean.py COUNT --transfer`).
+
+Stand 2.1.2027: Im Vergleich über 10.200 Programme mit 54.545 Urteilen weicht keiner vom anderen ab. Für 13.265 der 16.547 geschlossenen, nicht wachsenden Typen ist das Urteil in Lean bewiesen genau, bei 4 lehnen Lean und die Prüfer nur näherungsweise ab (§24z). Auf den 27.342 geprüften Typen der Entscheidungstabelle (Aussagenkatalog 2.2) sind Lean und Modell sich einig. Zur Probe des Vergleichs hat er die vier geschwächten Prüfungen aus 11.5 beurteilt und bei jeder Abweichungen gemeldet.
+
+Ein Leser, der nur die Kapitel kannte, hat die Relation zweimal gegen R-16.7 gelesen, ohne Prüfung und Beweise. Nach dem ersten Mal ist sie an zwei Stellen strenger geworden: Ein fremder Typ erfüllt auch `Equatable<i32>`, und die Einschränkung eines anderen Typ-Parameters legt einen offenen nicht fest. Beides hatte auch das Modell nicht; die Prüfer und die Prüfung in Lean lehnten dort schon ab. Aus zwei weiteren Punkten wurden die Fragen F-164 und F-165.

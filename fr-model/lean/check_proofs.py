@@ -1,9 +1,9 @@
-"""Prüfung der Sätze (M56): Axiome der Hauptsätze und offene `sorry` je Datei.
+"""Prüfung der Sätze (M56, M57, M71): Axiome der Hauptsätze und offene `sorry` je Datei.
 
 `#print axioms` darf für jeden Hauptsatz nur `propext`, `Quot.sound` und `Classical.choice`
 nennen, kein `sorryAx`. Die Liste `THEOREMS` nennt die Hauptsätze; seit M57 (Stufe C) darf
-keiner mehr offen sein (`ALLOW_SORRY` ist leer), und jedes `sorry` unter `FCres/` außer den
-erzeugten Gegenproben (`FCres/Mut/`) ist ein Befund.
+keiner mehr offen sein (`ALLOW_SORRY` ist leer), und jedes `sorry` unter `FCres/` und `Transfer/`
+außer den erzeugten Gegenproben (`Mut/`) ist ein Befund.
 
 Aufruf aus `fr-model/lean/` nach `lake build`: `python check_proofs.py`. Exit-Code 1, wenn ein
 Hauptsatz ein anderes Axiom braucht.
@@ -37,6 +37,16 @@ THEOREMS = [
     ("FCres.Probe.Count.drop_safe", "Probe M57 (a): Freigabe mit Zähler und äußerem Anteil"),
     ("FCres.Probe.Locks.block_restores", "Probe M57 (b): Sperre, Block, Aufheben stellt den Zustand her"),
     ("FCres.Probe.Locks.drop_keeps_locks", "Probe M57 (a)+(b): Freigabe erhält die Sperren (I-5)"),
+    ("Transfer.match_sound", "M71: jede gefundene Belegung stimmt"),
+    ("Transfer.match_complete", "M71: keine Belegung fehlt"),
+    ("Transfer.transfer_sound", "M71: was die Prüfung annimmt, ist übertragbar"),
+    ("Transfer.transfer_complete", "M71: was übertragbar ist und nicht wächst, nimmt sie an"),
+    ("Transfer.Programs.transferable_bound_paradox", "M71: F-55, schlösse `Transferable` Klassen aus"),
+    ("Transfer.transferable_iff", "M71: die Relation ist ein Fixpunkt"),
+    ("Transfer.greatest", "M71: und zwar der größte"),
+    ("Transfer.judge_accepted", "M71: `accepted` von transfer-lean"),
+    ("Transfer.judge_refuted", "M71: `refuted` von transfer-lean"),
+    ("Transfer.judge_exact", "M71: mit `+` ist das Urteil genau"),
 ]
 
 ALLOW_SORRY: set[str] = set()
@@ -52,7 +62,7 @@ def lean_env():
 
 def axioms():
     env, lake = lean_env()
-    src = "import FCres\n" + "".join(f"#print axioms {n}\n" for n, _ in THEOREMS)
+    src = "import FCres\nimport Transfer\n" + "".join(f"#print axioms {n}\n" for n, _ in THEOREMS)
     fd, path = tempfile.mkstemp(suffix=".lean", dir=HERE)
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
         f.write(src)
@@ -74,18 +84,19 @@ def axioms():
 
 def count_sorry():
     res = {}
-    for root, dirs, files in os.walk(os.path.join(HERE, "FCres")):
-        dirs[:] = [d for d in dirs if d != "Mut"]
-        for fn in files:
-            if not fn.endswith(".lean"):
-                continue
-            p = os.path.join(root, fn)
-            text = open(p, encoding="utf-8").read()
-            # Kommentare entfernen
-            text = re.sub(r"/-.*?-/", "", text, flags=re.S)
-            text = re.sub(r"--[^\n]*", "", text)
-            n = len(re.findall(r"\bsorry\b", text))
-            res[os.path.relpath(p, HERE).replace(os.sep, "/")] = n
+    for lib in ("FCres", "Transfer"):
+        for root, dirs, files in os.walk(os.path.join(HERE, lib)):
+            dirs[:] = [d for d in dirs if d != "Mut"]
+            for fn in files:
+                if not fn.endswith(".lean"):
+                    continue
+                p = os.path.join(root, fn)
+                text = open(p, encoding="utf-8").read()
+                # Kommentare entfernen
+                text = re.sub(r"/-.*?-/", "", text, flags=re.S)
+                text = re.sub(r"--[^\n]*", "", text)
+                n = len(re.findall(r"\bsorry\b", text))
+                res[os.path.relpath(p, HERE).replace(os.sep, "/")] = n
     return res
 
 

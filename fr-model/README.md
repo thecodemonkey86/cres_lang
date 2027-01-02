@@ -54,10 +54,11 @@ py -X utf8 ../cres-compiler/combos.py --transfer          # Decision table (rule
 | `transfer/model.py` | The model; its head says which sentence of R-16.7 is in which function |
 | `transfer/table.py` | Dimensions and cases of the decision table |
 | `transfer/programs.py` | Random generators: `closed` (closed types), `generic` (checks in generic code), `growing` (type arguments that grow without end) |
-| `transfer/compare.py` | Comparison with the checkers; exit code 1 for a deviation |
+| `transfer/compare.py` | Comparison with the checkers, with `--lean` also with the check in Lean (M71); exit code 1 for a deviation |
+| `transfer/to_json.py` | The programs for `transfer-lean` |
 | `transfer/test_model.py`, `transfer/crosscheck.txt` | Check of the model; 120 verdicts of a reader who knew only the chapters |
 
-`compare.py` tells apart what it finds. A deviation is a type that a checker accepts and the model does not, or one that it rejects without a named reason. A rejection that rests on an approximation from §24z is counted, but it is no deviation. `open` means that the model itself has no answer because a type grows too fast.
+`compare.py` tells apart what it finds. A deviation is a type that a checker accepts and the model does not, or one that it rejects without a named reason. A rejection that rests on an approximation from §24z is counted, but it is no deviation. `open` means that the model itself has no answer because a type grows too fast. If a checker does not answer within `--limit` seconds, that is a deviation.
 
 ## Resolution and type inference (`calls/`)
 
@@ -164,12 +165,14 @@ Why the third class is compared more weakly: the random generator often produces
 
 `lean/` contains FCres a second time, as Lean 4 definitions written from the calculus alone (`FCres/Syntax.lean`, `Typing.lean`, `Check.lean`, `Semantics.lean`), and the proofs under `FCres/Proof/` (M56). Lean 4.37.1 comes via `elan` (`lean-toolchain`); Mathlib is not needed.
 
-- `lake build` in `lean/` builds the library with all proofs and the program `fcres-lean` (`check` and `run` for programs in JSON form, `fcres/to_json.py`).
+- `lake build` in `lean/` builds both libraries with all proofs and the programs `fcres-lean` (`check` and `run` for programs in JSON form, `fcres/to_json.py`) and `transfer-lean`.
 - `python check_proofs.py` in `lean/` shows the axioms of the main theorems (only `propext`, `Quot.sound`, `Classical.choice`) and the `sorry` per file; since M57 (stage C, `shared`) there is none, and every `sorry` is a finding.
 - `py -X utf8 compare_lean.py [N]` compares the verdict of `fcres-lean check` with `checker.py` and the evaluation of `fcres-lean run` with `interp.py`, for the test programs and N random programs; with `--cres N` also the verdict of crescc and cresc. Mismatches go to `lean-findings/` (not checked in).
-- `py -X utf8 lean/mutants.py --build` builds the cross-checks from Section 10.3 of the calculus: for seven rules one weakened typing rule each, a program it accepts, and the proof that it gets stuck; the copy `Overlap` with all proofs, for which Theorem 5.1 holds without the overlap of whole `shared` roots; and two copies of the semantics without a runtime check (`NoLock`, `NoRc`), under which a well-typed program gets stuck.
+- `py -X utf8 lean/mutants.py --build` builds the cross-checks from Section 10.3 of the calculus: for seven rules one weakened typing rule each, a program it accepts, and the proof that it gets stuck; the copy `Overlap` with all proofs, for which Theorem 5.1 holds without the overlap of whole `shared` roots; and two copies of the semantics without a runtime check (`NoLock`, `NoRc`), under which a well-typed program gets stuck. For transferability (Section 11.5) there are four weakened checks, for each of which one theorem is proven not to hold.
 
 What is proven is in the calculus, Section 6.2; the comparisons in Section 10.6.
+
+`lean/Transfer/` contains transferability (R-16.7, M71) as a relation (`Relation.lean`), as a check (`Check.lean`) and with the proofs that the two fit together; `Examples.lean` shows a program for every theorem, `Judge.lean` says what the verdict of `transfer-lean` means (calculus, Section 11). `py -X utf8 compare_lean.py COUNT --transfer` compares it with `transfer/model.py` and both checkers on COUNT random programs of each kind, with `--impl none` without the checkers, with `--table` also on the decision table.
 
 ## Limits
 

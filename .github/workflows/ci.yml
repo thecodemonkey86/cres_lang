@@ -699,10 +699,12 @@ jobs:
   lean:
     # M56/M57: FCres in Lean 4 (fr-model/lean), safety with shared (stage C): build, axioms of
     # the main theorems and no sorry, comparison with fr-model; at night more random programs and
-    # the cross-checks of the calculus, Section 10.3 (fr-model/lean/mutants.py: 7 weakened rules,
-    # the proofs for the relation without the overlap of whole shared roots, 2 semantics without
-    # runtime checks)
-    name: FCres in Lean 4
+    # the cross-checks of the calculus, Sections 10.3 and 11.5 (fr-model/lean/mutants.py: 7 weakened
+    # rules, the proofs for the relation without the overlap of whole shared roots, 2 semantics
+    # without runtime checks, 4 weakened checks of transferability)
+    # M71: transferability (R-16.7) in Lean 4, in the same project: proofs, and transfer-lean against
+    # the model fr-model/transfer, which the decision table compares with both checkers
+    name: FCres and transferability in Lean 4
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -719,7 +721,7 @@ jobs:
           path: fr-model/lean/.lake
           key: lean-${{ hashFiles('fr-model/lean/lean-toolchain') }}-${{ hashFiles('fr-model/lean/**/*.lean', 'fr-model/lean/lakefile.toml') }}
           restore-keys: lean-${{ hashFiles('fr-model/lean/lean-toolchain') }}-
-      - name: Build the library and fcres-lean (lake build)
+      - name: Build the libraries, fcres-lean and transfer-lean (lake build)
         working-directory: fr-model/lean
         run: lake build
       - name: Axioms of the main theorems and open sorry
@@ -728,11 +730,18 @@ jobs:
       - name: Compare with fr-model (handwritten programs and 500 random programs)
         working-directory: fr-model
         run: python3 -X utf8 compare_lean.py 500
+      - name: Compare transfer-lean with fr-model/transfer (500 random programs of each kind)
+        working-directory: fr-model
+        run: python3 -X utf8 compare_lean.py 500 --transfer --impl none
       - name: More random programs, seeds from the date (nightly and by hand)
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         working-directory: fr-model
         run: python3 -X utf8 compare_lean.py 5000 --start "$(( $(date +%s) / 86400 % 100000 * 10000 ))"
-      - name: Cross-checks, Section 10.3 (nightly and by hand)
+      - name: More random programs and the decision table for transfer-lean (nightly and by hand)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: fr-model
+        run: python3 -X utf8 compare_lean.py 2000 --transfer --table --impl none --start "$(( $(date +%s) / 86400 % 100000 * 10000 ))"
+      - name: Cross-checks, Sections 10.3 and 11.5 (nightly and by hand)
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         working-directory: fr-model
         run: python3 -X utf8 lean/mutants.py --build

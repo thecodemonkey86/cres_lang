@@ -117,12 +117,10 @@ crescc:topFrom:+1:relop:0  # I: ein as als erster Schritt; pathInto probt es nic
 #     Anfang des Ziels bis zum Ende der Anweisung gehalten, und sein Destruktor läuft zu spät (Kapitel 8 l215). plainStep
 #     und isLiteral:+2:logic:0 stehen deshalb nicht mehr hier.
 # V2: Zusätzliche Sperre während einer eingebauten Methode ohne Rückruf (callsBack): Zwischen Sperren
-#     und Freigeben läuft nur der eingebaute Code, kein Code des Programms, der die Sperre sähe.
+#     und Freigeben läuft nur der eingebaute Code, kein Code des Programms, der die Sperre sähe. Für addAll gilt das
+#     nicht: Sein Argument darf derselbe Vektor sein (F-92), und zwei Sperren stießen zusammen (Kapitel 13 l605).
 # V3: Klammern und as unter einer Bereichsquelle: Unparen entfernt jede Klammer außer (a?.b).c, und
 #     a as C liefert C? (R-4.23); beides ist nullbar und keine Quelle eines Bereichs.
-# V4: Eine Variable erreicht rangeRoots mit range = false nur als Zweig von b ? x : y oder x ?? y,
-#     dessen anderer Zweig einen Bereich enthält; sie hat dann den Typ Slice<T>, der nie shared ist
-#     (R-4.51), und rootOf liefert -1.
 # V5: Doppelte Wurzel: LOCKSCOPE sperrt nicht, wenn ein Register davor in derselben Sperre dasselbe
 #     Objekt hält, und gibt sie ebenso einmal frei.
 # V6: Wurzelcode 0 (Register 0, Typ vielleicht shared, also ein Typ-Parameter): Ein Bereich über eine
@@ -235,7 +233,6 @@ placert:refersIn:+12:logic:1  # V19: jeder Methodenaufruf
 cgen:mutPrimArg:+4:bool-flip:0  # C2
 cgen:keepRoot:+4:logic:0  # V9 (wie vmlower:keepRoot:+1:logic:0): auch außerhalb eines Lambdas; dort ist this gesperrt
 cgen:placeRefs:+4:bool-flip:1  # C7
-cgen:callsBack:+5:return-flip:0  # V1: jede eingebaute Methode ruft zurück; argLevel sagt öfter Stufe 2
 cgen:argLevel:+9:logic:0  # V1: jedes Argument mit Typ zählt als Funktionswert (typeOf ist im geprüften Programm nie < 0)
 cgen:sharedPlace:+26:return-flip:0  # V1: jeder Platz zählt als erreichbar; argLevel sagt öfter Stufe 2
 cgen:strViewLevel:+2:relop:0  # C5
@@ -366,7 +363,6 @@ placert-cgen:runsCode:+2:if-negate:0  # V1 (wie placert)
 placert-cgen:runsCode:+2:relop:1  # V1 (wie placert)
 placert-cgen:runsCode:+2:relop:2  # V1 (wie placert)
 placert-cgen:runsCode:+5:if-negate:0  # V1 (wie placert)
-placert-cgen:rangeRoots:+10:logic:0  # V4 (wie placert)
 placert-cgen:rangeRoots:+12:bool-flip:0  # V20
 placert-cgen:rangeRoots:+12:bool-flip:1  # V22
 placert-cgen:rangeRoots:+12:bool-flip:2  # V22

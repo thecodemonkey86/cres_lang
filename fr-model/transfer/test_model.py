@@ -225,6 +225,17 @@ def single():
         p.add("One", params=[("A", [])])
         p.add("Kid", params=[("U", bounds)], base=cls("One", I32), fields=[U])
         check("d", f"One<i32>, U free with {bounds}", transferable(p, cls("One", I32)), bool(bounds))
+    # also if the constraint of another type parameter leaves only one type for it, and if one of the program would
+    # not meet its own (found by the reader of the relation in Lean, M71)
+    p = programs.prelude()
+    p.add("One", params=[("A", [])], fields=[param("A")])
+    p.add("Kid", params=[("U", [cls("Of", V)]), ("V", [])], base=cls("One", U), fields=[V])
+    check("d", "One<Arg>, U : Of<V>", model.Judge(p, model.candidates(p, [cls("One", cls("Arg"))])).answer(cls("One", cls("Arg"))).why,
+          model.RULE)
+    p = programs.prelude()
+    p.add("One", params=[("A", [])])
+    p.add("Kid", params=[("V", [cls("Equatable", I32)])], base=cls("One", I32), fields=[V])
+    check("d", "One<i32>, V : Equatable<i32>", transferable(p, cls("One", I32)), False)
     # T : Transferable as shared X does not exclude a class for X (F-56)
     for bounds, field, want in (([cls("Need")], shared(BOX), False), ([cls("Need")], shared(U), True), ([], shared(U), True),
                                 ([], U, True), ([COPYABLE], shared(BOX), False)):

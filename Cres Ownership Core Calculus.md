@@ -710,3 +710,75 @@ With `--run`, programs that both accept also run in the model and with `crescc r
 Status 18.12.2026 (M57): all 14 accepted and 29 rejected handwritten programs are judged the same, with the same rule and line, and produce the same output unchecked, including the destructors; the 11 unsafe ones get stuck in Lean, one ends with `BorrowError`. Of 10,000 random programs (3,203 accepted, 6,797 rejected) all are judged the same; 7,579 run comparably and with the same result, for the rest the model exhausts its step budget. With `--cres 300`, Lean, `crescc` and `cresc` judge all 314 translatable programs the same (106 accepted, 208 rejected). The cross-checks from 10.3 are proven in Lean (`lean/mutants.py --build`): for each of the seven rules the weakened checker accepts a program that is well-typed under the weakened relation and gets stuck. Since M57 there are three more: Theorem 5.1 holds for the relation without the overlap of whole `shared` roots, and without the lock check or without `rc > 0` at `upgrade` one well-typed program each gets stuck.
 
 Mismatches the comparison found while it was being built are fixed. The proof found two gaps in the calculus (F-14 and F-15, Section 6.2); after F-14 the model, `crescc` and `cresc` were changed (test `l85`).
+
+## 11. Transferability in Lean 4
+
+Whether a value may go to another thread is laid down in Chapter 16 (R-16.7, R-16.8). FCres has no type parameters; so the rule is in a library of its own beside FCres, `fr-model/lean/Transfer/` (M71): as a relation, as a check that answers, and with the proofs that the two fit together. It says nothing about evaluation. “A transferable value allows no data race” is not a theorem here, because FCres has only one thread.
+
+### 11.1 Types and the class table
+
+```
+t ::= X | X? | c⟨t₁, …, tₙ⟩ | c⟨t₁, …, tₙ⟩?
+c ::= prim | cls | vec | arr n | tup | shared | weak | func | alien
+```
+
+`prim` is a primitive type, `cls` a class, a mixin or an enum. `?` is a mark on the type. So there is no double `?`, and `U?? = U?` (R-6.20) holds by itself. A type without type parameters is called closed. A declaration names its type parameters with their constraints, the types above it (base class and mixins) and the types of its fields, for an enum those of its data. `alien` is a class that is not part of the program: it satisfies every constraint that a class can satisfy, and it is not transferable.
+
+### 11.2 The relation
+
+`S ⊢ t → S' ⊢ s` means: a value of the closed type `t` can hold one of the type `s`. `S` contains types that are transferable by assumption.
+
+| Rule | A step leads from `t` to `s` if |
+|---|---|
+| Part | `t` is a vector, array, tuple or `shared`, and `s` one of its arguments; `S' = S` |
+| Field | `s` is the type of a field of `t` or of a base class, with the type arguments substituted; `S' = S` |
+| Below | there are a class `d`, a type `h` above it and an allowed choice `σ` of its type parameters, so that `h` with `σ` is the type `t` (without its `?`) and `s` is the type of a field of `d` with `σ`; `S'` also contains `σ(V)` for every type parameter `V : Transferable` that `h` leaves open |
+
+Forbidden are `weak`, a function value, a foreign type and `shared` before a type that is not copyable. A type is **transferable** if no path leads from it to a forbidden type that goes only through types that are not in `S` and not part of one that is. This is the greatest fixpoint of R-16.7, written as unreachability; `greatest` and `transferable_iff` prove that it is one and the greatest.
+
+A choice is allowed if every type satisfies the constraints of its type parameter. If a constraint names another type parameter that `h` leaves open, it is enough that it can be satisfied (R-16.7/g, §24z), and `Transferable` excludes nothing (F-55).
+
+In three places R-16.7 rejects more than the relation:
+
+- For type arguments that grow without end, only the upper part of a type counts, and the rest has to be transferable even if no field uses it (R-16.7/k).
+- For an open `T : Transferable`, a class that fixes `T` to a type that is not transferable counts as well (R-16.7/o, F-56).
+- An open type parameter without `Transferable` always counts as not transferable (R-16.7/g), in the relation only if its constraints permit such a type. This makes a difference only for `Copyable` beside `Equatable` or `Comparable` of another type; it depends on F-164.
+
+The theorems say nothing about this. That the check rejects there too is shown by examples in Lean and by the comparison (11.6).
+
+### 11.3 The check
+
+`check` computes with placeholders. One stands for a type parameter of the asking method, for one that the type above a class leaves open, or for the rest of a type that is deeper than a limit. It fits every head that its constraints permit. The check collects all types that a value can hold, each once, and rejects as soon as a forbidden one is among them; what the cutting leaves out it checks with all its parts on its own. This is not the procedure of `cresc` or `crescc`; the verdicts are compared.
+
+### 11.4 Theorems
+
+All theorems hold without `sorry` and with no axioms except `propext`, `Quot.sound` and `Classical.choice`.
+
+| Theorem | Statement |
+|---|---|
+| `match_sound` | Every choice that the check finds for a closed type makes the head this type. If the head fixes all type parameters, it also satisfies their constraints. |
+| `match_complete` | Every choice that does so is a special case of one that was found. |
+| `transfer_sound` | If the check accepts a type, it is transferable with every allowed choice of its type parameters. This holds for every program, also in generic code and for growing types. |
+| `transfer_complete` | It accepts a transferable closed type, with limits that are large enough, if only finitely many types are reachable from it and every class below one of them is determined by it. |
+| `transferable_bound_paradox` | If the constraint `Transferable` excluded classes too, the program of F-55 would have no verdict: neither “transferable” nor “not transferable” would satisfy the rule. |
+
+So for `U?` against `X?` there are exactly two choices, `U = X` and `U = X?`; that one of them was missing was CRES-065. The second precondition of `transfer_complete` excludes classes that leave a type parameter open (R-16.7/g). For them a separate procedure proves many rejections one by one (`refute_sound`). `judge` combines this: its yes is always proven, its no with `refuted` as well, and if the type fulfils the preconditions, every verdict is exact (`judge_accepted`, `judge_refuted`, `judge_exact`). For every theorem, `Examples.lean` has a program that fulfils its preconditions.
+
+### 11.5 Cross-checks
+
+Each one weakens the check in one place. Lean proves that the theorem does not hold for the weakened version (`lean/mutants.py --build`).
+
+| Weakened | Theorem that is then false | Program |
+|---|---|---|
+| only one choice for `U?` | `transfer_sound` | `n47_nullable_argument_base` (CRES-065) |
+| without the constraints of the type parameters | `transfer_complete` | `a14_transferable_excluded_by_bound` (CRES-052) |
+| a cut rest fits no head instead of every one | `transfer_sound` | after `n43_growing_type_with_shared_part` |
+| `Base<shared i32>` counts as `Base<i32>` | `transfer_complete` | `n39_derived_from_base_with_shared_number` |
+
+### 11.6 Comparison
+
+`transfer-lean` reads the programs of `fr-model/transfer` and judges beside the model, `cresc` and `crescc` (`fr-model/compare_lean.py COUNT --transfer`).
+
+Status 2.1.2027: In the comparison over 10,200 programs with 54,545 verdicts, none deviates from another. For 13,265 of the 16,547 closed types that do not grow, the verdict in Lean is proven to be exact; for 4, Lean and the checkers reject only by approximation (§24z). On the 27,342 checked types of the decision table (rule catalog 2.2), Lean and the model agree. As a test of the comparison, it judged the four weakened checks of 11.5 and reported deviations for each.
+
+A reader who knew only the chapters read the relation against R-16.7 twice, without the check and the proofs. After the first time it became stricter in two places: a foreign type also satisfies `Equatable<i32>`, and the constraint of another type parameter does not fix an open one. The model lacked both as well; the checkers and the check in Lean already rejected there. Two more points became the questions F-164 and F-165.

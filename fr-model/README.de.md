@@ -54,10 +54,11 @@ py -X utf8 ../cres-compiler/combos.py --transfer          # Entscheidungstabelle
 | `transfer/model.py` | das Modell; oben steht, welcher Satz aus R-16.7 in welcher Funktion steckt |
 | `transfer/table.py` | Dimensionen und Fälle der Entscheidungstabelle |
 | `transfer/programs.py` | Zufallsgeneratoren: `closed` (geschlossene Typen), `generic` (Prüfung in generischem Code), `growing` (Typargumente, die ohne Ende wachsen) |
-| `transfer/compare.py` | Vergleich mit den Prüfern; Endcode 1 bei einer Abweichung |
+| `transfer/compare.py` | Vergleich mit den Prüfern, mit `--lean` auch mit der Prüfung in Lean (M71); Endcode 1 bei einer Abweichung |
+| `transfer/to_json.py` | die Programme für `transfer-lean` |
 | `transfer/test_model.py`, `transfer/crosscheck.txt` | Prüfung des Modells; 120 Urteile eines Lesers, der nur die Kapitel kannte |
 
-`compare.py` unterscheidet, was es findet. Eine Abweichung ist ein Typ, den ein Prüfer annimmt und das Modell nicht, oder einer, den er ohne benannten Grund ablehnt. Gezählt, aber keine Abweichung ist eine Ablehnung, die auf einer Näherung aus §24z beruht. `open` heißt, dass das Modell selbst keine Antwort hat, weil ein Typ zu schnell wächst.
+`compare.py` unterscheidet, was es findet. Eine Abweichung ist ein Typ, den ein Prüfer annimmt und das Modell nicht, oder einer, den er ohne benannten Grund ablehnt. Gezählt, aber keine Abweichung ist eine Ablehnung, die auf einer Näherung aus §24z beruht. `open` heißt, dass das Modell selbst keine Antwort hat, weil ein Typ zu schnell wächst. Antwortet ein Prüfer nicht innerhalb von `--limit` Sekunden, ist das eine Abweichung.
 
 ## Auflösung und Typableitung (`calls/`)
 
@@ -164,12 +165,14 @@ Warum die dritte Klasse schwächer verglichen wird: Der Zufallsgenerator erzeugt
 
 `lean/` enthält FCres ein zweites Mal, als Lean-4-Definitionen allein aus dem Kalkül (`FCres/Syntax.lean`, `Typing.lean`, `Check.lean`, `Semantics.lean`), und die Beweise unter `FCres/Proof/` (M56). Lean 4.37.1 kommt über `elan` (`lean-toolchain`); Mathlib wird nicht gebraucht.
 
-- `lake build` in `lean/` baut die Bibliothek mit allen Beweisen und das Programm `fcres-lean` (`check` und `run` für Programme in JSON-Form, `fcres/to_json.py`).
+- `lake build` in `lean/` baut beide Bibliotheken mit allen Beweisen und die Programme `fcres-lean` (`check` und `run` für Programme in JSON-Form, `fcres/to_json.py`) und `transfer-lean`.
 - `python check_proofs.py` in `lean/` zeigt die Axiome der Hauptsätze (nur `propext`, `Quot.sound`, `Classical.choice`) und die `sorry` je Datei; seit M57 (Stufe C, `shared`) gibt es keins mehr, und jedes `sorry` ist ein Befund.
 - `py -X utf8 compare_lean.py [N]` vergleicht das Urteil von `fcres-lean check` mit `checker.py` und die Auswertung von `fcres-lean run` mit `interp.py`, für die Testprogramme und N Zufallsprogramme; mit `--cres N` auch das Urteil von crescc und cresc. Abweichungen landen in `lean-findings/` (nicht eingecheckt).
-- `py -X utf8 lean/mutants.py --build` baut die Gegenproben aus Abschnitt 10.3 des Kalküls: für sieben Regeln je eine geschwächte Typregel, ein Programm, das sie annimmt, und der Beweis, dass es stecken bleibt; die Kopie `Overlap` mit allen Beweisen, für die Satz 5.1 ohne die Überlappung ganzer `shared`-Wurzeln gilt; und zwei Kopien der Semantik ohne eine Laufzeitprüfung (`NoLock`, `NoRc`), unter denen ein wohlgetyptes Programm stecken bleibt.
+- `py -X utf8 lean/mutants.py --build` baut die Gegenproben aus Abschnitt 10.3 des Kalküls: für sieben Regeln je eine geschwächte Typregel, ein Programm, das sie annimmt, und der Beweis, dass es stecken bleibt; die Kopie `Overlap` mit allen Beweisen, für die Satz 5.1 ohne die Überlappung ganzer `shared`-Wurzeln gilt; und zwei Kopien der Semantik ohne eine Laufzeitprüfung (`NoLock`, `NoRc`), unter denen ein wohlgetyptes Programm stecken bleibt. Für die Übertragbarkeit (Abschnitt 11.5) kommen vier geschwächte Prüfungen dazu, für die je ein Satz nachweislich nicht gilt.
 
 Was bewiesen ist, steht im Kalkül, Abschnitt 6.2; die Vergleiche in Abschnitt 10.6.
+
+`lean/Transfer/` enthält die Übertragbarkeit (R-16.7, M71) als Relation (`Relation.lean`), als Prüfung (`Check.lean`) und mit den Beweisen, dass beides zusammenpasst; `Examples.lean` zeigt zu jedem Satz ein Programm, `Judge.lean` sagt, was das Urteil von `transfer-lean` bedeutet (Kalkül, Abschnitt 11). `py -X utf8 compare_lean.py COUNT --transfer` vergleicht es auf je COUNT Zufallsprogrammen jeder Art mit `transfer/model.py` und beiden Prüfern, mit `--impl none` ohne die Prüfer, mit `--table` auch auf der Entscheidungstabelle.
 
 ## Grenzen
 

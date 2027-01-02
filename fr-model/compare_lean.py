@@ -3,6 +3,7 @@
 Aufruf (aus diesem Verzeichnis, nach `lake build fcres-lean` in lean/):
 
     py -X utf8 compare_lean.py [COUNT] [--start N] [--size S] [--cres N] [--impl crescc|cresc|both]
+    py -X utf8 compare_lean.py COUNT --transfer [--table] [--start N] [--impl crescc|cresc|both|none]
 
 Verglichen werden die handgeschriebenen Programme in tests/ und COUNT Zufallsprogramme aus
 fcres/gen.py (ohne `formut`, das nicht zum Kalkül gehört):
@@ -16,6 +17,11 @@ fcres/gen.py (ohne `formut`, das nicht zum Kalkül gehört):
     fcres/to_cres.py übersetzt, das Urteil (angenommen oder abgelehnt) mit crescc und/oder
     cresc (wie compare.py, über die Normalform).
 
+Mit --transfer geht es um die Übertragbarkeit (M71, nach `lake build transfer-lean`): `transfer-lean`
+urteilt neben dem Modell aus transfer/ und beiden Prüfern über je COUNT Zufallsprogramme jeder Art,
+mit --table danach ohne die Prüfer über die Entscheidungstabelle. Das macht transfer/compare.py, das
+auch sagt, was als Abweichung zählt.
+
 Die 11 nachweislich unsicheren Programme aus tests/rejected (Kopfzeile „ohne Typprüfung“)
 müssen in Lean ungeprüft in einen Fehlerzustand laufen, eines mit BorrowError.
 Abweichungen landen in lean-findings/. Der Rückgabewert ist 1, wenn es eine gibt.
@@ -23,6 +29,7 @@ Abweichungen landen in lean-findings/. Der Rückgabewert ist 1, wenn es eine gib
 
 import argparse
 import copy
+import os
 import pathlib
 import re
 import subprocess
@@ -99,9 +106,20 @@ def main():
     ap.add_argument("--fuel", type=int, default=100000)
     ap.add_argument("--cres", type=int, default=0,
                     help="Urteil auch mit den Compilern vergleichen, für so viele Zufallsprogramme")
-    ap.add_argument("--impl", choices=["crescc", "cresc", "both"], default="both")
+    ap.add_argument("--impl", choices=["crescc", "cresc", "both", "none"], default="both")
+    ap.add_argument("--transfer", action="store_true", help="Übertragbarkeit (M71) statt FCres")
+    ap.add_argument("--table", action="store_true", help="mit --transfer: auch die Entscheidungstabelle")
     ap.add_argument("-v", action="store_true")
     a = ap.parse_args()
+    if a.transfer:
+        from transfer import compare as T
+        impls = {"both": "cresc,crescc", "none": ""}.get(a.impl, a.impl)
+        n = os.cpu_count() or 2
+        jobs = ["--jobs", str(max(n - 2, min(n, 4)))]
+        sys.exit(T.main(["--lean", "--impls", impls, "--count", str(a.count), "--first", str(a.start)] + jobs)
+                 or a.table and T.main(["--table"] + jobs))
+    if a.impl == "none" or a.table:
+        ap.error("--impl none und --table gibt es nur mit --transfer")
     if not EXE.exists():
         sys.exit(f"{EXE} fehlt: erst `lake build fcres-lean` in lean/")
 

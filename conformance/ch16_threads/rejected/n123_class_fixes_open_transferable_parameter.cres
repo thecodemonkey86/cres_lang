@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/j, R-16.7/o
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (V : Transferable schließt shared Box nicht aus, also zählt Inner für Wrap<V>, und dort ist V der Typ shared Box).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Wrap<A> { }
+
+class Inner : Wrap<shared Box> {
+public:
+    shared Box? box;
+}
+
+class Base { }
+
+class Kid<V : Transferable> : Base {
+public:
+    Wrap<V>? wrap;
+}
+
+i32 main(string[] args) {
+    Base x = new Base();
+    Check::test(x); // FEHLER
+    return 0;
+}
