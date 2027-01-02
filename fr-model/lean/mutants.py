@@ -1,4 +1,4 @@
-"""Gegenproben in Lean (M56 und M57, Kalkül Abschnitt 10.3).
+"""Gegenproben in Lean (M56, M57 und M71, Kalkül Abschnitte 10.3 und 11.5).
 
 Für jede der sieben Regeln, die Abschnitt 10.3 als nötig belegt, entsteht eine geschwächte Kopie
 von `Typing.lean`, `Check.lean` und `Proof/CheckSound.lean` unter `FCres/Mut/<Name>/`. Die
@@ -21,6 +21,12 @@ Seit M57 kommen drei Kopien dazu:
 * `NoLock` und `NoRc`: Kopien von `Semantics.lean` ohne die Laufzeitprüfungen (ohne Prüfung der
   Sperre; `upgrade` ohne `rc > 0`). Je ein Programm aus `fr-model/tests/accepted`, wohlgetypt
   nach der ungeschwächten Relation, bleibt dann stecken: Die Prüfungen werden gebraucht.
+
+M71 (`Transfer/`, Übertragbarkeit): vier Kopien von `Transfer/Check.lean` unter `Transfer/Mut/`, je
+eine mit einer Änderung, die einen Fehler der Prüfer nachstellt. Die Datei `Gegenprobe.lean` daneben
+widerlegt damit den Satz, der die Änderung verbietet: `notSound` (`transfer_sound`) oder
+`notComplete` (`transfer_complete`). Was für ihr Programm wirklich gilt, steht in
+`Transfer/Facts.lean` und ist ohne die Prüfung bewiesen.
 
 Aufruf: `py -X utf8 lean/mutants.py [--build]` aus `fr-model/`. Ohne `--build` werden nur die
 Dateien geschrieben; mit `--build` baut `lake` jede Gegenprobe einzeln (die Kopien definieren
@@ -111,6 +117,41 @@ SEMANTIC = [
 ]
 
 FUEL = 200
+
+# Übertragbarkeit (M71): Name, Satz, Programm und Typ aus `Transfer/Programs.lean`, Grenzen L und n
+# (n: ab so vielen Schritten lehnt die geschwächte Prüfung ab), Ersetzungen, Beschreibung
+SOUND, COMPLETE = "transfer_sound", "transfer_complete"
+TRANSFER = [
+    ("Single", SOUND, "nullable", 'cls "Base" [i32 true]', (3, 9), [
+        ("(if q' then [.leaf false k, .leaf true k] else", "(if q' then [.leaf false k] else"),
+        ("| .con q' c ts => if q' then [.con false c ts, .con true c ts] else []",
+         "| .con q' c ts => if q' then [.con false c ts] else []")],
+     "mit nur einer Belegung für `U?` (CRES-065)"),
+    ("NoBounds", COMPLETE, "bounded", 'cls "Base" [i32]', (None, 3), [
+        ("((matchA P h a {}).map d.assign).filter (fun s => d.allows P h s.getA)",
+         "(matchA P h a {}).map d.assign")],
+     "ohne die Einschränkungen der Typ-Parameter (CRES-052)"),
+    ("CutNothing", SOUND, "growing", 'cls "Node" [i32]', (0, 20), [
+        ("  if q then a.isNull && (fits P k a || fits P k a.strip) else fits P k a",
+         "  if k = { safe := true } then false else\n"
+         "    if q then a.isNull && (fits P k a || fits P k a.strip) else fits P k a")],
+     "mit einem gekürzten Rest, der zu keinem Typ passt statt zu jedem"),
+    ("SharedNumber", COMPLETE, "number", 'cls "Base" [i32]', (None, 3), [
+        ("/-- Alle Belegungen, mit denen der Typ `h` über `d`",
+         "mutual\n"
+         "/-- `T` statt `shared T`. -/\n"
+         "def unshare {V : Type} : Ty V → Ty V\n"
+         "  | .leaf q v => .leaf q v\n"
+         "  | .con q .shared [t] => (unshare t).orq q\n"
+         "  | .con q c ts => .con q c (unshareL ts)\n"
+         "def unshareL {V : Type} : List (Ty V) → List (Ty V)\n"
+         "  | [] => []\n"
+         "  | t :: ts => unshare t :: unshareL ts\n"
+         "end\n\n"
+         "/-- Alle Belegungen, mit denen der Typ `h` über `d`"),
+        ("((matchA P h a {}).map d.assign)", "((matchA P (unshare h) (unshare a) {}).map d.assign)")],
+     "mit `Base<shared i32>` als `Base<i32>` (`n39` vor §24z)"),
+]
 
 
 def lean_str(s):
@@ -372,6 +413,63 @@ end FCres.Mut.{name}
     return names
 
 
+def gen_transfer():
+    """Geschwächte Kopien der Prüfung der Übertragbarkeit; je ein Satz gilt für sie nicht."""
+    base = os.path.join(HERE, "Transfer")
+    out_dir = os.path.join(base, "Mut")
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    with open(os.path.join(base, "Check.lean"), encoding="utf-8") as f:
+        check = f.read()
+    mods = []
+    for name, theorem, prog, ty, (depth, steps), edits, what in TRANSFER:
+        mod = f"Transfer.Mut.{name}"
+        write(os.path.join(out_dir, name, "Check.lean"),
+              f"-- Erzeugt von fr-model/lean/mutants.py: Prüfung {what}.\n"
+              "-- Nicht von Hand ändern.\n" + mutate(check, edits, name, "Check"))
+        if theorem == SOUND:
+            body = f"""/-- Die geschwächte Prüfung nimmt den Typ an. -/
+theorem accepted : check {prog} [] {depth} {steps} ({ty}) = .yes := by decide
+
+/-- `transfer_sound` gilt für sie nicht: Der Typ ist nicht übertragbar (`{prog}_fact`). -/
+theorem notSound : ¬ ∀ (P : Program) (Γ : List Param) (L n : Nat) (t : Ty Name), check P Γ L n t = .yes →
+    ∀ σ : Name → CTy, Fills P Γ σ → Transferable P (t.subst σ) :=
+  fun h => {prog}_fact (h _ _ _ _ _ accepted (fun _ => alien) (fun _ hp => absurd hp List.not_mem_nil))
+"""
+        else:
+            few = "".join(f"  | {k} => fun h => Out.noConfusion (show Out.open = .yes from h)\n" for k in range(steps))
+            body = f"""/-- Die geschwächte Prüfung nimmt den Typ mit keinen Grenzen an. -/
+theorem rejected (L : Nat) : ∀ n, check {prog} [] L n ({ty}) ≠ .yes
+{few}  | _ + {steps} => fun h => Out.noConfusion (show Out.no = .yes from h)
+
+/-- `transfer_complete` gilt für sie nicht: Der Typ ist übertragbar (`{prog}_fact`), wächst nicht, und
+jede Klasse unter ihm ist festgelegt (`{prog}_tame`). -/
+theorem notComplete : ¬ ∀ (P : Program) (t : CTy), (∀ d ∈ P, d.scoped = true) → Bounded P t → Determined P t →
+    Transferable P t → ∃ L n, check P [] L n t.lift = .yes := by
+  intro h
+  obtain ⟨L, n, h⟩ := h _ _ {prog}_tame.1 {prog}_tame.2.1 {prog}_tame.2.2 {prog}_fact
+  exact rejected L n h
+"""
+        write(os.path.join(out_dir, name, "Gegenprobe.lean"), f"""-- Erzeugt von fr-model/lean/mutants.py. Nicht von Hand ändern.
+import {mod}.Check
+import Transfer.Facts
+
+/-!
+# Gegenprobe: Prüfung {what}
+
+Kalkül, Abschnitt 11.5: `{theorem}` gilt dann nicht. Das Programm ist `{prog}` aus
+`Transfer/Programs.lean`.
+-/
+
+namespace Transfer.Programs
+
+{body}
+end Transfer.Programs
+""")
+        mods.append(f"{mod}.Gegenprobe")
+    return mods
+
+
 def generate():
     base = os.path.join(HERE, "FCres")
     out_dir = os.path.join(base, "Mut")
@@ -431,30 +529,29 @@ end FCres.Mut.{name}
 """
         write(os.path.join(out_dir, name, "Gegenprobe.lean"), g)
         names.append(name)
-    return names
+    return [f"FCres.Mut.{name}.Gegenprobe" for name in names] + gen_transfer()
 
 
-def build(names):
+def build(mods):
     env = dict(os.environ)
     elan = os.path.join(os.path.expanduser("~"), ".elan", "bin")
     env["PATH"] = elan + os.pathsep + env.get("PATH", "")
     bad = 0
-    for name in names:
-        mod = f"FCres.Mut.{name}.Gegenprobe"
+    for mod in mods:
         lake = shutil.which("lake", path=env["PATH"]) or "lake"
         r = subprocess.run([lake, "build", mod], cwd=HERE, env=env, capture_output=True,
                            text=True, encoding="utf-8", errors="replace")
         ok = r.returncode == 0
-        print(f"  {'ok   ' if ok else 'FAIL '} {name}")
+        print(f"  {'ok   ' if ok else 'FAIL '} {mod.removesuffix('.Gegenprobe')}")
         if not ok:
             bad += 1
             print("\n".join(l for l in r.stdout.splitlines() if "error" in l)[:4000])
-    print(f"Result: {len(names) - bad}/{len(names)} Gegenproben bewiesen")
+    print(f"Result: {len(mods) - bad}/{len(mods)} Gegenproben bewiesen")
     return bad
 
 
 if __name__ == "__main__":
     ns = generate()
-    print(f"{len(ns)} Kopien in fr-model/lean/FCres/Mut/")
+    print(f"{len(ns)} Kopien in fr-model/lean/FCres/Mut/ und fr-model/lean/Transfer/Mut/")
     if "--build" in sys.argv:
         sys.exit(1 if build(ns) else 0)

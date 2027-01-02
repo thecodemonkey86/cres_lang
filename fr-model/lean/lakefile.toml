@@ -1,6 +1,6 @@
 name = "fcres"
 version = "0.1.0"
-defaultTargets = ["FCres", "fcres-lean"]
+defaultTargets = ["FCres", "fcres-lean", "Transfer", "transfer-lean"]
 
 [leanOptions]
 autoImplicit = false
@@ -11,3 +11,10 @@ name = "FCres"
 [[lean_exe]]
 name = "fcres-lean"
 root = "Main"
+
+[[lean_lib]]
+name = "Transfer"
+
+[[lean_exe]]
+name = "transfer-lean"
+root = "TransferMain"

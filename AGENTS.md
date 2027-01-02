@@ -35,6 +35,7 @@ Run Python with `-X utf8`.
 | Specification: references, both languages, named tests | `python cres-grammar/tools/spec_check.py` |
 | Grammar, headers of the tests, catalog | `python cres-grammar/tools/run_tests.py` |
 | Reference models | `python fr-model/places/test_model.py`, `python fr-model/transfer/test_model.py`, `python fr-model/calls/test_model.py`, `python fr-model/library/test_model.py` |
+| Proofs in Lean | in `fr-model/lean`: `lake build`, `python check_proofs.py`, `python mutants.py --build`; then `python fr-model/compare_lean.py 500`, the same with `--transfer --impl none` |
 | Conformance tests | `cresc test .`, `crescc test .`, `crescc test --interp .` |
 | Decision tables against the models | `python cres-compiler/combos.py --stop` with `--loans`, `--results`, `--choices`, `--locks`, `--operands`, `--transfer`, `--calls` |
 | Pure functions of chapter 13 against the model | `python fr-model/library/compare.py --count 1000` |

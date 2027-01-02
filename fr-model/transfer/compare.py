@@ -1,9 +1,15 @@
-"""Both checkers against the reference model of transferability, on random programs (M68, R-16.7).
+"""Both checkers and the check in Lean against the reference model of transferability, on random programs (M68, M71,
+R-16.7).
 
   python -X utf8 fr-model/transfer/compare.py --count 1000
       --kind closed|generic|growing    one kind of programs (default: every kind, --count programs each)
       --first N                        seed of the first program (default 0)
-      --impls cresc,crescc             the checkers; --cresc EXE, --crescc EXE and --std DIR name other builds
+      --impls cresc,crescc             the checkers, "" for none; --cresc EXE, --crescc EXE and --std DIR name other
+                                       builds
+      --lean                           the verdict of transfer-lean too (fr-model/lean, after `lake build`)
+      --table                          Lean against the model on the checked types of the decision table (table.py)
+                                       instead of random programs; the checkers see them in combos.py --transfer
+      --limit S                        seconds for one program in one checker (default 120); more is a deviation
       --jobs N                         processes
       --keep DIR                       keep the programs with a deviation there (default: a temporary folder)
       --show SEED --kind KIND          print one program with the verdicts of the model
@@ -17,6 +23,12 @@ Every checked type gets one of these results:
   open           more types than the model follows
   DEVIATION      anything else: a wrong acceptance, a rejection without a reason, two checkers that disagree, an
                  error at another place
+
+What Lean says is proven, so the rules for it are not the same. `accepted` (transfer_sound) and `refuted`
+(refute_sound, transfer_complete) must fit the model, whether types grow or not. `rejected` is an approximation: the type
+has type parameters of the asking class, it grows, or a class below it leaves a type parameter open. Two checkers that
+accept such a type are right if the model does. `exact` counts the types that fulfil the preconditions of
+transfer_complete: closed, not growing, every class below them determined. For them Lean decides the rule itself.
 
 Exit code 0: no deviation, 1: deviations, 2: the tool could not run.
 """
@@ -35,9 +47,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "fr-model"))
 
-from transfer import model  # noqa: E402
-from transfer.programs import KINDS  # noqa: E402
+from transfer import model, table  # noqa: E402
+from transfer.programs import KINDS, Query  # noqa: E402
 from transfer.terms import HELPERS, USING, query, show  # noqa: E402
+from transfer.to_json import to_json  # noqa: E402
 
 
 def text(p, queries):
@@ -54,8 +67,11 @@ def command(impl, tools, path):
 
 def rejected(impl, tools, path, first, count):
     """(numbers of the rejected queries, output if there is an error elsewhere or a crash)"""
-    r = subprocess.run(command(impl, tools, path), capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       timeout=300)
+    try:
+        r = subprocess.run(command(impl, tools, path), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=tools["limit"])
+    except subprocess.TimeoutExpired:
+        return None, [f"no answer within {tools['limit']} s"]
     out, no, other = r.stdout + r.stderr, set(), []
     for ln in out.splitlines():
         m = re.search(r"(?:^|\.cres:|\s)(\d+):(\d+)\b", ln)
@@ -89,14 +105,55 @@ class Verdicts:
         return self.judges[step].answer(q.type, q.params, few)
 
 
-def judge(v, q, no):
-    """(result, text) for one checked type; no: the checkers that reject it"""
+def answer(v, q):
+    """the model's answer for one checked type, None if there are more types than it follows"""
     try:
         for step in range(len(v.STEPS)):
             a = v.answer(q, step)
             if not a.ok or a.grown == model.OPEN:
                 break
+        return a
     except (model.TooLarge, RecursionError):
+        return None
+
+
+def lean_words(exe, steps, p, queries, path):
+    """what transfer-lean says about every checked type: accepted, refuted, rejected or open, with + if the type
+    fulfils the preconditions of transfer_complete"""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(to_json(p, [(q.type, q.params) for q in queries]) + "\n")
+    r = subprocess.run([exe, path, str(steps)], capture_output=True, text=True, encoding="utf-8", timeout=600)
+    words = r.stdout.split()
+    if r.returncode != 0 or len(words) != len(queries) or set(words) - {w + e for w in LEAN for e in ("", "+")}:
+        sys.exit(f"transfer-lean: exit code {r.returncode}, {r.stdout[:300]!r} {r.stderr[:300]!r}")
+    return words
+
+
+LEAN = ("accepted", "refuted", "rejected", "open")
+
+
+def judge_lean(a, word):
+    """(result, text) for the verdict of Lean on one checked type; a: the model's answer"""
+    exact, word = word.endswith("+"), word.rstrip("+")
+    note = ", exact" * exact
+    if exact and word not in ("accepted", "refuted"):
+        return "DEVIATION", f"Lean: {word}, although the type is closed, does not grow and is determined"
+    if a is None:
+        return "open", ""
+    strict = a.ok or a.why == model.LOOSE
+    if word == "accepted":
+        return ("same", "accepted" + note) if strict else ("DEVIATION", "Lean accepts, model: " + model.explain(a))
+    if not strict:
+        return ("same", "rejected" + note) if word != "open" else ("open", "Lean")
+    if word == "refuted":
+        return ("open", "Lean refutes where the model stops at a growing type") if a.grown else \
+            ("DEVIATION", "Lean refutes, model: " + model.explain(a))
+    return ("open", "Lean") if word == "open" else ("approximation", "growing type" if a.grown else "open type parameter")
+
+
+def judge(a, no):
+    """(result, text) for one checked type; a: the model's answer, no: the checkers that reject it"""
+    if a is None:
         return "open", ""
     if no and not all(no.values()) and any(no.values()):
         return "DEVIATION", "the checkers disagree, model: " + model.explain(a)
@@ -115,7 +172,7 @@ def judge(v, q, no):
 
 
 def one(job):
-    """[(seed, result, text)] for one program"""
+    """[(seed, who, result, text)] for one program; who: the checkers or Lean"""
     kind, seed, impls, tools, folder = job
     p, queries = KINDS[kind](random.Random(seed))
     if not queries:
@@ -124,16 +181,51 @@ def one(job):
     path = os.path.join(folder, f"{kind}{seed}.cres")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(program)
-    out, got = [], {}
-    for impl in impls:
+    out, got, files = [], {}, [path]
+    checkers = [impl for impl in impls if impl != "lean"]
+    for impl in checkers:
         got[impl], other = rejected(impl, tools, path, first, len(queries))
         if other:
-            out.append((seed, "DEVIATION", f"{impl}: error at another place: {other[0]}"))
+            what = "" if got[impl] is None else "error at another place: "
+            out.append((seed, CHECKERS, "DEVIATION", f"{impl}: {what}{other[0]}"))
+    # a checker without an answer says nothing about the single types
+    checkers = [impl for impl in checkers if got[impl] is not None]
+    if "lean" in impls:
+        files.append(path[:-len("cres")] + "jsonl")
+        words = lean_words(tools["lean"], STEPS, p, queries, files[-1])
     v = Verdicts(p, queries, seed)
     for i, q in enumerate(queries):
-        result, why = judge(v, q, {impl: i in got[impl] for impl in impls})
-        out.append((seed, result, why if result != "DEVIATION" else f"Q{i} {asking(q)}: {why}"))
-    if all(result != "DEVIATION" for _, result, _ in out):
+        a = answer(v, q)
+        found = [(CHECKERS, judge(a, {impl: i in got[impl] for impl in checkers}))] if checkers else []
+        found += [("Lean", judge_lean(a, words[i]))] if "lean" in impls else []
+        for who, (result, why) in found:
+            out.append((seed, who, result, why if result != "DEVIATION" else f"Q{i} {asking(q)}: {why}"))
+    if all(result != "DEVIATION" for _, _, result, _ in out):
+        for f in files:
+            os.remove(f)
+    return out
+
+
+CHECKERS = "checkers"
+STEPS = 2000    # types that Lean visits for one question
+
+
+def of_table(job):
+    """[(case, who, result, text)] for the cases of one family of the decision table, each type once"""
+    k, group, tools, folder = job
+    p = table.prelude()
+    asked = {}
+    for c, _, t in table.add_family(p, "", group):
+        params = table.query_params(c)
+        asked.setdefault((t, tuple((u, tuple(bounds)) for u, bounds in params)), (c, Query(t, params, False)))
+    queries = [q for _, q in asked.values()]
+    path = os.path.join(folder, f"table{k}.jsonl")
+    words = lean_words(tools["lean"], STEPS, p, queries, path)
+    judge_, out = model.Judge(p, model.candidates(p, [q.type for q in queries])), []
+    for (c, q), word in zip(asked.values(), words):
+        result, why = judge_lean(judge_.answer(q.type, q.params), word)
+        out.append((table.case_id(c), "Lean", result, why))
+    if all(result != "DEVIATION" for _, _, result, _ in out):
         os.remove(path)
     return out
 
@@ -143,19 +235,22 @@ def asking(q):
     return show(q.type) + (f" with {names}" if names else "")
 
 
-def main():
+def main(args=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--count", type=int, default=300)
     ap.add_argument("--first", type=int, default=0)
     ap.add_argument("--kind", choices=list(KINDS))
     ap.add_argument("--impls", default="cresc,crescc")
+    ap.add_argument("--table", action="store_true")
+    ap.add_argument("--limit", type=int, default=120)
+    ap.add_argument("--lean", nargs="?", const="", metavar="EXE")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
     ap.add_argument("--std")
     ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) - 2))
     ap.add_argument("--keep")
     ap.add_argument("--show", type=int)
-    a = ap.parse_args()
+    a = ap.parse_args(args)
     if a.show is not None:
         p, queries = KINDS[a.kind or "closed"](random.Random(a.show))
         print(text(p, queries)[0])
@@ -164,33 +259,46 @@ def main():
             print(f"Q{i} {asking(q)}: {model.explain(v.answer(q, 0))}")
         return 0
     ext = ".exe" if os.name == "nt" else ""
-    tools = {"cresc": os.path.abspath(a.cresc or os.path.join(ROOT, "cresc", "target", "debug", "cresc" + ext)),
+    tools = {"limit": a.limit, "cresc": os.path.abspath(a.cresc or os.path.join(ROOT, "cresc", "target", "debug", "cresc" + ext)),
              "crescc": os.path.abspath(a.crescc or os.path.join(ROOT, "cres-compiler", "build", "crescc" + ext)),
+             "lean": os.path.abspath(a.lean or os.path.join(ROOT, "fr-model", "lean", ".lake", "build", "bin", "transfer-lean" + ext)),
              "std": os.path.abspath(a.std or os.path.join(ROOT, "cresc", "std"))}
-    impls = a.impls.split(",")
+    impls = [impl for impl in a.impls.split(",") if impl and not a.table] + ["lean"] * (a.lean is not None or a.table)
     for impl in impls:
-        if not os.path.exists(tools.get(impl, "")):
+        if impl not in ("cresc", "crescc", "lean") or not os.path.exists(tools[impl]):
             print(f"not found: {tools.get(impl, impl)}", file=sys.stderr)
             return 2
     folder = os.path.abspath(a.keep or tempfile.mkdtemp(prefix="transfer_"))
     os.makedirs(folder, exist_ok=True)
     failed = 0
     with ProcessPoolExecutor(a.jobs) as ex:
-        for kind in [a.kind] if a.kind else list(KINDS):
-            jobs = [(kind, seed, impls, tools, folder) for seed in range(a.first, a.first + a.count)]
-            counts, shown = collections.Counter(), 0
-            for found in ex.map(one, jobs, chunksize=8):
-                for seed, result, why in found:
-                    counts[result if result == "DEVIATION" else f"{result} ({why})" if why else result] += 1
+        for kind in ["table"] if a.table else [a.kind] if a.kind else list(KINDS):
+            if a.table:
+                work, title = of_table, "the decision table"
+                cases = [c for c in table.all_cases()[0] if c["use"] == "bound"]
+                jobs = [(k, group, tools, folder) for k, group in enumerate(table.families(cases))]
+            else:
+                work, title = one, f"{a.count} programs from seed {a.first}"
+                jobs = [(kind, seed, impls, tools, folder) for seed in range(a.first, a.first + a.count)]
+            checkers = [impl for impl in impls if impl != "lean"]
+            names = {CHECKERS: ", ".join(checkers), "Lean": "Lean"}
+            counts, shown = {who: collections.Counter() for who in [CHECKERS] * bool(checkers) + ["Lean"] * ("lean" in impls)}, 0
+            for found in ex.map(work, jobs, chunksize=8):
+                for seed, who, result, why in found:
+                    counts[who][result if result == "DEVIATION" else f"{result} ({why})" if why else result] += 1
                     if result == "DEVIATION" and shown < 40:
                         shown += 1
                         print(f"{kind} {seed}: {why}", flush=True)
-            total, wrong = sum(counts.values()), counts.pop("DEVIATION", 0)
-            failed += wrong
-            print(f"{kind}: {a.count} programs from seed {a.first}, {total} verdicts in {', '.join(impls)}, {wrong} deviations; "
-                  + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())), flush=True)
-            if not total:
-                print("nothing was compared", file=sys.stderr)
+            for who, count in counts.items():
+                total, wrong = sum(count.values()), count.pop("DEVIATION", 0)
+                failed += wrong
+                print(f"{kind}: {title}, {total} verdicts in {names[who]}, {wrong} deviations; "
+                      + ", ".join(f"{n} {k}" for k, n in sorted(count.items())), flush=True)
+                if not total:
+                    print("nothing was compared", file=sys.stderr)
+                    return 2
+            if not counts:
+                print("nothing to compare", file=sys.stderr)
                 return 2
     if failed:
         print(f"the programs are in {folder}")

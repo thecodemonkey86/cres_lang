@@ -30,7 +30,10 @@ answers in two readings:
 
 A type parameter without `Transferable` can stand for anything that meets its constraints (R-16.8, R-16.7/g), also
 for classes that this program does not contain: IMAGINARY is such a class. It meets every constraint that a class can
-meet, and it has a field `shared Box`.
+meet, `Equatable<i32>` as well (R-13.6), and it has a field `shared Box`.
+Where the constraints of an open type parameter fit no such class and only types that can cross, like
+`Copyable & Equatable<i32>`, the model is more lenient than R-16.7/g (test n122 of chapter 16); programs.py and table.py
+do not write such constraints.
 """
 
 import itertools
@@ -277,22 +280,27 @@ class Model:
         if bound == NEW:
             return t[0] == "class" and self.decls[t[1]].kind == "class" and self.decls[t[1]].new
         if t == IMAGINARY:
-            return bound[1] not in ("Comparable", "Equatable") or bound[2] in ((), (t,))
+            return True
         if bound[1] in ("Comparable", "Equatable", "Hashable") and self.compares(t, bound):
             return True
         return t[0] == "class" and self.decls[t[1]].kind != "enum" and (t == bound or bound in self.program.supertypes(t))
 
-    def exists(self, params, args):
+    def exists(self, params, args, free=()):
         """is there a class with these type arguments? A choice that violates a constraint is none; only
-        `Transferable` excludes nothing (R-16.7/j, F-55)"""
+        `Transferable` excludes nothing (R-16.7/j, F-55). What the constraint of another type parameter says about one
+        of free, those that the head leaves open, does not count (R-16.7/g)"""
         closed = {u: plain(t) for u, t in args.items()}
+        if free and self.reading == RULE:
+            return all(self.meets_some(closed[u], b if isinstance(b, str) else
+                                       subst(b, {v: t for v, t in closed.items() if v == u or v not in free}))
+                       for u, bounds in params for b in bounds)
         if self.reading == LOOSE:
             return all(self.meets_some(closed[u], b if isinstance(b, str) else subst(b, {u: closed[u]}))
                        for u, bounds in params for b in bounds)
         return all(self.meets(closed[u], b if isinstance(b, str) else subst(b, closed)) for u, bounds in params for b in bounds)
 
     def meets_some(self, t, bound):
-        """meets, with any type at the place of the type parameters that are left in the constraint (LOOSE)"""
+        """meets, with any type at the place of the type parameters that are left in the constraint"""
         if isinstance(bound, str) or not params_of(bound) or t == IMAGINARY:
             return self.meets(t, bound)
         return t[0] == "class" and self.decls[t[1]].kind != "enum" \
@@ -315,7 +323,7 @@ class Model:
             for more in itertools.product(*[self.values(bounds, self.free, (u,)) for u, bounds in free]):
                 self.work -= 10     # about as much time as so many types take
                 chosen = {**args, **{u: t for (u, _), t in zip(free, more)}}
-                if self.exists(params, chosen):
+                if self.exists(params, chosen, [u for u, _ in free]):
                     # closed from here on: what the constraints leave out is left out of the fields as well (R-16.7/n)
                     yield cls(name, *[chosen[u] for u, _ in params])
 
