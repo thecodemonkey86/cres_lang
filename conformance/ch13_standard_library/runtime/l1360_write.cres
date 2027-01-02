@@ -1,10 +1,11 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.65
 // Aussage: R-13.65/a, R-13.65/b, R-13.65/e
-// Erwartet: Ausgabe "true\nab\nc\nd\ne\né\n0"; Exit-Code 0
+// Erwartet: Ausgabe "true\nab\nc\nd\ne\n0\neé"; Exit-Code 0
 // Höchstdauer: 60 s
 // Die Shell liest Befehle aus den Stücken, die write und writeLine schreiben: Nur writeLine und LF im Text beenden eine
 // Zeile, und write("") ändert nichts. Nach der Freigabe des ProcessWriter endet die Shell am Ende ihrer Eingabe.
+// UTF-8 zeigt ein zweiter Prozess, der die Bytes unverändert weitergibt; cmd.exe wandelt sie je nach Zeichentabelle um.
 
 using cres.env.Env;
 using cres.env.Os;
@@ -21,6 +22,14 @@ public:
             return Process::start("cmd.exe", ["/q", "/d"], null);       // ohne Echo der Befehle, ohne AutoRun
         }
         return Process::start("sh", [], null);
+    }
+
+    // Gibt die Zeilen seiner Standardeingabe wieder aus, Byte für Byte
+    static own Child echo() {
+        if (Env::os() == Os::Windows) {
+            return Process::start("findstr.exe", ["e"], null);
+        }
+        return Process::start("cat", [], null);
     }
 
     // Ohne die Eingabeaufforderung, die cmd.exe auch mit /q vor jede Ausgabe schreibt
@@ -48,8 +57,13 @@ public:
         ok = w.write("ho c") && ok;
         ok = w.writeLine("") && ok;
         ok = w.writeLine("echo d\necho e") && ok;
-        ok = w.writeLine("echo é") && ok;
         return w.writeLine("exit 0") && ok;
+    }
+
+    static void one(mut Child c, string line) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "keine Eingabe");
+        assert(w.writeLine(line), "nicht geschrieben");
     }
 }
 
@@ -69,5 +83,10 @@ i32 main(string[] args) {
         line = r.readLine();
     }
     print(c.wait().toString());
+
+    Child same = Script::echo();
+    ProcessReader back = Ends::output(mut same);
+    Feed::one(mut same, "eé");
+    print(back.readLine() ?? "null");
     return 0;
 }

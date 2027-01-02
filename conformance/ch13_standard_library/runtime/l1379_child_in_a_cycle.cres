@@ -6,7 +6,8 @@
 // Das übersetzte Programm startet sich selbst. In der zweiten Instanz liegt das Child in einem Zyklus aus
 // shared-Verweisen und wird nie freigegeben; sein Prozess wartet auf Eingabe, deren Ende im selben Objekt liegt. Das
 // Programm endet, ohne auf ihn zu warten, und beendet ihn vorher: Sonst läse er das Ende der Eingabe und legte die Datei
-// an. In einem Interpreter zeigt der Test nur, dass das Programm endet.
+// an. In einem Interpreter zeigt der Test nur, dass das Programm endet. Der Zyklus ist ein Speicherleck (R-12.11); unter
+// AddressSanitizer soll die zweite Instanz es nicht melden.
 
 using cres.env.Env;
 using cres.env.Os;
@@ -122,6 +123,7 @@ i32 main(string[] args) {
         return 0;
     }
     Env::set("R68_CYCLE", "1");
+    Env::set("ASAN_OPTIONS", "detect_leaks=0");
     print(Process::run(Env::executablePath(), [], "", null).exitCode.toString());
     print(Trace::ended());
     return 0;

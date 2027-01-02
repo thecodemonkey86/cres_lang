@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.11
+// Erwartet: Ausgabe "ok"; Exit-Code 0
+// Ein Zyklus aus shared-Verweisen, der in einem Block entsteht, wird nie freigegeben. Das ist kein Fehler des Programms,
+// und auch die Prüfung der Invarianten (T-4.5) meldet ihn nicht. Im übersetzten Programm entsteht kein Zyklus:
+// LeakSanitizer meldete ihn zu Recht als Leck.
+using cres.env.Env;
+using cres.io.Path;
+
+class Node {
+public:
+    shared Node? next;
+    own Item? item;
+
+    static void leave() {
+        shared Node n = new Node();
+        n.item = new Item();
+        n.next = n;
+    }
+}
+
+class Item {
+public:
+    i32 n = 1;
+}
+
+i32 main(string[] args) {
+    string name = Path::fileName(Env::executablePath());
+    if (name.startsWith("cresc") || name.startsWith("cresi")) {
+        Node::leave();
+        print("ok");
+        return 0;
+    }
+    print("ok");
+    return 0;
+}

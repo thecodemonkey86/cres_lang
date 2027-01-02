@@ -7578,7 +7578,7 @@ Abweichungen vom Entwurf: (1) Die Fragen sind gesammelt und nicht entschieden, w
 - **Sperren hinter einem Typ-Parameter** (Kapitel 5). Die neuen Tests zeigten im Ablaufvergleich einen Fehler außerhalb von Kapitel 13: Steht ein Typ-Parameter für `shared K`, sperrten alle drei Laufzeiten das Objekt beim Lesen einer solchen Variable und `cresc` und nativer Code auch beim Schreiben. Das Kalkül sperrt dort nichts. Jetzt entscheidet überall der statische Typ (`l265`, `l266`); `equals`, `compareTo` und `hash` sperren weiter selbst.
 - **Jede Festlegung an einer Stelle.** Sieben weitere in Abschnitt 5 des Katalogs, zusammen 16.
 - **Modell** (`fr-model/library/data.py`). Zufallszahlen, Hashwerte, Dauer, Zeitpunkt, `DateTime` und JSON, soweit sie reine Funktionen sind. Die Tabelle zur Übertragbarkeit (M68) hat eine siebte Verwendung: Der geprüfte Typ steckt in einer `Map` und im Feld einer anderen Klasse, und die Meldung nennt die schuldige Klasse trotzdem (193.060 Fälle, 0 Abweichungen).
-- **Tests.** 768 neue: 625 mit Ausgabe, 140 abgelehnte und 3 angenommene; 30 davon sind Projekte in Kapitel 15. Die Suite hat damit 5.127 Tests; alle bestehen in `cresc`, `cresi` und nativem Code.
+- **Tests.** 768 neue: 625 mit Ausgabe, 140 abgelehnte und 3 angenommene; 30 davon sind Projekte in Kapitel 15. Die Suite hat damit 5.128 Tests; alle bestehen in `cresc`, `cresi` und nativem Code.
 - **CI.** Der Job für `cresc` ist in `conformance` und `compare` geteilt: Zusammen brauchten sie schon vor M70 92 der 120 Minuten. Den Vergleich unter AddressSanitizer teilen sich sechs statt vier Jobs, denn Kapitel 13 hat viermal so viele Laufzeittests wie vor M70. `compare_c.py` baut die Tests, die einzeln laufen müssen, jetzt nebeneinander.
 
 Messung am 2.1.2027 (Windows, 24 Kerne; Linux in WSL):
@@ -7589,7 +7589,7 @@ Messung am 2.1.2027 (Windows, 24 Kerne; Linux in WSL):
 | (3) Ränder | jeder zutreffende festgelegt und geprüft oder mit Grund ausgelassen | erreicht, soweit der Text etwas festlegt; die übrigen stehen als F-130 bis F-163 im Katalog |
 | (5) Fragen | alle entschieden, bevor die Umsetzung sich ändert | offen: 34 |
 | (6) Doppelte Festlegungen | jede eingetragene mit einer normativen Regel | erreicht: 16 |
-| (7) CI | grün unter Ubuntu und Windows | folgt nach dem ersten Lauf |
+| (7) CI | grün unter Ubuntu und Windows | erster Lauf (`eaf35bfb`): sechs Jobs rot, drei Ursachen: `l1360` hing an der Zeichentabelle von `cmd.exe`, `l1379` meldete unter LeakSanitizer seinen gewollten Zyklus, und die Invariantenprüfung von `cresc` hielt einen Zyklus, der in einem Block entsteht, für ein Leck ohne `shared` (`l77`); behoben |
 
 Geprüft unter Windows: die Suite in allen drei Laufzeiten; `compare.py --cresc`; `compare_c.py` mit 5.156 Läufen nativ und 5.153 in `cresi`; `steps.py` mit 5.688 nativen Programmen und 2.862 in `cresi`; alle Tabellen von `combos.py`, darunter 9.195 Fälle zu Sperren, 15.480 zu Operanden und 193.060 zur Übertragbarkeit; `fr-model/library/compare.py` mit 298.215 Ergebnissen; `check.py` mit `cli`, `native`, `registry`, `dap`, `fmt`, `lsp`, `jobs`, `stack` und `debug`: überall 0 Abweichungen. Unter Linux laufen die 768 neuen Tests zu Kapitel 13 nativ und in `cresi`. Von den Mutanten der geänderten Funktionen beider Prüfer überlebt keiner ohne eingetragenen Grund.
 

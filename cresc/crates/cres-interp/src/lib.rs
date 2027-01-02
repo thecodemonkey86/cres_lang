@@ -2255,7 +2255,10 @@ impl Interp {
         }
         if self.check && r.is_ok() && !self.shared_used && !self.w.st().sync_used {
             let left = self.heap.iter().filter(|o| o.alive.get()).count();
-            if left > 0 {
+            // Ein Zyklus aus shared-Verweisen wird nie freigegeben (R-12.11). Entsteht er in einem Block, hat
+            // die Prüfung zwischen den Anweisungen von main ihn nicht gesehen.
+            let cycle = self.heap.iter().any(|o| o.alive.get() && o.rc.get() > 0);
+            if left > 0 && !cycle {
                 r = Err(self.fatal("InvariantViolation", format!("Leak without shared ownership: {left} objects remain live after main returns")));
             }
         }

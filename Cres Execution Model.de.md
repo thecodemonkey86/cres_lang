@@ -95,3 +95,4 @@ Die Laufzeittests liegen in `conformance/ch12_execution/runtime/` und legen das 
 | R-12.10, R-12.11 Aufruftiefe durch `try`, `catch` und `finally`, Freigabe langer Ketten (24.12.2026) | `l44_nested_calls_with_try.cres`, `l45_release_of_long_chain.cres` |
 | R-12.10 Ressourcen | `l09_call_depth.cres`, `l10_stack_overflow.cres`, `l49_out_of_memory.cres`, `l76_deep_constructors.cres`; Aufräumen nach einem Stacküberlauf (24.12.2026): `l50_cleanup_after_stack_overflow.cres` |
 | R-12.11 Freigabereihenfolge | `l07_destructors.cres`, `l11_static_initialization.cres`; Kapitel 5: `l181_release_order_of_parts.cres` |
+| R-12.11 Zyklus aus `shared`-Verweisen, der in einem Block entsteht (2.1.2027) | `l77_cycle_in_a_block.cres` |

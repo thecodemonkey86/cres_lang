@@ -7578,7 +7578,7 @@ Deviations from the design: (1) The questions are collected and not decided, as 
 - **Locks behind a type parameter** (Chapter 5). In the comparison of the steps the new tests showed a fault outside Chapter 13: if a type parameter stands for `shared K`, all three runtimes locked the object when such a variable is read, and `cresc` and native code also when it is written. The calculus locks nothing there. Now the static type decides everywhere (`l265`, `l266`); `equals`, `compareTo` and `hash` still lock by themselves.
 - **Every provision in one place.** Seven more in Section 5 of the catalog, 16 in all.
 - **Model** (`fr-model/library/data.py`). Random numbers, hash values, durations, instants, `DateTime` and JSON, as far as they are pure functions. The table for transferability (M68) has a seventh use: the checked type stands in a `Map` and in the field of another class, and the message still names the class at fault (193,060 cases, 0 deviations).
-- **Tests.** 768 new ones: 625 with output, 140 rejected and 3 accepted; 30 of them are projects in Chapter 15. The suite now has 5,127 tests; all pass in `cresc`, `cresi` and native code.
+- **Tests.** 768 new ones: 625 with output, 140 rejected and 3 accepted; 30 of them are projects in Chapter 15. The suite now has 5,128 tests; all pass in `cresc`, `cresi` and native code.
 - **CI.** The job for `cresc` is split into `conformance` and `compare`: together they already took 92 of the 120 minutes before M70. Six jobs instead of four share the comparison under AddressSanitizer, because Chapter 13 has four times as many runtime tests as before M70. `compare_c.py` now builds the tests that have to run one at a time side by side.
 
 Measurement on 2.1.2027 (Windows, 24 cores; Linux in WSL):
@@ -7589,7 +7589,7 @@ Measurement on 2.1.2027 (Windows, 24 cores; Linux in WSL):
 | (3) Edges | every applicable one laid down and checked or left out with a reason | reached as far as the text lays something down; the others are in the catalog as F-130 to F-163 |
 | (5) Questions | all decided before the implementation changes | open: 34 |
 | (6) Duplicate provisions | each listed one with a normative rule | reached: 16 |
-| (7) CI | green on Ubuntu and Windows | follows after the first run |
+| (7) CI | green on Ubuntu and Windows | first run (`eaf35bfb`): six jobs failed for three causes: `l1360` depended on the code page of `cmd.exe`, `l1379` reported its wanted cycle under LeakSanitizer, and the check of the invariants in `cresc` took a cycle that arises in a block for a leak without `shared` (`l77`); corrected |
 
 Checked on Windows: the suite in all three runtimes; `compare.py --cresc`; `compare_c.py` with 5,156 runs natively and 5,153 in `cresi`; `steps.py` with 5,688 native programs and 2,862 in `cresi`; all tables of `combos.py`, among them 9,195 cases on locks, 15,480 on operands and 193,060 on transferability; `fr-model/library/compare.py` with 298,215 results; `check.py` with `cli`, `native`, `registry`, `dap`, `fmt`, `lsp`, `jobs`, `stack` and `debug`: 0 deviations everywhere. On Linux the 768 new tests for Chapter 13 pass natively and in `cresi`. None of the mutants of the changed functions of both checkers survives without a recorded reason.
 

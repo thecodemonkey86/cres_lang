@@ -95,3 +95,4 @@ The runtime tests are in `conformance/ch12_execution/runtime/` and define the ex
 | R-12.10, R-12.11 depth of calls through `try`, `catch` and `finally`, release of long chains (24.12.2026) | `l44_nested_calls_with_try.cres`, `l45_release_of_long_chain.cres` |
 | R-12.10 resources | `l09_call_depth.cres`, `l10_stack_overflow.cres`, `l49_out_of_memory.cres`, `l76_deep_constructors.cres`; cleanup after a stack overflow (24.12.2026): `l50_cleanup_after_stack_overflow.cres` |
 | R-12.11 order of release | `l07_destructors.cres`, `l11_static_initialization.cres`; Chapter 5: `l181_release_order_of_parts.cres` |
+| R-12.11 cycle of `shared` references that arises in a block (2.1.2027) | `l77_cycle_in_a_block.cres` |
