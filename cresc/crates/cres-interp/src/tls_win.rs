@@ -19,6 +19,8 @@ const TLS_13: u32 = 0x3000;
 const ASC: u32 = ASC_REQ_SEQUENCE_DETECT | ASC_REQ_REPLAY_DETECT | ASC_REQ_CONFIDENTIALITY | ASC_REQ_EXTENDED_ERROR | ASC_REQ_ALLOCATE_MEMORY | ASC_REQ_STREAM;
 const ISC: u32 = ISC_REQ_SEQUENCE_DETECT | ISC_REQ_REPLAY_DETECT | ISC_REQ_CONFIDENTIALITY | ISC_REQ_EXTENDED_ERROR | ISC_REQ_ALLOCATE_MEMORY | ISC_REQ_STREAM;
 const ENCODING: u32 = X509_ASN_ENCODING | PKCS_7_ASN_ENCODING;
+/// CERT_ALT_NAME_ENTRY mit einer Adresse; fehlt in windows-sys
+const CERT_ALT_NAME_IP_ADDRESS: u32 = 8;
 
 fn failed(what: &str, status: i32) -> String {
     format!("{what} (0x{:08x})", status as u32)
@@ -53,6 +55,34 @@ struct Context(SecHandle);
 impl Drop for Context {
     fn drop(&mut self) {
         unsafe { DeleteSecurityContext(&self.0) };
+    }
+}
+
+/// Hat das Zertifikat einen IP-Eintrag für diese Adresse? Windows genügte auch ein DNS-Eintrag mit
+/// demselben Text (R-13.82).
+fn names_address(cert: &Cert, address: std::net::IpAddr) -> bool {
+    let want = match address {
+        std::net::IpAddr::V4(a) => a.octets().to_vec(),
+        std::net::IpAddr::V6(a) => a.octets().to_vec(),
+    };
+    unsafe {
+        let info = &*(*cert.0).pCertInfo;
+        let ext = CertFindExtension(szOID_SUBJECT_ALT_NAME2, info.cExtension, info.rgExtension);
+        let (mut names, mut size) = (null_mut::<CERT_ALT_NAME_INFO>(), 0);
+        if ext.is_null()
+            || CryptDecodeObjectEx(ENCODING, X509_ALTERNATE_NAME, (*ext).Value.pbData, (*ext).Value.cbData, CRYPT_DECODE_ALLOC_FLAG, null(), &mut names as *mut _ as *mut c_void, &mut size) == 0
+        {
+            return false;
+        }
+        let found = (0..(*names).cAltEntry as usize).any(|i| {
+            let e = &*(*names).rgAltEntry.add(i);
+            e.dwAltNameChoice == CERT_ALT_NAME_IP_ADDRESS && {
+                let ip = e.Anonymous.IPAddress;
+                ip.cbData as usize == want.len() && std::slice::from_raw_parts(ip.pbData, want.len()) == want
+            }
+        });
+        LocalFree(names as *mut c_void);
+        found
     }
 }
 
@@ -443,8 +473,12 @@ impl Link {
             let mut status: CERT_CHAIN_POLICY_STATUS = zeroed();
             status.cbSize = size_of::<CERT_CHAIN_POLICY_STATUS>() as u32;
             let ok = CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &mut status);
-            let code = if ok != 0 { status.dwError as i32 } else { GetLastError() as i32 };
+            let mut code = if ok != 0 { status.dwError as i32 } else { GetLastError() as i32 };
             CertFreeCertificateChain(chain);
+            let address = String::from_utf16_lossy(&self.host[..self.host.len() - 1]).parse();
+            if code == 0 && address.is_ok_and(|a| !names_address(cert, a)) {
+                code = CERT_E_CN_NO_MATCH;
+            }
             if code == 0 { Ok(()) } else { Err(code) }
         }
     }

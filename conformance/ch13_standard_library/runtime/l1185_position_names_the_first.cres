@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.147, R-13.143
+// Aussage: R-13.147/f, R-13.147/h
+// Erwartet: Ausgabe "1\n1\n1\n2\n70000"; Exit-Code 0
+// Mehrere Zeichen des Textes fehlen im Zeichensatz: position ist die Stelle des ersten, gezählt in
+// Zeichen, bei write und bei writeLine, auch weit hinten in einem langen Text.
+
+using cres.encoding.Charset;
+using cres.encoding.EncodingException;
+using cres.io.BytesWriter;
+using cres.io.TextWriter;
+using cres.text.Text;
+
+class Place {
+public:
+    // Stelle des Zeichens oder -1
+    static i64 write(Charset charset, string text, bool line) {
+        TextWriter w = TextWriter::of(new BytesWriter(), charset);
+        try {
+            if (line) { w.writeLine(text); } else { w.write(text); }
+        } catch (EncodingException e) {
+            return e.position;
+        }
+        return -1;
+    }
+}
+
+i32 main(string[] args) {
+    print(Place::write(Charset::Ascii, "a\u{e4}b\u{f6}", false).toString());
+    print(Place::write(Charset::Ascii, "a\u{e4}b\u{f6}", true).toString());
+    print(Place::write(Charset::Latin1, "\u{e9}\u{1f600}\u{20ac}", false).toString());
+    print(Place::write(Charset::Windows1252, "\u{20ac}\u{e9}\u{81}\u{100}", false).toString());
+    string long = Text::repeat("a", 70000) + "\u{100}b\u{20ac}";
+    print(Place::write(Charset::Latin1, long, false).toString());
+    return 0;
+}

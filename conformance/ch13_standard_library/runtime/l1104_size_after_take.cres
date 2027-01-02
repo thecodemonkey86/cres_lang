@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.134
+// Aussage: R-13.134/b, R-13.134/g
+// Erwartet: Ausgabe "3\n0 0\n1 d\n1 0"; Exit-Code 0
+// size ist die Zahl der Bytes, die der Strom hält: nach take 0, danach nur die seitdem geschriebenen.
+using cres.io.BytesWriter;
+
+i32 main(string[] args) {
+    BytesWriter w = new BytesWriter();
+    w.writeBytes("abc".bytes());
+    byte[] first = w.take();
+    print(first.length.toString());
+    i64 held = w.toBytes().length;
+    print($"{w.size()} {held}");
+
+    w.writeBytes("d".bytes());
+    string text = string::fromUtf8(w.toBytes());
+    print($"{w.size()} {text}");
+    i64 second = w.take().length;
+    print($"{second} {w.size()}");
+    return 0;
+}

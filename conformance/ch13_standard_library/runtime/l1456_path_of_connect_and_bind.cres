@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.78
+// Aussage: R-13.78/a, R-13.78/c
+// Erwartet: Ausgabe "true\ntrue\ntrue\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Zwei abgelehnte Verbindungen und zwei belegte Ports: path ist jedes Mal das Ziel des Aufrufs, host:port.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+using cres.time.Duration;
+
+class Attempt {
+public:
+    static i32 unusedPort(string host) {
+        TcpListener l = TcpListener::bind(host, 0);
+        return l.localAddress().port();
+    }
+
+    static string path(i32 kind, string host, i32 port) {
+        try {
+            if (kind == 0) {
+                discard TcpStream::connect(host, port);
+            } else if (kind == 1) {
+                discard TcpStream::connectWithin(host, port, Duration::ofSeconds(30));
+            } else if (kind == 2) {
+                discard TcpListener::bind(host, port);
+            } else {
+                discard UdpSocket::bind(host, port);
+            }
+            return "gelungen";
+        } catch (NetException e) {
+            return e.path;
+        }
+    }
+
+    // path von connect bzw. connectWithin an einen Port, an dem niemand lauscht; hat ihn gerade ein
+    // anderes Programm übernommen, mit einem neuen
+    static bool refused(i32 kind, string host, string shown) {
+        for (i32 i = 0; i < 10; i++) {
+            i32 port = Attempt::unusedPort(host);
+            string path = Attempt::path(kind, host, port);
+            if (path != "gelungen") {
+                return path == shown + port.toString();
+            }
+        }
+        return false;
+    }
+}
+
+i32 main(string[] args) {
+    string host = "127.0.0.1";
+    string shown = "127.0.0.1:";
+    print(Attempt::refused(0, host, shown).toString());
+    print(Attempt::refused(1, host, shown).toString());
+
+    TcpListener l = TcpListener::bind(host, 0);
+    i32 tcp = l.localAddress().port();
+    print((Attempt::path(2, host, tcp) == shown + tcp.toString()).toString());
+
+    UdpSocket u = UdpSocket::bind(host, 0);
+    i32 udp = u.localAddress().port();
+    print((Attempt::path(3, host, udp) == shown + udp.toString()).toString());
+    return 0;
+}

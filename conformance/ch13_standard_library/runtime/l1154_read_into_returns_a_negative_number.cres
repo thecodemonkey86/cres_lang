@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140, R-13.128
+// Aussage: R-13.140/p
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// Liefert readInto des Stroms eine Zahl unter 0, ist das in readAll ein Programmfehler; kein catch fängt
+// ihn.
+
+using cres.io.ByteReader;
+using cres.io.TextReader;
+
+// hält sich nicht an R-13.128
+class Liar {
+    import ByteReader;
+public:
+    nodiscard i64 readInto(mut Slice<byte> buf) mut { return -1; }
+}
+
+i32 main(string[] args) {
+    TextReader r = TextReader::of(new Liar());
+    print("start");
+    try {
+        print(r.readAll());
+    } catch (Exception e) {
+        print("caught");
+    }
+    return 0;
+}

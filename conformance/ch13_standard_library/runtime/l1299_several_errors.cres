@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.35
+// Aussage: R-13.35/o
+// Erwartet: Ausgabe "1:8 1:8 1:8\n1:11 1:10\n1:7 1:4\n1:4 1:5"; Exit-Code 0
+// Von mehreren Fehlern gilt der, der beim Lesen von links nach rechts zuerst auffällt. Ein Schlüssel
+// wird geprüft, sobald sein String gelesen ist: vor dem fehlenden Doppelpunkt dahinter, aber nach
+// einem falschen Escape oder dem Ende des Texts darin.
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+
+class Probe {
+public:
+    static string at(string text) {
+        try {
+            Json v = Json::parse(text);
+            return "angenommen";
+        } catch (JsonParseException e) {
+            return $"{e.line}:{e.column}";
+        }
+    }
+
+    static void line(string[] texts) {
+        string r = "";
+        for (string t : texts) {
+            if (r != "") {
+                r = r + " ";
+            }
+            r = r + Probe::at(t);
+        }
+        print(r);
+    }
+}
+
+i32 main(string[] args) {
+    // doppelter Schlüssel, dahinter kein Doppelpunkt, kein Ende des Objekts, ein falscher Wert
+    string[] keys = ["{\"a\":1,\"a\" 2}", "{\"a\":1,\"a\":2", "{\"a\":1,\"a\":01}"];
+    Probe::line(keys);
+    // der zweite Schlüssel ist noch nicht fertig gelesen: falsches Escape, Ende des Texts
+    string[] unfinished = ["{\"a\":1,\"a\\x\":1}", "{\"a\":1,\"a"];
+    Probe::line(unfinished);
+    // falsche Hexziffer in einem Surrogat; ein einzelnes Surrogat vor einem falschen Escape
+    string[] escapes = ["\"\\udc0x\"", "\"\\udc00\\x\""];
+    Probe::line(escapes);
+    string[] others = ["[1,],", "[tru, 01]"];
+    Probe::line(others);
+    return 0;
+}

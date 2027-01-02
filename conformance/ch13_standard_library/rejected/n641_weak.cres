@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.132
+// Aussage: R-13.132/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Einen FileReader gibt es nur als own-Wert, auch ein schwacher Verweis auf ihn ist keiner.
+using cres.io.FileReader;
+
+class Holder {
+public:
+    weak FileReader? reader;     // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

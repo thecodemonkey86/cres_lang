@@ -35,29 +35,30 @@ if errorlevel 1 (
 if not exist "%build%\stage0" mkdir "%build%\stage0"
 if not exist "%build%\stage1" mkdir "%build%\stage1"
 
+rem Stuerzt ein Programm ab, ist der Endcode negativ; "if errorlevel 1" saehe ihn nicht.
 echo Stage 0: building the seed with cl, part by part in parallel
 powershell -NoProfile -ExecutionPolicy Bypass -File "%here%\parts.ps1" "%here%\crescc.c" "%build%\stage0" "%build%\stage0\crescc.exe" "%runtime%"
-if errorlevel 1 exit /b 1
+if %errorlevel% neq 0 exit /b 1
 
 echo Stage 1: the seed compiles cres-compiler
 "%build%\stage0\crescc.exe" c --release "%root%\cresc\std" "%compiler%" "%build%\gen1.c"
-if errorlevel 1 exit /b 1
+if %errorlevel% neq 0 exit /b 1
 rem Gleicht gen1 dem Startpunkt, entstuende Stufe 1 aus demselben C-Code wie Stufe 0;
 rem Stufe 0 dient dann als Stufe 1, Stufe 2 prueft weiterhin den Fixpunkt.
 fc /b "%here%\crescc.c" "%build%\gen1.c" >nul
 if errorlevel 1 goto stage1
 echo gen1 equals the seed; stage 0 serves as stage 1
 copy /y "%build%\stage0\crescc.exe" "%build%\stage1\crescc.exe" >nul
-if errorlevel 1 exit /b 1
+if %errorlevel% neq 0 exit /b 1
 goto stage2
 :stage1
 powershell -NoProfile -ExecutionPolicy Bypass -File "%here%\parts.ps1" "%build%\gen1.c" "%build%\stage1" "%build%\stage1\crescc.exe" "%runtime%"
-if errorlevel 1 exit /b 1
+if %errorlevel% neq 0 exit /b 1
 
 :stage2
 echo Stage 2: stage 1 compiles cres-compiler again
 "%build%\stage1\crescc.exe" c --release "%root%\cresc\std" "%compiler%" "%build%\gen2.c"
-if errorlevel 1 exit /b 1
+if %errorlevel% neq 0 exit /b 1
 
 fc /b "%build%\gen1.c" "%build%\gen2.c" >nul
 if errorlevel 1 (
@@ -86,7 +87,7 @@ echo Built %build%\crescc.exe
 
 echo Building cresi ^(interpreter and debugger^) with the new crescc
 "%build%\crescc.exe" build --release -o "%build%\cresi.exe" "%compiler%\interp"
-if errorlevel 1 exit /b 1
+if %errorlevel% neq 0 exit /b 1
 echo Built %build%\cresi.exe
 exit /b 0
 

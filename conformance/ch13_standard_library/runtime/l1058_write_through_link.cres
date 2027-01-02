@@ -1,0 +1,99 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.20
+// Aussage: R-13.31/s
+// Erwartet: Ausgabe "durch ein Verzeichnis: eins-zwei quelle\nwriteText: ok\nwriteBytes: ok\nappendText: ok\ncopyFile: ok\nins Leere: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Geschrieben wird in das Ziel des Links; der Link selbst bleibt einer. Hinter dem Link ins Leere entsteht dessen Ziel.
+// Einen Link auf eine Datei gibt es hier nur unter Linux und macOS; unter Windows stehen nur dieselben Zeilen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.FileType;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // ein Link dir/name auf das Verzeichnis dir/target, unter Windows ein Verzeichnisverweis
+    static void dirLink(string dir, string name, string target) {
+        if (Env::os() == Os::Windows) {
+            string link = $"{dir}\\{name}";
+            string goal = $"{dir}\\" + target.replace("/", "\\");
+            ProcessResult r = Process::run("cmd.exe", ["/c", "mklink", "/J", link, goal], "", null);
+            assert(r.exitCode == 0, r.errorOutput);
+        } else {
+            i32 code = Process::call("sh", ["-c", $"ln -s {target} {dir}/{name}"], null);
+            assert(code == 0, name);
+        }
+    }
+
+    static string kind(string dir, string name) {
+        for (DirEntry e : Dir::entries(dir)) {
+            if (e.name == name) {
+                return e.kind == FileType::File ? "File" : e.kind == FileType::Directory ? "Directory" : e.kind == FileType::Symlink ? "Symlink" : "Other";
+            }
+        }
+        return "fehlt";
+    }
+
+    // steht text in a, und ist lf noch ein Link?
+    static bool same(string dir, string text) {
+        return File::readText($"{dir}/a") == text && Probe::kind(dir, "a") == "File" && Probe::kind(dir, "lf") == "Symlink";
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_write_through_link";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/d");
+    Probe::dirLink(dir, "l", "d");
+    string source = $"{dir}/q";
+    File::writeText(source, "quelle");
+    File::writeText($"{dir}/l/x", "eins");
+    File::appendText($"{dir}/l/x", "-zwei");
+    i64 size = File::copyFile(source, $"{dir}/l/y");
+    assert(size == 6, "size");
+    print($"durch ein Verzeichnis: {File::readText($"{dir}/d/x")} {File::readText($"{dir}/d/y")}");
+    bool unix = Env::os() != Os::Windows;
+    string a = $"{dir}/a";
+    string lf = $"{dir}/lf";
+    if (unix) {
+        File::writeText(a, "alt");
+        i32 code = Process::call("sh", ["-c", $"ln -s a {dir}/lf && ln -s weg {dir}/tot"], null);
+        assert(code == 0, "ln");
+        File::writeText(lf, "neu");
+    }
+    print("writeText: " + (!unix || Probe::same(dir, "neu") ? "ok" : "falsch"));
+    if (unix) {
+        byte[] data = "bytes".bytes();
+        File::writeBytes(lf, data);
+    }
+    print("writeBytes: " + (!unix || Probe::same(dir, "bytes") ? "ok" : "falsch"));
+    if (unix) {
+        File::appendText(lf, "!");
+    }
+    print("appendText: " + (!unix || Probe::same(dir, "bytes!") ? "ok" : "falsch"));
+    if (unix) {
+        size = File::copyFile(source, lf);
+    }
+    print("copyFile: " + (!unix || Probe::same(dir, "quelle") ? "ok" : "falsch"));
+    bool made = true;
+    if (unix) {
+        File::writeText($"{dir}/tot", "da");
+        made = File::readText($"{dir}/weg") == "da" && Probe::kind(dir, "weg") == "File" && Probe::kind(dir, "tot") == "Symlink";
+    }
+    print("ins Leere: " + (made ? "ok" : "falsch"));
+    Dir::removeAll(dir);
+    return 0;
+}

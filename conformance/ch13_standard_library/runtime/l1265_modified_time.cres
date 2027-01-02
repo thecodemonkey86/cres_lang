@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.52
+// Aussage: R-13.52/a, R-13.52/b
+// Erwartet: Ausgabe "Datei true true eins\nVerzeichnis true true"; Exit-Code 0
+// Die Zeit einer eben geschriebenen Datei und eines eben angelegten Verzeichnisses liegt nahe bei der
+// Systemuhr (weniger als zehn Minuten, also auch in UTC und in der richtigen Einheit). Ein zweiter
+// Aufruf und Lesen ändern sie nicht. Ein Verzeichnis darf mit Trenner am Ende genannt werden.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.time.SystemTime;
+
+class Near {
+public:
+    static bool now(SystemTime t) {
+        i64 apart = SystemTime::now().epochSeconds() - t.epochSeconds();
+        return apart > -600 && apart < 600;
+    }
+
+    static void clean(string file, string directory) {
+        if (File::exists(file)) {
+            File::delete(file);
+        }
+        if (Dir::exists(directory)) {
+            Dir::removeAll(directory);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string file = "r52_modified_time.txt";
+    string directory = "r52_modified_time_dir";
+    Near::clean(file, directory);
+
+    File::writeText(file, "eins");
+    SystemTime written = File::modified(file);
+    bool fileNear = Near::now(written);
+    string text = File::open(file).readAllText();
+    SystemTime read = File::modified(file);
+    bool unchanged = written.epochNanos() == read.epochNanos();
+    print($"Datei {fileNear} {unchanged} {text}");
+
+    discard Dir::createNew(directory);
+    SystemTime created = File::modified(directory);
+    bool directoryNear = Near::now(created);
+    bool separator = File::modified(directory + "/").epochNanos() == created.epochNanos();
+    print($"Verzeichnis {directoryNear} {separator}");
+
+    Near::clean(file, directory);
+    return 0;
+}

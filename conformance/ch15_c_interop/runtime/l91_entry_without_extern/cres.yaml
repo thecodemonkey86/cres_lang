@@ -1,0 +1,23 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.97, R-15.19
+# Aussage: R-13.97/j
+# Erwartet: Ausgabe "true"; Fehlerausgabe enthält "NativeError"; Exit-Code 2
+# Der Eintrag spare nennt eine Bibliothek, die es gibt, aber keine extern-Deklaration nennt sie (dazu
+# warnt der Compiler). Nach ihr zu fragen ist ein Programmfehler wie bei einem unbekannten Namen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true
+  - name: spare   # WARNUNG
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]

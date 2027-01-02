@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.83
+// Aussage: R-13.83/a, R-13.83/b, R-13.83/c
+// Erwartet: Ausgabe "Adresse: 127.0.0.1\nPort gewählt: true\nbelegt: NetException\nbelegt von TCP: NetException\nleerer Name: NetException\nKlammern: NetException\nPort -1: ArgumentException\nPort 65536: ArgumentException\nClient-Einstellung: ArgumentException"; Exit-Code 0
+// Höchstdauer: 60 s
+// bind verhält sich wie TcpListener::bind (R-13.71, R-13.73) und verlangt außerdem eine
+// Server-Einstellung. Keiner der Fehler hat mit TLS zu tun.
+using cres.net.NetException;
+using cres.net.SocketAddress;
+using cres.net.TcpListener;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Probe {
+public:
+    static string bind(string host, i32 port, TlsConfig config) {
+        try {
+            TlsListener listener = TlsListener::bind(host, port, config);
+            return "lauscht";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TlsConfig config = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+    TlsListener listener = TlsListener::bind("127.0.0.1", 0, config);
+    SocketAddress local = listener.localAddress();
+    i32 port = local.port();
+    print("Adresse: " + local.address().toString());
+    print($"Port gewählt: {port >= 1 && port <= 65535}");
+    print("belegt: " + Probe::bind("127.0.0.1", port, config));
+    TcpListener plain = TcpListener::bind("127.0.0.1", 0);
+    print("belegt von TCP: " + Probe::bind("127.0.0.1", plain.localAddress().port(), config));
+    print("leerer Name: " + Probe::bind("", 0, config));
+    print("Klammern: " + Probe::bind("[127.0.0.1]", 0, config));
+    print("Port -1: " + Probe::bind("127.0.0.1", -1, config));
+    print("Port 65536: " + Probe::bind("127.0.0.1", 65536, config));
+    print("Client-Einstellung: " + Probe::bind("127.0.0.1", 0, TlsConfig::client()));
+    return 0;
+}

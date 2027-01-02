@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/v, R-13.20/w, R-13.20/ao
+// Erwartet: Ausgabe "leer: ok\nPunkt: ok\nrelativ: ok\ntextuell: ok\nRückstrich: ok\nzurück: ok\nfehlt: ok\ndarüber: ok\nabsolut: ok\nabsolut mit ..: ok\nNUL: ok\nWurzel: ok\nFreigabe: ok\nFreigabe allein: ok\nLink: ok\nnur /: true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein relativer Pfad zählt ab dem Arbeitsverzeichnis, . und .. werden nur als Text aufgelöst: Ein Link davor und ein fehlendes Verzeichnis ändern nichts.
+// Laufwerk und Freigabe gibt es nur unter Windows; dort stehen ihre Ergebnisse, sonst die für /.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.Path;
+using cres.process.Process;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static void sh(string command) {
+        i32 code = Process::call("sh", ["-c", command], null);
+        assert(code == 0, command);
+    }
+
+    static void check(string label, string found, string expected) {
+        if (found == expected) {
+            print($"{label}: ok");
+        } else {
+            print($"{label}: {found} statt {expected}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_absolute_path";
+    Probe::fresh(dir);
+    bool windows = Env::os() == Os::Windows;
+    string here = Env::currentDir();
+    Probe::check("leer", Path::absolute(""), here);
+    Probe::check("Punkt", Path::absolute("."), here);
+    Probe::check("relativ", Path::absolute("a"), Path::join(here, "a"));
+    Probe::check("textuell", Path::absolute("a/./b/../c"), Path::join(here, "a/c"));
+    Probe::check("Rückstrich", Path::absolute("a\\b"), Path::join(here, "a/b"));
+    Probe::check("zurück", Path::absolute("a/.."), here);
+    Probe::check("fehlt", Path::absolute("fehlt/../z"), Path::join(here, "z"));
+    Probe::check("darüber", Path::absolute("../z"), Path::join(Path::parent(here), "z"));
+    Probe::check("absolut", Path::absolute(Path::join(here, "a")), Path::join(here, "a"));
+    Probe::check("absolut mit ..", Path::absolute(Path::join(here, "a/../b")), Path::join(here, "b"));
+    Probe::check("NUL", Path::absolute("a\0b"), Path::join(here, "a\0b"));
+    if (windows) {
+        Probe::check("Wurzel", Path::absolute("C:/a/../../b"), "C:/b");
+        Probe::check("Freigabe", Path::absolute("//server/share/../x"), "//server/share/x");
+        Probe::check("Freigabe allein", Path::absolute("//server/share"), "//server/share/");
+        print("Link: ok");
+        print($"nur /: {!here.contains("\\")}");
+    } else {
+        Probe::check("Wurzel", Path::absolute("/a/../../b"), "/b");
+        Probe::check("Freigabe", Path::absolute("/a/b/../x"), "/a/x");
+        Probe::check("Freigabe allein", Path::absolute("/a/.."), "/");
+        Dir::create($"{dir}/ziel/tief");
+        Probe::sh($"ln -s ziel/tief {dir}/link");
+        Probe::check("Link", Path::absolute($"{dir}/link/../x"), Path::join(here, $"{dir}/x"));
+        print($"nur /: {here.startsWith("/")}");
+    }
+    Dir::removeAll(dir);
+    return 0;
+}

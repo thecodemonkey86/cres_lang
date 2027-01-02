@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.31, R-13.25
+// Aussage: R-13.25/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// shuffle verlangt einen Vektor. Ein festes Array wird nicht in einen Vektor umgewandelt (R-4.31),
+// also passt die einzige Methode dieses Namens nicht.
+
+using cres.random.Random;
+
+i32 main(string[] args) {
+    Random r = new Random(1);
+    i64[3] numbers = [1, 2, 3];
+    r.shuffle(mut numbers);  // FEHLER
+    print($"{numbers[0]}");
+    return 0;
+}

@@ -1,0 +1,98 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/u
+// Erwartet: Ausgabe "localhost: hallo\nmit Zone: abgelehnt\nmit führender Null: abgelehnt"; Exit-Code 0
+// Höchstdauer: 60 s
+// ::1%1 und 0177.0.0.1 sind keine Adressen (R-13.71), manches System kommt damit trotzdem zu ::1 und
+// 127.0.0.1. Das Zertifikat nennt keinen der beiden Texte, also steht keine Verbindung.
+using cres.env.Env;
+using cres.env.Os;
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // unter ROOT, nur DNS-Einträge: localhost, 127.0.0.1
+    static const string DNS = "-----BEGIN CERTIFICATE-----\nMIIBxjCCAWygAwIBAgICEAQwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAf\nMR0wGwYDVQQDDBRDcmVzIHRlc3QgbmFtZXMgb25seTBZMBMGByqGSM49AgEGCCqG\nSM49AwEHA0IABJX8rBicTD4frZshGBYALjdxtQdeEsIPVxnJzpNP1RBT7I/GtnFe\ncV3xiETHfaPi9a+EKd9HJinFPxCxc8ZFqYCjgZcwgZQwDAYDVR0TAQH/BAIwADAO\nBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwHQYDVR0OBBYEFMSk\nx9gyT5bsEJBGbZ5lNsid2bpGMB8GA1UdIwQYMBaAFOl2UcScs9sRXfeWld9cZpUU\nWvYJMB8GA1UdEQQYMBaCCWxvY2FsaG9zdIIJMTI3LjAuMC4xMAoGCCqGSM49BAMC\nA0gAMEUCIAU4vdoiL+4c++Y3J5Zeij6YfZzotQfmGOizI+xDMwCRAiEAwBnfn7WA\nNtLreRp1guCtJk9QPLT9wxuq9/DMtIDakRw=\n-----END CERTIFICATE-----\n";
+    static const string DNS_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgkMHU/i2Df0Rt897l\nYsKuERLyOcwqEZ3P+yBjh/MxPeChRANCAASV/KwYnEw+H62bIRgWAC43cbUHXhLC\nD1cZyc6TT9UQU+yPxrZxXnFd8YhEx32j4vWvhCnfRyYpxT8QsXPGRamA\n-----END PRIVATE KEY-----\n";
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+class Check {
+public:
+    // Ein Server an place, ein Client, der trust vertraut und sich mit host verbindet. Der Server
+    // nimmt an, bis der Client fertig ist; good sagt, ob er eine Verbindung bekommen soll.
+    static string one(string place, string host, string cert, string key, string trust, bool good) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        TlsListener listener = TlsListener::bind(place, 0, config);
+        i32 port = listener.localAddress().port();
+        AtomicBool stop = AtomicBool::open(false);
+        AtomicBool seen = stop.clone();
+        Task<i64> server = Thread::spawn(own () => Check::serve(listener, seen));
+        string result = Client::attempt(host, port, Client::trusting(trust));
+        stop.store(true);
+        i64 accepted = server.join();
+        i64 wanted = good ? 1 : 0;
+        return accepted == wanted ? result : $"{result}, angenommen {accepted}";
+    }
+
+    static i64 serve(TlsListener listener, AtomicBool stop) {
+        i64 accepted = 0;
+        while (!stop.load()) {
+            TcpStream? c = listener.acceptWithin(Duration::ofMillis(100));
+            if (c != null) {
+                accepted++;
+                discard c.writeLine("hallo");
+            }
+        }
+        return accepted;
+    }
+}
+
+class Like {
+public:
+    // Eine NetException genügt: Ob schon der Name nicht gilt oder erst das Zertifikat, ist hier gleich.
+    static string state(string place, string host) {
+        string result = Check::one(place, host, Pem::DNS, Pem::DNS_KEY, Pem::ROOT, false);
+        return result == "TlsException" || result == "NetException" ? "abgelehnt" : result;
+    }
+}
+
+i32 main(string[] args) {
+    print("localhost: " + Check::one("localhost", "localhost", Pem::DNS, Pem::DNS_KEY, Pem::ROOT, true));
+    print("mit Zone: " + Like::state("::1", "::1%1"));
+    // Unter Windows ist das ein gewöhnlicher Name, nach dem das System im Netz fragen würde.
+    string octal = Env::os() == Os::Windows ? "abgelehnt" : Like::state("127.0.0.1", "0177.0.0.1");
+    print("mit führender Null: " + octal);
+    return 0;
+}

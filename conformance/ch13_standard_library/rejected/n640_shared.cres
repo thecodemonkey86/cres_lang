@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.132
+// Aussage: R-13.132/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Einen FileReader gibt es nur als own-Wert; aus dem Ergebnis von openReader wird kein geteilter.
+using cres.io.File;
+using cres.io.FileReader;
+
+i32 main(string[] args) {
+    shared FileReader r = File::openReader("a");     // FEHLER
+    return 0;
+}

@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.140
+// Aussage: R-13.146/l
+// Erwartet: Ausgabe "at 2, [43] [44] null\nat 2, at 9 null\nat 2, [42] [43] null"; Exit-Code 0
+// Die letzte Zeile endet mit einer halben Einheit, wirft und ist verbraucht. Wächst die Datei danach,
+// beginnt die nächste Zeile beim nächsten Byte mit einer neuen Einheit; das fehlende zweite Byte gehört
+// nicht mehr zur alten. Im zweiten Fall ist deshalb alles Folgende um ein Byte verschoben.
+
+using cres.encoding.Charset;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.io.TextReader;
+
+class Lines {
+public:
+    static string line(mut TextReader r) {
+        try {
+            string? s = r.readLine();
+            if (s == null) { return "null"; }
+            return "[" + Hex::encode(s.bytes()) + "]";
+        } catch (EncodingException e) {
+            return $"at {e.position}";
+        }
+    }
+
+
+    // hängt die Bytes an die Datei an
+    static void append(string path, string hex) {
+        FileWriter w = File::openAppender(path);
+        w.writeBytes(Hex::decode(hex));
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r146_unit_after_a_broken_line.tmp";
+    File::writeBytes(path, Hex::decode("410042"));
+    {
+        TextReader r = TextReader::of(File::openReader(path), Charset::Utf16Le);
+        string text = Lines::line(mut r) + ",";
+        Lines::append(path, "43000a004400");
+        for (i64 i = 0; i < 3; i++) { text += " " + Lines::line(mut r); }
+        print(text);
+    }
+    File::writeBytes(path, Hex::decode("410042"));
+    {
+        TextReader r = TextReader::of(File::openReader(path), Charset::Utf16Le);
+        string text = Lines::line(mut r) + ",";
+        Lines::append(path, "000a0043000a00");
+        for (i64 i = 0; i < 2; i++) { text += " " + Lines::line(mut r); }
+        print(text);
+    }
+    File::writeBytes(path, Hex::decode("004100"));
+    {
+        TextReader r = TextReader::of(File::openReader(path), Charset::Utf16Be);
+        string text = Lines::line(mut r) + ",";
+        Lines::append(path, "0042000a0043");
+        for (i64 i = 0; i < 3; i++) { text += " " + Lines::line(mut r); }
+        print(text);
+    }
+    File::delete(path);
+    return 0;
+}

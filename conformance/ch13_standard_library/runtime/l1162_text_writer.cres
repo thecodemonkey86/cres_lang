@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.141, R-13.138
+// Aussage: R-13.141/a, R-13.141/b, R-13.141/c, R-13.141/d, R-13.141/e
+// Erwartet: Ausgabe "1\nwrite 61c3a9e282acf09f98800a0a\nflush\n2\nflush\n3\nwrite 780d0a00790a\nrelease\nend"; Exit-Code 0
+// write und writeLine sammeln UTF-8 im Puffer, writeLine hängt auf jedem System nur ein LF an; der
+// innere Strom sieht alles in einem Stück bei flush() oder bei der Freigabe. CR, LF und NUL im Text
+// bleiben, wie sie sind, ein leerer Text schreibt nichts.
+
+using cres.encoding.Hex;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print("write " + Hex::encode(data)); }
+    }
+
+    override void flush() mut { print("flush"); }
+
+    destructor() { print("release"); }
+}
+
+i32 main(string[] args) {
+    {
+        TextWriter w = TextWriter::of(new Sink());
+        w.write("a\u{e9}");
+        w.write("");
+        w.writeLine("\u{20ac}\u{1f600}");
+        w.writeLine("");
+        print("1");
+        w.flush();
+        print("2");
+        w.flush();
+        w.write("x\r\n\0");
+        w.writeLine("y");
+        print("3");
+    }
+    print("end");
+    return 0;
+}

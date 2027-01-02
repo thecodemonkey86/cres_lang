@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.137, R-13.80
+// Aussage: R-13.137/b
+// Erwartet: keine Fehler
+// Tls::connect und TlsListener.accept liefern einen TcpStream; er passt zu mut ByteReader und mut
+// ByteWriter. Ausgeführt wird davon nichts, denn eine Verbindung verlangt ein Zertifikat.
+
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.net.TcpStream;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+class Secure {
+public:
+    static void send(mut ByteWriter w, Slice<byte> data) {
+        w.writeBytes(data);
+        w.flush();
+    }
+
+    static i64 receive(mut ByteReader r, mut ByteWriter out) {
+        return r.copyTo(mut out);
+    }
+
+    static void request(TlsConfig config, mut ByteWriter out) {
+        TcpStream s = Tls::connect("localhost", 443, config);
+        Secure::send(mut s, "ping".bytes());
+        discard Secure::receive(mut s, mut out);
+    }
+
+    static void answer(TlsListener listener) {
+        TcpStream s = listener.accept();
+        Secure::send(mut s, "pong".bytes());
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

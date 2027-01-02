@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.141, R-16.7
+// Aussage: R-13.141/k
+// Erwartet: Ausgabe "1\nab\ncd\nef"; Exit-Code 0
+// Höchstdauer: 60 s
+// Counted importiert nur ByteWriter und hat ein Feld mit shared. BufferedReader und TextReader, auch der
+// von File::openTextReader, halten einen ByteReader und bleiben übertragbar.
+
+using cres.io.BufferedReader;
+using cres.io.ByteWriter;
+using cres.io.BytesReader;
+using cres.io.File;
+using cres.io.TextReader;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Tally {
+public:
+    i64 calls = 0;
+}
+
+class Counted {
+    shared Tally tally;
+    import ByteWriter;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    void writeBytes(Slice<byte> data) mut { this.tally.calls++; }
+}
+
+i32 main(string[] args) {
+    shared Tally tally = new Tally();
+    Counted counted = new Counted(tally);
+    counted.writeBytes("x".bytes());
+    print(tally.calls.toString());
+    BufferedReader bytes = new BufferedReader(new BytesReader("ab".bytes()));
+    Task<string> t1 = Thread::spawnWith(bytes, own (own BufferedReader r) => string::fromUtf8(r.readToEnd()));
+    print(t1.join());
+    TextReader lines = TextReader::of(new BytesReader("cd\n".bytes()));
+    Task<string> t2 = Thread::spawnWith(lines, own (own TextReader r) => r.readLine() ?? "null");
+    print(t2.join());
+    string path = "r141_readers_beside_a_shared_writer.tmp";
+    File::writeText(path, "ef\n");
+    TextReader file = File::openTextReader(path);
+    Task<string> t3 = Thread::spawnWith(file, own (own TextReader r) => r.readLine() ?? "null");
+    print(t3.join());
+    File::delete(path);
+    return 0;
+}

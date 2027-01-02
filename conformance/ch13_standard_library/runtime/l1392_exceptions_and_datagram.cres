@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.70
+// Aussage: R-13.70/a, R-13.70/g
+// Erwartet: Ausgabe "NetException kaputt a:1\nNetException zu spaet b:2\nIOException b:2\n3 1.2.3.4:80"; Exit-Code 0
+// Meldung und Pfad stehen in message und path. Eine NetException ist keine TimeoutException, eine
+// TimeoutException aber eine NetException und damit eine IOException. Datagram hält Daten und Absender.
+using cres.net.Datagram;
+using cres.net.NetException;
+using cres.net.SocketAddress;
+using cres.net.TimeoutException;
+
+class Make {
+public:
+    static void raise(bool timeout) {
+        if (timeout) {
+            throw new TimeoutException("zu spaet", "b:2");
+        }
+        throw new NetException("kaputt", "a:1");
+    }
+
+    static own SocketAddress address(string text) {
+        SocketAddress? a = SocketAddress::parse(text);
+        if (a == null) {
+            fail("keine Adresse");
+        }
+        return a;
+    }
+}
+
+i32 main(string[] args) {
+    try {
+        Make::raise(false);
+    } catch (TimeoutException e) {
+        print("TimeoutException");
+    } catch (NetException e) {
+        print("NetException " + e.message + " " + e.path);
+    }
+    try {
+        Make::raise(true);
+    } catch (NetException e) {
+        print("NetException " + e.message + " " + e.path);
+    }
+    try {
+        Make::raise(true);
+    } catch (IOException e) {
+        print("IOException " + e.path);
+    }
+    Datagram d = new Datagram("abc".bytes(), Make::address("1.2.3.4:80"));
+    print(d.data.length.toString() + " " + d.sender.toString());
+    return 0;
+}

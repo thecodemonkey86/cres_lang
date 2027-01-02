@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.45
+// Aussage: R-13.45/a
+// Erwartet: Ausgabe "tree: false\nempty: false\nseparator: false\nlong path: true false\nother names: false"; Exit-Code 0
+// Höchstdauer: 60 s
+// Nach removeAll gibt es das Verzeichnis nicht mehr, gleich was darin lag: Dateien, Unterverzeichnisse, ein Pfad mit
+// über 300 Zeichen und unter Linux ein Name, der kein Text ist. Auch ein leeres Verzeichnis und ein Trenner am Ende
+// sind erlaubt.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Process;
+using cres.text.Text;
+
+class Files {
+public:
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Files::cleanDir("r45_all");
+    Dir::create("r45_all/a/b/c");
+    Dir::create("r45_all/leer");
+    File::writeText("r45_all/oben.txt", "x");
+    File::writeText("r45_all/a/b/c/unten.txt", "x");
+    Dir::removeAll("r45_all");
+    print("tree: " + Dir::exists("r45_all").toString());
+
+    Dir::create("r45_all");
+    Dir::removeAll("r45_all");
+    print("empty: " + Dir::exists("r45_all").toString());
+
+    Dir::create("r45_all/a");
+    Dir::removeAll("r45_all/");
+    print("separator: " + Dir::exists("r45_all").toString());
+
+    string dir = "r45_all";
+    for (i64 i = 0; i < 6; i++) {
+        dir = Path::join(dir, Text::repeat("d", 50));
+    }
+    Dir::create(dir);
+    string deep = Path::join(dir, "tief.txt");
+    File::writeText(deep, "x");
+    bool there = File::exists(deep) && deep.length > 300;
+    Dir::removeAll("r45_all");
+    print("long path: " + there.toString() + " " + Dir::exists("r45_all").toString());
+
+    Dir::create("r45_all");
+    if (Env::os() == Os::Linux) {
+        // legt eine Datei an, in deren Namen das Byte FF steht (wenn das Dateisystem es zulässt)
+        discard Process::run("sh", ["-c", "echo x > \"$(printf 'r45_all/name_\\377')\""], "", null);
+    }
+    Dir::removeAll("r45_all");
+    print("other names: " + Dir::exists("r45_all").toString());
+    return 0;
+}

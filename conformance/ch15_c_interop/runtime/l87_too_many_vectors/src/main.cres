@@ -1,0 +1,19 @@
+using cres.native.Dyn;
+using cres.native.Native;
+
+i32 main(string[] args) {
+    Dyn[] values = [];
+    for (i64 i = 0; i < 13; i++) {
+        Dyn element = new Dyn();
+        element.kind = Dyn::BYTE;
+        element.i = i;
+        Dyn d = new Dyn();
+        d.kind = Dyn::VEC;
+        d.items.push(element);
+        values.push(d);
+    }
+    print("davor");
+    Dyn r = Native::callC(0, "void", values);
+    print("gerufen");
+    return 0;
+}

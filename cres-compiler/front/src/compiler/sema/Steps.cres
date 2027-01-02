@@ -291,13 +291,14 @@ public:
         return u >= 0 && (kindTy(u) == TK::Shared || (orWeak && kindTy(u) == TK::Weak));
     }
 
-    // Kann eine Variable dieses Typs einen shared-Verweis halten?
+    // Hält eine Variable dieses Typs einen shared-Verweis, der zu sperren ist? Das entscheidet der statische
+    // Typ; hinter einem Typ-Parameter ist nichts gesperrt (Kapitel 5, „Sperren für Pfade“)
     bool maybeRef(i64 t) mut {
         i64 u = t;
         while (u >= 0 && kindTy(u) == TK::Nullable) {
             u = partTy(u, 0);
         }
-        if (u < 0 || kindTy(u) == TK::Param) {
+        if (u < 0) {
             return true;
         }
         if (kindTy(u) != TK::Shared) {

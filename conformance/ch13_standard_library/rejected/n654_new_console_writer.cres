@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.136
+// Aussage: R-13.136/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein ConsoleWriter entsteht nur über die Methoden der Bibliothek, nie mit new.
+using cres.io.ConsoleWriter;
+
+i32 main(string[] args) {
+    ConsoleWriter s = new ConsoleWriter();     // FEHLER
+    return 0;
+}

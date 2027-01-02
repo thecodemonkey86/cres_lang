@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.73, R-13.72
+// Aussage: R-13.73/a, R-13.72/g
+// Erwartet: Ausgabe "true\ntrue\ntrue\nhallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Dasselbe über IPv6: gebunden an ::1, die Adresse mit Port steht in Klammern, und Zeilen gehen hinüber. Ein Rechner,
+// der localhost nicht als ::1 kennt, nimmt 127.0.0.1.
+using cres.net.Dns;
+using cres.net.IpAddress;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Loopback {
+public:
+    // ::1, wenn dieser Rechner localhost auch so auflöst, sonst 127.0.0.1
+    static string host() {
+        for (IpAddress a : Dns::resolve("localhost")) {
+            if (a.toString() == "::1") {
+                return "::1";
+            }
+        }
+        return "127.0.0.1";
+    }
+
+    // die Schreibweise vor einem Port
+    static string shown(string host) {
+        return host == "::1" ? "[::1]:" : host + ":";
+    }
+}
+
+i32 main(string[] args) {
+    string host = Loopback::host();
+    TcpListener l = TcpListener::bind(host, 0);
+    i32 port = l.localAddress().port();
+    print((l.localAddress().toString() == Loopback::shown(host) + port.toString()).toString());
+    TcpStream c = TcpStream::connect(host, port);
+    TcpStream s = l.accept();
+    print((s.peerAddress().address().toString() == host).toString());
+    print((c.peerAddress() == s.localAddress()).toString());
+    discard c.writeLine("hallo");
+    print(s.readLine() ?? "null");
+    return 0;
+}

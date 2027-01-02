@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.72, R-13.71
+// Aussage: R-13.72/e
+// Erwartet: Ausgabe "ArgumentException\nNetException\nArgumentException\nNetException\nverbunden\nda"; Exit-Code 0
+// Höchstdauer: 60 s
+// Port und Rechnername prüft connectWithin auch bei einer Dauer von null oder darunter. Der Versuch gelingt, wenn
+// die Verbindung sofort steht; der Test lässt ihm 50 Anläufe. Ein Anlauf mit null darf beim Lauscher eine
+// Verbindung hinterlassen: Sie endet ohne Daten.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class Attempt {
+public:
+    static string outcome(string host, i32 port, i64 millis) {
+        try {
+            TcpStream? c = TcpStream::connectWithin(host, port, Duration::ofMillis(millis));
+            return c == null ? "null" : "verbunden";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    print(Attempt::outcome("127.0.0.1", 65536, 0));
+    print(Attempt::outcome("", port, 0));
+    print(Attempt::outcome("127.0.0.1", -1, -5));
+    print(Attempt::outcome("[127.0.0.1]", port, -5));
+
+    bool connected = false;
+    for (i32 i = 0; i < 50 && !connected; i++) {
+        TcpStream? c = TcpStream::connectWithin("127.0.0.1", port, Duration::ofMillis(i % 2 == 0 ? 0 : -5));
+        if (c != null) {
+            discard c.writeText("da");
+            connected = true;
+        } else {
+            Thread::sleep(20);
+        }
+    }
+    print(connected ? "verbunden" : "nie verbunden");
+
+    string got = "";
+    while (got == "") {
+        TcpStream? s = l.acceptWithin(Duration::ofSeconds(10));
+        got = s == null ? "nichts angekommen" : s.readAll();
+    }
+    print(got);
+    return 0;
+}

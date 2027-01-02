@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/c
+// Erwartet: Ausgabe "Ende\n[é]\n[zwei  Worte]"; Exit-Code 0
+// Höchstdauer: 60 s
+// Leere Eingabe ist sofort zu Ende. Sonst liest der Prozess genau die Bytes des Texts in UTF-8; die Shell gibt sie
+// unverändert zurück.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+}
+
+class Echo {
+public:
+    // Liest eine Zeile der Eingabe und gibt sie in Klammern aus.
+    static string line(string input) {
+        ProcessResult r = Shell::windows()
+            ? Process::run("cmd.exe", ["/v:on", "/c", "set /p x=& echo [!x!]"], input, null)
+            : Process::run("sh", ["-c", "read x; echo \"[$x]\""], input, null);
+        return r.output.trim();
+    }
+}
+
+i32 main(string[] args) {
+    print(Shell::run("set /p x=& if errorlevel 1 (echo Ende) else echo Zeile",
+                     "if read x; then echo Zeile; else echo Ende; fi", "").output.trim());
+    print(Echo::line("é\n"));
+    print(Echo::line("zwei  Worte\n"));
+    return 0;
+}

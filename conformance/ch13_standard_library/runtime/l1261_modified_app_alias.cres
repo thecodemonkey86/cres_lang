@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.52, R-13.19, R-13.20, R-13.31
+// Aussage: R-13.52/h
+// Erwartet: Ausgabe "Abweichungen 0"; Exit-Code 0
+// Programme aus dem Store führt Windows unter WindowsApps als Dateien, die sich nicht öffnen lassen. Sie
+// sind trotzdem da und haben Größe und Änderungszeit, wie jeder Eintrag, den Dir::entries als Datei
+// nennt. Gedruckt werden nur Abweichungen. Gibt es auf dem Rechner keinen solchen Eintrag, und auf den
+// anderen Systemen, zeigt der Test nichts.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.FileType;
+using cres.time.SystemTime;
+
+class Alias {
+public:
+    static string outcome(string path) {
+        if (!File::exists(path)) {
+            return "fehlt";
+        }
+        try {
+            i64 size = File::size(path);
+            SystemTime t = File::modified(path);
+            return size >= 0 && t <= SystemTime::ofEpochNanos(i64::MAX) ? "da" : $"{size} {t}";
+        } catch (IOException e) {
+            return "IOException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    i64 wrong = 0;
+    string dir = (Env::get("LOCALAPPDATA") ?? "") + "/Microsoft/WindowsApps";
+    if (Env::os() == Os::Windows && Dir::exists(dir)) {
+        DirEntry[] entries = Dir::entries(dir);
+        for (DirEntry entry : entries) {
+            string outcome = entry.kind == FileType::File ? Alias::outcome(entry.path) : "da";
+            if (outcome != "da") {
+                print($"{entry.name}: {outcome}");
+                wrong++;
+            }
+        }
+    }
+    print($"Abweichungen {wrong}");
+    return 0;
+}

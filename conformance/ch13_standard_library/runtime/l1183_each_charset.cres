@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.147, R-13.143
+// Aussage: R-13.147/a, R-13.147/b, R-13.147/c, R-13.147/d, R-13.147/i
+// Erwartet: Ausgabe "-\nwrite 61c3a9620a\nrelease\n-\nwrite 6100e90062000a00\nrelease\n-\nwrite 006100e90062000a\nrelease\n-\nwrite 61e9620a\nrelease\n-\nwrite 61e9620a\nrelease\n-\nwrite 617a620a\nrelease\n-\nwrite e282ac0a\nrelease\n-\nwrite ac200a00\nrelease\n-\nwrite 20ac000a\nrelease\n-\nwrite 800a\nrelease\n-\nwrite 3dd800de0a00\nrelease\n-\nwrite d83dde00000a\nrelease\nwrite fffe\nwrite fffe61000a00\nflush\nwrite 6200\nrelease\nwrite c3a9efbbbf0a\nrelease"; Exit-Code 0
+// write schreibt in den sechs Zeichensätzen, writeLine dazu ein LF in deren Einheit. Der Schreiber
+// selbst schreibt keine BOM, auch nicht für einen leeren Text; wer eine will, schreibt sie vorher in den
+// Strom. U+FEFF im Text ist ein Zeichen wie jedes andere. Puffer, flush() und Freigabe sind dieselben
+// wie ohne Zeichensatz, und TextWriter::of(inner) schreibt UTF-8.
+
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.Hex;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print("write " + Hex::encode(data)); }
+    }
+
+    override void flush() mut { print("flush"); }
+
+    destructor() { print("release"); }
+}
+
+class Write {
+public:
+    static void text(Charset charset, string text, string line) {
+        TextWriter w = TextWriter::of(new Sink(), charset);
+        w.write("");
+        w.write(text);
+        w.writeLine(line);
+        print("-");
+    }
+}
+
+i32 main(string[] args) {
+    Write::text(Charset::Utf8, "a\u{e9}", "b");
+    Write::text(Charset::Utf16Le, "a\u{e9}", "b");
+    Write::text(Charset::Utf16Be, "a\u{e9}", "b");
+    Write::text(Charset::Latin1, "a\u{e9}", "b");
+    Write::text(Charset::Windows1252, "a\u{e9}", "b");
+    Write::text(Charset::Ascii, "az", "b");
+    Write::text(Charset::Utf8, "\u{20ac}", "");
+    Write::text(Charset::Utf16Le, "\u{20ac}", "");
+    Write::text(Charset::Utf16Be, "\u{20ac}", "");
+    Write::text(Charset::Windows1252, "\u{20ac}", "");
+    Write::text(Charset::Utf16Le, "\u{1f600}", "");
+    Write::text(Charset::Utf16Be, "", "\u{1f600}");
+    {
+        Sink sink = new Sink();
+        sink.writeBytes(Charsets::bom(Charset::Utf16Le));
+        TextWriter w = TextWriter::of(sink, Charset::Utf16Le);
+        w.write("\u{feff}");
+        w.writeLine("a");
+        w.flush();
+        w.write("b");
+    }
+    TextWriter plain = TextWriter::of(new Sink());
+    plain.write("\u{e9}");
+    plain.writeLine("\u{feff}");
+    return 0;
+}

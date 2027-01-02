@@ -32,7 +32,7 @@ With --same EXE only the programs run whose C code differs from what the crescc 
 the others count as matched (unchanged.py, for faults.py).
 
 Cases run in N threads (-j, default: number of processors, at most 16); cases whose result
-depends on time run afterwards one at a time. --skip PATTERN (also several times) leaves out the
+depends on time run afterwards one at a time, but are built in N threads as well (M70). --skip PATTERN (also several times) leaves out the
 runtime tests whose path contains PATTERN, such as a known difference in the CI. --part K/N keeps
 only those whose number leaves the remainder K - 1 when divided by N (M70: chapter 13 in two jobs).
 
@@ -462,9 +462,47 @@ def stack_overflow_text(stderr):
                      for line in stderr.split("\n"))
 
 
-def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=None):
+# M70: Der Ursprung der Uhr ist offen (R-13.47), also auch der Wert, mit dem eine Rechnung überläuft
+CLOCK = re.compile(r"(?<=OverflowError: Overflow: )-?\d+(?= is outside the range of i64\n    at Instant\.)")
+# R-13.95: cresi bietet nicht jede Methode von Native und endet schon an ihrem Aufruf. Nativer Code läuft weiter; die Tests
+# dazu sind so geschrieben, dass beide gleich viel ausgeben und mit demselben Exit-Code enden.
+NOT_OFFERED = re.compile(r"NativeError: Native\.\w+ is only available in crescc\n")
+
+
+def without_open_text(got, want):
+    """got (nativer Code oder crescc) und want ohne das, was die Spezifikation an der Fehlerausgabe offenlässt"""
+    got, want = ((x[0], CLOCK.sub("N", x[1]), x[2]) for x in (got, want))
+    if NOT_OFFERED.match(want[1]):
+        return (got[0], "", got[2]), (want[0], "", want[2])
+    return got, want
+
+
+def compare_one(*args):
     """Vergleicht einen Fall in einem Modus; (gleich?, Zeilen der Ausgabe) oder None, wenn der
-    Fall in diesem Modus entfällt. fr ist die Klasse eines FCres-Programms im Modell."""
+    Fall in diesem Modus entfällt."""
+    return finish(compare_steps(*args))
+
+
+def finish(steps):
+    while True:
+        try:
+            next(steps)
+        except StopIteration as end:
+            return end.value
+
+
+def start(steps):
+    """Baut einen Fall; (True, None), wenn er noch laufen muss, sonst (False, Ergebnis)"""
+    try:
+        next(steps)
+    except StopIteration as end:
+        return False, end.value
+    return True, None
+
+
+def compare_steps(path, mode, compiler, comp, check, interp, build, verbose, fr=None):
+    """Die Schritte von compare_one: hält an, wenn gebaut ist, bevor die Programme laufen. fr ist die
+    Klasse eines FCres-Programms im Modell."""
     modes, args, stdin, build_error = runtime_header(path)
     lib_dir, libs = native_libs(path)
     try:
@@ -478,10 +516,12 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=No
     if interp:
         if mode in build_error:
             return None
+        yield
         got = run_in_fresh_dir([compiler, "run", "--interp"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
         want = run_in_fresh_dir([str(CRESC), "run"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
         got = (got[0].replace("\r\n", "\n"), without_warnings(got[1].replace("\r\n", "\n")), got[2])
         want = (want[0].replace("\r\n", "\n"), without_warnings(want[1].replace("\r\n", "\n")), want[2])
+        got, want = without_open_text(got, want)
         problems = fr_problems(fr, want) if fr is not None else []
         if got == want and not problems:
             if verbose:
@@ -527,6 +567,7 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=No
         if not ok:
             lines.append(f"MISMATCH {rel} ({mode}): C compilation failed\n{msg[:3000]}")
             return False, lines
+        yield
         got = run_in_fresh_dir([str(exe)] + args, stdin, sanitizer_env(fr))
         if SANITIZE:
             got = (got[0], ASAN_NO_RETURN.sub("", got[1].replace("\r\n", "\n")), got[2])
@@ -548,8 +589,9 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=No
                 return True, lines
             lines.append(f"MISMATCH {rel} ({mode}): expected exit code 2 and StackOverflowError")
             return False, lines + bad
-        got = (got[0], stack_overflow_text(got[1]), got[2])
-        want = (want[0], stack_overflow_text(want[1]), want[2])
+        got = (got[0], stack_overflow_text(got[1].replace("\r\n", "\n")), got[2])
+        want = (want[0], stack_overflow_text(want[1].replace("\r\n", "\n")), want[2])
+        got, want = without_open_text(got, want)
         problems = fr_problems(fr, want) if fr is not None else []
         if got == want and not problems:
             if verbose:
@@ -691,8 +733,11 @@ def main():
             futures = [pool.submit(compare_one, p, m, compiler, comp, check, interp, build, verbose, fr_classes.get(p)) for p, m in parallel]
             for f in futures:
                 report(f.result())
-        for p, m in serial:
-            report(compare_one(p, m, compiler, comp, check, interp, build, verbose, fr_classes.get(p)))
+            # die übrigen in Gruppen: gebaut wird nebeneinander, dann läuft eines nach dem anderen
+            for at in range(0, len(serial), 4 * jobs):
+                group = [compare_steps(p, m, compiler, comp, check, interp, build, verbose, fr_classes.get(p)) for p, m in serial[at:at + 4 * jobs]]
+                for steps, (runs, result) in zip(group, list(pool.map(start, group))):
+                    report(finish(steps) if runs else result)
     finally:
         shutil.rmtree(build, ignore_errors=True)
     if fr_classes:

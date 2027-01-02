@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/e, R-13.21/f
+// Erwartet: Ausgabe "[eins]\n[]\n[zw<CR>ei<CR>]\n[drei]\n[]\n[ende<CR>]\nnull"; Exit-Code 0
+// Eingabe: "eins\r\n\nzw\rei\r\r\ndrei\n\r\nende\r"
+// Nur ein CR unmittelbar vor LF entfällt; eines mitten in der Zeile, ein zweites davor und eines am Ende der Eingabe bleiben.
+// Die letzte Zeile hat kein LF.
+
+using cres.io.Console;
+
+class Probe {
+public:
+    // null bleibt von "" unterscheidbar, CR wird sichtbar
+    static string show(string? line) {
+        if (line == null) {
+            return "null";
+        }
+        return "[" + line.replace("\r", "<CR>") + "]";
+    }
+}
+
+i32 main(string[] args) {
+    string? line = Console::readLine();
+    while (line != null) {
+        print(Probe::show(line));
+        line = Console::readLine();
+    }
+    print(Probe::show(line));
+    return 0;
+}

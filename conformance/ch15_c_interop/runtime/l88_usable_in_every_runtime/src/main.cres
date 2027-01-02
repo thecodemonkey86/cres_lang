@@ -1,0 +1,28 @@
+using cres.native.Dyn;
+using cres.native.Native;
+using cres.native.NativeLibrary;
+using cres.native.Parcel;
+
+extern("crestest") class Lib {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+class Probe {
+public:
+    static i64 down(i64 n) {
+        return n == 0 ? 0 : 1 + down(n - 1);
+    }
+}
+
+i32 main(string[] args) {
+    Parcel<i64> p = Parcel<i64>::wrap(7);
+    print(p.open().toString());
+    Dyn d = new Dyn();
+    d.kind = Dyn::INT;
+    print(d.kind.toString());
+    print((NativeLibrary::isAvailable("crestest") && Lib::tl_add_i32(2, 3) == 5).toString());
+    Native::callDepth(12000);
+    print(Probe::down(500).toString());
+    return 0;
+}

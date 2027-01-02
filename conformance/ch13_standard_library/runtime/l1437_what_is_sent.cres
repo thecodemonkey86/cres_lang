@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.75
+// Aussage: R-13.75/a, R-13.75/d
+// Erwartet: Ausgabe "true true true true true true true true\nfalse false false\n97 98 195 164 0 10 120 10 10 121 13 10"; Exit-Code 0
+// Höchstdauer: 60 s
+// Gesendet werden genau "ab", "ä", NUL, LF und "x" mit LF, ein einzelnes LF und "y" mit CR und LF; leere
+// Daten senden nichts und gelten als gesendet. Nach shutdownWrite liefern alle drei false.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Show {
+public:
+    static string bytes(Slice<byte> data) {
+        string text = "";
+        for (byte b : data) {
+            if (text.length > 0) {
+                text += " ";
+            }
+            text += b.toString();
+        }
+        return text;
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    byte[] none = [];
+    string sent = c.write("ab".bytes()).toString();
+    sent += " " + c.write(none).toString();
+    sent += " " + c.writeText("ä\0\n").toString();
+    sent += " " + c.writeText("").toString();
+    sent += " " + c.writeLine("x").toString();
+    sent += " " + c.writeLine("").toString();
+    sent += " " + c.writeLine("y\r").toString();
+    sent += " " + c.write(none).toString();
+    print(sent);
+    c.shutdownWrite();
+    string after = c.write("ab".bytes()).toString();
+    after += " " + c.writeText("ab").toString();
+    after += " " + c.writeLine("ab").toString();
+    print(after);
+    print(Show::bytes(s.readToEnd()));
+    return 0;
+}

@@ -6,7 +6,7 @@
 
 use cres_sema::project::{lexical_path, normalize, slash_path};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, BufRead, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// Fehler einer Methode mit zwei Pfaden: ob er am Ziel lag, und der Fehler selbst. Die
@@ -59,16 +59,101 @@ pub(crate) fn path_arguments(method: &str) -> usize {
     }
 }
 
+/// Datei eines `FileLines`. `back` hält, was `readAll` gelesen und nicht verbraucht hat; eine Pipe
+/// liefert es kein zweites Mal.
+pub(crate) struct LineFile {
+    back: io::Cursor<Vec<u8>>,
+    file: io::BufReader<File>,
+}
+
+impl LineFile {
+    pub(crate) fn new(file: File) -> LineFile {
+        LineFile { back: io::Cursor::default(), file: io::BufReader::new(file) }
+    }
+
+    pub(crate) fn unread(&mut self, bytes: Vec<u8>) {
+        self.back = io::Cursor::new(bytes);
+    }
+
+    /// Alles bis zum Ende; verbraucht auch, was `unread` zurückgelegt hat
+    pub(crate) fn read_rest(&mut self) -> io::Result<Vec<u8>> {
+        let mut rest = Vec::new();
+        self.back.read_to_end(&mut rest)?;
+        self.unread(Vec::new());
+        self.file.read_to_end(&mut rest)?;
+        Ok(rest)
+    }
+
+    /// Bis einschließlich LF oder bis zum Ende; leer am Ende
+    pub(crate) fn read_line(&mut self) -> io::Result<Vec<u8>> {
+        let mut line = Vec::new();
+        self.back.read_until(b'\n', &mut line)?;
+        if line.last() != Some(&b'\n') {
+            self.file.read_until(b'\n', &mut line)?;
+        }
+        Ok(line)
+    }
+}
+
+/// Der ganze Inhalt, von Anfang an (R-13.19). Mit eigener Stelle je Lesen: Mehrere Threads dürfen
+/// dieselbe Datei lesen.
+pub(crate) fn read_whole(file: &File) -> io::Result<Vec<u8>> {
+    let (mut out, mut buf) = (Vec::new(), vec![0u8; 65536]);
+    loop {
+        #[cfg(windows)]
+        let got = std::os::windows::fs::FileExt::seek_read(file, &mut buf, out.len() as u64);
+        #[cfg(not(windows))]
+        let got = std::os::unix::fs::FileExt::read_at(file, &mut buf, out.len() as u64);
+        match got {
+            Ok(0) => return Ok(out),
+            Ok(n) => out.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 /// `Path::absolute`: absoluter Pfad mit `/`, `.` und `..` rein textuell aufgelöst (V-13.8); ein
 /// leerer Pfad ist das Arbeitsverzeichnis.
 pub(crate) fn absolute(text: &str) -> String {
-    if text.contains('\0') {
-        // Das System nimmt den Text nicht an; er ist trotzdem ein Pfad.
-        let full = std::env::current_dir().unwrap_or_default().join(text);
-        return slash_path(&lexical_path(&full.to_string_lossy()));
+    let text = slash(text);
+    // Vom System kommt nur das Arbeitsverzeichnis: Den Text selbst kürzte Windows (Punkte und
+    // Leerzeichen am Ende) oder deutete ihn um (NUL).
+    let base = || std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
+    if cfg!(windows) {
+        let b = text.as_bytes();
+        let full = if b.starts_with(b"//") && matches!(b.get(2), Some(b'?' | b'.')) && b.get(3) == Some(&b'/') && !text.contains('\0') {
+            // "//?/C:/a" und "//./C:" liest nur das System
+            return slash_path(&normalize(Path::new(&text)));
+        } else if text.starts_with("//") {
+            text
+        } else if prefix_len(&text) == 2 {
+            if text[2..].starts_with('/') {
+                text
+            } else {
+                // "C:a": jedes Laufwerk hat sein Arbeitsverzeichnis
+                let home = std::path::absolute(format!("{}.", &text[..2])).unwrap_or_default();
+                format!("{}/{}", home.to_string_lossy(), &text[2..])
+            }
+        } else if text.starts_with('/') {
+            let home = slash_path(Path::new(&base()));
+            format!("{}{text}", &home[..prefix_len(&home)])
+        } else {
+            format!("{}/{text}", slash_path(Path::new(&base())))
+        };
+        return slash_path(&lexical_path(&full));
     }
-    let text = if text.is_empty() { ".".to_string() } else { slash(text) };
-    slash_path(&normalize(Path::new(&text)))
+    // Im Namen des Arbeitsverzeichnisses ist `\` ein Zeichen wie jedes andere.
+    let home = if text.starts_with('/') { String::new() } else { base() };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in home.split('/').chain(text.split('/')) {
+        match part {
+            "" | "." => {}
+            ".." => drop(parts.pop()),
+            _ => parts.push(part),
+        }
+    }
+    format!("/{}", parts.join("/"))
 }
 
 /// Länge des Laufwerks `C:` oder der Freigabe `//server/share` am Anfang, sonst 0
@@ -355,6 +440,9 @@ pub(crate) fn rename(from: &str, to: &str) -> Result<(), PairError> {
             return Err((true, if y { ErrorKind::IsADirectory } else { ErrorKind::AlreadyExists }.into()));
         }
     }
+    if source.is_some() && to.is_empty() {
+        return Err((true, ErrorKind::NotFound.into()));
+    }
     replace(Path::new(a), Path::new(b)).map_err(|e| {
         // Fehlt das Verzeichnis des Ziels, meldet das jedes System anders.
         let home = Path::new(b).parent().filter(|d| !d.as_os_str().is_empty());
@@ -375,6 +463,21 @@ pub(crate) fn replace(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// Mit mehr als `limit` Zeichen braucht ein voller Pfad unter Windows das Präfix für lange Pfade.
+#[cfg(windows)]
+fn long_path(full: &Path, limit: usize) -> PathBuf {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    let mut name: Vec<u16> = full.as_os_str().encode_wide().collect();
+    if name.len() > limit {
+        if !name.starts_with(&[92, 92]) {
+            name.splice(0..0, r"\\?\".encode_utf16());
+        } else if name.get(2) != Some(&63) {
+            name.splice(0..2, r"\\?\UNC\".encode_utf16());
+        }
+    }
+    PathBuf::from(std::ffi::OsString::from_wide(&name))
+}
+
 /// Umbenennen mit POSIX-Semantik: ersetzt auch ein Ziel, das jemand offen hält, der ihm das Löschen
 /// erlaubt hat.
 #[cfg(windows)]
@@ -393,15 +496,7 @@ fn posix_rename(from: &Path, to: &Path) -> bool {
     const REPLACE_IF_EXISTS: u32 = 1;
     const POSIX_SEMANTICS: u32 = 2;
     let Ok(full) = std::path::absolute(to) else { return false };
-    let mut name: Vec<u16> = full.as_os_str().encode_wide().collect();
-    // ab 260 Zeichen braucht Windows das Präfix für lange Pfade
-    if name.len() > 247 {
-        if !name.starts_with(&[92, 92]) {
-            name.splice(0..0, r"\\?\".encode_utf16());
-        } else if name.get(2) != Some(&63) {
-            name.splice(0..2, r"\\?\UNC\".encode_utf16());
-        }
-    }
+    let name: Vec<u16> = long_path(&full, 247).as_os_str().encode_wide().collect();
     let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
     let Ok(file) = OpenOptions::new().access_mode(DELETE).custom_flags(flags).open(from) else { return false };
     // FILE_RENAME_INFO: Schalter, Wurzel (Zeiger), Länge des Namens in Bytes, Name mit Nullzeichen;
@@ -490,9 +585,15 @@ pub(crate) fn content(file: &File) -> io::Result<Vec<u8>> {
 #[cfg(windows)]
 pub(crate) fn find_program(program: &str) -> Option<PathBuf> {
     let file_at = |path: &str| {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
         let full = std::path::absolute(path).ok()?;
-        // ohne einem Verweis zu folgen: Die Programme aus dem Store sind welche, die sich nicht öffnen lassen
-        fs::symlink_metadata(&full).ok().filter(|m| !m.is_dir()).map(|_| full)
+        // Ohne einem Verweis zu folgen: Die Programme aus dem Store sind welche, die sich nicht öffnen lassen.
+        // Ein Verweis auf ein Verzeichnis trägt dessen Attribut, ist aber für `is_dir` keins.
+        fs::symlink_metadata(&full)
+            .ok()
+            .filter(|m| m.file_attributes() & FILE_ATTRIBUTE_DIRECTORY == 0)
+            .map(|_| long_path(&full, 259))
     };
     let at = |path: &str, bare: bool| {
         let file = path.rsplit(is_sep).next().unwrap_or("");
@@ -516,7 +617,7 @@ pub(crate) fn find_program(program: &str) -> Option<PathBuf> {
 }
 
 /// Unter POSIX gilt ein Pfad ab dem Arbeitsverzeichnis des Aufrufers, auch mit `workDir`; einen Namen
-/// ohne Trenner sucht `execvp` in PATH.
+/// ohne Trenner sucht `launch` in PATH.
 #[cfg(not(windows))]
 pub(crate) fn find_program(program: &str) -> Option<PathBuf> {
     let base = if program.contains('/') { std::env::current_dir().unwrap_or_default() } else { PathBuf::new() };
@@ -527,3 +628,162 @@ pub(crate) fn find_program(program: &str) -> Option<PathBuf> {
 pub(crate) fn is_batch(program: &Path) -> bool {
     cfg!(windows) && program.extension().is_some_and(|e| e.eq_ignore_ascii_case("bat") || e.eq_ignore_ascii_case("cmd"))
 }
+
+/// Der Start von `exe` (aus `find_program`) mit diesen Argumenten. Die Kommandozeile einer Batchdatei
+/// schreibt die Laufzeit selbst: `Command` setzt schon vor Pfade ab 247 Zeichen das Präfix für lange
+/// Pfade, und `cmd.exe` versteht es nicht.
+#[cfg(windows)]
+pub(crate) fn launch(exe: &Path, args: &[String]) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    if !is_batch(exe) {
+        // `Command` nimmt zu `name` eine Datei `name.exe` daneben, obwohl `name` selbst gilt. Hinter einem Punkt am
+        // Ende, den Windows streicht, findet es keine. In einem langen Pfad streicht Windows ihn nicht: Dort
+        // scheitert der Start, statt das andere Programm zu nehmen.
+        let mut name = exe.as_os_str().to_os_string();
+        if !exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+            let mut beside = name.clone();
+            beside.push(".exe");
+            if fs::symlink_metadata(&beside).is_ok() {
+                name.push(".");
+            }
+        }
+        let mut command = std::process::Command::new(name);
+        command.args(args);
+        return command;
+    }
+    let mut line = std::ffi::OsString::from("/e:ON /v:OFF /d /c \"\"");
+    line.push(batch_text(&exe.to_string_lossy()));
+    line.push("\"");
+    for a in args {
+        line.push(" ");
+        line.push(batch_argument(a));
+    }
+    line.push("\"");
+    let mut command = std::process::Command::new(system_directory().join("cmd.exe"));
+    command.raw_arg(line);
+    command
+}
+
+#[cfg(windows)]
+fn system_directory() -> PathBuf {
+    use std::os::windows::ffi::OsStringExt;
+    extern "system" {
+        fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
+    }
+    let mut name = [0u16; 260];
+    // SAFETY: Der Puffer ist so groß wie angegeben; ein längerer Pfad kommt nicht hinein.
+    let n = unsafe { GetSystemDirectoryW(name.as_mut_ptr(), name.len() as u32) } as usize;
+    PathBuf::from(std::ffi::OsString::from_wide(&name[..n.min(name.len())]))
+}
+
+/// Text innerhalb der Kommandozeile von `cmd.exe`: Ein `%` ersetzt sonst Variablen, auch zwischen
+/// Anführungszeichen. `%cd:~,%` ist ein leerer Ausschnitt des Arbeitsverzeichnisses; davor bleibt das
+/// einzelne `%` stehen. Anführungszeichen und die Rückstriche unmittelbar davor sind verdoppelt.
+#[cfg(windows)]
+fn batch_text(a: &str) -> String {
+    let mut out = String::new();
+    let mut slashes = 0;
+    for c in a.chars() {
+        match c {
+            '"' => {
+                out.extend(std::iter::repeat_n('\\', slashes));
+                out.push('"');
+            }
+            '%' => out.push_str("%%cd:~,"),
+            _ => {}
+        }
+        slashes = if c == '\\' { slashes + 1 } else { 0 };
+        out.push(c);
+    }
+    out
+}
+
+/// Argument einer Batchdatei: `cmd.exe` zerlegt die Zeile nach eigenen Regeln und führte sonst aus, was
+/// hinter einem `&` steht.
+#[cfg(windows)]
+fn batch_argument(a: &str) -> String {
+    let plain = |c: char| if c.is_ascii() { c.is_ascii_alphanumeric() || r"#$*+-./:?@\_".contains(c) } else { !c.is_control() };
+    let text = batch_text(a);
+    if !a.is_empty() && !a.ends_with('\\') && a.chars().all(plain) {
+        return text;
+    }
+    let end = a.len() - a.trim_end_matches('\\').len();
+    format!("\"{text}{}\"", "\\".repeat(end))
+}
+
+/// Der Start von `exe` (aus `find_program`) mit diesen Argumenten; am Ende kommt `exec_itself` dazu.
+#[cfg(unix)]
+pub(crate) fn launch(exe: &Path, args: &[String]) -> std::process::Command {
+    let mut command = std::process::Command::new(exe);
+    command.args(args);
+    command
+}
+
+/// Ersetzt den neuen Prozess selbst durch das Programm, als letzter Schritt vor dem Start: Alles andere
+/// an `command` ist dann schon eingerichtet. Einen Namen ohne Trenner sucht die Laufzeit in PATH; ein
+/// leerer Eintrag ist das Arbeitsverzeichnis des Prozesses. `execvp` sucht ebenso, nimmt aber ohne PATH
+/// die Verzeichnisse des Systems und gibt eine Datei ohne `#!` an eine Shell weiter (R-13.43).
+#[cfg(unix)]
+pub(crate) fn exec_itself(command: &mut std::process::Command) {
+    use std::ffi::{c_char, CString};
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::process::CommandExt;
+    extern "C" {
+        fn execv(path: *const c_char, argv: *const *const c_char) -> i32;
+    }
+    struct Start {
+        tries: Vec<CString>,
+        /// hält den Text der Zeiger in `argv`
+        _args: Vec<CString>,
+        argv: Vec<*const c_char>,
+    }
+    // SAFETY: Die Zeiger führen in `_args`, das mit ihnen wandert und sich nicht ändert.
+    unsafe impl Send for Start {}
+    unsafe impl Sync for Start {}
+    impl Start {
+        fn run(&self) -> io::Error {
+            // Die Nummern gelten unter Linux und macOS; eine Meldung ohne Nummer käme beim Aufrufer nicht an
+            const ENOENT: i32 = 2;
+            const EACCES: i32 = 13;
+            const ENODEV: i32 = 19;
+            let mut found = ENOENT;
+            for path in &self.tries {
+                // SAFETY: Beide Felder enden mit NUL beziehungsweise einem leeren Zeiger.
+                unsafe { execv(path.as_ptr(), self.argv.as_ptr()) };
+                let e = io::Error::last_os_error();
+                match e.kind() {
+                    ErrorKind::PermissionDenied => found = EACCES,
+                    ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::StaleNetworkFileHandle | ErrorKind::TimedOut => {}
+                    _ if e.raw_os_error() == Some(ENODEV) => {}
+                    _ => return e,
+                }
+            }
+            io::Error::from_raw_os_error(found)
+        }
+    }
+    let program = command.get_program().as_bytes();
+    let text = |bytes: &[u8]| CString::new(bytes).unwrap_or_default();
+    let tries = if program.contains(&b'/') {
+        vec![text(program)]
+    } else {
+        let path = std::env::var_os("PATH");
+        let dirs = path.iter().flat_map(|p| p.as_bytes().split(|b| *b == b':'));
+        dirs.map(|dir| {
+            let mut full = dir.to_vec();
+            if !dir.is_empty() && !dir.ends_with(b"/") {
+                full.push(b'/');
+            }
+            full.extend_from_slice(program);
+            text(&full)
+        })
+        .collect()
+    };
+    let args: Vec<CString> = std::iter::once(program).chain(command.get_args().map(|a| a.as_bytes())).map(text).collect();
+    let argv = args.iter().map(|a| a.as_ptr()).chain([std::ptr::null()]).collect();
+    let start = Start { tries, _args: args, argv };
+    // SAFETY: Zwischen fork und exec ruft die Laufzeit nur execv und liest den Fehler.
+    unsafe { command.pre_exec(move || Err(start.run())) };
+}
+
+#[cfg(not(unix))]
+pub(crate) fn exec_itself(_command: &mut std::process::Command) {}

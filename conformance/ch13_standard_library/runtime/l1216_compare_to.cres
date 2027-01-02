@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.48, R-13.7
+// Aussage: R-13.48/l
+// Erwartet: Ausgabe "1 -1 0"; Exit-Code 0
+// compareTo liefert genau −1, 0 oder 1, nicht den Abstand.
+
+using cres.time.Duration;
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    Instant a = Instant::now();
+    Instant b = a.plus(Duration::ofSeconds(90));
+    Instant same = b.plus(Duration::ofSeconds(-90));
+    print($"{b.compareTo(a)} {a.compareTo(b)} {a.compareTo(same)}");
+    return 0;
+}

@@ -1,0 +1,113 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.69, R-13.68, R-16.6
+// Aussage: R-13.69/d
+// Erwartet: Ausgabe "main unwound"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Höchstdauer: 60 s
+// Der lesende Thread besitzt das Child selbst, und niemand beendet den Prozess vor dem Ende: readLine kehrt nicht zurück.
+// Der Thread hält ohne Abwicklung an (seine Notiz fehlt), und das Programm endet trotzdem mit Exit-Code 2.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Stop {
+public:
+    static void now() {
+        fail("abbruch");
+    }
+}
+
+class Note {
+    string text;
+public:
+    constructor(string text) {
+        this.text = text;
+    }
+
+    destructor() {
+        print(this.text);
+    }
+}
+
+i32 main(string[] args) {
+    Files::clean("r69_blocked_ready.txt");
+    Thread? reading = null;             // wird nach note freigegeben
+    Note note = new Note("main unwound");
+    reading = Thread::spawn(own () => {
+        Note inner = new Note("reader unwound");
+        Child c = Shell::start("set /p x=", "read x");
+        ProcessWriter hold = Ends::input(mut c);
+        ProcessReader r = Ends::output(mut c);
+        File::writeText("r69_blocked_ready.txt", "x");
+        discard hold.write(r.readLine() ?? "");             // wartet für immer
+    });
+    discard Files::appears("r69_blocked_ready.txt");
+    Thread::sleep(1000);
+    Files::clean("r69_blocked_ready.txt");
+    Stop::now();
+    return 0;
+}

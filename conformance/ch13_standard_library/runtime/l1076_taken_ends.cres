@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.129, R-13.130, R-13.74
+// Aussage: R-13.129/k, R-13.129/o, R-13.130/j
+// Erwartet: Ausgabe "0 0 0\nArgumentException\nflushed"; Exit-Code 0
+// Höchstdauer: 60 s
+// Nach takeReader und takeWriter: skip ohne Bytes und readFully ohne Platz rufen readInto nicht und liefern 0,
+// readBytes prüft max vor dem Aufruf, und flush tut nichts.
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    TcpReader? r = c.takeReader();
+    TcpWriter? w = c.takeWriter();
+    if (r == null || w == null) { fail("no end"); }
+
+    byte[] none = [];
+    i64 a = c.skip(0);
+    i64 b = c.skip(-1);
+    i64 n = c.readFully(mut none);
+    print($"{a} {b} {n}");
+    try {
+        print(c.readBytes(-1).length.toString());
+    } catch (ArgumentException e) {
+        print("ArgumentException");
+    }
+    c.flush();
+    print("flushed");
+    return 0;
+}

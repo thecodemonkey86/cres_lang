@@ -1,0 +1,78 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19, R-13.31, R-13.132, R-13.133
+// Aussage: R-13.19/ab
+// Erwartet: Ausgabe "TextReader, gelöscht: 30000\nFileReader, ersetzt: alt neu\nFileWriter, umbenannt: abcd\nFileWriter, gelöscht: geschrieben"; Exit-Code 0
+// Löschen, Umbenennen und Ersetzen gehen auf jedem System, auch solange das Programm die Datei offen hat.
+// Wer sie offen hat, liest und schreibt in der alten Datei weiter. Für ein File prüft das r19_file_keeps_its_file, den freien Namen r19_name_is_free_at_once.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.TextReader;
+using cres.text.Text;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // am Ende sind alle Dateien freigegeben
+    static void run(string dir) {
+        string next = $"{dir}/neu.txt";
+
+        // groß genug, dass der Reader nach der ersten Zeile noch aus der Datei liest
+        string p5 = $"{dir}/a5.txt";
+        File::writeText(p5, Text::repeat("eine Zeile Text\n", 30000));
+        TextReader lines = File::openTextReader(p5);
+        i64 count = 0;
+        string? line = lines.readLine();
+        File::delete(p5);
+        while (line != null) {
+            count++;
+            line = lines.readLine();
+        }
+        print($"TextReader, gelöscht: {count}");
+
+        string p6 = $"{dir}/a6.txt";
+        File::writeText(p6, "alt");
+        FileReader bytes = File::openReader(p6);
+        File::writeText(next, "neu");
+        File::moveFile(next, p6);
+        byte[] rest = bytes.readToEnd();
+        print($"FileReader, ersetzt: {string::fromUtf8(rest)} {File::readText(p6)}");
+
+        string p7 = $"{dir}/a7.txt";
+        string p7b = $"{dir}/a7b.txt";
+        byte[] ab = "ab".bytes();
+        byte[] cd = "cd".bytes();
+        FileWriter w7 = File::openWriter(p7);
+        w7.writeBytes(ab);
+        w7.flush();
+        File::moveFile(p7, p7b);
+        w7.writeBytes(cd);
+        w7.flush();
+        print($"FileWriter, umbenannt: {File::readText(p7b)}");
+
+        string p8 = $"{dir}/a8.txt";
+        FileWriter w8 = File::openWriter(p8);
+        w8.writeBytes(ab);
+        File::delete(p8);
+        w8.writeBytes(cd);
+        w8.flush();
+        print("FileWriter, gelöscht: geschrieben");
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_open_file_can_be_replaced";
+    Probe::fresh(dir);
+    Probe::run(dir);
+    Dir::removeAll(dir);
+    return 0;
+}

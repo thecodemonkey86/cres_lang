@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.47
+// Aussage: R-13.47/f
+// Erwartet (debug): Ausgabe "vorher"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "vorher\n-3600000000000"; Exit-Code 0
+// Überlauf: i64::MAX Stunden sind weit mehr als i64::MAX ns.
+// Der Debugmodus bricht ab, der Releasemodus rechnet modulo 2 hoch 64.
+
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    print("vorher");
+    Duration d = Duration::ofHours(i64::MAX);
+    print($"{d.nanos()}");
+    return 0;
+}

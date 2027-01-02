@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.132
+// Aussage: R-13.132/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein FileReader entsteht nur über die Methoden der Bibliothek, nie mit new.
+using cres.io.FileReader;
+
+i32 main(string[] args) {
+    FileReader s = new FileReader();     // FEHLER
+    return 0;
+}

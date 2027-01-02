@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19, R-13.20
+// Aussage: R-13.19/ag
+// Erwartet: Ausgabe "open wirft: 9 von 9\nVerzeichnis, open: kein Fehler\nVerzeichnis, commit: r19_save_file_impossible_target/d\nd bleibt: true 0"; Exit-Code 0
+// Kein Dateiname sind "", . und .. und ein Pfad mit einem Trenner am Ende; sonst fehlt das Verzeichnis, oder eine Datei liegt an seiner Stelle.
+// Ein Verzeichnis am Ziel fällt erst bei commit auf; es bleibt, auch wenn es leer ist.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    // wirft act eine IOException mit genau diesem Pfad?
+    static bool fails(string path, Func<void> act) {
+        try {
+            act();
+        } catch (IOException e) {
+            return e.path == path;
+        }
+        return false;
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_save_file_impossible_target";
+    Probe::fresh(dir);
+    string d = $"{dir}/d";
+    Dir::create(d);
+    File::writeText($"{dir}/a", "x");
+    string[] paths = [$"{dir}/fehlt/b", $"{dir}/a/b", $"{dir}/a/", $"{d}/", $"{d}/.", $"{d}/..", "", ".", ".."];
+    i64 count = 0;
+    for (string p : paths) {
+        if (Probe::fails(p, () => { SaveFile s = SaveFile::open(p); })) {
+            count++;
+        } else {
+            print($"kein Fehler: {p}");
+        }
+    }
+    print($"open wirft: {count} von {paths.length}");
+    SaveFile s = SaveFile::open(d);
+    print("Verzeichnis, open: kein Fehler");
+    Probe::io("Verzeichnis, commit", () => s.commit());
+    print($"d bleibt: {Dir::exists(d)} {Dir::list(d).length}");
+    Dir::removeAll(dir);
+    return 0;
+}

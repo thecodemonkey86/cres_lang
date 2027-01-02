@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.24
+// Aussage: R-13.24/b, R-13.24/c
+// Erwartet: Ausgabe "0: 2278252581923144164 nach 2\n1: 4558764185404343624 nach 2\n2: 2 nach 1\n18446744073709551615: 1 nach 1"; Exit-Code 0
+// Mit der Grenze i64::MAX ist die Schwelle 2. Die Startwerte sind so gewählt, dass die erste Zahl
+// 0, 1, 2 und ui64::MAX ist: 0 und 1 werden verworfen, 2 und ui64::MAX zählen schon.
+// Das Ergebnis ist die erste Zahl ab der Schwelle modulo der Grenze.
+
+using cres.random.Random;
+
+class Threshold {
+public:
+    static void show(ui64 seed) {
+        Random plain = new Random(seed);
+        ui64 first = plain.nextUi64();
+        Random r = new Random(seed);
+        i64 x = r.nextInt(i64::MAX);
+        // Die nächste Zahl von r sagt, wie viele Züge nextInt gebraucht hat.
+        ui64 next = r.nextUi64();
+        i64 used = 1;
+        while (used < 10 && plain.nextUi64() != next) {
+            used++;
+        }
+        print($"{first}: {x} nach {used}");
+    }
+}
+
+i32 main(string[] args) {
+    Threshold::show(14092058508772706262);
+    Threshold::show(17435323466708762155);
+    Threshold::show(5718630174940220482);
+    Threshold::show(1955209015103813879);
+    return 0;
+}

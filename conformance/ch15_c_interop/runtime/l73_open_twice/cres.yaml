@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.94, R-9.14
+# Aussage: R-13.94/e
+# Erwartet: Ausgabe "null"; Fehlerausgabe enthält "NativeError"; Exit-Code 2
+# Ein Parcel gibt seinen Inhalt einmal her, auch null. Es danach zu öffnen ist ein Programmfehler, den
+# kein catch fängt.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

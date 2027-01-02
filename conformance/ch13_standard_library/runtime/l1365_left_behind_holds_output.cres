@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.66
+// Aussage: R-13.66/h
+// Erwartet: Ausgabe "jetzt\n0\nspaet\nnull\nrest: [spaet]"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Prozess endet, aber einer, den er hinterlässt, hat seine Ausgabe noch offen und schreibt erst nach go. wait kehrt
+// vorher zurück; readLine und readAll liefern trotzdem noch seine Zeile und erst danach das Ende.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static own Child start() {
+        Files::clean("r66_left_behind_holds_output_go.txt");
+        File::writeText("r66_left_behind_holds_output.cmd",
+            "@echo off\r\nfor /l %%i in (1,1,3000000) do if exist r66_left_behind_holds_output_go.txt (echo spaet& exit)\r\n");
+        return Shell::start("start /b cmd /c .\\r66_left_behind_holds_output.cmd& echo jetzt",
+            "(i=0; while [ ! -f r66_left_behind_holds_output_go.txt ] && [ $i -lt 30000000 ]; do i=$((i+1)); done; echo spaet) & echo jetzt");
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Probe::start();
+    ProcessReader r = Ends::output(mut c);
+    print(r.readLine() ?? "null");
+    print(c.wait().toString());
+    File::writeText("r66_left_behind_holds_output_go.txt", "x");
+    print(r.readLine() ?? "null");
+    print(r.readLine() ?? "null");
+
+    Child d = Probe::start();
+    ProcessReader all = Ends::output(mut d);
+    assert((all.readLine() ?? "") == "jetzt", "erste Zeile fehlt");
+    discard d.wait();
+    File::writeText("r66_left_behind_holds_output_go.txt", "x");
+    print("rest: [" + all.readAll().trim() + "]");
+    Files::clean("r66_left_behind_holds_output_go.txt");
+    Files::clean("r66_left_behind_holds_output.cmd");
+    return 0;
+}

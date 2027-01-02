@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.46
+// Aussage: R-13.46/a, R-13.46/c, R-13.46/e, R-13.46/g
+// Erwartet: Ausgabe "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1\ncdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0\n286 00328ce57bbc14b33bd6695bc8eb32cdf2fb5f3a7d89ec14a42825e15d39df60 64\n55 9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318\n56 b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a\n63 7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34\n64 ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb\n65 635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0\n119 31eba51c313a5c08226adf18d4a359cfdfd8d2e816b13f4af952f7ea6584dcfb\n120 2f3d335432c70b580af0e8e1b3674a7c020d683aa5f73aaaedfdc55af904c21c\n128 6836cf13bac400e9105071cd6af47084dfacad4e5e302c94bfed24e013afb73e\nalle 5eee4c50e1b5ec4f1a47f34c25ca988850b49da7904f5ab1b3abc5cc0ae66ef9"; Exit-Code 0
+// Die Beispiele aus FIPS 180-4 (leer, "abc", 56 Zeichen, eine Million a), eine Prüfsumme mit Nullen am
+// Anfang und die Längen um die Grenzen der Blöcke. Die letzte Zeile ist die Prüfsumme über die
+// Prüfsummen aller Längen von 0 bis 130. Alle Werte sind unabhängig nachgerechnet.
+
+using cres.hash.Sha256;
+
+class Texts {
+public:
+    static string repeat(string part, i64 count) {
+        string text = "";
+        for (i64 i = 0; i < count; i++) {
+            text = text + part;
+        }
+        return text;
+    }
+}
+
+i32 main(string[] args) {
+    Sha256 none = new Sha256();
+    print(none.finishHex());
+    Sha256 abc = new Sha256();
+    abc.updateText("abc");
+    print(abc.finishHex());
+    print(Sha256::hexText("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"));
+
+    string thousand = Texts::repeat("a", 1000);
+    Sha256 million = new Sha256();
+    for (i64 i = 0; i < 1000; i++) {
+        million.updateText(thousand);
+    }
+    print(million.finishHex());
+
+    string zeros = Sha256::hexText("286");
+    print($"286 {zeros} {zeros.length}");
+
+    i64[] lengths = [55, 56, 63, 64, 65, 119, 120, 128];
+    for (i64 count : lengths) {
+        string digest = Sha256::hexText(Texts::repeat("a", count));
+        print($"{count} {digest}");
+    }
+
+    Sha256 all = new Sha256();
+    for (i64 count = 0; count <= 130; count++) {
+        all.updateText(Sha256::hexText(Texts::repeat("a", count)));
+    }
+    print($"alle {all.finishHex()}");
+    return 0;
+}

@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
+// Aussage: R-13.22/l, R-13.22/m
+// Erwartet: Ausgabe "genau zwei: false false [a|b] false\nzu viele: true\nzu viele nach --: true\nSchalter zweimal: false false [a|b] true"; Exit-Code 0
+// Ein Wert mehr, als addPositional Argumente nennt, ist ein Fehler, auch hinter --. Ein Schalter darf sich wiederholen.
+
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
+
+class Probe {
+public:
+    // error ist gesetzt, helpRequested, die Werte und der Schalter -v
+    static void run(string label, string[] words) {
+        CommandLineParser p = new CommandLineParser("k", "b");
+        p.addPositional("x");
+        p.addPositional("y");
+        p.addFlag("-v", "ein Schalter");
+        CommandLineResult r = p.parse(words);
+        print($"{label}: {r.error != null} {r.helpRequested} [{string::join("|", r.positional)}] {r.isSet("-v")}");
+    }
+
+    static void failed(string label, string[] words) {
+        CommandLineParser p = new CommandLineParser("k", "b");
+        p.addPositional("x");
+        p.addPositional("y");
+        CommandLineResult r = p.parse(words);
+        print($"{label}: {r.error != null}");
+    }
+}
+
+i32 main(string[] args) {
+    Probe::run("genau zwei", ["a", "b"]);
+    Probe::failed("zu viele", ["a", "b", "c"]);
+    Probe::failed("zu viele nach --", ["a", "b", "--", "c"]);
+    Probe::run("Schalter zweimal", ["-v", "a", "-v", "b"]);
+    return 0;
+}

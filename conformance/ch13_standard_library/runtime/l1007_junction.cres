@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/aj
+// Erwartet: Ausgabe "d: Directory\nl: Symlink\nohne Ziel: Symlink"; Exit-Code 0
+// Höchstdauer: 60 s
+// l ist unter Windows ein Verzeichnisverweis, unter Linux und macOS ein symbolischer Link; die Art ist dieselbe, auch nachdem das Ziel fort ist.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.FileType;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // ein Link dir/name auf das Verzeichnis dir/target, unter Windows ein Verzeichnisverweis
+    static void dirLink(string dir, string name, string target) {
+        if (Env::os() == Os::Windows) {
+            string link = $"{dir}\\{name}";
+            string goal = $"{dir}\\" + target.replace("/", "\\");
+            ProcessResult r = Process::run("cmd.exe", ["/c", "mklink", "/J", link, goal], "", null);
+            assert(r.exitCode == 0, r.errorOutput);
+        } else {
+            i32 code = Process::call("sh", ["-c", $"ln -s {target} {dir}/{name}"], null);
+            assert(code == 0, name);
+        }
+    }
+
+    static string kind(string dir, string name) {
+        for (DirEntry e : Dir::entries(dir)) {
+            if (e.name == name) {
+                return e.kind == FileType::File ? "File" : e.kind == FileType::Directory ? "Directory" : e.kind == FileType::Symlink ? "Symlink" : "Other";
+            }
+        }
+        return "fehlt";
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_junction";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/d");
+    Probe::dirLink(dir, "l", "d");
+    print($"d: {Probe::kind(dir, "d")}");
+    print($"l: {Probe::kind(dir, "l")}");
+    Dir::remove($"{dir}/d");
+    print($"ohne Ziel: {Probe::kind(dir, "l")}");
+    Dir::removeAll(dir);
+    return 0;
+}

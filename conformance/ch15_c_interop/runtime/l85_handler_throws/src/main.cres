@@ -1,0 +1,70 @@
+using cres.io.Path;
+using cres.native.Dyn;
+using cres.native.Native;
+using cres.native.NativeLibrary;
+
+extern("crestest") class Lib {
+public:
+    static i32 tl_number();
+}
+
+class State {
+public:
+    i64 calls = 0;
+}
+
+class C {
+public:
+    // die Adresse eines Symbols der Testbibliothek
+    static i64 address(string name) {
+        string path = NativeLibrary::file("crestest") ?? "";
+        i64 library = Native::libOpen("crestest", Path::fileName(path), [Path::parent(path)]);
+        i64 found = library == 0 ? 0 : Native::libSymbol(library, name);
+        if (found == 0) {
+            print("nicht gefunden: " + name);
+        }
+        return found;
+    }
+
+    static own Dyn callback(i64 number, f64 owned) {
+        Dyn d = new Dyn();
+        d.kind = Dyn::CALLBACK;
+        d.i = number;
+        d.f = owned;
+        d.s = "i64;i64";
+        return d;
+    }
+
+    static own Dyn number(i64 n) {
+        Dyn d = new Dyn();
+        d.kind = Dyn::INT;
+        d.i = n;
+        d.s = "i64";
+        return d;
+    }
+}
+
+i32 main(string[] args) {
+    print("davor");
+    i64 sum = C::address("tl_cb_sum");
+    if (sum == 0) {
+        return 0;
+    }
+    State state = new State();
+    Dyn[] values = [];
+    values.push(C::callback(1, 0.0));
+    values.push(C::number(3));
+    try {
+        Dyn r = Native::callCb(sum, "i64", values, mut state, (mut State s, i64 number, Dyn[] given) => {
+            s.calls = s.calls + 1;
+            if (s.calls == 2) {
+                throw new Exception("im Rückruf");
+            }
+            return C::number(1);
+        });
+        print("kein Fehler");
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    return 0;
+}

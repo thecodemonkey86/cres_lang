@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.81
+// Aussage: R-13.81/r, R-13.81/s
+// Erwartet: Ausgabe "gut: angenommen\nZertifikat leer: ArgumentException\nZertifikat ohne Block: ArgumentException\nSchlüssel statt Zertifikat: ArgumentException\nSchlüssel leer: ArgumentException\nSchlüssel ohne Block: ArgumentException\nZertifikat statt Schlüssel: ArgumentException\nRSA PRIVATE KEY: ArgumentException\nEC PRIVATE KEY: ArgumentException\nENCRYPTED PRIVATE KEY: ArgumentException"; Exit-Code 0
+// server verlangt je einen Block CERTIFICATE und PRIVATE KEY; die drei anderen Arten von
+// Schlüsselblöcken heißen anders und zählen nicht.
+using cres.tls.TlsConfig;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+    static const string LEAF_SEC1 = "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIOQKYKRGTIVya+ALZ1Uixgm7tnh+Q3ZXciCrr2jKX2FDoAoGCCqGSM49\nAwEHoUQDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpL\nIZbgw1UkSdiOuRPh6KkS7iUL+mFEytkTow==\n-----END EC PRIVATE KEY-----\n";
+    static const string LEAF_ENCRYPTED = "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIH0MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBAFiU1znMQ6pqUFvpSq\nlrvuAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQbN/PvuIo0kM07+kT\nOzBMkQSBkJDYvJm+xLZWdLoyXLCrX58SF5K4xp/LNnoxe0uh5Hefl4E8J+ZfS9E6\nVxhYxtKQJTnGglXA6ddQHC2Oov0llVXbf3oRM23jWoaspNoobXlWiPJULxD5SbAd\n/BrCkVC0v2AvEDXfGc2xIwPyEoOpzECibwz9EaWDC37pbi/GsyMXonNszL+6vbPW\nvfPVqvKHfA==\n-----END ENCRYPTED PRIVATE KEY-----\n";
+    // wie LEAF, mit RSA
+    static const string RSA = "-----BEGIN CERTIFICATE-----\nMIICnTCCAkSgAwIBAgICEAwwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAf\nMR0wGwYDVQQDDBRDcmVzIHRlc3Qgc2VydmVyIFJTQTCCASIwDQYJKoZIhvcNAQEB\nBQADggEPADCCAQoCggEBAL/IkBscp23oBAL54Gfhzx5sP8sgRN/IvJHMRvvA2GNO\n2Q5m4iTeLrAWcvhE+YB69EZmMUZ21sP/Q3Nqdp2NfNtDrnzHGBXKwVkVMtw+5zFH\nRjC9o3JkIvCutyWSnBhcy3kW9j7oAGKpcCJoYeK1MrgmR47IBrMuYaiMbqnFNIFO\nlD7yofK8ZnMri4MEm4iTPw9TUfLkK7e1dl6vvIHNAxoJ2dEJlkjX96PE4qqbOobS\nUwNgkJZuwlEpIbNmRAdC0eq8NrtMqLpFZq6PxGqCjmLBhQ85+FXARH57jTd/kQy7\nTugpvVksktlF9y4WgfMKquUefYV7bVpJ9wY8SpfmhcECAwEAAaOBpDCBoTAMBgNV\nHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAd\nBgNVHQ4EFgQUSD6tIOlbP2qh2ha7NXl9HWjQsf4wHwYDVR0jBBgwFoAU6XZRxJyz\n2xFd95aV31xmlRRa9gkwLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAA\nAAAAAAAAAAAAAAABMAoGCCqGSM49BAMCA0cAMEQCIFWebehAMf35RGvfc3w8/5gk\n8GrgInBuX3O0ypfE+DtTAiAt5Zl/lAK9r8ut01BWA9VcTnsmGnctaO+r44Lvka4t\nFQ==\n-----END CERTIFICATE-----\n";
+    static const string RSA_PKCS1 = "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAv8iQGxynbegEAvngZ+HPHmw/yyBE38i8kcxG+8DYY07ZDmbi\nJN4usBZy+ET5gHr0RmYxRnbWw/9Dc2p2nY1820OufMcYFcrBWRUy3D7nMUdGML2j\ncmQi8K63JZKcGFzLeRb2PugAYqlwImhh4rUyuCZHjsgGsy5hqIxuqcU0gU6UPvKh\n8rxmcyuLgwSbiJM/D1NR8uQrt7V2Xq+8gc0DGgnZ0QmWSNf3o8Tiqps6htJTA2CQ\nlm7CUSkhs2ZEB0LR6rw2u0youkVmro/EaoKOYsGFDzn4VcBEfnuNN3+RDLtO6Cm9\nWSyS2UX3LhaB8wqq5R59hXttWkn3BjxKl+aFwQIDAQABAoIBAC/GIOu4DBcrTFCH\neXi3PfaIpa2OeMm8QgkZt3cAN4cpfZWCWIQxmrS/qt0gpXx1ZINi8pRohyBk5qMK\nGsktlTQznHQ1zlCjZN2xk61cuA/E/v2mR+B3hGKrSzE/X8YL253q8+WAupPZPHc9\nxGCKnbtUwc+WEWEyRR6M+QYue2FYSInuVDT9iGQPXmX9iO4ku3kZVPewbwbyZvPt\nkKRTv9Hj015dkpiQZ+aHp4ApQpGBZP/ccNSEgag5x+sG5CKwHazBBvUMiX8G5Kam\nnn4vm0y1q5z97IS7KisOZ/v73lZwOiv7n33U4Lnks/PQg+D6lwi5dNXw0N9OR5YC\nEU8mSdcCgYEA71U2hJK9zLgDEv/cwITkUEOxLxwBVmBTlgmXjlbuQzIcf2XSefWA\ne4yr0FqUSifwU+Z1kGEl0enGstTqTiTSAx0UOmNo2ZQPnis146FZWDSAaUB4A4+R\nt14wPxW8la4Br3pD8kIg34XmUENundnfVFIMgJvHz0OklBxlUQEFwM8CgYEAzSOl\nlDlaUgtCppvass43aRQVI7GVIXNty6DZWnXJqgtjLxbYOb+wg5w6isjiXgYM8lo7\nSNPUg0i2pUT6aNEuBk7pUzj/mF3hHGfbqtii9YXjVMwzeH31zahladWF4jyGGeT/\nequ4HrJu02c/6EcDXfyWecY+meBPHHxQPyucVG8CgYAeK/nxgKZY1qHclVD5HEfE\nLqR5seghQYeIFLF8ik0DP6AEF4wPP/nwmW1XmPO03ZAYo6cSiozAB9660MixDUdE\niTfxnHKta1MEt6HVjpO64POHUU9P85uFKGSgr1bU79jajGlgcyG9zB2a5MVfNQZI\nlQdqdzkbUgW/fkzvh1d4VQKBgQCa3cJu+C1bquySYy7jthLW3TZoT/RJ4J6PD8uH\nI00vdpFWR2TNlA1qDlOT2rwqR18Wx0/iVykkQ4y/kCeLYf/g+0nibjFnkdgUXcPU\nYuADgyRwLAjfehhLPknxcCU2+oIyolLNBT5mzkYkitoQPSwplDr1i9hOyqxu0Nq0\nFfRbOQKBgQDLIELn8FnoTFAH9O7B+1FIlAd3YmoixnTpP4tP00ejGK8rq0p/JRfp\n342MqeZe2seM0qLurpOv2Tp7Qwq2drXiTiQ002YzNxI+9PWdpl27QpIa5nRLFgdn\ns0fGGY8fI810zMzgcW2fGYFH2LO9jgfZzgFvn6TTHGk6PNnw+s3kNA==\n-----END RSA PRIVATE KEY-----\n";
+}
+
+class Probe {
+public:
+    static string server(string cert, string key) {
+        try {
+            TlsConfig config = TlsConfig::server(cert, key);
+            return config.isServer() ? "angenommen" : "Client?";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print("gut: " + Probe::server(Pem::LEAF, Pem::LEAF_KEY));
+    print("Zertifikat leer: " + Probe::server("", Pem::LEAF_KEY));
+    print("Zertifikat ohne Block: " + Probe::server("nur Text\n", Pem::LEAF_KEY));
+    print("Schlüssel statt Zertifikat: " + Probe::server(Pem::LEAF_KEY, Pem::LEAF_KEY));
+    print("Schlüssel leer: " + Probe::server(Pem::LEAF, ""));
+    print("Schlüssel ohne Block: " + Probe::server(Pem::LEAF, "nur Text\n"));
+    print("Zertifikat statt Schlüssel: " + Probe::server(Pem::LEAF, Pem::LEAF));
+    print("RSA PRIVATE KEY: " + Probe::server(Pem::RSA, Pem::RSA_PKCS1));
+    print("EC PRIVATE KEY: " + Probe::server(Pem::LEAF, Pem::LEAF_SEC1));
+    print("ENCRYPTED PRIVATE KEY: " + Probe::server(Pem::LEAF, Pem::LEAF_ENCRYPTED));
+    return 0;
+}

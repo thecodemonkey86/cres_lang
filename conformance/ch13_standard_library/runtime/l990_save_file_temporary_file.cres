@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/n
+// Erwartet: Ausgabe "nach open: 1 false\nnach writeText: 1 false\nnach commit: ziel.txt\nnach dem zweiten open: 2 true\nnach cancel: ziel.txt\nvor der Freigabe: 2 true\nnach der Freigabe: ziel.txt\ncommit scheitert: IOException\nnach dem Fehler: drei,ziel.txt"; Exit-Code 0
+// Gezählt werden die Einträge des Zielverzeichnisses und ob das Ziel darunter ist; der Name der temporären Datei ist nicht festgelegt.
+// Das Ende des Vorgangs entfernt sie, auch ein commit, das an einem Verzeichnis am Ziel scheitert.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static string names(string path) {
+        return string::join(",", Dir::list(path));
+    }
+
+    static void count(string label, string dir) {
+        string[] found = Dir::list(dir);
+        print($"{label}: {found.length} {found.contains("ziel.txt")}");
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_save_file_temporary_file";
+    Probe::fresh(dir);
+    string path = $"{dir}/ziel.txt";
+    SaveFile a = SaveFile::open(path);
+    Probe::count("nach open", dir);
+    a.writeText("eins");
+    Probe::count("nach writeText", dir);
+    a.commit();
+    print($"nach commit: {Probe::names(dir)}");
+    SaveFile b = SaveFile::open(path);
+    Probe::count("nach dem zweiten open", dir);
+    b.cancel();
+    print($"nach cancel: {Probe::names(dir)}");
+    {
+        SaveFile c = SaveFile::open(path);
+        c.writeText("x");
+        Probe::count("vor der Freigabe", dir);
+    }
+    print($"nach der Freigabe: {Probe::names(dir)}");
+    string three = $"{dir}/drei";
+    SaveFile d = SaveFile::open(three);
+    Dir::create(three);
+    File::writeText($"{three}/innen.txt", "x");
+    try {
+        d.commit();
+        print("commit scheitert: kein Fehler");
+    } catch (IOException e) {
+        print("commit scheitert: IOException");
+    }
+    print($"nach dem Fehler: {Probe::names(dir)}");
+    Dir::removeAll(dir);
+    return 0;
+}

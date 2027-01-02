@@ -1,0 +1,95 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.145, R-13.129
+// Erwartet: Ausgabe "readByte pause\n97\nreadBytes pause\n6162\ncopyTo pause\n6162\n2 61626364\nreadFully pause\n6162\n4 63646566\nreadToEnd pause\n6364\nskip pause\n2"; Exit-Code 0
+// Die Hilfen des Mixins über einem Strom, der nach einer Ausnahme weiter liefert: readByte und readBytes
+// haben nichts gelesen, copyTo hat geschrieben, was es gelesen hat, readFully hat es in buf gelegt; was
+// readToEnd und skip gelesen haben, ist verbraucht.
+
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.BytesWriter;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    Pieces one = new Pieces(["!", "61"]);
+    try {
+        print((one.readByte() == null).toString());
+    } catch (Exception e) {
+        print("readByte " + e.message);
+    }
+    byte? b = one.readByte();
+    print(b == null ? "null" : b.toString());
+
+    Pieces some = new Pieces(["!", "6162"]);
+    try {
+        print(Hex::encode(some.readBytes(10)));
+    } catch (Exception e) {
+        print("readBytes " + e.message);
+    }
+    print(Hex::encode(some.readBytes(10)));
+
+    Pieces source = new Pieces(["6162", "!", "6364"]);
+    BytesWriter out = new BytesWriter();
+    try {
+        print(source.copyTo(mut out).toString());
+    } catch (Exception e) {
+        print("copyTo " + e.message);
+    }
+    print(Hex::encode(out.toBytes()));
+    i64 n = source.copyTo(mut out);
+    print($"{n} {Hex::encode(out.toBytes())}");
+
+    Pieces full = new Pieces(["6162", "!", "63646566"]);
+    byte[] buf = Hex::decode("00000000");
+    try {
+        print(full.readFully(mut buf).toString());
+    } catch (Exception e) {
+        print("readFully " + e.message);
+    }
+    print(Hex::encode(buf[0..2]));
+    n = full.readFully(mut buf);
+    print($"{n} {Hex::encode(buf)}");
+
+    Pieces whole = new Pieces(["6162", "!", "6364"]);
+    try {
+        print(Hex::encode(whole.readToEnd()));
+    } catch (Exception e) {
+        print("readToEnd " + e.message);
+    }
+    print(Hex::encode(whole.readToEnd()));
+
+    Pieces skipped = new Pieces(["6162", "!", "6364"]);
+    try {
+        print(skipped.skip(5).toString());
+    } catch (Exception e) {
+        print("skip " + e.message);
+    }
+    print(skipped.skip(5).toString());
+    return 0;
+}

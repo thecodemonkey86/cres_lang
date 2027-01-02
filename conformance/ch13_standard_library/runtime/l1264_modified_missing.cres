@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.52, R-13.20
+// Aussage: R-13.52/e
+// Erwartet: Ausgabe "fehlt: IOException\nfehlt darüber: IOException\nleer: IOException\nNUL: IOException\nTrenner am Ende: IOException\ntrue true"; Exit-Code 0
+// Unter diesen Pfaden liegt nichts (R-13.20): ein fehlender Name, ein Name in einem fehlenden
+// Verzeichnis, der leere Pfad, ein Pfad mit NUL-Zeichen und eine Datei mit einem Trenner dahinter.
+// Für den leeren Pfad und den mit NUL sagt R-13.20 auch, dass die Ausnahme diesen Pfad nennt.
+
+using cres.io.File;
+using cres.time.SystemTime;
+
+class Missing {
+public:
+    static void show(string name, string path) {
+        try {
+            SystemTime t = File::modified(path);
+            print($"{name}: {t}");
+        } catch (IOException e) {
+            print($"{name}: IOException");
+        }
+    }
+
+    static bool names(string path) {
+        try {
+            SystemTime t = File::modified(path);
+            print($"{t}");
+            return false;
+        } catch (IOException e) {
+            return e.path == path;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string file = "r52_modified_missing.txt";
+    if (File::exists(file)) {
+        File::delete(file);
+    }
+    Missing::show("fehlt", file);
+    Missing::show("fehlt darüber", "r52_modified_missing_dir/a.txt");
+    Missing::show("leer", "");
+    Missing::show("NUL", "r52_modified\0missing");
+    File::writeText(file, "");
+    Missing::show("Trenner am Ende", file + "/");
+    File::delete(file);
+    bool empty = Missing::names("");
+    bool zero = Missing::names("r52_modified\0missing");
+    print($"{empty} {zero}");
+    return 0;
+}

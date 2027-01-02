@@ -156,11 +156,13 @@ A missing permission is an error at this requirement, naming the library that co
 - it calls Cres code only through callbacks according to R-15.24 to R-15.28 and starts no threads that touch Cres values after the call;
 - it calls a borrowed callback only until the end of the call, an owned one only until its `release`, and `release` exactly once (R-15.25, R-15.26).
 
-If C code violates one of these conditions, the specification does not define the behavior of the program. Checking these conditions is not the compiler's task; that is why every place where they must hold has to be explicitly permitted according to R-15.13 and R-15.14.
+For a program that uses `cres.native` (R-15.18), R-12.6 likewise holds only as long as no two threads ever use the content of a `Parcel` at the same time (R-13.94) and every call of `Native` names an address, a signature and arguments that fit the called function or method (R-13.95).
+
+If a program or its C code violates one of these conditions, the specification does not define the behavior of the program. Checking these conditions is not the compiler's task; that is why every place where they must hold has to be explicitly permitted according to R-15.13 and R-15.14.
 
 Calls of C are not locked against each other: if a program calls functions of a library from several threads at the same time (R-16.23), the library must allow that. If it does not, the program ensures that only one thread at a time calls it, for example with a `Mutex` that owns the handle (R-16.38) (added on 24.12.2026).
 
-**R-15.18 (cres.native).** The package `cres.native` of the standard library (R-13.94, R-13.95) bypasses the checks of the language: it carries values across thread boundaries unchecked and calls C functions and built-in methods by name. It therefore belongs to the C side of this boundary: only a project with `native: true` may use a type of `cres.native`; in any other project the `using` or the qualified name is an error. R-15.14 applies to libraries that use it as to any library with `native: true`.
+**R-15.18 (cres.native).** The package `cres.native` of the standard library (R-13.94, R-13.95, R-13.97) bypasses the checks of the language: it carries values across thread boundaries unchecked and calls C functions and built-in methods by name. It therefore belongs to the C side of this boundary: only a project with `native: true` may use a type of `cres.native`; in any other project the `using` or the qualified name is an error. R-15.14 applies to libraries that use it as to any library with `native: true`.
 
 ## 5. Building and running
 

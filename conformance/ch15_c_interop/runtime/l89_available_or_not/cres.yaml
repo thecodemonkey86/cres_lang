@@ -1,0 +1,37 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.97, R-15.22
+# Aussage: R-13.97/b, R-13.97/c, R-13.97/d, R-13.97/e, R-13.97/i
+# Erwartet: Ausgabe "true\nfalse\nnull\n5 true\nganz true null Datei\nhalb false Meldung null\nfehlt false Meldung null\ntrue true\ntrue"; Exit-Code 0
+# Jede der drei Methoden darf die erste Frage nach einer Bibliothek sein, ebenso ein Aufruf. Verfügbar
+# ist sie, wenn sie geladen ist und kein Symbol fehlt; sonst nennt problem die Bibliothek und ein
+# fehlendes Symbol, und file ist null.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: ganz
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]
+  - name: halb
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]
+  - name: fehlt
+    optional: true
+    filesWindows: [tl_no_such_file.dll]
+    filesLinux: [libtl_no_such_file.so]
+    filesMacos: [libtl_no_such_file.dylib]
+  - name: gerufen
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]

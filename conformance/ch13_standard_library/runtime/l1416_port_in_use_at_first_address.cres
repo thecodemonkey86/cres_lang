@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.73, R-13.78
+// Aussage: R-13.73/h
+// Erwartet: Ausgabe "true\nalle belegt"; Exit-Code 0
+// Höchstdauer: 60 s
+// localhost hat je nach Rechner eine oder mehrere Adressen. Jedes weitere bind mit demselben Port nimmt die
+// nächste; ist keine übrig, wirft es mit dem Ziel localhost:port. Hält ein anderes Programm den Port gerade an
+// einer der Adressen, versucht es der Test mit einem neuen.
+using cres.net.Dns;
+using cres.net.IpAddress;
+using cres.net.NetException;
+using cres.net.SocketAddress;
+using cres.net.TcpListener;
+
+class Ports {
+public:
+    // die Adressen von localhost, an die sich ein Socket binden lässt, in ihrer Reihenfolge
+    static string[] usable() {
+        string[] found = [];
+        for (IpAddress a : Dns::resolve("localhost")) {
+            try {
+                TcpListener u = TcpListener::bind(a.toString(), 0);
+                found.push(u.localAddress().address().toString());
+            } catch (NetException e) {
+                // etwa ::1 auf einem Rechner ohne IPv6
+            }
+        }
+        return found;
+    }
+
+    // belegt einen Port an einer Adresse nach der anderen, bis bind wirft
+    static string fill(string[] usable) {
+        TcpListener[] held = [];
+        held.push(TcpListener::bind("localhost", 0));
+        i32 port = held[0].localAddress().port();
+        string path = "";
+        while (path == "" && held.length <= usable.length) {
+            try {
+                held.push(TcpListener::bind("localhost", port));
+            } catch (NetException e) {
+                path = e.path;
+            }
+        }
+        if (held.length < usable.length) {
+            return "noch einmal";                // ein anderes Programm benutzt den Port
+        }
+        if (held.length > usable.length) {
+            return "zu oft gebunden";
+        }
+        for (i64 i = 0; i < held.length; i++) {
+            SocketAddress a = held[i].localAddress();
+            if (a.address().toString() != usable[i] || a.port() != port) {
+                return "falsche Adresse: " + a.toString();
+            }
+        }
+        return path == "localhost:" + port.toString() ? "alle belegt" : "falscher Pfad: " + path;
+    }
+}
+
+i32 main(string[] args) {
+    string[] usable = Ports::usable();
+    print((usable.length > 0).toString());
+    string result = "noch einmal";
+    for (i32 i = 0; i < 20 && result == "noch einmal"; i++) {
+        result = Ports::fill(usable);
+    }
+    print(result);
+    return 0;
+}

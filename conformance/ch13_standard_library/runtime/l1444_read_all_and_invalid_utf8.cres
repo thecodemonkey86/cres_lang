@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.76
+// Aussage: R-13.76/f, R-13.76/g
+// Erwartet: Ausgabe "7\ntrue\n<>\nA true B\nC true"; Exit-Code 0
+// Höchstdauer: 60 s
+// readAll liefert "a", CR, LF, "ä", LF, LF, "b": 7 Zeichen, unverändert; danach "". Die Bytes 255 und 128 sind
+// kein UTF-8: Statt einer Ausnahme steht dort mindestens ein U+FFFD.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Data {
+public:
+    static byte[] of(i32[] values) {
+        byte[] data = [];
+        for (i32 v : values) {
+            data.push(cast<byte>(cast<ui8>(v)));
+        }
+        return data;
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    string text = "a\r\nä\n\nb";
+    discard c.writeText(text);
+    c.shutdownWrite();
+    string got = s.readAll();
+    print(got.length.toString());
+    print((got == text).toString());
+    print("<" + s.readAll() + ">");
+
+    (TcpStream d, TcpStream t) = Pair::open();
+    discard d.write(Data::of([65, 255, 66, 10, 67, 128]));
+    d.shutdownWrite();
+    string line = t.readLine() ?? "?";
+    string first = line[0].toString();
+    string last = line[line.length - 1].toString();
+    print(first + " " + line.contains("\u{FFFD}").toString() + " " + last);
+    string rest = t.readAll();
+    print(rest[0].toString() + " " + rest.contains("\u{FFFD}").toString());
+    return 0;
+}

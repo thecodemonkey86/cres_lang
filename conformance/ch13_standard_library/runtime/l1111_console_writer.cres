@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.136, R-13.21
+// Aussage: R-13.136/b, R-13.136/c, R-13.136/e, R-13.136/f, R-13.136/h, R-13.21/b
+// Erwartet: Ausgabe "1\n2\n3\n4\n5\n6\r\n7\n8\n9"; Exit-Code 0
+// print, Console::write und zwei ConsoleWriter wechseln sich ab; die Ausgabe steht in der Reihenfolge der Aufrufe.
+// Das CR bleibt, LF wird nicht übersetzt, die Freigabe von other schließt nichts, und 9 kommt ohne flush an.
+using cres.io.Console;
+using cres.io.ConsoleWriter;
+
+i32 main(string[] args) {
+    print("1");
+    ConsoleWriter w = Console::output();
+    w.writeBytes("2\n".bytes());
+    Console::write("3");
+    w.writeByte("\n".byteAt(0));
+    {
+        ConsoleWriter other = Console::output();
+        other.writeBytes("4\n".bytes());
+    }
+    print("5");
+    w.writeBytes("6\r\n7\n".bytes());
+    w.flush();
+    print("8");
+    w.writeBytes("9\n".bytes());                // ohne flush
+    return 0;
+}

@@ -1,0 +1,74 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-16.6
+// Aussage: R-13.43/ac
+// Erwartet: Ausgabe "process ended"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Höchstdauer: 60 s
+// Der Hauptthread wartet in call, ein anderer Thread scheitert: call ist eine Abbruchstelle, der Hauptthread wird
+// abgewickelt und der Prozess beendet. Liefe er noch, schriebe er done, sobald der Destruktor go angelegt hat.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Process;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Stop {
+public:
+    static void now() {
+        fail("abbruch");
+    }
+}
+
+class Watch {
+public:
+    destructor() {
+        File::writeText("r43_cancel_call_go.txt", "x");
+        Thread::sleep(1000);
+        print(File::exists("r43_cancel_call_done.txt") ? "process still running" : "process ended");
+        Files::clean("r43_cancel_call_go.txt");
+        Files::clean("r43_cancel_call_done.txt");
+    }
+}
+
+i32 main(string[] args) {
+    Files::clean("r43_cancel_call_go.txt");
+    Files::clean("r43_cancel_call_done.txt");
+    Watch watch = new Watch();
+    Thread other = Thread::spawn(own () => {
+        Thread::sleep(500);
+        Stop::now();
+    });
+    i32 code = Process::call(Shell::program(), Shell::args(
+        "for /l %i in (1,1,10000000) do @if exist r43_cancel_call_go.txt (echo x>r43_cancel_call_done.txt& exit)",
+        "i=0; while [ ! -f r43_cancel_call_go.txt ] && [ $i -lt 100000000 ]; do i=$((i+1)); done; if [ -f r43_cancel_call_go.txt ]; then echo x > r43_cancel_call_done.txt; exit 0; fi"), null);
+    print("nicht erreicht " + code.toString());
+    return 0;
+}

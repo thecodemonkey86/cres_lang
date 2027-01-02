@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.136
+// Aussage: R-13.136/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein ConsoleReader entsteht nur über die Methoden der Bibliothek, nie mit new.
+using cres.io.ConsoleReader;
+
+i32 main(string[] args) {
+    ConsoleReader s = new ConsoleReader();     // FEHLER
+    return 0;
+}

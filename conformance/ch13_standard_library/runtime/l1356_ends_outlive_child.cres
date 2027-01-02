@@ -1,0 +1,71 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.64
+// Aussage: R-13.64/b
+// Erwartet: Ausgabe "eins\nzwei\nfehler\nnull\nwrite: false\nafter wait: spaet"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Enden überleben ihr Child: Nach dem Block ist der Prozess zu Ende (R-13.68), seine Ausgabe lässt sich noch lesen.
+// Auch wait() lässt ein herausgenommenes Ende offen; der zweite Prozess schreibt erst, wenn wait seine Eingabe schließt.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    ProcessReader? output = null;
+    ProcessReader? error = null;
+    ProcessWriter? input = null;
+    {
+        Child c = Shell::start("echo eins& echo zwei& echo fehler>&2", "echo eins; echo zwei; echo fehler >&2");
+        output = c.takeOutput();
+        error = c.takeErrorOutput();
+        input = c.takeInput();
+    }
+    assert(output != null && error != null && input != null, "Enden fehlen");
+    print(output.readLine() ?? "null");
+    print(output.readLine() ?? "null");
+    print(error.readLine() ?? "null");
+    print(output.readLine() ?? "null");
+    print("write: " + input.write("x").toString());
+
+    Child late = Shell::start("set /p x=& echo spaet", "read x; echo spaet");
+    ProcessReader rest = Ends::output(mut late);
+    discard late.wait();
+    print("after wait: " + rest.readAll().trim());
+    return 0;
+}

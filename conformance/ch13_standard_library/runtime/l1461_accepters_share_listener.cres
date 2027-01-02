@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-13.70
+// Aussage: R-13.79/f, R-13.70/p
+// Erwartet: Ausgabe "30 465\n3"; Exit-Code 0
+// Höchstdauer: 60 s
+// Drei Threads warten in accept an demselben Lauscher. Jede von 30 Verbindungen bekommt genau einer: 30 Zahlen
+// mit der Summe 465. Danach beendet je eine Verbindung mit "ende" jeden der drei.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+class Work {
+public:
+    static void serve(TcpListener l, AtomicI64 count, AtomicI64 total, AtomicI64 ended) {
+        while (true) {
+            TcpStream s = l.accept();
+            string line = s.readLine() ?? "ende";
+            if (line == "ende") {
+                discard ended.add(1);
+                return;
+            }
+            discard count.add(1);
+            discard total.add(i64::parse(line));
+        }
+    }
+
+    static void send(i32 port, string line) {
+        TcpStream c = TcpStream::connect("127.0.0.1", port);
+        discard c.writeLine(line);
+        string? end = c.readLine();          // wartet, bis jemand die Verbindung bedient hat
+    }
+
+    static void clients(i32 port) {
+        for (i32 i = 1; i <= 30; i++) {
+            Work::send(port, i.toString());
+        }
+        for (i32 i = 0; i < 3; i++) {
+            Work::send(port, "ende");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    AtomicI64 count = AtomicI64::open(0);
+    AtomicI64 total = AtomicI64::open(0);
+    AtomicI64 ended = AtomicI64::open(0);
+    Thread::scope((mut Scope threads) => {
+        threads.spawn(() => Work::serve(l, count, total, ended));
+        threads.spawn(() => Work::serve(l, count, total, ended));
+        threads.spawn(() => Work::serve(l, count, total, ended));
+        threads.spawn(() => Work::clients(port));
+    });
+    print(count.load().toString() + " " + total.load().toString());
+    print(ended.load().toString());
+    return 0;
+}

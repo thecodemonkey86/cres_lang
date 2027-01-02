@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22, R-13.103
+// Aussage: R-13.22/a, R-13.22/b
+// Erwartet: Ausgabe "fehlt: null\ngesetzt: ä=1\nentfernt: null\nSystem: ok"; Exit-Code 0
+// Env::get liefert null für eine fehlende Variable. Env::os passt zu dem, woran man das System sonst erkennt:
+// Unter Windows beginnt das Arbeitsverzeichnis mit Laufwerk oder Freigabe, und nur macOS hat /System/Library. Der switch nennt alle drei Varianten.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+
+i32 main(string[] args) {
+    string name = "CRES_R22_ENVIRONMENT";
+    Env::unset(name);
+    string? missing = Env::get(name);
+    print("fehlt: " + (missing ?? "null"));
+    Env::set(name, "ä=1");
+    string? found = Env::get(name);
+    print("gesetzt: " + (found ?? "null"));
+    Env::unset(name);
+    string? removed = Env::get(name);
+    print("entfernt: " + (removed ?? "null"));
+
+    string here = Env::currentDir();
+    bool rooted = here.startsWith("/") && !here.startsWith("//");
+    bool mac = rooted && Dir::exists("/System/Library");
+    bool ok = false;
+    switch (Env::os()) {
+        case Os::Windows:
+            ok = !rooted;
+        case Os::Linux:
+            ok = rooted && !mac;
+        case Os::MacOS:
+            ok = mac;
+    }
+    print("System: " + (ok ? "ok" : "falsch"));
+    return 0;
+}

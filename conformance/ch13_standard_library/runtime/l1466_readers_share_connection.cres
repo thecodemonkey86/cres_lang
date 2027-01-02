@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-13.70
+// Aussage: R-13.79/e, R-13.70/p
+// Erwartet: Ausgabe "1000 100500500"; Exit-Code 0
+// Höchstdauer: 60 s
+// Vier Threads lesen dieselbe Verbindung, bis readLine null liefert. Jede der Zeilen 100001 bis 101000 bekommt
+// genau einer und ganz: 1000 Zeilen mit der Summe 1000 * 100000 + 500500 = 100500500.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+class Lines {
+public:
+    static void send(TcpStream c) {
+        for (i64 i = 1; i <= 1000; i++) {
+            discard c.writeLine((100000 + i).toString());
+        }
+    }
+
+    static void sum(TcpStream s, AtomicI64 count, AtomicI64 total) {
+        string? line = s.readLine();
+        while (line != null) {
+            discard count.add(1);
+            discard total.add(i64::parse(line));
+            line = s.readLine();
+        }
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    AtomicI64 count = AtomicI64::open(0);
+    AtomicI64 total = AtomicI64::open(0);
+    Thread writing = Thread::spawnWith(c, own (own TcpStream x) => {
+        Lines::send(x);
+    });
+    Thread::scope((mut Scope threads) => {
+        threads.spawn(() => Lines::sum(s, count, total));
+        threads.spawn(() => Lines::sum(s, count, total));
+        threads.spawn(() => Lines::sum(s, count, total));
+        threads.spawn(() => Lines::sum(s, count, total));
+    });
+    writing.join();
+    print(count.load().toString() + " " + total.load().toString());
+    return 0;
+}

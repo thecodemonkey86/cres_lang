@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.65, R-13.137
+// Aussage: R-13.65/d
+// Erwartet: Ausgabe "false\nfalse\nwriteBytes: true\nclosed while running: ok\nstill here"; Exit-Code 0
+// Höchstdauer: 60 s
+// Hat der Prozess geendet, liefern write und writeLine false, ohne dass ein Signal das Programm beendet. Unter Linux und
+// macOS schließt sh seine Eingabe auch, während es weiterläuft; cmd.exe kann das nicht. writeBytes wirft dort, wo write
+// false liefert, eine IOException mit dem Programm als Pfad.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static bool closed() {
+        if (Shell::windows()) {
+            return true;
+        }
+        Files::clean("r65_closed_go.txt");
+        Files::clean("r65_closed_done.txt");
+        Child c = Shell::start("", "exec 0<&-; echo zu; i=0; while [ ! -f r65_closed_go.txt ] && [ $i -lt 30000000 ]; do i=$((i+1)); done; if [ -f r65_closed_go.txt ]; then echo x > r65_closed_done.txt; exit 0; fi");
+        ProcessWriter w = Ends::input(mut c);
+        ProcessReader r = Ends::output(mut c);
+        bool closed = (r.readLine() ?? "") == "zu";
+        bool written = w.writeLine("x");
+        File::writeText("r65_closed_go.txt", "x");
+        bool code = c.wait() == 0;
+        bool ran = File::exists("r65_closed_done.txt");     // lief beim Schreiben noch
+        Files::clean("r65_closed_go.txt");
+        Files::clean("r65_closed_done.txt");
+        return closed && !written && code && ran;
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("exit 0", "exit 0");
+    ProcessWriter w = Ends::input(mut c);
+    discard c.wait();
+    print(w.write("x").toString());
+    print(w.writeLine("x").toString());
+    try {
+        w.writeBytes("x".bytes());
+        print("keine Exception");
+    } catch (IOException e) {
+        print("writeBytes: " + (e.path == Shell::program()).toString());
+    }
+    print(Probe::closed() ? "closed while running: ok" : "closed while running: falsch");
+    print("still here");
+    return 0;
+}

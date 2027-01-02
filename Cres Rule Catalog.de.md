@@ -938,6 +938,197 @@ Entscheidung: §24f (F-13, 17.12.2026).
 | R-13.18/t | Wirft `hash` oder `equals`, bleibt die Menge, wie sie war, und das übergebene Element wird freigegeben. Gleichheit ist die der Schlüssel von `Map`: Eine Menge hält höchstens ein NaN und nur eines von `-0.0` und `0.0`. | Laufzeit |
 | R-13.18/u | Wirft `hash` oder `equals` mitten in `addAll` (R-13.105), bleiben die bis dahin aufgenommenen Elemente in der Menge. (F-91, offen) | Laufzeit |
 
+### R-13.19 Dateien
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.19/a | `File::open(path)` öffnet die Datei `path` zum Lesen. `readAllText()` liefert ihren ganzen Inhalt als Text aus UTF-8, `readAllBytes()` ihre Bytes unverändert; eine leere Datei ergibt `""` und einen leeren Vektor. | Laufzeit |
+| R-13.19/b | Fehlt die Datei, wirft `File::open` eine `IOException`, deren Feld `path` den übergebenen Pfad enthält. | Laufzeit |
+| R-13.19/c | Ist `path` keine gewöhnliche Datei, etwa ein Verzeichnis, oder lässt sie sich nicht zum Lesen öffnen, wirft schon `File::open` die `IOException` mit `path`, nicht erst das Lesen. | Laufzeit |
+| R-13.19/d | Enthält die Datei ungültiges UTF-8, wirft `readAllText()` eine `FormatException`; `readAllBytes()` liefert dieselben Bytes unverändert. | Laufzeit |
+| R-13.19/e | `writeText` schreibt genau die Bytes von `text` in UTF-8, und `readAllText()` liefert den ganzen Inhalt unverändert: Auf keinem System werden Zeilenenden übersetzt, und eine BOM am Anfang ist das Zeichen U+FEFF. | Laufzeit |
+| R-13.19/f | Jeder Aufruf von `readAllText()` und `readAllBytes()` liest die Datei von ihrem Anfang bis zu ihrem Ende im Augenblick des Lesens, auch nach einem früheren Aufruf und nach einer `FormatException`. | Laufzeit |
+| R-13.19/g | `readAllText()` und `readAllBytes()` sind `nodiscard`: `discard f.readAllText();` ist ein Fehler (R-8.15). | abgelehnt |
+| R-13.19/h | `File::writeText(path, text)` schreibt `text` als UTF-8 in die Datei, `File::writeBytes(path, data)` die Bytes von `data`; eine fehlende Datei entsteht dabei. Nach der Rückkehr steht der ganze Inhalt in der Datei. | Laufzeit |
+| R-13.19/i | `writeText` und `writeBytes` ersetzen den ganzen Inhalt einer vorhandenen Datei, auch durch einen kürzeren oder leeren. Scheitert das Schreiben mittendrin, ist der Inhalt danach nicht festgelegt; auch der alte kann verloren sein. | Laufzeit |
+| R-13.19/j | `File::exists(path)` ist genau dann `true`, wenn unter `path` eine gewöhnliche Datei liegt; für ein Verzeichnis und einen Pfad, unter dem nichts liegt, ist es `false`. | Laufzeit |
+| R-13.19/k | Die Freigabe eines `File` schließt seine Datei: Ein Programm kann nacheinander beliebig viele Dateien öffnen und freigeben, ohne an die Grenze des Systems für offene Dateien zu stoßen. | Laufzeit |
+| R-13.19/l | `SaveFile::open(path)` eröffnet einen Schreibvorgang, `writeText` hängt Text als UTF-8 an, `writeBytes` hängt Bytes an. Bis `commit()` bleibt das Ziel, wie es war: Eine fehlende Datei fehlt weiter, eine vorhandene behält ihren Inhalt. Erst `commit()` macht den vollständigen Inhalt unter `path` sichtbar, auch einen leeren. | Laufzeit |
+| R-13.19/m | `commit()` benennt atomar um: Wer das Ziel währenddessen öffnet, findet immer den alten oder den neuen Inhalt, nie einen Teil und nie eine fehlende Datei. | Laufzeit |
+| R-13.19/n | Die temporäre Datei eines `SaveFile` liegt von `open` bis zum Ende des Vorgangs im Zielverzeichnis und ist dort zu sehen, auch in `Dir::list`. Nach `commit()`, `cancel()`, der Freigabe und einem Fehler ist sie fort. (F-134, offen) | Laufzeit |
+| R-13.19/o | Eine zuvor fehlende Zieldatei eines `SaveFile` hat danach die Rechte, die `File::writeText` ihr gäbe; eine vorhandene behält unter Linux und macOS ihre Rechte. | Laufzeit |
+| R-13.19/p | Liegt am Zielpfad ein Link, auch einer auf ein Verzeichnis, ersetzt `commit()` ihn durch die neue Datei; worauf er zeigt, bleibt unverändert. (F-132, offen) | Laufzeit |
+| R-13.19/q | `cancel()` und die Freigabe eines `SaveFile` verwerfen einen offenen Schreibvorgang, auch wenn eine Exception den Block verlässt: Das Ziel bleibt, wie es war, und von dem Vorgang bleibt keine Datei zurück. `cancel()` kann mehrfach aufgerufen werden. | Laufzeit |
+| R-13.19/r | Ein Schreib- oder Commitfehler beendet den Vorgang mit einer `IOException`; liegt beim `commit()` ein Verzeichnis am Zielpfad, ist das ein solcher Fehler. | Laufzeit |
+| R-13.19/s | Nach einem Schreib- oder Commitfehler behält eine vorhandene Zieldatei ihren Inhalt. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.19/t | Auf einem beendeten Vorgang (nach `commit()`, `cancel()` oder einem Fehler) werfen `writeText`, `writeBytes` und `commit()` eine `IOException`, auch mit leerem Text. | Laufzeit |
+| R-13.19/u | Jede `IOException` eines `SaveFile` trägt den Pfad, der an `SaveFile::open` ging, nie den der temporären Datei. | Laufzeit |
+| R-13.19/v | `writeText`, `writeBytes`, `commit` und `cancel` eines `SaveFile` verlangen `mut`: Über einen lesenden Borrow sind sie ein Fehler (R-5.10). | abgelehnt |
+| R-13.19/w | Ein `SaveFile` entsteht nur mit `SaveFile::open`; `new`, Ableiten und `copy` sind Fehler, `new` und Ableiten wie bei `File`. | abgelehnt |
+| R-13.19/x | Ein `File` entsteht nur mit `File::open`: `new File()` und eine Klasse, die von `File` ableitet, sind Fehler. | abgelehnt |
+| R-13.19/y | Scheitert das Schreiben, werfen `writeText` und `writeBytes` eine `IOException` mit dem übergebenen Pfad, etwa wenn das Verzeichnis darüber fehlt oder unter `path` ein Verzeichnis liegt. | Laufzeit |
+| R-13.19/z | Auch ein Fehler mitten in der Datei und einer, der sich erst beim Schließen zeigt, ist eine `IOException` mit dem Pfad; keine Methode liefert den Anfang einer Datei, als wäre er die ganze. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.19/aa | Eine Methode von `File`, die schreibt, kehrt nur zurück, wenn das System alles angenommen hat. Ein `FileWriter` sammelt dagegen: Einen Fehler meldet spätestens `flush()`, bei der Freigabe geht er verloren. | Laufzeit |
+| R-13.19/ab | Eine Datei, die das Programm über `File`, `TextReader`, `FileReader` oder `FileWriter` offen hat, lässt sich auf jedem System löschen, umbenennen und ersetzen. Wer sie offen hat, liest und schreibt in ihr weiter, nicht in der Datei, die danach unter dem Namen liegt. | Laufzeit |
+| R-13.19/ac | Nach dem Löschen und Umbenennen einer Datei ist ihr alter Name sofort wieder frei, auch solange das Programm sie offen hat: `exists` liefert `false`, und unter dem Namen lässt sich etwas Neues anlegen. Unter Windows gilt das auf einem Dateisystem wie NTFS und solange kein anderes Programm die Datei festhält. | Laufzeit |
+| R-13.19/ad | In `cres.io` liegen `File`, `SaveFile`, `Dir`, `DirEntry`, `FileType`, `Path`, `Console`, `TextReader` und die Ströme aus Abschnitt 33, in `cres.env` `Env`, `Os`, `CommandLineParser`, `CommandLineResult` und `ElapsedTimer`. | angenommen |
+| R-13.19/ae | `copy` ist bei einem `File` und bei einem `SaveFile` ein Fehler (R-7.11). | abgelehnt |
+| R-13.19/af | `File` und `SaveFile` sind übertragbar (R-16.7): Ein Thread kann übernehmen, was ein anderer geöffnet hat, und damit weiterarbeiten. | Laufzeit |
+| R-13.19/ag | Fehlt das Zielverzeichnis, liegt dort eine Datei oder nennt `path` keinen Dateinamen (leer, `.`, `..`, mit einem Trenner am Ende), wirft schon `SaveFile::open` eine `IOException`. Ist das Ziel ein Verzeichnis, gelingt `open`, und erst `commit()` wirft. (F-134, offen) | Laufzeit |
+| R-13.19/ah | Der Name der temporären Datei eines `SaveFile` ist nicht festgelegt. (F-134, offen) | keine: sagt nur, was offen bleibt |
+| R-13.19/ai | Eine Implementierung darf sammeln, was `writeText` und `writeBytes` eines `SaveFile` schreiben: Ein Fehler beim Schreiben zeigt sich spätestens bei `commit()`. (F-134, offen) | keine: lässt sich im Test nicht sicher herstellen |
+
+### R-13.20 Verzeichnisse und Pfade
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.20/a | `Dir::list(path)` liefert die Namen der unmittelbaren Einträge, ohne den Pfad davor, ohne `.` und `..` und ohne den Inhalt von Unterverzeichnissen, sortiert. Ein leeres Verzeichnis ergibt einen leeren Vektor. | Laufzeit |
+| R-13.20/b | `Dir::list` und `Dir::entries` sortieren auf jedem System aufsteigend nach `compareTo` von `string`, also nach Skalarwerten: `B` steht vor `a`, und ein Zeichen über U+FFFF hinter jedem anderen. | Laufzeit |
+| R-13.20/c | Fehlt das Verzeichnis oder liegt unter `path` eine Datei, werfen `Dir::list` und `Dir::entries` eine `IOException` mit dem Pfad. Platzhalter wie `*` deutet die Bibliothek nicht. | Laufzeit |
+| R-13.20/d | `Dir::exists(path)` ist genau dann `true`, wenn unter `path` ein Verzeichnis liegt; für eine Datei und einen Pfad, unter dem nichts liegt, ist es `false`. | Laufzeit |
+| R-13.20/e | `File::exists` und `Dir::exists` werfen nie: Gibt das System keine Auskunft, etwa weil der Name zu lang oder unzulässig ist oder das Programm ein Verzeichnis darüber nicht durchsuchen darf, ist das Ergebnis `false`. (F-135, offen) | Laufzeit |
+| R-13.20/f | `Dir::create(path)` legt das Verzeichnis mit allen fehlenden Eltern an. Gibt es das Verzeichnis schon, ist das kein Fehler, und sein Inhalt bleibt. | Laufzeit |
+| R-13.20/g | Liegt unter `path` oder auf dem Weg dorthin etwas anderes als ein Verzeichnis, wirft `Dir::create` eine `IOException`; was dort liegt, bleibt unverändert. | Laufzeit |
+| R-13.20/h | Jede `IOException` von `Dir::create` trägt den übergebenen Pfad, auch wenn das Hindernis auf dem Weg liegt. (F-133, offen) | Laufzeit |
+| R-13.20/i | Scheitert `Dir::create`, bleibt stehen, was es bis dahin angelegt hat. (F-133, offen) | Laufzeit |
+| R-13.20/j | `.` und `..` in einem Pfad löst beim Zugriff das System auf, nicht die Bibliothek: Für `p/../b` brauchen Linux und macOS das Verzeichnis `p`, und hinter einem Link führt `..` dort über dessen Ziel; Windows streicht `p/..` vorher. `Dir::create("p/../b")` legt `b` an, unter Linux und macOS auch `p`. (F-133, offen) | Laufzeit |
+| R-13.20/k | Entfernt jemand anderes während `Dir::create` das Verzeichnis oder eines darüber, versucht es `create` erneut, höchstens 40-mal, mit je 25 ms Abstand, solange Windows den Namen noch löscht; danach ist es eine `IOException`. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.20/l | `/` trennt beim Zugriff auf jedem System; die Bibliothek wandelt ihn unter Windows um. | Laufzeit |
+| R-13.20/m | Ein Pfad bezeichnet genau das, was sein Text nennt: Die Bibliothek kürzt ihn nicht und deutet ihn nicht um. Welche Namen dieselbe Datei meinen, sagt das System; Windows übergeht Punkte und Leerzeichen am Ende eines Namens und hält `NUL` für ein Gerät. | Laufzeit |
+| R-13.20/n | Mit einem Trenner am Ende nennt ein Pfad nur ein Verzeichnis: Neben einer Datei `a` ist `File::exists("a/")` `false`, und jeder Zugriff auf `a/` als Datei ist eine `IOException`; `d/` nennt das Verzeichnis `d`. | Laufzeit |
+| R-13.20/o | Beim Zugriff trennt `\` nur unter Windows; unter Linux und macOS gehört das Zeichen zum Namen. | Laufzeit |
+| R-13.20/p | Ein Pfad mit mehr als 260 Zeichen ist auf jedem System zugänglich, auch unter Windows: anlegen, schreiben, lesen, auflisten, kopieren, verschieben und löschen gehen wie bei einem kurzen. | Laufzeit |
+| R-13.20/q | Die Bibliothek setzt für die Länge eines Pfads keine eigene Grenze; die des Systems für einen Pfad und die des Dateisystems für einen Namen bleiben. Darüber liegt nichts: `exists` ist `false`, und jeder andere Zugriff wirft eine `IOException` mit dem Pfad. (F-135, offen) | Laufzeit |
+| R-13.20/r | Ein Zugriff folgt Links, auch `exists`, `list`, `size`, das Lesen und `Dir::create`, für das ein Link auf ein Verzeichnis ein Verzeichnis ist. Ein Link ins Leere zählt als fehlend. Den Link selbst meinen nur `Dir::entries`, `createNew`, `remove`, `removeAll`, `delete`, `moveFile` und `SaveFile.commit()`. (F-132, offen) | Laufzeit |
+| R-13.20/s | Unter einem leeren Pfad und einem mit NUL-Zeichen liegt nichts: `File::exists` und `Dir::exists` liefern `false`, jeder andere Zugriff auf Datei oder Verzeichnis wirft eine `IOException` mit diesem Pfad. | Laufzeit |
+| R-13.20/t | Unter Windows gilt dasselbe für einen Pfad mit einem Doppelpunkt an anderer Stelle als hinter dem Laufwerk. Unter Linux und macOS ist `:` ein gewöhnliches Zeichen eines Namens. | Laufzeit |
+| R-13.20/u | `Dir::create("")` tut nichts und wirft nicht. | Laufzeit |
+| R-13.20/v | Die statischen Funktionen von `Path` arbeiten nur mit dem Text, nehmen jeden an, auch einen leeren und einen mit NUL-Zeichen, und lesen `\` auf jedem System als Trenner. | Laufzeit |
+| R-13.20/w | `Path::absolute(p)` liefert den absoluten Pfad mit `/` als Trenner und löst `.` und `..` rein textuell auf, ohne Links zu folgen; über eine Wurzel führt `..` nicht hinaus. Ein relativer Pfad zählt ab dem Arbeitsverzeichnis, `Path::absolute("")` ist das Arbeitsverzeichnis. | Laufzeit |
+| R-13.20/x | `Path::absolute(p)` normalisiert wie `new Path(p)` und setzt vor einen relativen Pfad das Arbeitsverzeichnis: Doppelte Trenner und einer am Ende entfallen, außer an einer Wurzel. Unter Windows bekommt `/x` das Laufwerk des Arbeitsverzeichnisses; unter Linux und macOS ist `C:/x` ein relativer Pfad. (F-131, offen) | Laufzeit |
+| R-13.20/y | `Path::join(a, b)` ist `a`, `/` und `b`; das `/` entfällt, wenn `a` leer ist oder mit einem Trenner endet. `b` wird immer angehängt, auch ein absolutes. Ist nur `b` leer, endet das Ergebnis mit `/`; `join("", "")` ist `""`. | Laufzeit |
+| R-13.20/z | `join` und `parent` schreiben jeden Trenner ihres Ergebnisses als `/`, auch einen Rückstrich aus dem übergebenen Text: `join("a\\", "")` ist `a/`, und `parent("a\\b\\c")` ist `a/b`. (F-130, offen) | Laufzeit |
+| R-13.20/aa | `Path::fileName(p)` ist der Teil hinter dem letzten Trenner: `""`, wenn `p` mit einem Trenner endet, und der ganze Text, wenn `p` keinen hat. | Laufzeit |
+| R-13.20/ab | `Path::extension(p)` ist der Teil von `fileName(p)` hinter seinem letzten Punkt. Es ist `""`, wenn es keinen Punkt gibt, wenn er am Ende steht oder wenn der einzige am Anfang steht. | Laufzeit |
+| R-13.20/ac | `Path::parent(p)` ist der Teil vor dem letzten Trenner und `""`, wenn `p` keinen hat. Eine Wurzel (`/`, `C:/`, `//server/share/`) behält ihren Trenner und ist ihr eigener Elternpfad. | Laufzeit |
+| R-13.20/ad | `Path::parent("//server/share")` ist `//server/share` selbst. Fehlt der zweite Teil, ist es keine Freigabe: `//server` ergibt `/`. | Laufzeit |
+| R-13.20/ae | `join`, `fileName`, `extension` und `parent` arbeiten auf jedem System gleich und vereinfachen den Text nicht: Doppelte Trenner, `.` und `..` bleiben stehen. | Laufzeit |
+| R-13.20/af | `Dir::entries(path)` liefert die unmittelbaren Einträge in derselben Reihenfolge wie `Dir::list`, jeden mit `name` und einem `path`, unter dem er vom Arbeitsverzeichnis aus zu erreichen ist. Ein leeres Verzeichnis ergibt einen leeren Vektor. | Laufzeit |
+| R-13.20/ag | Ein `DirEntry` hat die Felder `string name`, `string path` und `FileType kind`. `path` ist das übergebene Verzeichnis, ein `/` (es entfällt hinter einem Trenner und unter Windows hinter einem Laufwerk wie `C:`) und `name`, ohne den Text zu vereinfachen: `Dir::entries(".")` ergibt `./a`. Unter Windows steht darin `/` statt `\`, sonst bleibt `\` stehen. (F-132, offen) | Laufzeit |
+| R-13.20/ah | Ein `DirEntry` kommt von `Dir::entries`; ein Konstruktor gehört nicht zu seiner Schnittstelle (R-13.2). | keine: ein Member, das die Spezifikation nicht nennt, darf es geben (R-13.2) |
+| R-13.20/ai | `kind` ist `FileType::File` für eine gewöhnliche Datei, `Directory` für ein Verzeichnis, `Symlink` für einen symbolischen Link, gleich worauf er zeigt und ob es das Ziel gibt, und sonst `Other`. | Laufzeit |
+| R-13.20/aj | Ein Verzeichnisverweis von Windows hat den Typ `Symlink`. (F-132, offen) | Laufzeit |
+| R-13.20/ak | Ein Name, der kein Text ist, enthält in `Dir::list` und `Dir::entries` U+FFFD, wo er keiner ist; wie viele Ersatzzeichen entstehen, ist nicht festgelegt. Unter dem so gelieferten Namen lässt sich die Datei nicht öffnen. | Laufzeit |
+| R-13.20/al | Ist der Name des Arbeitsverzeichnisses kein Text, enthält `Path::absolute` dort U+FFFD. | keine: ein Programm kann sein Arbeitsverzeichnis nicht wählen |
+| R-13.20/am | `new Path(text).toString()` ist die normalisierte Schreibweise mit `/`: Rückstriche werden Trenner, überzählige Trenner und `.` entfallen, `..` wird rein textuell aufgelöst, führende `..` bleiben bei relativen Pfaden. Ein leerer Pfad und `new Path()` ergeben `.`. | Laufzeit |
+| R-13.20/an | Die Normalisierung von `new Path` entfernt auch den Trenner am Ende, außer an einer Wurzel: `new Path("a/")` ergibt `a`, `new Path("/")` ergibt `/`. (F-131, offen) | Laufzeit |
+| R-13.20/ao | Wurzeln folgen den Regeln der Plattform, und `..` führt nicht über sie hinaus: `/` überall, unter Windows auch `C:/` und die Freigabe `//server/share/`. Dort ergeben `new Path("//server/share/../x")` und `Path::absolute` `//server/share/x`, die Freigabe allein `//server/share/`. | Laufzeit |
+| R-13.20/ap | Unter Windows lässt `new Path` ein Laufwerk ohne Trenner stehen (`C:`, `C:a`) und behält führende `..` dahinter: `C:a/../..` ergibt `C:..`. `Path::absolute` ergänzt `C:a` um das Arbeitsverzeichnis dieses Laufwerks. Unter Linux und macOS ist `C:a` ein gewöhnlicher Name. (F-131, offen) | Laufzeit |
+| R-13.20/aq | Unter Windows gehen beim Zugriff auch Pfade mit `//?/` oder `//./` vor dem Laufwerk. In `new Path` und `parent` ist das Präfix mit dem Laufwerk dahinter eine Wurzel: `new Path("//?/C:/a/../..")` ergibt dort `//?/C:/`. (F-131, offen) | Laufzeit |
+| R-13.20/ar | `p.relativeTo(baseDir)` liefert für einen Pfad unterhalb von `baseDir` die verbleibenden Komponenten und für denselben Pfad `.`. Liegt `p` außerhalb der Basis oder sind die Wurzeln verschieden, ist das Ergebnis `null`. Verglichen werden ganze Komponenten der normalisierten Pfade, ohne Dateizugriff. | Laufzeit |
+| R-13.20/as | `relativeTo` unterscheidet Groß- und Kleinschreibung auf jedem System, nur nicht beim Buchstaben eines Laufwerks unter Windows. | Laufzeit |
+| R-13.20/at | Lässt sich der Rest aus den Komponenten der normalisierten Pfade nicht nennen, liefert `relativeTo` `null`: `a` zu `..` und `../a` zu `.`. | Laufzeit |
+| R-13.20/au | Unter Linux und macOS gibt es keine Laufwerke: `c:/w/a` zu `C:/w` ist dort `null`, unter Windows `a`. | Laufzeit |
+| R-13.20/av | `Path::absolute` nimmt auch unter Windows jeden Namen, wie er dasteht: `a.`, `a ` und `NUL` bleiben im Ergebnis stehen. | Laufzeit |
+| R-13.20/aw | Ein `\` im Namen des Arbeitsverzeichnisses bleibt unter Linux und macOS in `Path::absolute` stehen, denn es gehört dort zum Namen. | keine: ein Programm kann sein Arbeitsverzeichnis nicht wählen |
+| R-13.20/ax | `Path::absolute` ist idempotent: Ein zweiter Aufruf mit dem Ergebnis ändert nichts mehr, auch bei `//server` unter Windows. (Vorschlag zu F-131) | keine: offen, F-131 |
+| R-13.20/ay | Auch in `Path::absolute` zählen `//?/` und `//./` unter Windows mit dem Laufwerk dahinter als Wurzel: `..` führt nicht darüber hinaus. (Vorschlag zu F-131) | keine: offen, F-131 |
+
+### R-13.21 Konsole
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.21/a | `print(text)` schreibt `text` und ein LF auf die Standardausgabe, `Console::write(text)` nur `text`; beide in der Reihenfolge der Aufrufe. | Laufzeit |
+| R-13.21/b | Das Ende der Zeile von `print` und `Console::error` ist auf jedem System ein einzelnes LF, auch unter Windows; `Console::write` schreibt nur seinen Text. | Laufzeit |
+| R-13.21/c | `Console::error(text)` schreibt `text` und ein LF auf die Fehlerausgabe und nichts auf die Standardausgabe. | Laufzeit |
+| R-13.21/d | Auch gesammelte Ausgabe behält ihre Reihenfolge: Bevor etwas auf die Fehlerausgabe geht, ist ausgeschrieben, was vorher auf die Standardausgabe ging. | keine: der Kopf eines Tests kann nicht beide Ausgaben auf dasselbe Ziel lenken |
+| R-13.21/e | `Console::readLine()` liefert die nächste Zeile; sie endet an LF oder am Ende der Eingabe. Ein CR unmittelbar vor dem LF gehört nicht zur Zeile, jedes andere CR bleibt, auch eines direkt vor dem Ende der Eingabe. Eine leere Zeile ergibt `""`. | Laufzeit |
+| R-13.21/f | Am Ende der Eingabe liefert `Console::readLine()` `null`; ein LF am Ende erzeugt keine weitere Zeile, und bei leerer Eingabe ist schon der erste Aufruf `null`. | Laufzeit |
+| R-13.21/g | Eine BOM am Anfang der Eingabe bleibt in der ersten Zeile von `Console::readLine()` als U+FEFF stehen. | Laufzeit |
+| R-13.21/h | `Console::read(count)` liest genau `count` Bytes, nicht Zeichen, und liefert sie als Text in UTF-8; weniger sind es nur am Ende der Eingabe, dort ist es `""`. `read(0)` ist `""` und liest nichts. | Laufzeit |
+| R-13.21/i | Bytes, die kein gültiges UTF-8 sind, auch der Teil eines Zeichens, das `count` zerteilt, ersetzt `Console::read` durch U+FFFD; wie viele Ersatzzeichen entstehen, ist nicht festgelegt. | Laufzeit |
+| R-13.21/j | `count` ist eine Grenze und kein Bedarf: Speicher braucht `Console::read` nur für das, was es liest, auch bei `Console::read(i64::MAX)` (R-12.10). | Laufzeit |
+| R-13.21/k | Ein negatives `count` wirft `ArgumentException`; gelesen wird dabei nichts. | Laufzeit |
+| R-13.21/l | `readLine` und `read` teilen einen Puffer: Im Wechsel aufgerufen liefern sie jedes Byte genau einmal, in der Reihenfolge der Eingabe. | Laufzeit |
+| R-13.21/m | Lässt sich die Standardeingabe nicht lesen, werfen `Console::readLine` und `Console::read` eine `IOException` mit dem Pfad `stdin`. (Vorschlag zu F-141) | keine: offen, F-141 |
+| R-13.21/n | Die Standardeingabe endet einmal: Nach dem Ende liefert `Console::readLine()` immer `null` und `Console::read` immer `""`, auch wenn die umgeleitete Datei danach wächst. (Vorschlag zu F-141) | keine: offen, F-141 |
+| R-13.21/o | Bevor das Programm auf Eingabe wartet, mit `readLine`, `read` oder einem `ConsoleReader`, auch unter einer Hülle, ist sichtbar, was `print` und `Console::write` bis dahin geschrieben haben. `Console::write` macht seinen Text sofort sichtbar, auch während ein anderer Thread auf Eingabe wartet. | keine: braucht eine Gegenseite, die während des Laufs antwortet; der Kopf eines Tests gibt nur die ganze Eingabe vor |
+| R-13.21/p | Ist einer der drei Ströme unter Windows eine Konsole, kommen alle Zeichen unabhängig von ihrer Codeseite an. | keine: braucht eine Konsole, die ein Testlauf nicht hat |
+| R-13.21/q | Umgeleitet in eine Datei oder Pipe sind Eingabe und Ausgabe Bytes in UTF-8, auch für Zeichen außerhalb der Codeseite und über U+FFFF. | Laufzeit |
+| R-13.21/r | Lässt sich die Standardausgabe nicht schreiben, ist das bei `print` und `Console::write` ein Programmfehler `OutputError`, spätestens am Ende des Programms. Er tritt einmal auf; was danach beim Aufräumen ausgegeben wird, geht verloren. | keine: der Kopf eines Tests kann die Standardausgabe nicht umleiten |
+| R-13.21/s | Liest niemand mehr, was das Programm schreibt (geschlossene Pipe), endet es mit Exit-Code 2, aber ohne Meldung. | keine: der Kopf eines Tests kann die Standardausgabe nicht umleiten |
+| R-13.21/t | Ein Fehler beim Schreiben gehört dem, der geschrieben hat: Was `print` gesammelt hat, scheitert auch dann als `OutputError`, wenn erst ein `ConsoleWriter` es ausschreibt. Nur seine eigenen Bytes ergeben eine `IOException`. (Vorschlag zu F-142) | keine: offen, F-142 |
+| R-13.21/u | Ein Fehler bei `Console::error` hat keine Folgen. | keine: der Kopf eines Tests kann die Fehlerausgabe nicht umleiten |
+| R-13.21/v | Ein Programm, das ohne einen der drei Ströme startet, läuft: Was es dorthin schreibt, geht verloren, und die Eingabe ist zu Ende. | keine: der Kopf eines Tests kann keinen Strom weglassen |
+| R-13.21/w | `Console::error` macht seinen Text sofort sichtbar, auch wenn das Programm danach auf Eingabe wartet. (F-142, offen) | keine: braucht eine Gegenstelle, die während des Laufs liest; der Kopf eines Tests gibt nur die ganze Eingabe |
+| R-13.21/x | `Console::readLine()` wirft bei ungültigem UTF-8 nicht, sondern ersetzt die Bytes durch U+FFFD wie `Console::read`. (F-141, offen) | Laufzeit |
+
+### R-13.22 Umgebung
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.22/a | `Env::get(name)` liefert den Wert der Umgebungsvariablen `name` und `null`, wenn es sie nicht gibt. | Laufzeit |
+| R-13.22/b | `Env::os()` liefert das System, auf dem das Programm läuft: `Os::Windows`, `Os::Linux` oder `Os::MacOS`. Andere Varianten hat `Os` nicht. | Laufzeit |
+| R-13.22/c | Eine Funktion zum sofortigen Beenden gibt es nicht: `Env::exit(3);` ist ein Fehler. | abgelehnt |
+| R-13.22/d | `new CommandLineParser(befehl, beschreibung)` deklariert einen Befehl, `addPositional(name)` ein Pflichtargument, `addFlag(name, hilfetext)` einen Schalter ohne Wert. Bei Erfolg hat das Ergebnis von `parse(args)` `error` `null` und `helpRequested` `false`, `positional` enthält die Werte in Aufrufreihenfolge, und `isSet(name)` sagt, ob der Schalter gesetzt ist. | Laufzeit |
+| R-13.22/e | Der Name eines Schalters beginnt mit `-` und hat danach mindestens ein Zeichen. `addFlag` wirft bei einem anderen Namen, bei `--`, `-h` und `--help` und bei einem schon deklarierten eine `ArgumentException`. | Laufzeit |
+| R-13.22/f | Der Name eines Positionsarguments ist beliebiger Text: `addPositional` nimmt auch einen leeren, einen doppelten und einen mit `-` am Anfang an und wirft nicht. (F-146, offen) | Laufzeit |
+| R-13.22/g | `helpText()` enthält den Befehl, die Beschreibung, den Namen jedes Positionsarguments und jeden Schalter mit seinem Hilfetext. (F-146, offen) | Laufzeit |
+| R-13.22/h | Jeder Aufruf von `parse` liefert ein neues Ergebnis, das von früheren und späteren Aufrufen desselben Parsers unabhängig ist. | Laufzeit |
+| R-13.22/i | `isSet` mit einem nicht deklarierten Schalter wirft eine `ArgumentException`. | Laufzeit |
+| R-13.22/j | Ein Wort, das mit `-` beginnt und länger ist als ein Zeichen, ist ein Schalter, auch `-5`; `-` allein und ein leeres Wort sind Positionsargumente. Nach `--` gelten alle weiteren Wörter als Positionsargumente, auch `-h` und ein zweites `--`. | Laufzeit |
+| R-13.22/k | Steht irgendwo vor `--` ein `-h` oder `--help`, ist `helpRequested` `true` und `error` `null`, auch wenn andere Argumente falsch sind. Hinter `--` ist es ein Positionsargument. | Laufzeit |
+| R-13.22/l | Bei einem Argumentfehler enthält `error` die Meldung, und `helpRequested` ist `false`. Ein Argumentfehler ist ein nicht deklarierter Schalter vor `--` und ein fehlendes Pflichtargument. | Laufzeit |
+| R-13.22/m | Auch zu viele Positionsargumente sind ein Argumentfehler. Ein wiederholter Schalter ist keiner; er ist gesetzt. (F-146, offen) | Laufzeit |
+| R-13.22/n | Nach einem Argumentfehler nennen `positional` und `isSet`, was vor dem Fehler gelesen wurde. Nach `-h` oder `--help` ist `positional` leer und kein Schalter gesetzt, auch wenn davor Werte und Schalter standen. (F-146, offen) | Laufzeit |
+| R-13.22/o | `parse` gibt nichts aus und beendet das Programm nicht, auch nicht bei `--help` oder einem Argumentfehler. | Laufzeit |
+| R-13.22/p | `new ElapsedTimer()` startet eine monotone Stoppuhr; `elapsed()` liefert die seitdem verstrichene Zeit in ganzen Millisekunden als `i64`. Ein späterer Aufruf liefert nie weniger als ein früherer. | Laufzeit |
+| R-13.22/q | `start()` setzt den Startpunkt neu: `elapsed()` zählt danach ab diesem Aufruf. | Laufzeit |
+| R-13.22/r | `restart()` liefert die Dauer des abgeschlossenen Intervalls und verwendet denselben Messpunkt als Beginn des nächsten: Die Intervalle überlappen sich nicht, und ihre Summe übersteigt nie die Zeit insgesamt. | Laufzeit |
+| R-13.22/s | Änderungen an Datum, Uhrzeit oder Zeitzone beeinflussen die Messung nicht. | keine: ein Test stellt die Uhr des Systems nicht um |
+| R-13.22/t | Ein Intervall unter einer Millisekunde ergibt `0`. | Laufzeit |
+| R-13.22/u | `addPositional` und `addFlag` eines `CommandLineParser` und `start` und `restart` eines `ElapsedTimer` verlangen `mut`: Über einen lesenden Borrow sind sie ein Fehler (R-5.10). | abgelehnt |
+| R-13.22/v | Ein `CommandLineResult` kommt von `parse`; ein Konstruktor gehört nicht zu seiner Schnittstelle (R-13.2). | keine: ein Member, das die Spezifikation nicht nennt, darf es geben (R-13.2) |
+| R-13.22/w | Wortlaut und Aufbau der Hilfe aus `helpText()` und der Meldung in `error` sind nicht festgelegt. (F-146, offen) | keine: sagt nur, was offen bleibt |
+| R-13.22/x | `parse`, `helpText`, `isSet` und `elapsed` verlangen kein `mut` und gehen auch über einen lesenden Borrow. | angenommen |
+| R-13.22/y | `elapsed()` und `restart()` eines `ElapsedTimer` sind `nodiscard`: `discard t.restart();` ist ein Fehler (R-8.15). | abgelehnt |
+
+### R-13.23 Random
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.23/a | `new Random(seed)` legt einen Generator an. Jeder Wert von `ui64` ist als `seed` erlaubt, auch 0 und `ui64::MAX`. | Laufzeit |
+| R-13.23/b | Aus `seed` entstehen die Zustandswörter `s0` bis `s3` mit SplitMix64: Ein Zähler beginnt bei `seed` und wächst je Wort um `0x9E3779B97F4A7C15`. Das Wort ist eine Kopie des Zählers, gemischt mit den drei Verschiebungen um 30, 27 und 31 und den zwei angegebenen Faktoren; der Zähler selbst wird nicht gemischt. | Laufzeit |
+| R-13.23/c | Der Zustand ist nach dem Anlegen nie ganz null. | keine: folgt aus den Formeln des Seedings; kein Test kann jeden Seed durchgehen |
+| R-13.23/d | `nextUi64()` liefert den Wert eines Schritts von `xoshiro256**`: `s1` mal 5, um 7 nach links rotiert, mal 9. Danach ändern sich die vier Wörter in der angegebenen Reihenfolge, zuletzt wird `s3` um 45 rotiert. | Laufzeit |
+| R-13.23/e | Alle Rechnungen laufen modulo 2⁶⁴, und Schieben ist logisch. Im Debugmodus entsteht deshalb nie ein `OverflowError`, und beide Modi liefern dieselben Werte. | Laufzeit |
+| R-13.23/f | Zwei Generatoren mit demselben Seed liefern dieselbe Folge. Jeder Generator hat seinen eigenen Zustand; Züge aus einem anderen ändern seine Folge nicht. | Laufzeit |
+| R-13.23/g | `Random` hat wie jede Klasse der Standardbibliothek kein `copy`; `copy(r)` ist ein Fehler. | abgelehnt |
+| R-13.23/h | `new Random(0)` liefert mit `nextUi64()` zuerst 11091344671253066420 und dann 13793997310169335082. | Laufzeit |
+
+### R-13.24 Zahlen ziehen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.24/a | `nextUi64()` liefert den nächsten 64-Bit-Wert nach R-13.23, `nextInt`, `nextFloat` und `nextBool` ziehen aus derselben Folge. | Laufzeit |
+| R-13.24/b | `nextInt(bound)` zieht, bis eine Zahl mindestens `((ui64::MAX % b) + 1) % b` ist, mit `b = cast<ui64>(bound)`. Das Ergebnis ist diese Zahl modulo `b`, also ein Wert von 0 bis `bound − 1`; verworfene Zahlen sind verbraucht. | Laufzeit |
+| R-13.24/c | Jeder positive `bound` ist erlaubt, auch 1 und `i64::MAX`. Mit `bound` 1 ist das Ergebnis 0, und genau eine Zahl ist verbraucht. | Laufzeit |
+| R-13.24/d | Ist `bound` 0 oder negativ, endet das Programm in beiden Modi mit einem `FailError`. | Laufzeit |
+| R-13.24/e | `nextInt` braucht im Mittel höchstens zwei Züge. | keine: Kosten misst kein Konformitätstest |
+| R-13.24/f | `nextFloat()` zieht eine Zahl und liefert ihre oberen 53 Bit geteilt durch 2⁵³, ohne Rundung. Das Ergebnis liegt zwischen 0 und `1 − 2⁻⁵³`, also nie bei 1. | Laufzeit |
+| R-13.24/g | `nextBool()` zieht eine Zahl und ist genau dann `true`, wenn ihr oberstes Bit gesetzt ist. | Laufzeit |
+
+### R-13.25 Mischen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.25/a | `shuffle(mut v)` zieht für `i` von `v.length − 1` abwärts bis 1 je einmal `j = nextInt(i + 1)` und tauscht die Plätze `i` und `j`. | Laufzeit |
+| R-13.25/b | Ein leerer Vektor und einer mit einem Element bleiben unverändert, und `shuffle` zieht dafür keine Zahl. | Laufzeit |
+| R-13.25/c | Das Ergebnis ist eine Permutation der Elemente. Bei gleichem Seed und gleicher Länge ist es dieselbe Reihenfolge. | Laufzeit |
+| R-13.25/d | `shuffle` nimmt Vektoren mit jedem Elementtyp, auch mit eigenen Objekten, `shared`-Elementen und `string`. Kein Element verlässt dabei den Vektor: Kein Objekt wird kopiert, und kein Destruktor läuft. | Laufzeit |
+| R-13.25/e | `shuffle` braucht Zeit proportional zur Länge. | keine: Kosten misst kein Konformitätstest |
+| R-13.25/f | Ein festes Array nimmt `shuffle` nicht an; der Aufruf ist ein Fehler. | abgelehnt |
+
 ### R-13.26 Vectors, Suchen und Vergleichen
 
 | Aussage | Inhalt | Pflichten |
@@ -1037,6 +1228,45 @@ Entscheidung: §24f (F-13, 17.12.2026).
 | R-13.30/n | `splitLimit` mit leerem `sep` ist auch mit `limit` gleich 1 ein Programmfehler (`FailError`). (F-79, offen) | Laufzeit |
 | R-13.30/o | `lines` und `splitLimit` liefern bei jedem Aufruf einen neuen Vektor: Was das Programm an einem Ergebnis ändert, sieht ein zweiter Aufruf mit denselben Argumenten nicht. | Laufzeit |
 
+### R-13.31 Datei-Operationen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.31/a | `File::appendText(path, text)` hängt `text` als UTF-8 unmittelbar an den Inhalt der Datei an, ohne einen Zeilenumbruch dazwischen. Eine fehlende Datei wird angelegt, auch mit leerem Text. | Laufzeit |
+| R-13.31/b | Lässt sich nicht schreiben, etwa weil das Verzeichnis fehlt oder `path` ein Verzeichnis ist, wirft `appendText` eine `IOException` mit dem Pfad. | Laufzeit |
+| R-13.31/c | `File::copyFile(from, to)` kopiert die Datei `from` Byte für Byte nach `to` und liefert die Zahl der kopierten Bytes, 0 bei einer leeren Datei. Ein vorhandenes `to` wird ganz ersetzt, auch wenn es länger war; `from` bleibt. | Laufzeit |
+| R-13.31/d | Unter Linux und macOS hat `to` nach `copyFile` die Rechte von `from`, auch wenn es `to` schon gab. | Laufzeit |
+| R-13.31/e | Unter Windows überträgt `copyFile` nur den Inhalt und keine Attribute: Ein Schreibschutz von `from` geht nicht auf die Kopie über. | Laufzeit |
+| R-13.31/f | `copyFile` wirft eine `IOException` mit `from`, wenn `from` fehlt oder keine gewöhnliche Datei ist; `to` bleibt dabei, wie es war. | Laufzeit |
+| R-13.31/g | Nennen beide Pfade dieselbe Datei, auch in verschiedener Schreibweise oder über einen symbolischen oder harten Link, wirft `copyFile` eine `IOException` mit `from`, und die Datei bleibt unverändert. | Laufzeit |
+| R-13.31/h | `copyFile` wirft eine `IOException` mit `to`, wenn sich dorthin nicht schreiben lässt, etwa weil das Verzeichnis fehlt oder `to` ein Verzeichnis ist. | Laufzeit |
+| R-13.31/i | `File::moveFile(from, to)` benennt um: Danach fehlt `from`, und unter `to` liegt sein Inhalt. Eine vorhandene Datei `to` wird ersetzt. | Laufzeit |
+| R-13.31/j | Das Ersetzen ist ein Schritt: Wer den Pfad `to` währenddessen öffnet, findet immer die alte oder die neue Datei. | Laufzeit |
+| R-13.31/k | Fehlt `from`, wirft `moveFile` eine `IOException` mit `from`, und `to` behält seinen Inhalt. | Laufzeit |
+| R-13.31/l | Fehlt das Verzeichnis von `to`, wirft `moveFile` eine `IOException` mit `to`; `from` bleibt, wo es ist, und kein Verzeichnis entsteht. | Laufzeit |
+| R-13.31/m | Scheitert das Umbenennen aus einem anderen Grund als einem fehlenden Verzeichnis von `to`, trägt die `IOException` `from`: etwa bei einem Verzeichnis in sich selbst. Soll eine Datei nach `neu/`, trägt sie `to`. `from` und `to` bleiben, wie sie waren. (F-133, offen) | Laufzeit |
+| R-13.31/n | Liegen die Pfade auf verschiedenen Laufwerken oder Dateisystemen, scheitert `moveFile` mit einer `IOException`, statt zu kopieren. | keine: braucht ein zweites Dateisystem |
+| R-13.31/o | Gibt es `to` schon und ist einer der beiden Pfade ein Verzeichnis, auch ein leeres, ist das eine `IOException` mit `to`, und beide bleiben unverändert. Ausgenommen ist, dass beide Pfade dasselbe nennen: Dann geschieht nichts. | Laufzeit |
+| R-13.31/p | Auf einen freien Platz verschiebt `moveFile` auch ein Verzeichnis, mit seinem ganzen Inhalt. | Laufzeit |
+| R-13.31/q | Sind `from` und `to` zwei harte Links auf dieselbe Datei, ist nicht festgelegt, ob `from` danach noch da ist. (F-133, offen) | keine: sagt nur, was offen bleibt |
+| R-13.31/r | Mit beiden Pfaden meint `moveFile` den Link selbst und nicht sein Ziel. Ein Link zählt dabei als Datei, auch einer auf ein Verzeichnis: Er wird umbenannt, ersetzt eine Datei und wird von einer ersetzt. (F-132, offen) | Laufzeit |
+| R-13.31/s | `writeText`, `writeBytes`, `appendText` und `copyFile` schreiben durch einen Link hindurch in sein Ziel, und der Link bleibt. Wer in einen Link ins Leere schreibt, legt dessen Ziel an. (F-132, offen) | Laufzeit |
+| R-13.31/t | `File::delete(path)` entfernt die Datei. Liegt dort nichts oder ein Verzeichnis, auch ein leeres, wirft es eine `IOException` mit dem Pfad, und das Verzeichnis bleibt. | Laufzeit |
+| R-13.31/u | Ist `path` ein Link, entfernt `delete` den Link, auch einen auf ein Verzeichnis und einen ins Leere; sein Ziel bleibt unberührt. | Laufzeit |
+| R-13.31/v | Mit einem Trenner am Ende ist `path` für `delete` immer eine `IOException`, auch hinter einer Datei und hinter einem Link auf ein Verzeichnis; entfernt wird nichts. | Laufzeit |
+| R-13.31/w | `File::size(path)` ist die Größe der Datei in Bytes, 0 bei einer leeren. Fehlt sie oder ist sie keine gewöhnliche Datei, wirft es eine `IOException` mit dem Pfad. | Laufzeit |
+| R-13.31/x | `File::openTextReader(path)` öffnet die Datei zum Lesen von UTF-8. Jeder Aufruf liefert einen eigenen Reader am Dateianfang; mehrere Reader derselben Datei stören sich nicht. | Laufzeit |
+| R-13.31/y | Fehlt die Datei, wirft `openTextReader` eine `IOException` mit dem Pfad. | Laufzeit |
+| R-13.31/z | Ist `path` ein Verzeichnis, wirft schon `openTextReader` die `IOException` mit dem Pfad, nicht erst `readLine`. | Laufzeit |
+| R-13.31/aa | `readLine()` liefert die nächste Zeile; LF trennt die Zeilen, ein CR unmittelbar davor entfällt, jedes andere CR bleibt, auch am Dateiende. Eine Leerzeile ergibt `""`, die letzte Zeile braucht kein LF. | Laufzeit |
+| R-13.31/ab | Nach der letzten Zeile und bei einer leeren Datei liefert jeder weitere Aufruf von `readLine()` `null`, solange die Datei nicht wächst. Ein abschließendes LF erzeugt keine zusätzliche Zeile. | Laufzeit |
+| R-13.31/ad | Ungültiges UTF-8 wirft erst beim Lesen der betroffenen Zeile eine `FormatException`; die Zeilen davor kommen unverändert an. Die betroffene Zeile ist danach verbraucht, und der nächste Aufruf liefert die folgende (R-13.140). | Laufzeit |
+| R-13.31/ae | Nach einer `IOException` beim Lesen steht ein Reader aus `File::openTextReader` wie vor dem Aufruf, wie jeder andere `TextReader` (R-13.145): Ein weiteres `readLine()` liefert die ganze Zeile. (Vorschlag zu F-145) | keine: offen, F-145 |
+| R-13.31/af | `TextReader.readLine` ist `nodiscard`: `discard r.readLine();` ist ein Fehler (R-8.15). | abgelehnt |
+| R-13.31/ag | `TextReader.readLine` verlangt `mut`: Über einen Parameter ohne `mut` ist der Aufruf ein Fehler (R-5.10). | abgelehnt |
+| R-13.31/ah | Eine BOM am Anfang der Datei ist das Zeichen U+FEFF der ersten Zeile (R-13.146). | Laufzeit |
+| R-13.31/ai | Ein Schreibschutz der Datei hindert `delete` auf keinem System, auch nicht unter Windows. (Vorschlag zu F-135) | keine: offen, F-135 |
+
 ### R-13.32 Deque
 
 | Aussage | Inhalt | Pflichten |
@@ -1063,6 +1293,68 @@ Entscheidung: §24f (F-13, 17.12.2026).
 | R-13.33/c | Das Ergebnis ist ein veränderbarer Borrow: Änderungen über `ref mut`, als `mut`-Argument oder mit einer `mut`-Methode stehen danach in der Map. Ein Ziel einer Zuweisung ist der Aufruf selbst nicht (R-8.19). | abgelehnt, Laufzeit |
 | R-13.33/d | `getOrPut` geht auch mit eigenen Objekten als Schlüssel: Ein neuer Schlüssel geht in die Map. Ist schon ein gleicher da, bleibt dieser, und der übergebene wird mit dem Aufruf freigegeben. | Laufzeit |
 | R-13.33/e | `getOrPut` ist eine `mut`-Methode: An einer nur lesend geliehenen Map ist der Aufruf ein Fehler (R-5.10), ebenso eine Factory, die die Map liest. Liest sie die Map über einen anderen `shared`-Halter, ist das ein `BorrowError`. | abgelehnt, Laufzeit |
+
+### R-13.34 JSON-Baum
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.34/a | Ein `Json`-Knoten hat genau eine der sechs Arten `Null`, `Boolean`, `Number`, `String`, `Array` und `Object` aus `JsonKind`, und `kind()` liefert sie. `newNull`, `fromBoolean`, `fromNumber`, `fromString`, `newArray` und `newObject` liefern einen Knoten der Art, die ihr Name nennt. | Laufzeit |
+| R-13.34/b | Ein Array besitzt seine Elemente und ein Objekt seine Feldwerte. `append(value)` und `addMember(key, value)` übernehmen den Knoten: Er lebt im Baum weiter, und die übergebene Variable ist danach verschoben. | abgelehnt, Laufzeit |
+| R-13.34/c | Die Feldnamen eines Objekts sind eindeutig. `addMember` mit einem vorhandenen Schlüssel wirft eine `ArgumentException`; Zahl, Reihenfolge und Werte der Felder bleiben, wie sie waren. | Laufzeit |
+| R-13.34/d | `JsonParseException` ist eine `FormatException` mit den Feldern `i64 line` und `i64 column` und dem Konstruktor `(string message, i64 line, i64 column)`, der sie setzt. Sie ist übertragbar: `join()` wirft sie mit ihren Werten erneut. | Laufzeit |
+| R-13.34/e | `asBoolean()` liefert den Wert aus `fromBoolean`, `asString()` den Text aus `fromString`, unverändert auch beim leeren Text, bei U+0000, bei Zeichen über U+FFFF und bei kombinierenden Zeichen. | Laufzeit |
+| R-13.34/f | Die Ergebnisse von `parse`, `stringify`, `newNull`, `fromBoolean`, `fromNumber`, `fromString`, `newArray`, `newObject`, `kind`, `asBoolean`, `asNumberText`, `asString`, `length` und `keyAt` sind `nodiscard`: Auch `discard` davor ist ein Fehler (R-8.15). Für `at` und `get` gilt das nicht. | abgelehnt |
+| R-13.34/g | `length()` zählt die Elemente eines Arrays oder die Felder eines Objekts; ein leerer Container hat 0. | Laufzeit |
+| R-13.34/h | `at(index)` liefert einen lesenden Borrow auf das Array-Element an dieser Stelle, gezählt ab 0. Über ihn ist nichts schreibbar, und solange er gebunden ist, lässt sich das Array nicht ändern. | abgelehnt, Laufzeit |
+| R-13.34/i | `keyAt(index)` liefert den Feldnamen an dieser Stelle der Einfügereihenfolge, gezählt ab 0; die Namen sind nicht sortiert. | Laufzeit |
+| R-13.34/j | `get(key)` liefert einen lesenden Borrow auf den Feldwert, oder Cres-`null`, wenn der Schlüssel fehlt. Ein vorhandenes Feld mit JSON-`null` liefert dagegen einen Knoten der Art `JsonKind::Null`. | abgelehnt, Laufzeit |
+| R-13.34/k | Schlüssel werden nach ihrem dekodierten Inhalt verglichen: `\u0061` im JSON-Text und `a` sind derselbe Schlüssel. Der leere Text ist ein Schlüssel wie jeder andere, und `é` aus einem und aus zwei Zeichen sind zwei verschiedene. | Laufzeit |
+| R-13.34/l | Ein Aufruf für die falsche Knotenart ist ein Programmfehler: das Programm endet mit Exit-Code 2, und kein `catch` fängt ihn. Das gilt für `asBoolean`, `asNumberText`, `asString`, `length`, `at`, `get`, `keyAt`, `append` und `addMember`. | Laufzeit |
+| R-13.34/m | Der Programmfehler bei einem Aufruf für die falsche Knotenart ist ein `FailError`. | Laufzeit |
+| R-13.34/n | Ein Index unter 0 oder ab `length()` ist bei `at` und bei `keyAt` ein Programmfehler `IndexError`, auch bei einem leeren Container. | Laufzeit |
+| R-13.34/o | Ein Zahlknoten behält seinen Zahlentext Zeichen für Zeichen, mit Vorzeichen, Nachkommastellen und Exponent, und `asNumberText()` liefert ihn. Das gilt für `fromNumber` und `parse` und auch für Zahlen außerhalb der Zahltypen von Cres. | Laufzeit |
+| R-13.34/p | `fromNumber(text)` nimmt genau eine Zahl nach R-13.35. Alles andere wirft eine `JsonParseException`, auch der leere Text und Leerraum davor oder dahinter. Endet der Text zu früh, zeigen `line` und `column` wie in R-13.35 hinter das letzte Zeichen. | Laufzeit |
+| R-13.34/q | Bei jedem anderen Fehler in `fromNumber` zeigen `line` und `column` auf das erste Zeichen, mit dem der bis dahin gelesene Text nicht mehr der Anfang einer gültigen Zahl sein kann: 1:2 bei `01` und bei einem Leerzeichen hinter `1`, 1:1 bei `+1`. (F-148, offen) | Laufzeit |
+| R-13.34/r | Der Zahlentext lässt sich mit `tryParse` in einen passenden Zahltyp umwandeln: eine Zahl aus Ziffern in einen Ganzzahltyp, eine mit Punkt in `f32` oder `f64`. Passt der Wert nicht in den Typ, ist das Ergebnis `null`. | Laufzeit |
+| R-13.34/s | Ein Exponent ohne Punkt davor gehört nicht zur Schreibweise von R-13.11: Für den Zahlentext `1e5` liefert `tryParse` bei jedem Zahltyp `null`, für `1.0e5` liefert `f64::tryParse` 100000. (F-148, offen) | Laufzeit |
+| R-13.34/t | Knoten entstehen nur mit den statischen Methoden: `new Json()` und eine Klasse, die von `Json` erbt, sind Fehler. (F-149, offen) | abgelehnt |
+| R-13.34/u | Ein `Json` ist übertragbar (R-16.7): Ein Baum darf in einen anderen Thread übergehen und als Ergebnis eines Threads zurückkommen. | Laufzeit |
+| R-13.34/v | `Json` hat kein `copy` und importiert kein `Equatable`: `copy(a)` und `a == b` mit zwei Knoten sind Fehler (R-7.11, R-4.24). | abgelehnt |
+
+### R-13.35 Einlesen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.35/a | `Json::parse` liest genau einen JSON-Wert aus einem `string`; an der Wurzel darf jede der sechs Arten stehen. | Laufzeit |
+| R-13.35/b | Außerhalb von Strings sind nur Leerzeichen, Tabulator, CR und LF Leerraum, und zwar vor und hinter jedem Teil. Jedes andere Zeichen dort ist ein Syntaxfehler, etwa U+00A0, ein Seitenvorschub oder U+2028, ebenso Leerraum innerhalb einer Zahl oder eines Literals. | Laufzeit |
+| R-13.35/c | Die Literale heißen genau `null`, `true` und `false`; eine andere Schreibweise (`True`, `NULL`, `nul`, `nulll`) ist ein Syntaxfehler. | Laufzeit |
+| R-13.35/d | Arrays trennen Werte und Objekte trennen Felder mit je einem Komma; ein Feld besteht aus einem String als Schlüssel, einem Doppelpunkt und einem Wert. Beide Container dürfen leer sein. Fehlende, doppelte und falsche Trennzeichen und ein Schlüssel, der kein String ist, sind Syntaxfehler. | Laufzeit |
+| R-13.35/e | Ein abschließendes Komma, ein doppelter Schlüssel (auch einer, der erst nach dem Dekodieren gleich ist), ein Kommentar, eine BOM und weiterer Text nach dem Wert sind Syntaxfehler. | Laufzeit |
+| R-13.35/f | Zahlen folgen der Grammatik `number`: wahlweise `-`, dann `0` oder Ziffern ohne führende Null, wahlweise ein Punkt mit mindestens einer Ziffer und ein Exponent mit mindestens einer Ziffer. `01`, `+1`, `.5`, `1.`, `1e`, `0x1`, `NaN` und `Infinity` sind Syntaxfehler. | Laufzeit |
+| R-13.35/g | Strings stehen in doppelten Anführungszeichen. Erlaubt sind die Escapes `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t` und `\u` mit genau vier Hexziffern, groß oder klein; jedes andere Escape ist ein Syntaxfehler. | Laufzeit |
+| R-13.35/h | Ein hohes Surrogat als `\u`-Escape und direkt dahinter ein tiefes ergeben zusammen einen Unicode-Skalarwert, also ein Zeichen. | Laufzeit |
+| R-13.35/i | Einzelne und vertauschte Surrogates und unmaskierte Zeichen von U+0000 bis U+001F in einem String sind Syntaxfehler. Alle anderen Zeichen stehen dort für sich selbst, auch U+007F, U+2028 und U+FEFF, und `\u0000` ist ein gültiges Escape. | Laufzeit |
+| R-13.35/j | Ein Syntaxfehler wirft `JsonParseException`. `line` und `column` beginnen bei 1 und zählen Unicode-Skalarwerte; ein Zeichen über U+FFFF zählt eins, ein kombinierendes Zeichen zählt für sich. | Laufzeit |
+| R-13.35/k | CR, LF und CRLF zählen jeweils als ein Zeilenumbruch, LF und danach CR also als zwei; andere Zeichen wie U+2028 beginnen keine Zeile. | Laufzeit |
+| R-13.35/l | Endet die Eingabe unerwartet, zeigt die Position unmittelbar hinter das letzte Zeichen: 1:1 beim leeren Text, in der nächsten Zeile in Spalte 1 nach einem Zeilenumbruch am Ende. | Laufzeit |
+| R-13.35/m | Bei einem doppelten Schlüssel zeigt die Position auf das öffnende Anführungszeichen des zweiten Schlüssels. | Laufzeit |
+| R-13.35/n | Bei jedem anderen Syntaxfehler ist die Fehlerstelle das erste Zeichen, mit dem der bis dahin gelesene Text nicht mehr der Anfang eines gültigen JSON-Werts sein kann: 1:4 bei `[1,]` und bei `trux`. Ein `\u`-Escape wird erst nach seinen vier Hexziffern beurteilt; ist es ein Surrogat, das dort nicht stehen darf, oder folgt auf ein hohes Surrogat ein anderes `\u`-Escape, ist die Fehlerstelle die erste Hexziffer dieses Escapes. (F-148, offen) | Laufzeit |
+| R-13.35/o | Enthält der Text mehrere Syntaxfehler, meldet `parse` den, der beim Lesen von links nach rechts zuerst auffällt. Ein Schlüssel wird geprüft, sobald sein String gelesen ist: vor einem fehlenden Doppelpunkt dahinter, aber nach einem falschen Escape darin. (F-148, offen) | Laufzeit |
+| R-13.35/p | Bis zu 128 Arrays und Objekte dürfen gleichzeitig offen sein; der Container an der Wurzel zählt mit, Skalare und schon geschlossene Container zählen nicht. | Laufzeit |
+| R-13.35/q | Beim 129. gleichzeitig offenen Container wirft `parse` eine `JsonParseException` mit der Stelle seiner öffnenden Klammer, ob Array oder Objekt. | Laufzeit |
+
+### R-13.36 Schreiben
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.36/a | `Json::stringify` schreibt zwischen die Teile keinen Leerraum: `[1,{"a":[]}]`. | Laufzeit |
+| R-13.36/b | Arrays erscheinen in der Reihenfolge ihrer Elemente, Objekte in der Einfügereihenfolge; bei einem gelesenen Objekt ist das die Reihenfolge des Texts. | Laufzeit |
+| R-13.36/c | Zahlen erscheinen in ihrer gespeicherten Schreibweise, `1.50E+2` also als `1.50E+2`; die übrigen Skalare als `null`, `true` und `false`. | Laufzeit |
+| R-13.36/d | Strings und Schlüssel stehen in Anführungszeichen. Alle Zeichen außer Anführungszeichen, Rückstrich und U+0000 bis U+001F erscheinen direkt, auch `/`, U+007F, U+2028 und Zeichen über U+FFFF. | Laufzeit |
+| R-13.36/e | Anführungszeichen und Rückstriche in Strings und Schlüsseln werden maskiert, sodass `parse` denselben Text wieder liest. | Laufzeit |
+| R-13.36/f | Ein Anführungszeichen erscheint als `\"` und ein Rückstrich als `\\`, in Strings wie in Schlüsseln. | Laufzeit |
+| R-13.36/g | Jedes Zeichen von U+0000 bis U+001F erscheint in Strings und Schlüsseln als `\u00xx` mit kleingeschriebenen Hexziffern, auch LF (`\u000a`) und Tabulator (`\u0009`). | Laufzeit |
+| R-13.36/h | Enthält `value` mehr als 128 ineinander liegende Container, wirft `stringify` eine `ArgumentException`; gezählt wird ab `value`, und Skalare zählen nicht. `append` und `addMember` prüfen die Tiefe nicht. | Laufzeit |
 
 ### R-13.37 Transzendente Funktionen
 
@@ -1142,6 +1434,198 @@ Entscheidung: §24f (F-13, 17.12.2026).
 | R-13.42/k | `Iter::chain(source, second)` liefert die Elemente von `source`, danach die von `second`. Jede der beiden Quellen darf leer sein. | Laufzeit |
 | R-13.42/l | `map`, `filter` und `flatMap` rufen `f` bzw. `p` genau einmal je Element, in der Reihenfolge der Quelle. (F-88, offen) | Laufzeit |
 
+### R-13.43 Prozesse
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.43/a | `run` startet `program` mit den Argumenten `args`, wartet auf sein Ende und liefert ein `ProcessResult` mit `exitCode`, `output` und `errorOutput`. Standard- und Fehlerausgabe stehen getrennt darin; hat der Prozess nichts geschrieben, ist der Text leer. | Laufzeit |
+| R-13.43/b | `new ProcessResult(exitCode, output, errorOutput)` legt ein Objekt mit genau diesen drei Werten an; keinen davon prüft der Konstruktor. | Laufzeit |
+| R-13.43/c | Der Prozess liest `input` als UTF-8 von seiner Standardeingabe, Zeilenenden so, wie sie im Text stehen. Danach ist die Eingabe zu Ende, bei leerem `input` sofort. | Laufzeit |
+| R-13.43/d | Liest der Prozess `input` nicht oder nur zum Teil, ist das kein Fehler; der Rest geht verloren. | Laufzeit |
+| R-13.43/e | Ein Name ohne Pfadtrenner wird nur in den Verzeichnissen von `PATH` gesucht, mit dem Wert, den die Variable beim Aufruf im laufenden Programm hat. Weder das Arbeitsverzeichnis noch das Verzeichnis des laufenden Programms zählt, auf keinem System. Fehlt `PATH`, wird nichts gefunden. | Laufzeit |
+| R-13.43/f | Ein leerer Eintrag in `PATH` nennt auf keinem System ein Verzeichnis. Ein relativer gilt ab dem Arbeitsverzeichnis des Aufrufers, nicht ab `workDir`. (Vorschlag zu F-152) | keine: offen, F-152 |
+| R-13.43/g | Die Verzeichnisse von `PATH` werden der Reihe nach durchsucht. Ein Verzeichnis mit dem gesuchten Namen zählt nicht, auch kein Verweis auf eines, unter Linux und macOS auch keine Datei, die sich nicht ausführen lässt. Unter Windows gilt die erste Datei, auch wenn sie kein Programm ist und der Start dann scheitert. (F-152, offen) | Laufzeit |
+| R-13.43/h | Ein Pfad mit Trenner gilt ab dem Arbeitsverzeichnis des Aufrufers, auch wenn `workDir` ein anderes nennt. Neben `/` trennt `\` nur unter Windows, und ein Pfad mit einem Trenner am Ende nennt kein Programm. | Laufzeit |
+| R-13.43/i | Unter Windows darf die Endung `.exe` fehlen. Steht im Namen ein Punkt, gilt zuerst die Datei mit dem Namen, wie er ist, und nur wenn es sie nicht gibt, die mit `.exe`. | Laufzeit |
+| R-13.43/j | Unter Windows gilt ein Name mit Punkt in jedem Verzeichnis von `PATH` zuerst, wie er ist, dann mit `.exe`. Hat der letzte Teil keinen Punkt, gilt die Datei mit `.exe`, und nur bei einem Pfad mit Trenner danach auch die ohne Endung. (F-152, offen) | Laufzeit |
+| R-13.43/k | Jeder Text aus `args` erreicht ein gewöhnliches Programm unverändert als genau ein Argument: der leere ebenso wie einer mit Leerzeichen, Anführungszeichen, Rückstrichen, Zeilenenden oder Zeichen außerhalb der BMP. Bei leerem `args` bekommt es keines. Keine Shell deutet die Texte, `*` und `$HOME` bleiben stehen. | Laufzeit |
+| R-13.43/l | Unter Windows stehen die Argumente so in der Kommandozeile, dass ein Programm, das sie nach den Regeln der C-Laufzeit zerlegt, genau die Texte aus `args` erhält. Das gilt auch für Rückstriche vor einem Anführungszeichen und am Ende eines Arguments. | Laufzeit |
+| R-13.43/m | In der Kommandozeile von Windows stehen nur ein leeres Argument und eines mit Leerzeichen oder Tabulator in Anführungszeichen. Ein Programm, das seine Kommandozeile selbst liest, etwa `cmd.exe`, sieht diese Form. | Laufzeit |
+| R-13.43/n | Eine Batchdatei (`.bat`, `.cmd`) bekommt ihre Argumente so, dass `cmd.exe` nichts davon ausführt oder ersetzt, weder `&` noch `%NAME%`. | Laufzeit |
+| R-13.43/o | Jedes Argument einer Batchdatei ist genau einer ihrer Parameter (`%1`, `%2` und so weiter). In Anführungszeichen sieht sie ein leeres, eines mit `\` am Ende und jedes, das unter den Zeichen von ASCII andere als Buchstaben, Ziffern und `#$*+-./:?@\_` hat oder ein Steuerzeichen enthält. Anführungszeichen darin sind verdoppelt, ebenso Rückstriche unmittelbar vor einem Anführungszeichen und am Ende. | Laufzeit |
+| R-13.43/p | Enthält ein Argument einer Batchdatei ein LF, auch hinter einem CR, wirft der Start eine `IOException`. | Laufzeit |
+| R-13.43/q | Auch ein einzelnes CR in einem Argument einer Batchdatei ist eine `IOException`. | Laufzeit |
+| R-13.43/r | Ein NUL-Zeichen in `program` oder in einem Argument ist auf jedem System und bei jedem Programm eine `IOException`. | Laufzeit |
+| R-13.43/s | Sind die Argumente für das System zu lang, wirft der Start eine `IOException` mit `program` als Pfad. (F-153, offen) | Laufzeit |
+| R-13.43/t | Der Prozess läuft im Verzeichnis `workDir`, bei `null` in dem des Aufrufers. Ein relatives `workDir` gilt ab dem Arbeitsverzeichnis des Aufrufers. | Laufzeit |
+| R-13.43/u | Der Prozess erbt die Umgebungsvariablen so, wie sie beim Start sind, auch was das Programm vorher mit `Env::set` gesetzt oder mit `Env::unset` entfernt hat und auch Werte mit beliebigen Zeichen. | Laufzeit |
+| R-13.43/v | Außer der Umgebung und den drei Standardströmen erbt der Prozess nichts: keine Dateien, Verbindungen oder Enden anderer Prozesse, die das Programm offen hat. | Laufzeit |
+| R-13.43/w | `exitCode` und das Ergebnis von `call` sind der Exit-Code des Prozesses, unter Windows der ganze `i32`, unter Linux und macOS 0 bis 255. Ein Exit-Code ungleich 0 ist kein Fehler. | Laufzeit |
+| R-13.43/x | Beendet ein Signal den Prozess (POSIX), ist der Exit-Code 128 plus die Nummer des Signals. | Laufzeit |
+| R-13.43/y | Unter Windows sind Exit-Codes 32 Bit, als `i32` gelesen: Einen über `i32::MAX` liefern `run`, `call`, `wait` und `waitWithin` als negative Zahl, 0xC0000005 als -1073741819. | Laufzeit |
+| R-13.43/z | Standard- und Fehlerausgabe kommen vollständig an, auch wenn beide groß sind und auch wenn `input` zugleich groß ist. Der Aufruf verklemmt dabei nicht. | Laufzeit |
+| R-13.43/aa | Die Ausgaben bleiben, wie der Prozess sie geschrieben hat, auch CR LF, NUL und U+FEFF am Anfang. Nur Bytes, die kein gültiges UTF-8 sind, werden durch U+FFFD ersetzt; wie viele Ersatzzeichen entstehen, ist nicht festgelegt. | Laufzeit |
+| R-13.43/ab | `run` und `call` enden mit dem gestarteten Prozess, auch wenn Prozesse, die er hinterlässt, seine Ausgabe noch offen halten. Was diese danach ausgeben, steht nicht im Ergebnis. | Laufzeit |
+| R-13.43/ac | Bricht ein Programmfehler in einem anderen Thread den Aufrufer ab, während er in `run` oder `call` wartet, wird der Prozess beendet und der Aufrufer abgewickelt. In einem Destruktor oder `finally`-Block brechen `run` und `call` nicht ab (R-16.6), sondern laufen zu Ende. | Laufzeit |
+| R-13.43/ad | Bei `call` erbt der Prozess Standardeingabe, Standardausgabe und Fehlerausgabe des Aufrufers; zurück kommt nur der Exit-Code. Sonst gilt alles wie bei `run`. | Laufzeit |
+| R-13.43/ae | Was der Aufrufer vor `call` ausgegeben hat, steht vor der Ausgabe des Prozesses, auch was er über einen `ConsoleWriter` ohne `flush()` geschrieben hat. | Laufzeit |
+| R-13.43/af | Hat der Aufrufer schon aus der Standardeingabe gelesen, fehlt dem Prozess bei `call`, was die Laufzeit dabei vorausgelesen hat; der Aufrufer liest es danach selbst. Wie viel das ist, ist nicht festgelegt. (F-154, offen) | Laufzeit |
+| R-13.43/ag | Endet der Aufrufer, während er in `call` wartet, etwa weil ihn ein anderes Programm beendet, beendet das System unter Windows und Linux auch den gestarteten Prozess. | Laufzeit |
+| R-13.43/ah | Endet der Aufrufer, während er in `call` wartet, laufen die Kindprozesse des gestarteten Prozesses weiter, außer einem, auf den dieser seinerseits in `call` wartet. | Laufzeit |
+| R-13.43/ai | Beendet ein anderes Programm den Aufrufer, läuft ein Prozess, den er mit `run` oder `start` gestartet hat, weiter. (F-154, offen) | Laufzeit |
+| R-13.43/aj | Lässt sich der Prozess nicht starten, wirft der Aufruf eine `IOException`, deren `path` der Text `program` ist. Das gilt für ein Programm, das fehlt, leer genannt, ein Verzeichnis oder nicht ausführbar ist, unter Linux und macOS auch für ein Skript ohne `#!`-Zeile, und für ein `workDir`, das fehlt oder kein Verzeichnis ist. | Laufzeit |
+| R-13.43/ak | Auch bei einem leeren `workDir` und bei einem mit NUL-Zeichen ist der Pfad der `IOException` der Text `program`. | Laufzeit |
+| R-13.43/al | Lässt sich im Verzeichnis für temporäre Dateien (`Env::tempDir()`) nichts anlegen oder passt `input` nicht hinein, wirft `run` eine `IOException` mit `program` als Pfad. `call` und `start` brauchen dieses Verzeichnis nicht. | Laufzeit |
+| R-13.43/am | Als eigenen Namen erhält der Prozess unter Windows den vollen Pfad der gefundenen Datei, unter Linux und macOS den Text von `program`, bei einem relativen Pfad mit Trenner mit dem Arbeitsverzeichnis des Aufrufers davor. (F-154, offen) | Laufzeit |
+| R-13.43/an | Der Pfad eines Programms darf beliebig lang sein, auch unter Windows und auch bei der Suche in `PATH`. Eine Batchdatei startet mit jedem Pfad bis 259 Zeichen, als voller Pfad gezählt. | Laufzeit |
+| R-13.43/ao | Als `workDir` nimmt Windows höchstens 258 Zeichen an, als voller Pfad gezählt; ein längerer ist ein misslungener Start. (F-153, offen) | Laufzeit |
+| R-13.43/ap | Hat die Kommandozeile, mit der `cmd.exe` eine Batchdatei startet, mehr als 8.191 Zeichen oder ihr voller Pfad mehr als 259, wirft der Start eine `IOException` mit `program` als Pfad. (Vorschlag zu F-153) | keine: offen, F-153 |
+| R-13.43/aq | Endet das Programm sofort (R-9.14), beendet die Laufzeit vorher auch den Prozess, auf den ein Thread in `run` oder `call` wartet. (Vorschlag zu F-156) | keine: offen, F-156 |
+
+### R-13.44 Programmpfad
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.44/a | `Env::executablePath()` liefert den absoluten Pfad des laufenden Programms mit `/` als Trenner, auf jedem System und bei jedem Aufruf denselben. | Laufzeit |
+| R-13.44/b | Führt ein Interpreter das Programm aus (`cresi`, `cresc run`), ist es der Pfad des Interpreters, sonst der des übersetzten Programms selbst. Das gilt in beiden Modi. | Laufzeit |
+| R-13.44/c | Der Pfad enthält weder `.` noch `..`. Ist das Programm über einen Verweis gestartet, steht unter Linux und macOS das Ziel darin, unter Windows der Verweis. (F-155, offen) | Laufzeit |
+| R-13.44/d | Was `executablePath()` liefert, nachdem die Programmdatei umbenannt oder gelöscht ist, ist nicht festgelegt. (F-155, offen) | keine: sagt nur, was offen bleibt |
+
+### R-13.45 Verzeichnis entfernen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.45/a | `Dir::removeAll(path)` entfernt das Verzeichnis `path` mit seinem ganzen Inhalt: auch ein leeres, auch mit einem Trenner am Ende des Pfads und auch Einträge mit langen Pfaden oder mit Namen, die kein Text sind. | Laufzeit |
+| R-13.45/b | Eine Datei im Baum, die das Programm offen hat, hindert `removeAll` auf keinem System; wer sie offen hat, liest in ihr weiter (R-13.19). | Laufzeit |
+| R-13.45/c | Symbolische Links und Verzeichnisverweise im Baum werden selbst entfernt, ihr Ziel und dessen Inhalt bleiben. Das gilt auch für einen Link, dessen Ziel fehlt. | Laufzeit |
+| R-13.45/d | Ist `path` kein Verzeichnis, wirft `removeAll` eine `IOException` mit diesem Pfad und ändert nichts. Das gilt, wenn es fehlt, eine Datei oder ein Verweis auf ein Verzeichnis ist, auch mit einem Trenner dahinter, und für einen leeren Pfad und einen mit NUL-Zeichen. | Laufzeit |
+| R-13.45/e | Lässt sich etwas im Baum nicht entfernen, wirft `removeAll` eine `IOException`; kehrt es ohne Ausnahme zurück, gibt es `path` nicht mehr. | Laufzeit |
+| R-13.45/f | Lässt sich ein Eintrag im Baum nicht entfernen, nennt die `IOException` den übergebenen `path`, nicht den Eintrag. | Laufzeit |
+| R-13.45/g | Entfernt jemand anderes während des Aufrufs etwas aus dem Verzeichnis, kann `removeAll` auch dann werfen, wenn am Ende nichts mehr da ist. (F-155, offen) | keine: sagt nur, was offen bleibt |
+| R-13.45/h | Das Attribut „schreibgeschützt“ hindert `removeAll` unter Windows nicht, weder an einem Eintrag noch an `path` selbst. | Laufzeit |
+| R-13.45/i | Scheitert `removeAll` an einem Eintrag, ist nicht festgelegt, was vom übrigen Inhalt noch da ist. (F-155, offen) | keine: sagt nur, was offen bleibt |
+
+### R-13.46 SHA-256
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.46/a | `new Sha256()` beginnt mit leerer Eingabe; ohne weitere Eingabe liefert `finishHex()` die Prüfsumme der leeren Nachricht. Mehrere Objekte rechnen unabhängig voneinander. | Laufzeit |
+| R-13.46/b | `update(data)` hängt die Bytes von `data` an die Eingabe an. Eine leere Slice ändert nichts. | Laufzeit |
+| R-13.46/c | `updateText(text)` hängt die UTF-8-Darstellung von `text` an, auch NUL-Zeichen und Zeichen aus mehreren Bytes. Ein leerer Text ändert nichts. | Laufzeit |
+| R-13.46/d | `update` und `updateText` dürfen beliebig oft und gemischt aufgerufen werden. Es zählt nur die Folge der Bytes, nicht ihre Aufteilung auf die Aufrufe. | Laufzeit |
+| R-13.46/e | `finishHex()` liefert die Prüfsumme nach FIPS 180-4 als genau 64 Hexziffern in Kleinbuchstaben, auch mit Nullen am Anfang. Das gilt für jede Länge der Eingabe, auch an den Grenzen der Blöcke von 64 Bytes, und in beiden Modi gleich. | Laufzeit |
+| R-13.46/f | Nach `finishHex()` ist jeder weitere Aufruf von `update`, `updateText` oder `finishHex` an diesem Objekt ein `FailError`, auch mit leerer Eingabe. | Laufzeit |
+| R-13.46/g | `Sha256::hex(data)` und `Sha256::hexText(text)` liefern dasselbe wie ein neues Objekt mit einem Aufruf von `update` oder `updateText` und danach `finishHex()`, auch für leere Eingabe. | Laufzeit |
+
+### R-13.47 Dauer
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.47/a | Eine `Duration` ist eine Zeitspanne in ganzen Nanosekunden mit Vorzeichen. `Duration::ofNanos(n)` nimmt jeden Wert von `i64`, und `nanos()` liefert ihn zurück. | Laufzeit |
+| R-13.47/b | `ofMillis(n)`, `ofSeconds(n)`, `ofMinutes(n)` und `ofHours(n)` liefern die Dauer von `n` Millisekunden, Sekunden, Minuten oder Stunden. `n` darf 0 und negativ sein. | Laufzeit |
+| R-13.47/c | `millis()` und `seconds()` liefern die Dauer in ganzen Millisekunden oder Sekunden, zur Null hin abgeschnitten: −999.999 ns sind 0 Millisekunden. | Laufzeit |
+| R-13.47/d | `plus`, `minus`, `times` und `negated` liefern Summe, Differenz, Vielfaches und Gegenwert als neue `Duration`. Empfänger und Argument bleiben unverändert. | Laufzeit |
+| R-13.47/e | `isNegative()` ist genau dann `true`, wenn die Dauer kleiner als null ist; bei null ist es `false`. | Laufzeit |
+| R-13.47/f | Passt das Ergebnis einer Methode nicht in `i64` Nanosekunden, ist das im Debugmodus ein `OverflowError`; der Releasemodus rechnet modulo 2⁶⁴. Das gilt für `ofMillis`, `ofSeconds`, `ofMinutes`, `ofHours`, `plus`, `minus`, `times` und `negated`. Es zählt nur das Ergebnis: −1 ns minus `i64::MIN` ns ist kein Überlauf. | Laufzeit |
+| R-13.47/g | `toString()` schreibt `PT`, dann Stunden mit `H`, Minuten mit `M` und Sekunden mit `S` und lässt Teile weg, die null sind, auch in der Mitte: `PT1H5S`. Stunden werden nicht in Tage umgerechnet. | Laufzeit |
+| R-13.47/h | Eine Dauer von null schreibt `toString()` als `PT0S`. Bei einer negativen steht ein einziges `-` vor dem Text ihres Betrags: `-PT1M30S`. | Laufzeit |
+| R-13.47/i | Bleiben Nanosekunden unter einer Sekunde übrig, tragen die Sekunden in `toString()` hinter einem Punkt einen Bruchteil aus höchstens neun Ziffern ohne Nullen am Ende. Davor stehen die ganzen Sekunden, auch wenn sie 0 sind: `-PT0.5S`, `PT1H0.5S`. | Laufzeit |
+| R-13.47/j | Gleichheit und Ordnung einer `Duration` folgen der Zahl ihrer Nanosekunden mit ihrem Vorzeichen: 1 Sekunde ist gleich 1.000 Millisekunden, und jede negative Dauer ist kleiner als `PT0S`. Gleiche Dauern haben denselben Hashwert. | Laufzeit |
+| R-13.47/k | Eine `Duration` entsteht nur mit den genannten Methoden; `new Duration()` ist ein Fehler. Die Schranke `new()` erfüllt `Duration` nicht. | abgelehnt |
+| R-13.47/l | `Duration` hat kein `copy`; `copy(d)` ist ein Fehler. | abgelehnt |
+| R-13.47/m | `compareTo` von `Duration` liefert −1, 0 oder 1. (F-147, offen) | Laufzeit |
+
+### R-13.48 Monotone Uhr
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.48/a | `Instant::now()` liefert den jetzigen Punkt der monotonen Uhr. Es ist dieselbe Uhr, mit der `ElapsedTimer` misst. | Laufzeit |
+| R-13.48/b | Ein späteres `now()` ist nie kleiner als ein früheres desselben Threads; gleich darf es sein. | Laufzeit |
+| R-13.48/c | Das gilt auch zwischen zwei Threads, wenn die Aufrufe nach R-16.18 geordnet sind, etwa durch `spawn` und `join`. | Laufzeit |
+| R-13.48/d | Änderungen von Datum, Uhrzeit oder Zeitzone wirken nicht auf die Uhr. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.48/e | Der Ursprung der Uhr ist nicht festgelegt, und ein `Instant` lässt sich nicht in Kalenderzeit umrechnen. | keine: sagt nur, was nicht festgelegt ist |
+| R-13.48/f | `a.since(b)` liefert `a − b` als `Duration`. Liegt `b` später als `a`, ist sie negativ. | Laufzeit |
+| R-13.48/g | `a.elapsed()` liefert `Instant::now() − a`. Liegt `a` in der Zukunft, ist das Ergebnis negativ. | Laufzeit |
+| R-13.48/h | `a.plus(d)` liefert den Punkt, der genau `d` nach `a` liegt, bei negativem `d` davor. `a` bleibt unverändert. | Laufzeit |
+| R-13.48/i | Ein `Instant` zählt Nanosekunden in einem `i64`. Liegt das Ergebnis von `plus`, `since` oder `elapsed()` außerhalb davon, ist das im Debugmodus ein `OverflowError`; der Releasemodus rechnet modulo 2⁶⁴. | Laufzeit |
+| R-13.48/j | Gleichheit und Ordnung eines `Instant` folgen dem Stand der Uhr: Ein späterer Punkt ist größer. Gleiche Punkte haben denselben Hashwert. | Laufzeit |
+| R-13.48/k | Ein `Instant` entsteht nur mit `Instant::now()` und `plus`; `new Instant()` ist ein Fehler. Die Schranke `new()` erfüllt `Instant` nicht. | abgelehnt |
+| R-13.48/l | `compareTo` von `Instant` liefert −1, 0 oder 1. (F-147, offen) | Laufzeit |
+| R-13.48/m | `Instant::now().plus(d)` läuft für keine Dauer `d` von 0 bis 100 Jahren (876.000 Stunden) über. (F-147, offen) | Laufzeit |
+| R-13.48/n | Ob eine längere Dauer ab `now()` überläuft, hängt vom Ursprung der Uhr ab. (F-147, offen) | keine: sagt nur, was offen bleibt |
+
+### R-13.49 Systemuhr
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.49/a | Eine `SystemTime` zählt Nanosekunden seit 1970-01-01T00:00:00Z ohne Schaltsekunden. `SystemTime::ofEpochNanos(n)` nimmt jeden Wert von `i64`, und `epochNanos()` liefert ihn zurück. | Laufzeit |
+| R-13.49/b | `ofEpochMillis(n)` und `ofEpochSeconds(n)` liefern den Zeitpunkt `n` Millisekunden oder Sekunden nach 1970-01-01T00:00:00Z, bei negativem `n` davor. | Laufzeit |
+| R-13.49/c | `SystemTime::now()` liest die Systemuhr. Sie kann springen, wenn die Uhr gestellt wird, und ihre Auflösung hängt vom System ab. | keine: das Ergebnis hängt von der Uhr des Rechners ab |
+| R-13.49/d | `epochMillis()` und `epochSeconds()` runden in Richtung minus unendlich: 1 ns vor 1970 ergibt beide Male −1. | Laufzeit |
+| R-13.49/e | `plus(d)` und `minus(d)` verschieben den Zeitpunkt um `d` nach hinten oder vorn und liefern ihn als neue `SystemTime`; `d` darf negativ sein. | Laufzeit |
+| R-13.49/f | Eine `SystemTime` liegt zwischen `1677-09-21T00:12:43.145224192Z` und `2262-04-11T23:47:16.854775807Z`. Liegt ein Ergebnis von `ofEpochMillis`, `ofEpochSeconds`, `plus` oder `minus` außerhalb davon, ist das im Debugmodus ein `OverflowError`; der Releasemodus rechnet modulo 2⁶⁴. | Laufzeit |
+| R-13.49/g | `a.since(b)` liefert `a − b` als `Duration`. Passt der Abstand nicht in `i64` Nanosekunden, ist das im Debugmodus ein `OverflowError`; der Releasemodus rechnet modulo 2⁶⁴. | Laufzeit |
+| R-13.49/h | Liegt das Argument von `since` später als der Empfänger, ist das Ergebnis negativ. | Laufzeit |
+| R-13.49/i | `toUtc()` liefert Datum und Uhrzeit in UTC mit Versatz 0, auch vor 1970: −1 ns ist `1969-12-31T23:59:59.999999999Z`. Jeder Tag hat 86.400 Sekunden. | Laufzeit |
+| R-13.49/j | `toLocal()` liefert denselben Zeitpunkt mit dem Versatz, den die lokale Zeitzone zu diesem Zeitpunkt hat, in ganzen Minuten. | Laufzeit |
+| R-13.49/k | Hat der Versatz der lokalen Zeitzone Sekunden, schneidet `toLocal()` ihn zur Null hin auf ganze Minuten ab: Aus −4:56:02 wird `-04:56`. | Laufzeit |
+| R-13.49/l | Kann das System den Versatz der lokalen Zeitzone nicht nennen, ist er in `toLocal()` 0. | Laufzeit |
+| R-13.49/m | `atOffset(offsetMinutes)` liefert denselben Zeitpunkt mit dem angegebenen Versatz von −1439 bis 1439 Minuten, auch am Rand des Bereichs von `SystemTime`. Jeder andere Versatz ist eine `ArgumentException`. | Laufzeit |
+| R-13.49/n | `toString()` ist `toUtc().toString()`. `SystemTime::parse(text)` ist `DateTime::parse(text).toSystemTime()` und wirft wie dieses eine `FormatException`. | Laufzeit |
+| R-13.49/o | Gleichheit und Ordnung einer `SystemTime` folgen `epochNanos()`: Ein späterer Zeitpunkt ist größer. Gleiche Zeitpunkte haben denselben Hashwert. | Laufzeit |
+| R-13.49/p | Eine `SystemTime` entsteht nur mit den genannten Methoden; `new SystemTime()` ist ein Fehler. Die Schranke `new()` erfüllt `SystemTime` nicht. | abgelehnt |
+| R-13.49/q | Ein Versatz der lokalen Zeitzone außerhalb von −1439 bis 1439 Minuten gilt als nicht genannt; `toLocal()` liefert dann den Versatz 0. (F-147, offen) | Laufzeit |
+| R-13.49/r | Eine Änderung der Umgebungsvariablen `TZ` mit `Env::set` oder `Env::unset` vor dem ersten `toLocal()` des Programms wirkt: Die lokale Zeitzone ist dann die neue. (F-147, offen) | Laufzeit |
+| R-13.49/s | Ob eine Änderung von `TZ` nach dem ersten `toLocal()` noch wirkt, ist nicht festgelegt. (F-147, offen) | keine: sagt nur, was offen bleibt |
+| R-13.49/t | Windows nennt für keinen Zeitpunkt vor 1970 einen Versatz der lokalen Zeitzone; `toLocal()` liefert dort den Versatz 0. Unter Linux und macOS gilt auch vor 1970 der Versatz der Zeitzone. (F-147, offen) | Laufzeit |
+| R-13.49/u | `compareTo` von `SystemTime` liefert −1, 0 oder 1. (F-147, offen) | Laufzeit |
+
+### R-13.50 Datum und Uhrzeit
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.50/a | `DateTime::of` baut einen Wert aus Jahr, Monat, Tag, Stunde, Minute, Sekunde, Nanosekunde und Versatz in Minuten. `year()`, `month()`, `day()`, `hour()`, `minute()`, `second()`, `nano()` und `offsetMinutes()` liefern genau diese Teile. | Laufzeit |
+| R-13.50/b | `of` verlangt einen Monat von 1 bis 12 und einen Tag, den es in diesem Monat gibt; alles andere ist eine `ArgumentException`. Den 29. Februar gibt es nach der gregorianischen Regel, also in 2000 und 2024, aber nicht in 1900 und 2026. | Laufzeit |
+| R-13.50/c | `of` verlangt eine Stunde von 0 bis 23, Minute und Sekunde von 0 bis 59 und eine Nanosekunde von 0 bis 999.999.999. Alles andere ist eine `ArgumentException`, auch die Sekunde 60 und die Stunde 24. | Laufzeit |
+| R-13.50/d | `of` verlangt einen Versatz von −1439 bis 1439 Minuten; jeder andere ist eine `ArgumentException`. | Laufzeit |
+| R-13.50/e | `of` verlangt, dass der Zeitpunkt nach Abzug des Versatzes im Bereich von `SystemTime` liegt. Sonst ist es in beiden Modi eine `ArgumentException`, auch bei Jahren wie 0, −1, 1600, 2300 und `i32::MAX`. | Laufzeit |
+| R-13.50/f | `dayOfWeek()` liefert den Wochentag von 1 (Montag) bis 7 (Sonntag). Es zählt das Datum des Werts, nicht das in UTC. | Laufzeit |
+| R-13.50/g | `dayOfYear()` liefert den Tag im Jahr ab 1, also 365 am 31. Dezember und 366 in einem Schaltjahr. Es zählt das Datum des Werts, nicht das in UTC. | Laufzeit |
+| R-13.50/h | `toSystemTime()` liefert den Zeitpunkt: die Ortszeit minus den Versatz. | Laufzeit |
+| R-13.50/i | Zwei `DateTime`-Werte sind gleich, wenn alle Teile einschließlich des Versatzes gleich sind. Derselbe Zeitpunkt mit verschiedenem Versatz ist nicht gleich. | Laufzeit |
+| R-13.50/j | `DateTime` hat keine Ordnung: `<`, `<=`, `>` und `>=` sind für zwei `DateTime`-Werte ein Fehler. | abgelehnt |
+| R-13.50/k | `DateTime` hat keinen Hashwert und erfüllt die Schranke `Hashable` nicht, kann also kein Schlüssel einer `Map` sein. | abgelehnt |
+| R-13.50/l | Ein `DateTime` entsteht nur mit `of`, `parse` und den Methoden von `SystemTime`; `new DateTime()` ist ein Fehler. Die Schranke `new()` erfüllt `DateTime` nicht. | abgelehnt |
+
+### R-13.51 ISO 8601
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.51/a | `DateTime.toString()` beginnt mit `YYYY-MM-DDThh:mm:ss`: das Jahr mit vier Ziffern, die übrigen Teile mit zwei, mit führenden Nullen. | Laufzeit |
+| R-13.51/b | Ist `nano()` nicht 0, folgt ein Punkt mit dem Bruchteil der Sekunde aus höchstens neun Ziffern ohne Nullen am Ende: `.5` oder `.000000001`. Ist `nano()` 0, fehlt beides. | Laufzeit |
+| R-13.51/c | Am Ende steht `Z` für den Versatz 0 und sonst der Versatz als `±hh:mm`, etwa `-00:30` oder `+23:59`. | Laufzeit |
+| R-13.51/d | `DateTime::parse` nimmt genau diese Form an und liefert den Wert mit diesen Teilen. Der Bruchteil darf fehlen oder eine bis neun Ziffern haben. | Laufzeit |
+| R-13.51/e | `+00:00` und `-00:00` bedeuten in `parse` den Versatz 0; der Wert ist gleich dem mit `Z`. | Laufzeit |
+| R-13.51/f | Der Bruchteil in `parse` darf, anders als in `toString()`, auf Nullen enden oder nur aus Nullen bestehen: `.500` und `.0` sind erlaubt. | Laufzeit |
+| R-13.51/g | Jeder Text in einer anderen Form ist in `parse` eine `FormatException`: eine fehlende Sekunde, ein fehlender oder anders geschriebener Versatz, ein kleines `t` oder `z`, ein Leerzeichen statt `T`, ein Komma oder kein oder ein zehnstelliger Bruchteil hinter dem Punkt, ein Jahr mit Vorzeichen oder fünf Ziffern, Text davor oder dahinter und der leere Text. | Laufzeit |
+| R-13.51/h | Ein Teil außerhalb der Bereiche von R-13.50 ist in `parse` eine `FormatException` und keine `ArgumentException`: Monat 13, der 29. Februar 2026, Stunde 24, Sekunde 60 und der Versatz `+24:00`. | Laufzeit |
+| R-13.51/i | Im Versatz `±hh:mm` geht `hh` in `parse` von `00` bis `23` und `mm` von `00` bis `59`. Alles andere ist eine `FormatException`, auch `+01:75`. | Laufzeit |
+| R-13.51/j | Liegt der Zeitpunkt des Textes außerhalb des Bereichs von `SystemTime`, ist das in `parse` eine `FormatException`. | Laufzeit |
+| R-13.51/k | Ziffern sind in `parse` nur `0` bis `9`; Dezimalziffern anderer Schriften sind eine `FormatException`. | Laufzeit |
+
+### R-13.52 Änderungszeit
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.52/a | `File::modified(path)` liefert die letzte Änderungszeit der Datei `path` als `SystemTime`, also als Zeitpunkt in UTC. Lesen ändert sie nicht. | Laufzeit |
+| R-13.52/b | `path` darf auch ein Verzeichnis nennen, mit oder ohne Trenner am Ende. | Laufzeit |
+| R-13.52/c | Die Zeit ist so genau, wie das Dateisystem sie speichert. | keine: die gespeicherte Zeit lässt sich nicht auf anderem Weg lesen |
+| R-13.52/d | Liegt die Zeit außerhalb des Bereichs von `SystemTime`, ist das Ergebnis der früheste oder der späteste Zeitpunkt. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.52/e | Liegt unter `path` nichts, ist das eine `IOException`. Das gilt auch für den leeren Pfad, einen Pfad mit einem NUL-Zeichen und den Namen einer Datei mit einem Trenner dahinter. | Laufzeit |
+| R-13.52/f | Einem Verweis folgt `modified` und liefert die Zeit des Ziels. Führt der Verweis ins Leere, fehlt `path`, und der Aufruf ist eine `IOException`. (F-132, offen) | Laufzeit |
+| R-13.52/g | Auch ein Eintrag, der weder Datei noch Verzeichnis ist, hat eine Änderungszeit, etwa `/dev/null` unter Linux und macOS. Ein Gerät von Windows wie `NUL` ist kein Eintrag; der Aufruf ist dort eine `IOException`. (F-132, offen) | Laufzeit |
+| R-13.52/h | `modified` liefert die Zeit auch für eine Datei, die sich nicht öffnen lässt, etwa den Alias eines Programms aus dem Store unter Windows. Ihre Größe nennt `File::size`, und `File::exists` ist `true`. | Laufzeit |
+
 ### R-13.58 Base64
 
 | Aussage | Inhalt | Pflichten |
@@ -1194,6 +1678,516 @@ Entscheidung: §24f (F-13, 17.12.2026).
 | R-13.61/d | Stücke, Fenster und Paare teilen die Elemente mit der Quelle (`shared T`): Es sind dieselben Objekte, auch wenn eines in mehreren Fenstern steht. | Laufzeit |
 | R-13.61/e | Auch bei kopierbaren Elementtypen haben die Ergebnisse den Typ mit `shared`: `i64[][] c = Iter::chunked(n, 2);` und `(i64, string)[] z = Iter::zip(n, w);` sind Fehler (R-4.31). | abgelehnt |
 | R-13.61/f | Ein `size` oder `step` unter 1 ist in `chunked` und `windowed` ein Programmfehler (`FailError`), auch wenn die Quelle leer oder kürzer als `size` ist. | Laufzeit |
+
+### R-13.62 Nebenläufige Prozesse
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.62/a | `Child`, `ProcessWriter` und `ProcessReader` lassen sich weder mit `new` erzeugen noch ableiten. | abgelehnt |
+| R-13.62/b | `copy` eines `Child`, `ProcessWriter` oder `ProcessReader` ist ein Fehler, und es gibt sie nur als `own`-Werte: Auch `shared` davor ist ein Fehler. | abgelehnt |
+| R-13.62/c | `waitWithin`, `readLine` und `readAll` sind `nodiscard`: Ihr Ergebnis muss verwendet werden, auch `discard` davor ist ein Fehler. Die Ergebnisse von `wait`, `write`, `writeLine`, `takeInput`, `takeOutput` und `takeErrorOutput` darf `discard` verwerfen. | abgelehnt, Laufzeit |
+| R-13.62/d | Ein `Child`, ein `ProcessWriter` und ein `ProcessReader` lassen sich in einen anderen Thread verschieben und dort benutzen. | Laufzeit |
+| R-13.62/e | Mehrere Threads dürfen `wait`, `waitWithin` und `kill` desselben `Child` und `write` und `writeLine` desselben `ProcessWriter` zugleich rufen. Die `mut`-Methoden (`takeInput`, `takeOutput`, `takeErrorOutput`, `readLine`, `readAll`) lassen sich an einem nur lesend geliehenen Wert nicht rufen, in einem Bereich also nicht aus mehreren Threads. | abgelehnt, Laufzeit |
+
+### R-13.63 Start
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.63/a | `start` startet `program` wie `run` (R-13.43): dieselbe Suche, Argumente ohne Shell, `workDir`, die geerbte Umgebung und sonst nur die drei Ströme. Misslingt der Start, wirft es eine `IOException` mit `program` als Pfad. | Laufzeit |
+| R-13.63/b | `start` kehrt zurück, sobald der Prozess läuft, und wartet nicht auf sein Ende. | Laufzeit |
+| R-13.63/c | Standardeingabe, Standardausgabe und Fehlerausgabe des Prozesses sind drei getrennte Pipes zum Aufrufer. Sie lassen sich auch benutzen, wenn der Prozess schon geendet hat. | Laufzeit |
+| R-13.63/d | Wie viel eine Pipe fasst, bevor der Schreibende wartet, ist nicht festgelegt. Ein Prozess, dessen Ausgabe niemand liest und auf den niemand wartet, kann deshalb stehen bleiben. (F-154, offen) | keine: sagt nur, was offen bleibt |
+
+### R-13.64 Enden
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.64/a | `takeInput`, `takeOutput` und `takeErrorOutput` liefern beim ersten Aufruf ihr Ende als eigenen Wert und danach `null`, jedes unabhängig von den beiden anderen. | Laufzeit |
+| R-13.64/b | Ein herausgenommenes Ende bleibt gültig, auch nach `wait`, `waitWithin` und der Freigabe seines `Child`: Was der Prozess geschrieben hat, lässt sich danach noch lesen. | Laufzeit |
+| R-13.64/c | Beim ersten `wait`, beim ersten `waitWithin` und bei der Freigabe des `Child` schließt die Laufzeit die Enden, die noch nicht herausgenommen sind: Die Standardeingabe des Prozesses erreicht ihr Ende, und seine Ausgaben werden gelesen und verworfen, auch wenn sie groß sind. | Laufzeit |
+| R-13.64/d | Nach dem ersten `wait` oder `waitWithin` liefern `takeInput`, `takeOutput` und `takeErrorOutput` `null`, auch wenn `waitWithin` nur geprüft und `null` geliefert hat. `kill` allein schließt kein Ende. | Laufzeit |
+
+### R-13.65 Schreiben
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.65/a | `write(text)` schreibt genau `text` als UTF-8 auf die Standardeingabe des Prozesses, `writeLine(line)` `line` und dahinter ein LF, auf jedem System. LF im Text bleiben, wie sie sind; `write("")` schreibt nichts, `writeLine("")` nur das LF. | Laufzeit |
+| R-13.65/b | `write` und `writeLine` warten, bis alles geschrieben ist, und liefern dann `true`, auch bei einem Text, der größer ist als die Pipe. Sie puffern nicht: Der Prozess kann den Text lesen, ohne dass das Programm noch etwas tut. | Laufzeit |
+| R-13.65/c | Schreiben mehrere Threads zugleich auf denselben `ProcessWriter`, bleibt der Text jedes Aufrufs zusammen, auch ein langer. | Laufzeit |
+| R-13.65/d | Hat der Prozess seine Standardeingabe geschlossen oder geendet, liefern `write` und `writeLine` `false`, auch wenn es während des Wartens geschieht; `writeLine("")` hat das LF zu schreiben. Das Programm erhält dabei kein Signal und läuft weiter. | Laufzeit |
+| R-13.65/e | Die Freigabe des `ProcessWriter` schließt die Standardeingabe: Der Prozess liest noch, was geschrieben ist, und danach das Ende. | Laufzeit |
+| R-13.65/f | Hält ein Prozess, den der gestartete hinterlassen hat, die Standardeingabe noch offen, gelingt das Schreiben auch nach dem Ende des gestarteten; `false` kommt erst, wenn auch er sie geschlossen hat. (F-154, offen) | Laufzeit |
+
+### R-13.66 Lesen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.66/a | `readLine()` liefert die nächste Zeile ohne ihr LF und ohne ein CR unmittelbar davor; jedes andere CR bleibt, auch am Ende der Ausgabe. Eine leere Zeile ist `""`, eine letzte Zeile ohne LF wird geliefert, und ein abschließendes LF erzeugt keine weitere. | Laufzeit |
+| R-13.66/b | Hat der Prozess die Ausgabe geschlossen und ist alles gelesen, liefert `readLine()` `null`, bei jedem weiteren Aufruf wieder. Was er vor seinem Ende geschrieben hat, auch vor einem `kill()`, kommt vorher noch an. | Laufzeit |
+| R-13.66/c | `readAll()` liefert alles noch Ungelesene bis zum Ende der Ausgabe, auch hinter schon gelesenen Zeilen und Bytes, mit unveränderten Zeilenenden. Am Ende liefert es `""`, auch mehrmals. | Laufzeit |
+| R-13.66/d | `readLine()` und `readAll()` warten, bis Daten kommen oder die Ausgabe endet: `readLine()` kehrt mit der ersten vollständigen Zeile zurück, auch wenn der Prozess weiterläuft. | Laufzeit |
+| R-13.66/e | Bytes, die kein gültiges UTF-8 sind, ersetzen `readLine()` und `readAll()` durch U+FFFD; eine Ausnahme ist das nicht. | Laufzeit |
+| R-13.66/f | Ein Fehler beim Lesen wirft eine `IOException` mit `program` als Pfad. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.66/g | Die Freigabe eines `ProcessReader` schließt sein Ende und wartet nicht auf den Prozess. Was mit dem geschieht, was der Prozess danach schreibt, regelt sein System. | Laufzeit |
+| R-13.66/h | Hält ein Prozess, den der gestartete hinterlassen hat, die Ausgabe noch offen, endet sie für `readLine()` und `readAll()` erst, wenn auch er sie geschlossen hat. (F-154, offen) | Laufzeit |
+
+### R-13.67 Warten und Beenden
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.67/a | `wait()` wartet, bis der Prozess geendet hat, und liefert seinen Exit-Code wie `run`, nach einem Signal also 128 plus dessen Nummer. | Laufzeit |
+| R-13.67/b | Jeder weitere Aufruf von `wait()` liefert denselben Wert, auch nach `waitWithin` und auch wenn mehrere Threads zugleich warten. | Laufzeit |
+| R-13.67/c | `waitWithin(timeout)` liefert den Exit-Code, sobald der Prozess geendet hat, und sonst nach Ablauf `null`, nicht vor `timeout`. Ist `timeout` null oder negativ, prüft es nur; hat der Prozess schon geendet, liefert es auch dann den Exit-Code. | Laufzeit |
+| R-13.67/d | `kill()` beendet den Prozess sofort, ohne dass er aufräumen kann. Sein Exit-Code ist dann auf allen Systemen 137. | Laufzeit |
+| R-13.67/e | Hat der Prozess schon geendet, tut `kill()` nichts, und sein Exit-Code bleibt, wie er war; das gilt auch für ein zweites `kill()`. | Laufzeit |
+| R-13.67/f | `kill()` beendet nur diesen Prozess; Prozesse, die er gestartet hat, laufen weiter. | Laufzeit |
+| R-13.67/g | `kill()` wartet nicht auf das Ende des Prozesses: Ein `waitWithin` mit der Dauer null liefert direkt danach 137 oder noch `null`, `wait()` liefert 137. (F-154, offen) | Laufzeit |
+| R-13.67/h | Verweigert das System das Beenden, bleibt `kill()` ohne Wirkung und meldet es nicht; `wait()` und die Freigabe warten dann, bis der Prozess von selbst endet. (F-154, offen) | keine: lässt sich im Test nicht sicher herstellen |
+
+### R-13.68 Freigabe
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.68/a | Die Freigabe eines `Child` schließt die nicht herausgenommenen Enden und wartet, bis der Prozess geendet hat, am Ende eines Blocks ebenso wie beim Verlassen durch eine Ausnahme. Danach läuft der Prozess nicht mehr. | Laufzeit |
+| R-13.68/b | Nach `kill()` wartet die Freigabe nicht auf das, was der Prozess noch getan hätte. | Laufzeit |
+| R-13.68/c | Während der Abwicklung nach einem Programmfehler beendet die Freigabe eines `Child` den Prozess wie `kill()` und wartet erst dann. | Laufzeit |
+| R-13.68/d | Bleibt nach einem Programmfehler ein Thread ohne Abwicklung stehen, etwa weil er an einem Ende liest, beendet die Laufzeit vor dem Ende des Programms den Prozess jedes `Child`, das nicht freigegeben ist, und wartet nicht auf ihn. | Laufzeit |
+| R-13.68/e | Liegt ein `Child` in einem Zyklus aus `shared`-Verweisen und wird deshalb nie freigegeben, beendet die Laufzeit vor dem Ende des Programms seinen Prozess und wartet nicht auf ihn. | Laufzeit |
+| R-13.68/f | Endet das Programm sofort (R-9.14), weil beim Aufräumen ein weiterer Programmfehler entsteht, Speicher fehlt oder C einen Rückruf auf einem fremden Thread ruft, beendet die Laufzeit vorher den Prozess jedes `Child`, das nicht freigegeben ist. | Laufzeit |
+| R-13.68/g | Scheitert ein anderer Thread, während die Freigabe eines `Child` auf dessen Prozess wartet, beendet sie ihn, auch wenn das `Child` das Feld eines Objekts ist oder in einem Destruktor freigegeben wird. | Laufzeit |
+
+### R-13.69 Prozesse und Threads
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.69/a | Warten alle Threads, aber einer davon in `wait()` oder `waitWithin` auf einen Prozess oder lesend oder schreibend an dessen Ende, ist das keine Verklemmung nach R-16.19: Das Programm wartet weiter, ein `ThreadError` entsteht nicht. | Laufzeit |
+| R-13.69/b | `wait()` und `waitWithin` sind Abbruchstellen: Scheitert ein anderer Thread, wird der wartende sofort abgewickelt, ohne dass der Prozess von selbst enden müsste. | Laufzeit |
+| R-13.69/c | Ein Thread, der an einem Ende liest oder schreibt, wird nach einem Programmfehler in einem anderen Thread abgebrochen und abgewickelt, sobald der Aufruf zurückkehrt, etwa weil die Abwicklung des anderen den Prozess beendet. | Laufzeit |
+| R-13.69/d | Kehrt der Aufruf nicht zurück, hält dieser Thread das Ende des Programms nicht auf: Es endet mit Exit-Code 2, und die Destruktoren und `finally`-Blöcke des blockierten Threads laufen nicht. | Laufzeit |
+| R-13.69/e | Auch die Freigabe eines `Child` ist eine Abbruchstelle, außer in einem Destruktor und einem `finally`-Block. | Laufzeit |
+| R-13.69/f | Was ein Prozess ausgibt, ist mit dem Programm nur über seine Ströme und `wait` geordnet; hängt die Ausgabe eines Programms von der Verzahnung ab, sind mehrere Verhalten erlaubt. | keine: erlaubt mehrere Verhalten, es gibt also nichts zu widerlegen |
+
+### R-13.70 Schnittstelle
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.70/a | `NetException` ist eine `IOException`, `TimeoutException` eine `NetException`. Beide entstehen mit `new` aus einer Meldung und einem Pfad, die danach in `message` und `path` stehen. | Laufzeit |
+| R-13.70/b | `IpAddress` erfüllt `Equatable<IpAddress>` und `Hashable`, taugt also für `==` und als Schlüssel einer `Map`; `SocketAddress` erfüllt `Equatable<SocketAddress>`. | Laufzeit |
+| R-13.70/c | `isV4()` ist wahr, wenn die Adresse zur Familie IPv4 gehört; eine IPv6-Adresse mit eingebetteter IPv4-Adresse wie `::ffff:1.2.3.4` gehört zu IPv6. | Laufzeit |
+| R-13.70/d | `TcpStream` hat alle Member von `TcpReader` und `TcpWriter`, dazu `takeReader`, `takeWriter`, `localAddress`, `peerAddress` und `shutdownWrite`. | Laufzeit |
+| R-13.70/e | `takeReader`, `takeWriter` und `setReadTimeout` sind `mut`, ein Aufruf über einen lesenden Borrow ist ein Fehler. `read`, `readWithin`, `readLine`, `readLineWithin`, `readAll`, `atEnd`, `readTimeout`, `write`, `writeText`, `writeLine`, `accept`, `acceptWithin`, `sendTo`, `receive`, `receiveWithin`, `localAddress` und `peerAddress` sind es nicht und gehen auch über ihn. | abgelehnt, Laufzeit |
+| R-13.70/f | Die Ergebnisse der lesenden Methoden, von `atEnd`, `readTimeout`, `localAddress`, `peerAddress` und der Methoden der Adressen außer `address()` lassen sich nicht mit `discard` verwerfen (`nodiscard`). Die Ergebnisse von `write`, `writeText`, `writeLine`, `accept`, `connect`, `bind`, `receive` und `resolve` darf man mit `discard` verwerfen, aber nicht stillschweigend. | abgelehnt, Laufzeit |
+| R-13.70/g | Ein `Datagram` entsteht mit `new` aus einem eigenen `byte[]` und einer eigenen `SocketAddress`, die danach in `data` und `sender` stehen. | Laufzeit |
+| R-13.70/h | `IpAddress`, `SocketAddress` und `Datagram` haben kein `copy`, und von `Dns` gibt es kein Objekt: `copy(a)` und `new Dns()` sind Fehler. | abgelehnt |
+| R-13.70/i | `IpAddress` und `SocketAddress` entstehen nur über `parse`, `of`, `Dns::resolve` und die Methoden der Sockets; `new` ist für sie ein Fehler. | abgelehnt |
+| R-13.70/j | `new` an `TcpStream`, `TcpReader`, `TcpWriter`, `TcpListener` und `UdpSocket` ist ein Fehler. | abgelehnt |
+| R-13.70/k | Von `TcpStream`, `TcpReader`, `TcpWriter`, `TcpListener` und `UdpSocket` abzuleiten ist ein Fehler. | abgelehnt |
+| R-13.70/l | `copy` an `TcpStream`, `TcpReader`, `TcpWriter`, `TcpListener` und `UdpSocket` ist ein Fehler. | abgelehnt |
+| R-13.70/m | Diese fünf Klassen gibt es nur als `own`-Werte: `shared` und `weak` vor ihnen sind Fehler. | abgelehnt |
+| R-13.70/n | Das Verbot betrifft nur den Typ selbst: Eine Verbindung darf in ein Ziel vom Typ `shared ByteReader` oder `shared ByteWriter` übergehen. (F-140, offen) | Laufzeit |
+| R-13.70/o | `TcpStream`, `TcpReader`, `TcpWriter`, `TcpListener` und `UdpSocket` sind übertragbar: Jeder von ihnen lässt sich an einen anderen Thread übergeben und dort benutzen. | Laufzeit |
+| R-13.70/p | Diese Klassen sind intern synchronisiert: Mehrere Threads dürfen dasselbe geliehene Objekt zugleich benutzen. | Laufzeit |
+| R-13.70/q | Die Freigabe eines `TcpListener` oder `UdpSocket` schließt seinen Socket: Am Port des `TcpListener` kommt danach keine Verbindung mehr zustande, und der Port des `UdpSocket` lässt sich neu binden. | Laufzeit |
+
+### R-13.71 Adressen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.71/a | `IpAddress::parse` nimmt IPv4 in Punktschreibweise an: genau vier Zahlen von 0 bis 255 ohne führende Nullen. | Laufzeit |
+| R-13.71/b | `IpAddress::parse` nimmt IPv6 nach RFC 4291 an: acht Gruppen aus einer bis vier großen oder kleinen Hex-Ziffern, höchstens ein `::` für eine oder mehr Nullgruppen, wahlweise eine IPv4-Adresse in den letzten beiden Gruppen. | Laufzeit |
+| R-13.71/c | Für alles andere liefert `IpAddress::parse` `null`: leerer Text, Leerraum, eine Zahl über 255, eine führende Null, zu wenige oder zu viele Teile, ein zweites `::`, `::` neben acht Gruppen, mehr als vier Ziffern, ein Zonenindex, eckige Klammern und ein NUL-Zeichen. | Laufzeit |
+| R-13.71/d | `IpAddress.toString()` schreibt IPv4 wie gelesen und IPv6 nach RFC 5952: Kleinbuchstaben, keine führenden Nullen, die längste Folge von mindestens zwei Nullgruppen als `::`, bei Gleichstand die erste. Eine einzelne Nullgruppe bleibt `0`, und eine eingebettete IPv4-Adresse erscheint als zwei Hex-Gruppen. | Laufzeit |
+| R-13.71/e | `isLoopback()` ist wahr für alle Adressen `127.0.0.0/8` und für `::1`, sonst falsch, auch für `::ffff:127.0.0.1`. | Laufzeit |
+| R-13.71/f | Zwei `IpAddress` sind gleich, wenn Familie und Bytes gleich sind, gleich in welcher Schreibweise sie gelesen wurden; gleiche Adressen haben denselben Hashwert. `1.2.3.4` und `::ffff:1.2.3.4` sind verschieden. | Laufzeit |
+| R-13.71/g | Ein leerer Rechnername, einer mit einem NUL-Zeichen und einer in eckigen Klammern werfen in `Dns::resolve`, `TcpStream::connect`, `connectWithin`, `TcpListener::bind` und `UdpSocket::bind` eine `NetException`. | Laufzeit |
+| R-13.71/h | Einen Rechnernamen, der ein `:` enthält oder dessen letzter Teil nur aus Ziffern besteht oder mit `0x` beginnt, ohne dass `IpAddress::parse` ihn annimmt (`127.1`, `010.0.0.1`, `0x7f000001`, `::1%1`), gibt es nicht: Dieselben Methoden werfen dafür eine `NetException`. (Vorschlag zu F-161) | keine: offen, F-161 |
+| R-13.71/i | Einen Rechnernamen mit Zeichen außerhalb von ASCII gibt es nicht, er steht in seiner Form mit `xn--`: Dieselben Methoden werfen dafür eine `NetException`. (Vorschlag zu F-161) | keine: offen, F-161 |
+| R-13.71/j | `SocketAddress::of` verbindet eine Adresse mit einem Port von 0 bis 65535; `address()` und `port()` liefern die Teile. | Laufzeit |
+| R-13.71/k | Ein Port unter 0 oder über 65535 wirft in `SocketAddress::of`, `TcpStream::connect`, `connectWithin`, `TcpListener::bind` und `UdpSocket::bind` eine `ArgumentException`. | Laufzeit |
+| R-13.71/l | `SocketAddress::parse` liest eine IPv4-Adresse mit Port (`1.2.3.4:80`) und eine IPv6-Adresse in eckigen Klammern mit Port (`[::1]:80`); `toString()` schreibt diese Form mit der Adresse in ihrer kanonischen Form. | Laufzeit |
+| R-13.71/m | Der Port sind Dezimalziffern für 0 bis 65535 ohne führende Null. Für jeden anderen Text liefert `SocketAddress::parse` `null` und wirft nicht: ohne Port, ein Port über 65535, mit Vorzeichen, Leerraum oder führender Null, IPv4 in Klammern, IPv6 ohne sie und eine Adresse, die `IpAddress::parse` nicht annimmt. | Laufzeit |
+| R-13.71/n | Zwei `SocketAddress` sind gleich, wenn Adresse und Port gleich sind. | Laufzeit |
+| R-13.71/o | `Dns::resolve(host)` liefert mindestens eine Adresse von `host`, in der Reihenfolge des Systems und ohne Doppelte. | Laufzeit |
+| R-13.71/p | Ist `host` eine Adresse als Text, auch in einer nicht kanonischen Schreibweise, liefert `Dns::resolve` genau diese eine Adresse. | Laufzeit |
+| R-13.71/q | Ein Name ohne Adresse ist in `Dns::resolve` eine `NetException` mit `host` als `path`, nie ein leerer Vektor. | Laufzeit |
+
+### R-13.72 Verbinden
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.72/a | `TcpStream::connect(host, port)` löst `host` wie `Dns::resolve` auf und probiert die Adressen in dieser Reihenfolge, bis eine Verbindung steht: Lehnt eine ab, kommt die nächste. | Laufzeit |
+| R-13.72/b | Gelingt keine Adresse, wirft `connect` eine `NetException`, auch bei Port 0. | Laufzeit |
+| R-13.72/c | `connectWithin` verbindet wie `connect` und liefert die Verbindung, wenn sie in der Zeit zustande kommt, auch mit der größten `Duration`. Lehnen alle Adressen vor dem Ablauf ab, wirft es wie `connect` eine `NetException`. | Laufzeit |
+| R-13.72/d | `connectWithin` wartet insgesamt, über alle Adressen zusammen, höchstens `timeout` und liefert `null`, wenn die Zeit beim Warten auf eine Adresse abgelaufen ist. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.72/e | Auch mit einer Dauer von null oder darunter beginnt `connectWithin` einen Versuch: Es liefert die Verbindung, wenn sie sofort steht, sonst `null`. Port und Rechnername prüft es vorher. Nach `null` kann bei der Gegenseite eine Verbindung ankommen, die ohne Daten endet. (F-159, offen) | Laufzeit |
+| R-13.72/f | Die Zeit beginnt mit dem Aufruf, und die Auflösung von `host` zählt dazu, lässt sich aber nicht unterbrechen: Dauert sie länger, kehrt `connectWithin` erst danach zurück, mit `null` oder, wenn es den Namen nicht gibt, mit einer `NetException`. (F-159, offen) | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.72/g | `localAddress()` und `peerAddress()` liefern die Adressen beider Seiten: Was die eine Seite als ihre Adresse nennt, nennt die andere als Gegenseite. | Laufzeit |
+| R-13.72/h | Beide liefern dieselben Adressen auch noch, nachdem die Gegenseite die Verbindung beendet oder abgebrochen hat. | Laufzeit |
+| R-13.72/i | Auch wenn beide Enden herausgenommen und freigegeben sind, liefern beide die Adressen, solange es den `TcpStream` gibt. | Laufzeit |
+
+### R-13.73 Annehmen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.73/a | `TcpListener::bind(host, port)` bindet sich an die erste Adresse von `host`, an die das gelingt, und nimmt danach Verbindungen an, über IPv4 wie über IPv6. | Laufzeit |
+| R-13.73/b | Port 0 wählt einen freien Port; `localAddress()` nennt ihn (1 bis 65535) mit der gebundenen Adresse, und er ist verschieden von den Ports der anderen offenen `TcpListener` an dieser Adresse. | Laufzeit |
+| R-13.73/c | Verbindungen warten in einer Warteschlange, bis `accept()` die nächste nimmt: zuerst die, die zuerst kam. Auch eine, deren Gegenseite schon geschrieben und geschlossen hat, wird noch angenommen; ihre Bytes sind lesbar, dann endet das Lesen. | Laufzeit |
+| R-13.73/d | In der Warteschlange finden mindestens 100 Verbindungen Platz: So viele stehen, bevor jemand `accept()` ruft. (F-157, offen) | Laufzeit |
+| R-13.73/e | `accept()` wartet, bis eine Verbindung kommt. | Laufzeit |
+| R-13.73/f | `acceptWithin(timeout)` liefert eine Verbindung, die vor dem Ablauf kommt, und nach Ablauf `null`. | Laufzeit |
+| R-13.73/g | Ist der Port an der einzigen Adresse von `host` schon belegt, wirft `bind` eine `NetException`; der vorhandene `TcpListener` nimmt weiter Verbindungen an. | Laufzeit |
+| R-13.73/h | Ist der Port an einer Adresse von `host` belegt, geht `bind` zur nächsten; ist keine übrig, wirft es eine `NetException`. (F-157, offen) | Laufzeit |
+| R-13.73/i | Belegt ist ein Port, wenn schon ein Socket derselben Art an derselben Adresse hängt: Ein `TcpListener` und ein `UdpSocket` können denselben Port haben, zwei `TcpListener` an einer Adresse nicht. (F-157, offen) | Laufzeit |
+| R-13.73/j | An `::` gebunden nimmt ein `TcpListener` auf jedem System nur Verbindungen über IPv6 an; für beide Familien bindet ein Programm zwei. (Vorschlag zu F-158) | keine: offen, F-158 |
+| R-13.73/k | Mit der Freigabe des `TcpListener` ist sein Port für ein neues `bind` frei, auch wenn es noch Verbindungen gibt, die er angenommen hat; sie gehen weiter. | Laufzeit |
+| R-13.73/l | Ob ein Socket an `0.0.0.0` oder `::` und einer an einer einzelnen Adresse denselben Port haben können, entscheidet das System. (F-157, offen) | keine: sagt nur, was offen bleibt |
+| R-13.73/m | Ob Verbindungen, die in der Warteschlange keinen Platz mehr finden, beim Verbinden warten oder abgelehnt werden, entscheidet das System. (F-157, offen) | keine: sagt nur, was offen bleibt |
+
+### R-13.74 Enden
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.74/a | `takeReader` und `takeWriter` liefern beim ersten Aufruf das Lese- bzw. Schreibende als `own`-Wert und danach `null`. Das gilt auch, wenn vorher schon gelesen oder die Schreibrichtung beendet wurde: Was noch ungelesen im Puffer steht, geht mit dem Leseende, und das Schreibende schreibt dann nicht mehr (`false`). | Laufzeit |
+| R-13.74/b | Ein Thread kann aus dem herausgenommenen Leseende lesen, während ein anderer auf derselben Verbindung schreibt. Solange der `TcpStream` ein Ende behält, liest oder schreibt er selbst mit denselben Membern. | Laufzeit |
+| R-13.74/c | Nach `takeReader` sind am `TcpStream` `read`, `readWithin`, `readLine`, `readLineWithin` und `readAll` ein Programmfehler, nach `takeWriter` `write`, `writeText`, `writeLine` und `shutdownWrite`. | Laufzeit |
+| R-13.74/d | Dieser Programmfehler ist ein `FailError`. | Laufzeit |
+| R-13.74/e | Zu den lesenden Membern zählt auch `atEnd()`: Nach `takeReader` ist es ein Programmfehler. `flush()` tut dagegen immer nichts und gelingt auch nach `takeWriter`. | Laufzeit |
+| R-13.74/f | Ein herausgenommenes Ende liest und schreibt weiter, wenn sein `TcpStream` freigegeben ist. | Laufzeit |
+| R-13.74/g | Die Freigabe eines `TcpWriter` oder eines `TcpStream`, der sein Schreibende noch hat, beendet die Schreibrichtung: Die Gegenseite liest bis zum Ende, und das noch vorhandene Leseende liest weiter. | Laufzeit |
+| R-13.74/h | Die Freigabe nur des Leseendes lässt die Schreibrichtung offen und liest nichts mit: Was die Gegenseite noch schickt, bleibt im System, und ist dort kein Platz mehr, wartet sie beim Schreiben, bis auch das Schreibende freigegeben ist. (F-159, offen) | Laufzeit |
+| R-13.74/i | Sind beide Enden freigegeben, gleich in welcher Reihenfolge, ist die Verbindung geschlossen: Die Gegenseite liest bis zum Ende, und ihr Schreiben liefert bald `false`. | Laufzeit |
+| R-13.74/j | Liegt bei der Freigabe noch Ungelesenes der Gegenseite vor, verwirft sie es, ohne die Verbindung abzubrechen: Was vorher gesendet wurde, kann die Gegenseite danach vollständig lesen. | Laufzeit |
+| R-13.74/k | Dazu liest die Freigabe mit, bis die Gegenseite ihr Ende meldet, bis 200 Millisekunden lang nichts mehr kommt oder längstens eine Sekunde lang, auch wenn die Gegenseite ohne Pause weiter sendet. | Laufzeit |
+| R-13.74/l | Nach einem Programmfehler wartet die Freigabe nicht. | keine: eine Obergrenze einer Dauer lässt sich nicht sicher prüfen |
+| R-13.74/m | Ein Ende ist nur über sein Objekt erreichbar; keinen Member der Bibliothek gibt es, der eine Verbindung über eine Nummer anspricht. | keine: sagt, was die Bibliothek nicht hat |
+
+### R-13.75 Schreiben
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.75/a | `write(data)` sendet die Bytes von `data`, `writeText(text)` die UTF-8-Kodierung von `text` unverändert, auch NUL und LF darin, `writeLine(line)` `line` und ein LF auf jedem System. Alle drei liefern `true`, auch für leere Daten; `writeLine("")` sendet ein LF. | Laufzeit |
+| R-13.75/b | Alle drei warten, bis alles dem System übergeben ist, auch wenn die Gegenseite erst spät liest, und puffern nicht: Die Gegenseite bekommt die Bytes ohne `flush`. | Laufzeit |
+| R-13.75/c | Schreiben mehrere Threads auf dieselbe Verbindung, bleiben die Bytes jedes Aufrufs von `write`, `writeText` und `writeLine` zusammen, bei `writeLine` mit dem LF. | Laufzeit |
+| R-13.75/d | Ist die eigene Schreibrichtung mit `shutdownWrite()` beendet, liefern `write`, `writeText` und `writeLine` `false` und werfen nicht. | Laufzeit |
+| R-13.75/e | Hat die Gegenseite die Verbindung geschlossen oder abgebrochen und das System das gemeldet, liefern `write`, `writeText` und `writeLine` `false` statt einer Ausnahme, und das Programm läuft ohne Signal weiter. | Laufzeit |
+| R-13.75/f | Dass die Gegenseite geschlossen hat, erfährt das Programm erst vom System: Ein Schreiben kurz danach kann noch gelingen und `true` liefern; seine Bytes gehen verloren. | keine: eine Erlaubnis, beide Ergebnisse sind zulässig |
+| R-13.75/g | Beim Lesen sieht es gleich aus, ob die Gegenseite die Verbindung geschlossen oder nur `shutdownWrite()` gerufen hat: Es liefert, was sie vorher gesendet hat, und danach das Ende. | Laufzeit |
+| R-13.75/h | Nach `shutdownWrite()` liest die Gegenseite bis zum Ende, was vorher gesendet wurde. Nur diese Richtung ist beendet: Die Gegenseite schreibt weiter mit Ergebnis `true`, und die eigene Seite liest es. | Laufzeit |
+| R-13.75/i | Ist die Schreibrichtung schon beendet oder die Verbindung geschlossen oder abgebrochen, tut `shutdownWrite()` nichts. | Laufzeit |
+| R-13.75/j | Wo `write` `false` liefert, werfen `writeBytes` und `writeByte` eine `NetException` (R-13.137): nach `shutdownWrite()`, auch ohne Bytes, und sobald das System meldet, dass die Gegenseite geschlossen hat. | Laufzeit |
+
+### R-13.76 Lesen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.76/a | `read(max)` wartet, bis mindestens ein Byte da ist, und liefert mindestens ein und höchstens `max` Bytes, unverändert und in ihrer Reihenfolge. | Laufzeit |
+| R-13.76/b | Am Ende der Verbindung liefert `read` einen leeren Vektor, bei jedem weiteren Aufruf wieder. | Laufzeit |
+| R-13.76/c | `max` unter 1 wirft in `read` und `readWithin` eine `ArgumentException`. | Laufzeit |
+| R-13.76/d | `max` ist eine Obergrenze und kein Bedarf (R-12.10): Auch mit `i64::MAX` liefern `read` und `readWithin`, was da ist, ohne so viel Speicher zu belegen. | Laufzeit |
+| R-13.76/e | `readLine()` liest die nächste Zeile wie `TextReader.readLine()`: LF trennt, ein CR unmittelbar davor entfällt, jedes andere CR bleibt, auch am Ende. Eine Leerzeile ist `""`, eine letzte Zeile ohne LF wird geliefert, ein abschließendes LF ergibt keine weitere Zeile, und für die Länge gibt es keine Grenze; am Ende liefert jeder Aufruf `null`. | Laufzeit |
+| R-13.76/f | `readAll()` liest alles bis zum Ende, mit allen CR und LF; ist nichts mehr da, liefert es `""`. | Laufzeit |
+| R-13.76/g | Zeilen und `readAll` werden als UTF-8 gelesen; ungültige Bytes werden durch U+FFFD ersetzt und werfen nicht. Wie viele Ersatzzeichen entstehen, ist nicht festgelegt. | Laufzeit |
+| R-13.76/h | `readWithin` und `readLineWithin` warten höchstens `timeout` und liefern nach Ablauf `null`; die Verbindung bleibt benutzbar. Endet die Verbindung vorher, liefert `readWithin` einen leeren Vektor und `readLineWithin` die letzte Zeile oder `null`. | Laufzeit |
+| R-13.76/i | Eine nach `readLineWithin` nicht vollständige Zeile bleibt im Leser, und das nächste Lesen liefert sie ganz, auch wenn CR und LF getrennt ankommen. | Laufzeit |
+| R-13.76/j | `atEnd()` wartet nicht, auch nicht auf ein Lesen in einem anderen Thread. Es ist `true`, wenn ein Lesen das Ende schon gesehen hat und nichts Ungelesenes übrig ist, sonst `false`, auch wenn die Gegenseite schon geschlossen, aber noch niemand gelesen hat. | Laufzeit |
+| R-13.76/k | Sicher `true` ist `atEnd()`, nachdem ein Lesen das Ende geliefert hat: einen leeren Vektor aus `read`, 0 aus `readInto`, `null` oder eine letzte Zeile ohne LF aus `readLine` oder das Ergebnis von `readAll`. (F-159, offen) | Laufzeit |
+| R-13.76/l | Eine von der Gegenseite abgebrochene Verbindung gilt als zu Ende: `read`, `readLine` und `readAll` werfen nicht, sondern verhalten sich wie am Ende, und eine angefangene Zeile ist die letzte. | Laufzeit |
+| R-13.76/m | Bytes und Text dürfen abwechselnd gelesen werden; beide nehmen aus demselben Puffer, und kein Byte geht verloren oder kommt doppelt. | Laufzeit |
+| R-13.76/n | Hat ein Lesen genau den Rest genommen, ist nicht festgelegt, ob `atEnd()` schon `true` ist; `false` heißt also nicht, dass noch etwas kommt. (F-159, offen) | keine: sagt nur, was offen bleibt |
+
+### R-13.77 UDP
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.77/a | `UdpSocket::bind(host, port)` bindet sich an die erste Adresse von `host`, an die das gelingt; Port 0 wählt einen freien Port, den `localAddress()` nennt. | Laufzeit |
+| R-13.77/b | Für mehrere Adressen und einen belegten Port gilt dasselbe wie bei `TcpListener::bind` (R-13.73): Ist der Port an einer Adresse belegt, kommt die nächste, und ohne eine weitere die `NetException`. (F-157, offen) | Laufzeit |
+| R-13.77/c | `sendTo(target, data)` sendet `data` als ein Datagramm; `receive()` und `receiveWithin` liefern es mit genau diesen Bytes und der Adresse des sendenden Sockets als `sender`. | Laufzeit |
+| R-13.77/d | `MAX_DATAGRAM` ist 65507. So viele Bytes nimmt `sendTo` an; mehr werfen eine `ArgumentException`. | Laufzeit |
+| R-13.77/e | Ein leeres Datagramm ist erlaubt und kommt mit leerem `data` an. | Laufzeit |
+| R-13.77/f | Nimmt das System ein Datagramm nicht an, wirft `sendTo` eine `NetException`, etwa bei einer IPv6-Adresse als Ziel eines Sockets, der an eine IPv4-Adresse gebunden ist. (F-160, offen) | Laufzeit |
+| R-13.77/g | `receive()` wartet auf das nächste Datagramm; `receiveWithin(timeout)` liefert nach Ablauf `null`. | Laufzeit |
+| R-13.77/h | Dass ein gesendetes Datagramm niemanden erreicht hat, melden weder ein späteres `sendTo` noch `receive` und `receiveWithin`. | Laufzeit |
+| R-13.77/i | Ein Datagramm kommt ganz oder gar nicht an, nie gekürzt und nie mit einem anderen verbunden. | Laufzeit |
+| R-13.77/j | Datagramme können verloren gehen, doppelt oder in anderer Reihenfolge ankommen. | keine: eine Erlaubnis, keine Zusage |
+| R-13.77/k | An `::` gebunden sendet und empfängt ein `UdpSocket` auf jedem System nur über IPv6, wie ein `TcpListener` (R-13.73). (Vorschlag zu F-158) | keine: offen, F-158 |
+| R-13.77/l | Ein Ziel mit Port 0 oder der Adresse `0.0.0.0` oder `::` lehnt `sendTo` auf jedem System mit einer `NetException` ab. (Vorschlag zu F-160) | keine: offen, F-160 |
+
+### R-13.78 Fehler
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.78/a | Scheitern Auflösung, Verbindung oder Bindung, ist das eine `NetException`, auch bei `UdpSocket::bind` an einen belegten Port derselben Adresse. | Laufzeit |
+| R-13.78/b | Auch ein unerwarteter Fehler des Systems auf einer offenen Verbindung ist eine `NetException`. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.78/c | Scheitert das Verbinden oder Binden, ist `path` das Ziel `host:port` mit `host` und `port` aus dem Aufruf, und `[host]:port`, wenn `host` ein `:` enthält. | Laufzeit |
+| R-13.78/d | Scheitert `Dns::resolve`, ist `path` der übergebene `host`, unverändert. | Laufzeit |
+| R-13.78/e | Scheitert in `connect`, `connectWithin` oder `bind` schon die Auflösung, bleibt `path` `host:port`, auch bei einem Rechnernamen, den es nicht gibt: `[::1]` mit Port 80 ergibt `[[::1]]:80`, der leere Name `:80`. | Laufzeit |
+| R-13.78/f | Bei einer angenommenen Verbindung ist `path` die Adresse der Gegenseite, also `peerAddress().toString()`. | Laufzeit |
+| R-13.78/g | Jeder spätere Fehler an einer Verbindung nennt dasselbe Ziel: nach `connect` weiter `host:port` aus diesem Aufruf, auch an herausgenommenen Enden und wenn das Leseende schon freigegeben ist. | Laufzeit |
+| R-13.78/h | Bei einem Fehler von `sendTo` ist `path` das Ziel `target.toString()`. | Laufzeit |
+| R-13.78/i | Der Wortlaut von `message` ist nicht festgelegt. | keine: eine Freiheit der Implementierung |
+| R-13.78/j | Mit `write`, `writeText` und `writeLine` auf eine geschlossene Verbindung zu schreiben und aus einer abgebrochenen zu lesen wirft keine Ausnahme. | Laufzeit |
+| R-13.78/k | Bei einem Fehler von `accept` oder `receive` ist `path` `host:port` aus `bind`; Port 0 bleibt dabei 0. | keine: lässt sich im Test nicht sicher herstellen |
+
+### R-13.79 Netz und Threads
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.79/a | Warten in `connect`, `accept`, beim Lesen, beim Schreiben und in `receive` zählt bei R-16.19 nicht als Warten: Wartet ein Thread so, während andere in `join()` oder `receive` eines Kanals stehen, ist das keine Verklemmung. | Laufzeit |
+| R-13.79/b | Jedes Warten auf das Netz außerhalb eines Destruktors oder `finally`-Blocks ist eine Abbruchstelle: Nach einem Programmfehler in einem anderen Thread wird ein Thread, der in `accept`, beim Lesen, beim Schreiben oder in `receive` wartet, kurz danach abgebrochen; seine Destruktoren laufen, und das Programm endet mit Exit-Code 2. | Laufzeit |
+| R-13.79/c | In einem Destruktor oder `finally`-Block bricht ein Programmfehler das Warten auf das Netz nicht ab: Es dauert, bis es von selbst endet, mit einer Zeitgrenze also bis zu deren Ablauf, und erst danach endet das Programm. | Laufzeit |
+| R-13.79/d | Eine Zeitgrenze misst die monotone Uhr, und nach Ablauf kehrt die Methode nicht vor `timeout` zurück. Bei einer Dauer von null oder darunter prüfen `readWithin`, `readLineWithin`, `acceptWithin` und `receiveWithin` nur, was jetzt da ist: Sie liefern es, sonst `null`. | Laufzeit |
+| R-13.79/e | Rufen mehrere Threads `read`, `readLine`, `readAll` oder ihre Formen mit Zeitgrenze an derselben Verbindung auf, kommt einer nach dem anderen an die Reihe: Jede Zeile und jedes Byte bekommt genau einer, und jede Zeile bleibt ganz. | Laufzeit |
+| R-13.79/f | Warten mehrere Threads in `accept` oder `receive` an demselben Objekt, bekommt eine Verbindung oder ein Datagramm mit seinem Absender genau einer. | Laufzeit |
+| R-13.79/g | Welcher Thread zuerst an der Reihe ist, ist nicht festgelegt. | keine: eine Freiheit der Implementierung |
+| R-13.79/h | `readInto`, damit auch die Hilfen aus `ByteReader`, und `shutdownWrite` sind `mut`-Methoden: Ein Thread eines Bereichs kann sie an einer geliehenen Verbindung nicht rufen (R-16.12), mehrere Threads also nie zugleich. | abgelehnt |
+| R-13.79/i | Eine eigene Zeitgrenze umfasst das Warten auf die Reihe: Hält ein anderer Thread das Lesen oder Annehmen besetzt, liefert der Aufruf nach `timeout` `null`. | Laufzeit |
+| R-13.79/j | Die Lesegrenze (R-13.142) umfasst das Warten auf die Reihe nicht: Sie beginnt erst, wenn der Aufruf selbst auf Bytes wartet. | Laufzeit |
+| R-13.79/k | Lesen und Schreiben an derselben Verbindung halten einander nicht auf: Während ein Thread liest, darf ein anderer an demselben `TcpStream` schreiben. | Laufzeit |
+| R-13.79/l | Die Auflösung eines Rechnernamens unterbricht der Abbruch nicht. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.79/m | Was ein anderes Programm sendet, ist mit diesem Programm nur über die Verbindung geordnet; hängt die Ausgabe vom zeitlichen Ablauf ab, sind mehrere Verhalten erlaubt. | keine: eine Erlaubnis, keine Zusage |
+
+### R-13.80 Schnittstelle
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.80/a | `TlsException` ist eine `NetException` und damit eine `IOException`. `new TlsException(message, path)` hält beide Texte in `message` und `path`, und `catch (NetException)` sowie `catch (IOException)` fangen sie. | Laufzeit |
+| R-13.80/b | `TlsConfig::client()` und `TlsConfig::server(certPem, keyPem)` liefern je eine eigene Einstellung. `isServer()` ist bei der ersten `false`, bei der zweiten `true`. | Laufzeit |
+| R-13.80/c | Ein `TlsConfig` entsteht nur mit `client` und `server`; `new TlsConfig()` ist ein Fehler. | abgelehnt |
+| R-13.80/d | `copy` eines `TlsConfig` ist ein Fehler, denn die Klasse hat kein `copy` (R-7.11). | abgelehnt |
+| R-13.80/e | Ein `TlsConfig` ist übertragbar: Ein anderer Thread darf es übernehmen. Mehrere Threads dürfen es zugleich leihen und damit verbinden. | Laufzeit |
+| R-13.80/f | `connect`, `connectWithin` und `bind` leihen `config` nur. Eine Einstellung taugt deshalb für mehrere Verbindungen und Listener, und ein Listener arbeitet weiter, wenn seine Einstellung freigegeben ist. | Laufzeit |
+| R-13.80/g | `Tls` hat nur statische Member: `new Tls()` und Ableiten sind Fehler (R-13.1). | abgelehnt |
+| R-13.80/h | `new TlsListener()` ist ein Fehler. | abgelehnt |
+| R-13.80/i | Eine Klasse, die von `TlsListener` abgeleitet ist, ist ein Fehler. | abgelehnt |
+| R-13.80/j | `copy` eines `TlsListener` ist ein Fehler. | abgelehnt |
+| R-13.80/k | Einen `TlsListener` gibt es nur als `own`-Wert; `shared TlsListener` ist ein Fehler. | abgelehnt |
+| R-13.80/l | Ein `TlsListener` ist übertragbar: Er darf in einen anderen Thread wandern und dort Verbindungen annehmen. | Laufzeit |
+| R-13.80/m | Ein `TlsListener` ist intern synchronisiert: Mehrere Threads dürfen zugleich an demselben Listener auf Verbindungen warten, und jede Verbindung bekommt genau einer von ihnen. | Laufzeit |
+| R-13.80/n | Die Freigabe eines `TlsListener` schließt seinen Socket: Eine Verbindung, die noch niemand angenommen hat, endet für den Client. | Laufzeit |
+
+### R-13.81 Einstellungen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.81/a | `TlsConfig::client()` prüft gegen den Zertifikatsspeicher des Systems: Endet die Kette des Servers an einer Stelle, die dort nicht steht, wirft das Verbinden eine `TlsException`. | Laufzeit |
+| R-13.81/b | `trust(pem)` nimmt eine Zertifizierungsstelle hinzu: Danach gelingt die Verbindung zu einem Server, dessen Zertifikat sie unterschrieben hat. | Laufzeit |
+| R-13.81/c | Mehrere Aufrufe von `trust` und mehrere Zertifikate in einem Text gelten zusammen; dasselbe Zertifikat zweimal hinzuzunehmen schadet nicht. | Laufzeit |
+| R-13.81/d | `trust` ändert nur diese Einstellung, und zwar für jedes spätere Verbinden. Eine andere Einstellung lehnt denselben Server weiter ab, auch wenn das Programm schon mit ihm verbunden war. | Laufzeit |
+| R-13.81/e | Abschalten lässt sich die Prüfung nicht: Auch eine Einstellung, die einer fremden Stelle vertraut, lehnt einen Server ab, dessen Kette dort nicht endet. | Laufzeit |
+| R-13.81/f | Nach `trust` gilt der Speicher des Systems weiter: Ein Server, dem das System vertraut, wird auch dann angenommen. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.81/g | Vertrauenswürdig macht nur ein Zertifikat, das sich selbst unterschreibt: Mit dem Zertifikat einer Zwischenstelle oder mit dem von ihr unterschriebenen Zertifikat des Servers allein in `trust` scheitert das Verbinden mit einer `TlsException`. | Laufzeit |
+| R-13.81/h | Auch das Zertifikat des Servers ist in `trust` ein Anker, wenn es sich selbst unterschreibt, mit und ohne das Kennzeichen einer Zertifizierungsstelle. | Laufzeit |
+| R-13.81/i | Ein Zertifikat einer Zwischenstelle in `trust` ist kein Anker, hilft aber, die Kette zu einem Anker zu schließen, wenn der Server es nicht mitschickt. (F-162, offen) | Laufzeit |
+| R-13.81/j | Text vor, zwischen und hinter den Blöcken `CERTIFICATE` wird übergangen, auch ein NUL-Zeichen. | Laufzeit |
+| R-13.81/k | Ein Text in `trust`, der nur Blöcke anderer Art enthält, etwa `PRIVATE KEY`, ist ein Text ohne Block `CERTIFICATE` und wirft eine `ArgumentException`. | Laufzeit |
+| R-13.81/l | Steht neben lesbaren Zertifikaten ein Block, den das System nicht als Zertifikat lesen kann, kehrt `trust` normal zurück. Jedes Verbinden mit dieser Einstellung wirft dann eine `TlsException`, auch zu einem Server, dem sie sonst vertraute. | Laufzeit |
+| R-13.81/m | Auch wenn der einzige Block unlesbar ist, kehrt `trust` normal zurück, und erst das Verbinden wirft eine `TlsException`. | Laufzeit |
+| R-13.81/n | Ein Block reicht von `-----BEGIN …-----` bis zum nächsten `-----END …-----`. Fehlt das Ende oder steht es nur davor, ist es kein Block: Allein ist der Text einer ohne Block, hinter einem ganzen Block wird er übergangen. | Laufzeit |
+| R-13.81/o | `TlsConfig::server(certPem, keyPem)` nimmt die Zertifikatskette und den Schlüssel als PKCS #8. Das eigene Zertifikat steht zuerst, die übrigen schickt der Server mit: Ein Client, der nur der Wurzel vertraut, nimmt einen Server hinter einer Zwischenstelle an. | Laufzeit |
+| R-13.81/p | Steht das eigene Zertifikat nicht zuerst, gehört der Schlüssel nicht zum ersten Zertifikat, und `bind` wirft eine `TlsException`. | Laufzeit |
+| R-13.81/q | Zertifikat und Schlüssel dürfen in einem Text stehen, der für beide Parameter übergeben wird; verlangt ist nur je ein Block der passenden Art. | Laufzeit |
+| R-13.81/r | `TlsConfig::server` wirft eine `ArgumentException`, wenn `certPem` keinen Block `CERTIFICATE` enthält: bei leerem Text, Text ohne Block und einem Text, der nur einen Schlüssel enthält. | Laufzeit |
+| R-13.81/s | `TlsConfig::server` wirft eine `ArgumentException`, wenn `keyPem` keinen Block `PRIVATE KEY` enthält. Ein Block `RSA PRIVATE KEY`, `EC PRIVATE KEY` oder `ENCRYPTED PRIVATE KEY` zählt nicht. | Laufzeit |
+| R-13.81/t | `TlsConfig::server` sieht nur nach, ob es einen Block `PRIVATE KEY` gibt. Lässt sich sein Inhalt nicht lesen, wirft erst `bind` eine `TlsException` (R-13.83). | Laufzeit |
+| R-13.81/u | Vom Schlüssel gilt der erste Block `PRIVATE KEY`; weitere zählen nicht, und Blöcke anderer Art davor auch nicht. | Laufzeit |
+| R-13.81/v | Als Schlüssel eines Servers gehen auf jedem System RSA ab 2048 Bit und ECDSA über P-256 und P-384. (F-162, offen) | Laufzeit |
+| R-13.81/w | `trust` auf einer Server-Einstellung wirft eine `ArgumentException`. | Laufzeit |
+| R-13.81/x | `trust` mit leerem Text und mit Text ohne Block wirft eine `ArgumentException`. | Laufzeit |
+| R-13.81/y | Ein `TlsConfig` gibt den privaten Schlüssel nicht wieder heraus. | keine: Die Schnittstelle hat keinen Member dafür, es gibt nichts auszuführen |
+| R-13.81/z | Ein Block anderer Art neben einem Zertifikat wird in `trust` übergangen. (F-162, offen) | Laufzeit |
+| R-13.81/aa | Jedes System liest einen Block nach RFC 7468, mit den Marken in eigenen Zeilen und ohne Einrückung, gleich ob die Zeilen mit LF oder mit CRLF enden. Ob es andere Schreibweisen liest, hängt vom System ab. | Laufzeit |
+| R-13.81/ab | Bei jeder anderen Art von Schlüssel hängt es vom System ab: Entweder wirft `bind` eine `TlsException`, oder kein Handshake gelingt. (F-162, offen) | keine: sagt nur, was offen bleibt |
+
+### R-13.82 Verbinden
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.82/a | `Tls::connect(host, port, config)` löst `host` auf, verbindet wie `TcpStream::connect` und liefert nach dem Handshake eine Verbindung, über die Text in beide Richtungen geht; `host` darf ein Name oder eine Adresse sein. | Laufzeit |
+| R-13.82/b | Ein leerer `host`, einer mit einem NUL-Zeichen und einer in eckigen Klammern wirft eine `NetException`, die keine `TlsException` ist. | Laufzeit |
+| R-13.82/c | Ein `port` außerhalb von 0 bis 65535 wirft eine `ArgumentException`. | Laufzeit |
+| R-13.82/d | Steht die TCP-Verbindung nicht, weil niemand lauscht, ist das eine `NetException` mit dem Ziel als `path` und keine `TlsException`. | Laufzeit |
+| R-13.82/e | Der Client bietet TLS 1.3 und TLS 1.2 an, ohne TLS 1.3 im System nur TLS 1.2, und nie eine ältere Fassung. | Laufzeit |
+| R-13.82/f | Kann die Gegenseite nur TLS 1.2, kommt die Verbindung mit TLS 1.2 zustande; können beide TLS 1.3, mit TLS 1.3. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.82/g | Ist `host` ein Name, steht er als Servername (SNI) in der ersten Nachricht des Clients. Ist `host` eine IP-Adresse, wie `IpAddress::parse` sie annimmt, schickt der Client keinen Servernamen. | Laufzeit |
+| R-13.82/h | Ein Zertifikat des Servers, dessen Gültigkeitsdauer abgelaufen ist oder noch nicht begonnen hat, wirft eine `TlsException`. | Laufzeit |
+| R-13.82/i | Gültig sein muss jedes Zertifikat der Kette, auch der Anker. Ein Zertifikat ohne Angabe zur Verwendung genügt. (F-162, offen) | Laufzeit |
+| R-13.82/j | Ein Zertifikat, das nach seinen Angaben nur zur Authentifizierung von Clients dient, wirft eine `TlsException`. | Laufzeit |
+| R-13.82/k | Nennt das Zertifikat `host` nicht, wirft das Verbinden eine `TlsException`: bei einem fremden Namen, bei einer fremden Adresse und bei einem Namen, wenn das Zertifikat nur Adressen nennt. | Laufzeit |
+| R-13.82/l | Für eine Adresse zählt nur ein IP-Eintrag; ein DNS-Eintrag oder ein Name im Subjekt mit demselben Text genügt nicht. | Laufzeit |
+| R-13.82/m | Bei einer IPv6-Adresse zählt die Adresse, nicht ihre Schreibweise: `::1` und `0:0:0:0:0:0:0:1` passen beide zu einem IP-Eintrag für `::1`. | Laufzeit |
+| R-13.82/n | Der Name zählt ohne Rücksicht auf Groß- und Kleinschreibung. (F-162, offen) | Laufzeit |
+| R-13.82/o | Hat das Zertifikat keinen DNS-Eintrag, zählt für einen Rechnernamen der Name im Subjekt (CN). Hat es einen, zählt der Name im Subjekt nicht. (F-162, offen) | Laufzeit |
+| R-13.82/p | `host` geht unverändert als Servername und in den Vergleich mit dem Zertifikat ein, auch mit einem Punkt am Ende: Zu `localhost.` passt kein Zertifikat, das `localhost` nennt. | Laufzeit |
+| R-13.82/q | Der Client prüft, bevor er den Handshake abschließt: Scheitert die Prüfung, scheitert der Handshake auch beim Server, und `accept` liefert dort erst die nächste Verbindung. | Laufzeit |
+| R-13.82/r | `connectWithin` liefert die Verbindung, wenn Verbindung und Handshake rechtzeitig fertig sind, und wirft vor Ablauf dieselben Ausnahmen wie `connect`. | Laufzeit |
+| R-13.82/s | Antwortet die Gegenseite im Handshake nicht, liefert `connectWithin` nach Ablauf von `timeout` `null`, nicht früher. Bei einer Dauer von null oder darunter wartet es nicht. | Laufzeit |
+| R-13.82/t | `connect` und `connectWithin` werfen mit einer Server-Einstellung eine `ArgumentException`. | Laufzeit |
+| R-13.82/u | Ein Text, den `IpAddress::parse` nicht annimmt, ist keine Adresse, auch wenn das System damit eine findet, wie bei `::1%1` und `0177.0.0.1`. Nennt das Zertifikat ihn nicht, steht keine Verbindung. | Laufzeit |
+| R-13.82/v | Eine neue Aushandlung in TLS 1.2 lehnen beide Rollen ab. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.82/w | Ein Server gibt keine Sitzungskarten aus, weder mit TLS 1.2 noch mit TLS 1.3. | Laufzeit |
+| R-13.82/x | Ein Platzhalter `*` steht nie für keinen Namensteil: `*.localhost` nennt `localhost` nicht. (F-162, offen) | Laufzeit |
+| R-13.82/y | Ein Platzhalter `*` steht für genau einen Namensteil: `*.example.test` nennt `www.example.test`, aber nicht `a.b.example.test`. (F-162, offen) | keine: lässt sich im Test nicht sicher herstellen |
+
+### R-13.83 Lauschen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.83/a | `TlsListener::bind(host, port, config)` bindet sich wie `TcpListener::bind`; Port 0 wählt einen freien Port, den `localAddress()` nennt. | Laufzeit |
+| R-13.83/b | Ein belegter Port und ein ungültiger `host` werfen in `bind` eine `NetException`, ein Port außerhalb von 0 bis 65535 eine `ArgumentException`. | Laufzeit |
+| R-13.83/c | `bind` mit einer Client-Einstellung wirft eine `ArgumentException`. | Laufzeit |
+| R-13.83/d | Gehört der Schlüssel nicht zum Zertifikat oder kann das System eines von beiden nicht lesen, wirft `bind` eine `TlsException`; `TlsConfig::server` hat die Texte da schon angenommen. | Laufzeit |
+| R-13.83/e | Ein abgelaufenes eigenes Zertifikat hindert `bind` nicht; ablehnen muss es der Client. | Laufzeit |
+| R-13.83/f | Ein `TlsListener` führt den Handshake mit TLS 1.3 oder, wenn der Client oder das System nur das kann, mit TLS 1.2. Ein Client, der nur Älteres kann, scheitert. | Laufzeit |
+| R-13.83/g | Den Handshake führen erst `accept()` und `acceptWithin`: Solange sie niemand aufruft, wird ein Client nicht fertig, obwohl die TCP-Verbindung steht. | Laufzeit |
+| R-13.83/h | Jeder Aufruf von `accept()` und `acceptWithin` liefert eine weitere Verbindung; verbinden sich zwei Clients zugleich, geht keiner verloren. | Laufzeit |
+| R-13.83/i | Eine Verbindung, deren Handshake scheitert, wird geschlossen und übergangen, und derselbe Aufruf wartet auf die nächste. Das gilt für einen Client, der Klartext schickt, einen, der sofort schließt, und einen, der das Zertifikat ablehnt. | Laufzeit |
+| R-13.83/j | Ein Client, der im Handshake schweigt, wird nach 10 Sekunden geschlossen, nicht früher, und der Aufruf wartet weiter auf die nächste Verbindung. | Laufzeit |
+| R-13.83/k | Die 10 Sekunden beginnen, wenn ein Aufruf die Verbindung annimmt, und laufen auch, während niemand `accept` ruft. Was bis zum nächsten Aufruf angekommen ist, zählt noch. | Laufzeit |
+| R-13.83/l | `acceptWithin` liefert `null`, wenn sich bis zum Ablauf von `timeout` niemand verbindet, und nicht früher. | Laufzeit |
+| R-13.83/m | Läuft `timeout` mitten in einem Handshake ab, liefert `acceptWithin` `null`, und der Handshake läuft beim nächsten Aufruf weiter: Derselbe Client wird dann fertig. | Laufzeit |
+| R-13.83/n | Mit einer Dauer von null oder darunter tut `acceptWithin` nur, was ohne Warten geht: Es nimmt an, was schon wartet, und bringt Handshakes voran. Wird dabei keiner fertig, liefert es `null`. | Laufzeit |
+| R-13.83/o | Mehrere Handshakes laufen nebeneinander: Ein Client, der verbunden ist und schweigt, und einer, der nur den Anfang einer Nachricht schickt, halten einen dritten nicht auf. | Laufzeit |
+| R-13.83/p | Das gilt auch für `crescc registry serve` über HTTPS (R-11.38): Ein langsamer Client hält die nächsten Verbindungen nicht auf. | keine: ein Befehl, kein Programm |
+| R-13.83/q | 100 Handshakes laufen nebeneinander: Auch neben 99 Clients, die schweigen, wird der nächste ohne Warten bedient. (F-157, offen) | Laufzeit |
+| R-13.83/r | Ein Client, der nach dem Handshake endet, ohne etwas zu schicken, ist für den Server eine Verbindung, die ohne Daten endet: `accept` liefert sie, und das erste Lesen sieht das Ende. | Laufzeit |
+| R-13.83/s | Laufen schon 100 Handshakes, wartet die nächste Verbindung, bis einer davon fertig, gescheitert oder abgelaufen ist. (F-157, offen) | Laufzeit |
+
+### R-13.84 Die Verbindung
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.84/a | Lesen und Schreiben ver- und entschlüsseln unsichtbar: Alle 256 Bytewerte, Zeilen mit Zeichen außerhalb von ASCII und leere Schreibaufrufe kommen an wie über TCP, und Bytes und Text dürfen sich abwechseln. | Laufzeit |
+| R-13.84/b | Ein Schreibaufruf mit mehr Daten, als in einen Datensatz passen, liefert `true`, und die Gegenseite liest alles in der richtigen Reihenfolge. | Laufzeit |
+| R-13.84/c | Eine TLS-Verbindung ist ein `ByteReader` und ein `ByteWriter` (R-13.137): `readInto`, `readFully`, `readToEnd` und `copyTo` liefern entschlüsselte Bytes, `writeBytes` und `writeByte` verschlüsseln sie. | Laufzeit |
+| R-13.84/d | Nach `shutdownWrite()` liest die Gegenseite bis zum Ende und kann noch antworten: Ihr Schreiben liefert `true`, und die Antwort kommt an. | Laufzeit |
+| R-13.84/e | Nach `shutdownWrite()` liefern `write`, `writeText` und `writeLine` `false`, und `writeBytes` wirft eine `NetException`. | Laufzeit |
+| R-13.84/f | `shutdownWrite()` und die Freigabe des Schreibendes schicken `close_notify` und beenden dann die Schreibrichtung der TCP-Verbindung: Unterwegs erscheint noch ein Datensatz und danach das Ende. | Laufzeit |
+| R-13.84/g | Hat die Gegenseite die Verbindung geschlossen, liefert das Schreiben `false` und kein Signal, sobald das System den Abbruch kennt, und `writeBytes` wirft eine `NetException`. | Laufzeit |
+| R-13.84/h | Am Ende liefert `read` einen leeren Vektor und `readLine` `null`, auch bei jedem weiteren Aufruf, und danach ist `atEnd()` `true`. Solange die Gegenseite ihre Schreibrichtung nicht beendet hat, ist es `false`. | Laufzeit |
+| R-13.84/i | `read` mit `max` unter 1 wirft eine `ArgumentException`. | Laufzeit |
+| R-13.84/j | `readWithin` und `readLineWithin` liefern `null`, wenn bis zum Ablauf keine entschlüsselten Bytes bzw. keine ganze Zeile da sind. Der Anfang einer Zeile bleibt im Leser, und das nächste Lesen liefert die ganze. | Laufzeit |
+| R-13.84/k | `takeReader` und `takeWriter` liefern beim ersten Aufruf das Ende, danach `null`. Die Enden bleiben gültig, wenn der `TcpStream` freigegeben ist, und ein Thread darf lesen, während ein anderer schreibt. | Laufzeit |
+| R-13.84/l | Nach `takeReader` sind die lesenden Member des `TcpStream` ein Programmfehler. | Laufzeit |
+| R-13.84/m | Nach `takeWriter` sind die schreibenden Member des `TcpStream` und `shutdownWrite` ein Programmfehler. | Laufzeit |
+| R-13.84/n | Schreiben mehrere Threads zugleich, bleiben die Bytes jedes Aufrufs zusammen, auch wenn sie mehrere Datensätze füllen. | Laufzeit |
+| R-13.84/o | Lesen mehrere Threads zugleich, kommt jede Zeile ganz und bei genau einem von ihnen an. | Laufzeit |
+| R-13.84/p | `localAddress()` und `peerAddress()` nennen die Adressen beider Seiten der TCP-Verbindung, auch nach ihrem Ende. | Laufzeit |
+| R-13.84/q | Gibt eine Seite die Verbindung frei, ohne gelesen zu haben, was die andere geschickt hat, liest die andere trotzdem alles, was vorher geschrieben wurde, und dann das Ende. | Laufzeit |
+| R-13.84/r | Ein Client, der nach dem Handshake schreibt und die Verbindung freigibt, ohne je gelesen zu haben, verliert nichts: Der Server liest alles, auch wenn er erst nach der Freigabe liest. | Laufzeit |
+| R-13.84/s | Nimmt die Gegenseite nichts mehr an, wartet die Freigabe höchstens eine Sekunde darauf, `close_notify` zu senden, und schließt dann ohne. (F-159, offen) | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.84/t | Endet die TCP-Verbindung zwischen zwei Datensätzen ohne `close_notify`, gilt das als gewöhnliches Ende: `readLine` liefert `null`, `read` einen leeren Vektor, ohne Ausnahme. | Laufzeit |
+| R-13.84/u | Auch ein Ende mitten in einem Datensatz gilt als gewöhnliches Ende; was der unvollständige Datensatz enthielt, liefert das Lesen nicht. | Laufzeit |
+| R-13.84/v | Eine Fehlermeldung der Gegenseite nach dem Handshake wirkt wie ein beschädigter Datensatz: Das Lesen wirft einmal eine `TlsException`, danach ist die Verbindung zu Ende. (F-163, offen) | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.84/w | Ob eine Verbindung nach einer abgelehnten neuen Aushandlung in TLS 1.2 weitergeht oder das Lesen eine `TlsException` wirft, bleibt offen. (F-163, offen) | keine: sagt nur, was offen bleibt |
+| R-13.84/x | Eine Lesegrenze (R-13.142) gilt auch über TLS: Wartet `readLine`, `read` oder `readAll` länger, wirft es eine `TimeoutException`, die eine `NetException` mit `host:port` als `path` ist. Kein Byte geht verloren, und `setReadTimeout(null)` hebt die Grenze auf. | Laufzeit |
+| R-13.84/y | Läuft eine Zeitgrenze mitten in einem Datensatz ab, behält die Sitzung den Anfang; kommt der Rest, liefert das nächste Lesen den Inhalt vollständig. | Laufzeit |
+| R-13.84/z | Eine TLS-Verbindung entsteht ohne Lesegrenze; `setReadTimeout` mit einer Dauer von null oder darunter wirft eine `ArgumentException`, und `takeReader()` nimmt die Grenze mit. | Laufzeit |
+| R-13.84/aa | Warten in `Tls::connect`, in `TlsListener.accept` und beim Lesen über TLS ist eine Abbruchstelle: Scheitert ein anderer Thread mit einem Programmfehler, endet das Programm, und die wartenden Threads werden abgewickelt. | Laufzeit |
+| R-13.84/ab | Warten auf eine TLS-Verbindung zählt nicht als Warten im Sinn der Verklemmung: Wartet ein Thread in `accept` und der andere in `join`, läuft das Programm weiter. | Laufzeit |
+| R-13.84/ac | Nahm ein Lesen genau den Rest, kann `atEnd()` über TLS schon `true` sein, bevor ein Lesen das Ende geliefert hat. (F-159, offen) | keine: sagt nur, was offen bleibt |
+| R-13.84/ad | Ein zweites `shutdownWrite()` tut nichts, ebenso eines, nachdem auch die Gegenseite die Verbindung geschlossen hat. | Laufzeit |
+
+### R-13.85 Fehler
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.85/a | Scheitert der Handshake beim Verbinden, wirft das Verbinden eine `TlsException`: wenn die Gegenseite Klartext schickt, im Handshake schließt oder eine ältere Fassung als TLS 1.2 wählt. | Laufzeit |
+| R-13.85/b | Scheitert der Handshake beim Server, nachdem der Client ihn mit TLS 1.3 schon abgeschlossen hat, ist `connect` bereits zurückgekehrt. Das erste Lesen liefert dann keine Daten: Es sieht das Ende der Verbindung oder wirft eine `TlsException`. | Laufzeit |
+| R-13.85/c | Code, der nur `NetException` fängt, fängt auch eine gescheiterte Prüfung. | Laufzeit |
+| R-13.85/d | Beim Annehmen wirft ein gescheiterter Handshake nicht; `accept` übergeht ihn (R-13.83). | Laufzeit |
+| R-13.85/e | Ein Datensatz, der ganz angekommen ist und sich nicht entschlüsseln lässt, ist beschädigt und wirft beim Lesen eine `TlsException`. Was vorher richtig angekommen ist, liefert `read` zuerst, auch wenn beides zusammen eintrifft. | Laufzeit |
+| R-13.85/f | `copyTo` schreibt vor einem beschädigten Datensatz alles, was richtig angekommen ist, ins Ziel; dann wirft es die `TlsException`. | Laufzeit |
+| R-13.85/g | Scheitert `readLine` an einem beschädigten Datensatz, bleibt eine angefangene Zeile im Leser, ebenso, was `readAll` bis dahin gelesen hat. Das nächste Lesen liefert es. (F-163, offen) | Laufzeit |
+| R-13.85/h | An einem beschädigten Datensatz wirft das Lesen genau einmal. Ist danach auch gelesen, was vorher ankam, ist die Verbindung zu Ende: Lesen liefert ihr Ende, und `atEnd()` ist `true`. (F-163, offen) | Laufzeit |
+| R-13.85/i | Der `path` einer `TlsException` ist `host:port`, wie das Programm `host` und `port` übergeben hat: beim Verbinden, beim Binden und beim Lesen einer Verbindung aus `connect`. | Laufzeit |
+| R-13.85/j | Enthält `host` ein `:`, ist der `path` `[host]:port`. | Laufzeit |
+| R-13.85/k | Bei einer angenommenen Verbindung ist der `path` die Adresse der Gegenseite. | Laufzeit |
+| R-13.85/l | `message` nennt den Grund, etwa ein nicht vertrautes Zertifikat oder einen falschen Rechnernamen; der Wortlaut ist nicht festgelegt. | keine: Der Wortlaut einer Meldung ist nicht festgelegt |
+| R-13.85/m | Fehlt die TLS-Bibliothek des Systems, werfen `Tls::connect`, `Tls::connectWithin` und `TlsListener::bind` eine `TlsException`. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.85/n | Nach der `TlsException` aus einem beschädigten Datensatz liefert jedes Schreiben `false`. (Vorschlag zu F-163) | keine: offen, F-163 |
+
+### R-13.94 Parcel
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.94/a | `Parcel` gehört zu `cres.native`: In einem Projekt ohne `native: true` ist das `using` oder der qualifizierte Name ein Fehler (R-15.18). | abgelehnt |
+| R-13.94/b | `Parcel<T>::wrap(value)` übernimmt einen Wert beliebigen Typs, auch `null`, und `open()` gibt genau ihn einmal heraus. Ein Parcel, das nie geöffnet wird, gibt seinen Inhalt mit sich frei. | Laufzeit |
+| R-13.94/c | Ein `Parcel<T>` ist übertragbar, was immer `T` ist, auch wenn `T` selbst es nicht ist (`shared C`, `weak C`). | Laufzeit |
+| R-13.94/d | Wo `shared` und `weak` in einem Besitzbaum oder im Feld einer Exception verboten sind (R-12.12, R-9.4), zählt der Inhalt eines `Parcel` nicht: Ein Feld vom Typ `Parcel<shared C>` ist in einer Exception-Klasse erlaubt. | Laufzeit |
+| R-13.94/e | `open()` an einem leeren Parcel ist ein Programmfehler `NativeError`, welchen Wert es auch enthielt, also auch nach `null` oder 0. | Laufzeit |
+| R-13.94/f | Benutzen zwei Threads zugleich den Inhalt eines Parcels, etwa indem sie einen `shared`-Verweis daraus kopieren oder freigeben, legt die Spezifikation das Verhalten des Programms nicht fest (R-15.16, R-12.6). | keine: undefiniertes Verhalten hat kein erwartetes Ergebnis |
+| R-13.94/g | `new Parcel<T>()` ist erlaubt und ergibt ein leeres Parcel: `open` endet darauf mit dem Programmfehler `NativeError`. (F-149, offen) | Laufzeit |
+| R-13.94/h | Ein Projekt ohne `native: true` darf einen Wert aus `cres.native`, den eine Bibliothek liefert, benutzen, solange es den Typ nicht nennt; Fehler sind nur das `using` und der qualifizierte Name. Zugelassen hat es die Bibliothek mit `allowNative: true` (R-15.14). (F-149, offen) | Laufzeit |
+
+### R-13.95 Native und Dyn
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.95/a | `Native` und `Dyn` gehören zu `cres.native`: In einem Projekt ohne `native: true` ist das `using` oder der qualifizierte Name ein Fehler (R-15.18). | abgelehnt |
+| R-13.95/b | Ein übersetztes Programm kann `cres.native` ganz benutzen. In einem Programm, das `cresi` oder `cresc` ausführt, lassen sich `Parcel`, `Dyn`, `NativeLibrary` und `Native::callDepth` benutzen, und jede andere Methode von `Native` ist ein Programmfehler `NativeError`. | Laufzeit |
+| R-13.95/c | `callDepth(n)` erlaubt dem ganzen Programm `n` verschachtelte Aufrufe, aber nie weniger als die Grenze aus R-12.10; 0 und negative Werte ändern also nichts nach unten. Der Stapel des Betriebssystems begrenzt weiter. | Laufzeit |
+| R-13.95/d | `invoke` ruft eine eingebaute Methode der Standardbibliothek über ihren vollen Namen auf, für einen Empfänger aus Klasse und Nummer im ersten Feld. Ein Ergebnisobjekt kommt in Klassenname und Felder zerlegt zurück, und sein Destruktor läuft nicht. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/e | Ein Name, der keine eingebaute Methode nennt, ist bei `invoke` und `invokeStoppable` ein Programmfehler `NativeError`. (Vorschlag zu F-149) | keine: offen, F-149 |
+| R-13.95/f | `invokeStoppable` ruft auf wie `invoke`. Wartet die Methode auf einen Prozess oder das Netz, endet das Warten nach `stopWaits()`, und das Ergebnis hat `kind == Dyn::STOPPED`. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/g | `stopWaits()` gilt in jedem Thread und auch für jedes spätere Warten in `invokeStoppable`, bis `turnStart` gerufen wird. Ein gewöhnlicher Aufruf wie `child.wait()` wartet weiter (R-13.67). | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/h | Von den Threads, die die Reihe benutzen, läuft immer nur einer: `turnStart` macht den aufrufenden Thread zum ersten, `turnTake` stellt ihn an und wartet, `turnGive` gibt die Reihe an den nächsten ab. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/i | `turnWait(key, nanos)` gibt die Reihe ab und nimmt sie wieder, sobald ein anderer Thread `turnWake(key)` ruft oder `nanos` Nanosekunden vergangen sind; negativ heißt ohne Grenze. `turnWake` wirkt auf alle, die mit diesem `key` warten, und nicht auf ein späteres Warten. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/j | Ein Thread ruft `turnTake` nur ohne die Reihe, `turnGive` und `turnWait` nur mit ihr. Ob das stimmt, prüft niemand; sonst legt die Spezifikation das Verhalten nicht fest (R-15.16). (F-149, offen) | keine: undefiniertes Verhalten hat kein erwartetes Ergebnis |
+| R-13.95/k | Das Warten auf die Reihe ist ein blockierender Aufruf (V-16.9) und zählt nicht als Warten nach R-16.19. Nach einem Programmfehler in einem anderen Thread endet das Programm trotzdem mit Exit-Code 2. (F-149, offen) | Laufzeit |
+| R-13.95/l | `exit(code)` beendet den Prozess sofort, ohne auf andere Threads zu warten. Was das Programm ausgegeben hat, ist dann geschrieben. | Laufzeit |
+| R-13.95/m | Der Exit-Code entsteht aus `code` wie aus dem Rückgabewert von `main` (R-12.9): Ein Wert, der nicht 0 ist, erscheint auf keinem System als 0. (Vorschlag zu F-150) | keine: offen, F-150 |
+| R-13.95/n | `describe(e)` zerlegt eine Exception wie `invoke` ein Ergebnisobjekt in Klassenname und Felder. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/o | `libOpen` lädt eine C-Bibliothek, zuerst aus den Ordnern `dirs` und dann über die Suche des Systems (R-15.4). Gelingt das nicht, ist das Ergebnis 0, und `lastError()` liefert die Meldung. `libSymbol` liefert die Adresse eines Symbols oder 0, wenn es fehlt. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/p | Bei `libOpen` ist `file` der Dateiname und nicht leer, `lib` nur der Name, den die Meldung nennt. `lastError()` liefert die Meldung des letzten gescheiterten `libOpen` im Programm, gleich in welchem Thread, und `""`, solange keines gescheitert ist. `library` in `libSymbol` ist ein Ergebnis von `libOpen`, das nicht 0 ist. (F-149, offen) | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/q | `callC` ruft die C-Funktion an einer Adresse mit Ganzzahlen, `bool`, `byte`, `f32`, `f64`, Strings, Vektoren von `byte` und Zeigern auf. Das Ergebnis ist ein Vektor aus dem Ergebnis der Funktion und den Bytes jedes Vektor-Arguments nach dem Aufruf. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/r | Die Signatur der C-Funktion prüft niemand, ebenso wenig Zahl und Art der Argumente von `invoke`. Passen Adresse, `ret` oder Argumente nicht zur gerufenen Funktion oder Methode, legt die Spezifikation das Verhalten des Programms nicht fest (R-15.16). | keine: undefiniertes Verhalten hat kein erwartetes Ergebnis |
+| R-13.95/s | `ret` ist `void`, der Name eines Grundtyps außer `char`, `str` oder `ptr`; jeder andere Text wirkt wie `void`. Das erste Element des Ergebnisses ist bei `void` ein `VOID`, bei `ptr` die Adresse als `INT` mit `s` `"ui64"`, bei `str` ein `STR`, `NULL` für den Zeiger NULL und `BOOL` 0 für ungültiges UTF-8. (F-149, offen) | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/t | `callC` und `callCb` übergeben höchstens 24 Parameter in C, gezählt wie in R-15.29: Ein Vektor und ein Rückruf zählen zwei, ein Rückruf mit `release` drei. Mehr sind ein Programmfehler `NativeError`, bevor C gerufen wird. (F-149, offen) | Laufzeit |
+| R-13.95/u | `callCb` ruft auf wie `callC`; ein Argument mit `kind == Dyn::CALLBACK` wird in C zu Funktionszeiger und Kontext. Ruft C den Rückruf, läuft `handler` mit `state`, der Nummer `i` und den Argumenten nach der Signatur `s`, und sein Ergebnis geht an C. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/v | Mit `f != 0` erhält C zu einem Rückruf auch `release`. Ruft C es, erhält `handler` `-(Nummer + 1)` und keine Argumente, bei der Nummer 0 also −1. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/w | `handler` darf keine Exception werfen; verlässt ihn eine, ist das ein Programmfehler `NativeError` wie bei jedem Rückruf (R-15.28). | Laufzeit |
+| R-13.95/x | `handler` und `state` sind immer die des `callCb`, in dem C gerade läuft, auch für einen Rückruf, den C aus einem früheren Aufruf gespeichert hat. (F-149, offen) | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/y | `Dyn` hat die änderbaren Felder `i64 kind`, `i64 i`, `f64 f`, `string s` und `Dyn[] items`. `kind` ist eine der Konstanten `NULL` 0, `VOID` 1, `BOOL` 2, `INT` 3, `FLOAT` 4, `STR` 5, `VEC` 6, `OBJ` 7, `TUPLE` 8, `ENUM` 9, `CHAR` 10, `BYTE` 11, `CALLBACK` 12 und `STOPPED` 13. (F-149, offen) | Laufzeit |
+| R-13.95/z | `new Dyn()` ist erlaubt und ergibt ein `Dyn` mit `kind` 0 (`NULL`), `i` 0, `f` 0.0, `s` `""` und leerem `items`. (F-149, offen) | Laufzeit |
+| R-13.95/aa | Für eine statische Methode sind `selfClass` `""` und `selfId` 0. (F-149, offen) | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/ab | Ein `Dyn` ist übertragbar, solange keine Unterklasse im Programm dagegen spricht (R-16.7): Mit einer, die ein `shared`-Feld hat, darf keines mehr in einen anderen Thread übergehen. | abgelehnt, Laufzeit |
+| R-13.95/ac | Ein Argument der Art `CALLBACK` in `callC` und ein Rückruf, den C während eines `callC` ruft, sind ein Programmfehler `NativeError`. (F-149, offen) | Laufzeit |
+| R-13.95/ad | Hat niemand die Reihe, bekommt `turnTake` sie sofort. `turnWake` ohne einen Wartenden tut nichts. (F-149, offen) | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/ae | `exit(code)` räumt nicht auf: Weder Destruktoren noch `finally`-Blöcke laufen. Die Kindprozesse des Programms enden. | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/af | Lässt sich die Ausgabe bei `exit(code)` nicht schreiben, ändert das den Exit-Code nicht, und es gibt keine Meldung. (F-150, offen) | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/ag | Der Wortlaut der Meldung von `lastError` ist nicht festgelegt. (F-151, offen) | keine: sagt nur, was offen bleibt |
+| R-13.95/ah | In einem `Dyn` aus `Native` enthält `i` eine Ganzzahl (`ui64` als Bitmuster), ein `bool` als 0 oder 1, das Zeichen eines `char`, ein `byte` oder die Nummer eines Enum-Werts, `f` eine Gleitkommazahl, `s` einen String, den Namen des Grundtyps einer Zahl, den vollen Klassennamen eines Objekts oder den Namen eines Enums. `items` enthält die Elemente eines Vektors oder Tupels oder die Felder eines Objekts, die der Basisklasse zuerst. (F-149, offen) | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+| R-13.95/ai | Ein `FLOAT` geht mit `s == "f32"` als `float` an C, sonst als `double`, eine Ganzzahl mit 64 Bit. (F-149, offen) | keine: nur übersetzte Programme haben diese Methode, und ein Konformitätstest erwartet in jeder Laufzeit dasselbe |
+
+### R-13.96 Verzeichnis exklusiv anlegen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.96/a | `Dir::createNew(path)` legt genau das Verzeichnis `path` an und liefert `true`. | Laufzeit |
+| R-13.96/b | Gibt es unter `path` schon etwas (Verzeichnis, Datei oder Verweis, auch einen ins Leere), ändert `createNew` nichts und liefert `false`. | Laufzeit |
+| R-13.96/c | Das gilt auch mit einem Trenner am Ende: `createNew("a/")` ist neben einer Datei `a` `false`, und ein freies `n/` legt es an. (F-133, offen) | Laufzeit |
+| R-13.96/d | Fehlt ein Verzeichnis über `path` oder lässt sich `path` aus einem anderen Grund nicht anlegen, etwa weil darüber eine Datei liegt, wirft `createNew` eine `IOException` mit dem Pfad. Fehlende Verzeichnisse darüber legt es nicht an. | Laufzeit |
+| R-13.96/e | Prüfen und Anlegen sind ein Schritt: Rufen mehrere Threads oder Prozesse `createNew` zugleich mit demselben Pfad, erhält genau einer `true`. | Laufzeit |
+| R-13.96/f | Ist der Name unter Windows noch nicht frei, weil das Gelöschte noch offen ist, versucht `createNew` es höchstens 40-mal im Abstand von 25 ms; dann wirft es eine `IOException` mit dem Pfad. Hat inzwischen jemand anderes dort etwas angelegt, ist das Ergebnis `false`. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.96/g | Wird das Verzeichnis über `path` gerade gelöscht, wartet `createNew` nicht: Es gilt als fehlend. | keine: lässt sich im Test nicht sicher herstellen |
+
+### R-13.97 NativeLibrary
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.97/a | `name` ist der Name aus `extern("…")` einer Bibliothek, die in `nativeLibraries` mit `optional: true` steht. Jeder andere Name, auch der leere oder der einer Bibliothek ohne `optional: true`, ist bei allen drei Methoden ein Programmfehler `NativeError`. | Laufzeit |
+| R-13.97/b | `isAvailable`, `problem` und `file` laden die Bibliothek, wenn das Programm das noch nicht versucht hat; jede von ihnen darf also der erste Aufruf sein, und versucht wird es einmal. | Laufzeit |
+| R-13.97/c | `isAvailable` ist genau dann wahr, wenn die Bibliothek geladen ist und jedes deklarierte Symbol gefunden wurde. | Laufzeit |
+| R-13.97/d | `problem` liefert `null`, wenn die Bibliothek verfügbar ist, sonst die Meldung, dass sie fehlt oder welches Symbol fehlt. | Laufzeit |
+| R-13.97/e | `file` liefert die geladene Datei und `null`, wenn die Bibliothek nicht verfügbar ist, auch wenn nur ein Symbol fehlt. | Laufzeit |
+| R-13.97/f | Beschreiben mehrere Projekte eine optionale Bibliothek dieses Namens, ist er nur verfügbar, wenn jede von ihnen es ist. `file` nennt dann die Datei der ersten, `problem` sonst die Meldung der ersten, die nicht verfügbar ist; die Abhängigkeiten eines Projekts kommen vor ihm selbst. | Laufzeit |
+| R-13.97/g | Zwischen mehreren Abhängigkeiten eines Projekts gilt die Reihenfolge ihrer Einträge in `cres.yaml`, jede nach ihren eigenen Abhängigkeiten, gleich ob sie mit `path` oder mit `version` kommen. (F-151, offen) | Laufzeit |
+| R-13.97/h | `file` liefert für eine Datei aus einem Ordner in `nativePaths` den absoluten Pfad mit `/` als Trenner und sonst den Dateinamen, mit dem das System sie gefunden hat, so wie er im Eintrag steht. (F-151, offen) | Laufzeit |
+| R-13.97/i | Die Meldung aus `problem` nennt die Bibliothek und, wenn eines fehlt, ein Symbol. (F-151, offen) | Laufzeit |
+| R-13.97/j | Ein Eintrag mit `optional: true` in `nativeLibraries` genügt nicht: Nennt ihn keine `extern`-Deklaration, ist die Frage nach diesem Namen ein Programmfehler `NativeError`. | Laufzeit |
+| R-13.97/k | `NativeLibrary` verlangt `native: true`: In jedem anderen Projekt ist das `using` oder der qualifizierte Name ein Fehler (R-15.18). | abgelehnt |
+| R-13.97/l | Nennt der Eintrag `files`, beendet eine Datei, die sich nicht laden lässt, die Suche nicht: Es gilt die nächste in den folgenden Ordnern aus `nativePaths` oder beim System, die sich laden lässt (R-15.21), und `file` nennt diese. | Laufzeit |
+| R-13.97/m | Der Wortlaut der Meldung von `problem` ist sonst nicht festgelegt. (F-151, offen) | keine: sagt nur, was offen bleibt |
 
 ### R-13.98 string, StringView, StringBuilder
 
@@ -1774,6 +2768,260 @@ Entscheidung: §24f (F-13, 17.12.2026).
 | R-13.127/b | Sie erweitern die Ordnung um einen weiteren Schlüssel: Er ordnet, aufsteigend bzw. absteigend, nur Elemente, deren frühere Schlüssel nach `compareTo` gleich sind, auch zwei NaN oder `0.0` und `-0.0`. An mehreren Teilen hat sein Lambda einen Parameter je Teil. | Laufzeit |
 | R-13.127/c | An jeder anderen Stelle, am Anfang einer Kette, nach `sorted`, `sortedDescending`, `sortedWith`, `reversed` oder einer anderen Stufe wie `filter`, auch wenn weiter vorn `sortedBy` steht, sind `thenBy` und `thenByDescending` ein Fehler an dieser Stufe. | abgelehnt |
 
+### R-13.128 `ByteReader`
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.128/a | Die Mixins sind Typen: Ein Parameter `mut ByteReader r` nimmt jedes Objekt einer Klasse an, die `ByteReader` importiert, der Bibliothek wie des Programms; für `ByteWriter` und `Seekable` gilt dasselbe. | Laufzeit |
+| R-13.128/b | Ein `own`-Wert einer solchen Klasse geht ohne Kopie in ein Feld oder eine Variable `own ByteReader` über. | Laufzeit |
+| R-13.128/c | Generischer Code mit der Schranke `R : ByteReader` ruft die Methoden des Mixins an einem Wert vom Typ `R` auf. | Laufzeit |
+| R-13.128/d | Es gibt kein `close()`; die Freigabe des Werts schließt den Strom. | abgelehnt, Laufzeit |
+| R-13.128/e | `readInto`, `readByte`, `readBytes`, `readToEnd`, `position` und `size` sind `nodiscard`. `readFully`, `skip` und `copyTo` sind es nicht: Ihr Ergebnis lässt sich mit `discard` verwerfen, ohne `discard` ist es ein Fehler, es nicht zu benutzen (R-8.13). | abgelehnt, Laufzeit |
+| R-13.128/f | Eine Klasse, die `ByteReader` importiert und nicht abstrakt ist, liefert `readInto`; sonst ist sie ein Fehler. | abgelehnt |
+| R-13.128/g | `readInto` wartet, bis mindestens ein Byte da ist oder der Strom endet. | Laufzeit |
+| R-13.128/h | `readInto` legt höchstens `buf.length` Bytes an den Anfang von `buf`, auch wenn `buf` ein Bereich ist, und liefert ihre Zahl. Der Rest von `buf` und was vor und hinter dem Bereich liegt, bleibt, wie es ist. | Laufzeit |
+| R-13.128/i | Das Ergebnis ist 0 genau dann, wenn der Strom zu Ende ist oder `buf` leer. Bei leerem `buf` wartet `readInto` nicht, auch wenn die Verbindung noch nichts geliefert hat. | Laufzeit |
+| R-13.128/j | Ein Ergebnis unter `buf.length` heißt nicht, dass der Strom endet: Eine Verbindung, ein Prozess und die Konsole liefern, was da ist, und warten nicht auf den Rest von `buf`. | Laufzeit |
+| R-13.128/k | Nach dem Ende liefert jeder weitere Aufruf 0, solange das Ende bleibt, wo es ist. Eine Verbindung und ein Prozess enden einmal. | Laufzeit |
+| R-13.128/l | Bei einem Strom mit Stelle ist das Ende die Stelle `size()` im Augenblick des Lesens: Setzt `seek` die Stelle zurück oder wächst die Datei, liefert `readInto` wieder Bytes. | Laufzeit |
+| R-13.128/m | Ein Aufruf mit leerem `buf` sagt über das Ende nichts: Er liefert 0 am Anfang, mitten im Strom und am Ende. | Laufzeit |
+| R-13.128/n | Ein `BufferedReader` und ein `TextReader` merken sich das Ende nicht: Sie fragen ihren Strom bei jedem Lesen, das mehr braucht, als sie halten, und liefern nach dem Ende neue Bytes, sobald er welche hat. | Laufzeit |
+| R-13.128/o | Ein Fehler des Systems beim Lesen ist eine `IOException`, im Netz eine `NetException`. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.128/p | Jede Hilfe des Mixins und jede Hülle prüft die Zahl, die `readInto` einer eigenen Klasse liefert: Liegt sie unter 0 oder über `buf.length`, ist das ein Programmfehler (`IndexError`). (Vorschlag zu F-138) | keine: offen, F-138 |
+| R-13.128/q | Wirft `readInto` eines Stroms der Bibliothek, sind `buf` und die Stelle des Stroms unverändert: Kein Byte ist verbraucht. (F-137, offen) | Laufzeit |
+
+### R-13.129 Was `ByteReader` mitbringt
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.129/a | Die Methoden `readByte`, `readBytes`, `readFully`, `readToEnd`, `skip` und `copyTo` arbeiten über `readInto`: Eine Klasse, die nur `readInto` liefert, hat sie alle, auch wenn jeder Aufruf weniger Bytes liefert, als Platz haben. | Laufzeit |
+| R-13.129/b | `readByte()` liefert das nächste Byte und am Ende `null`, auch wiederholt. Das Byte 0 ist ein Byte und nicht `null`. | Laufzeit |
+| R-13.129/c | `readBytes(max)` mit `max` ab 1 ruft `readInto` genau einmal auf, mit einem Puffer von höchstens `max` und höchstens 65.536 Bytes, und liefert einen Vektor mit genau den gelesenen Bytes. | Laufzeit |
+| R-13.129/d | `readBytes(max)` liefert am Ende und bei `max` 0 einen leeren Vektor; ein negatives `max` wirft eine `ArgumentException`, auch am Ende. | Laufzeit |
+| R-13.129/e | `readFully(buf)` ruft `readInto`, bis `buf` voll ist oder der Strom endet, und liefert die Zahl der Bytes, weniger als `buf.length` nur am Ende. Es entnimmt dem Strom nicht mehr, als `buf` fasst; bei leerem `buf` liefert es 0, ohne `readInto` zu rufen. | Laufzeit |
+| R-13.129/f | `readToEnd()` liefert alle Bytes bis zum Ende in einem Vektor, am Ende einen leeren. | Laufzeit |
+| R-13.129/g | `skip(n)` liest und verwirft höchstens `n` Bytes und liefert ihre Zahl, weniger als `n` nur am Ende, auch mit `i64::MAX`. Ein `n` unter 1 überspringt nichts und liefert 0. | Laufzeit |
+| R-13.129/h | `copyTo(out)` schreibt alle Bytes ab der Stelle des Stroms bis zum Ende in ihrer Reihenfolge mit `out.writeBytes`, in Stücken von höchstens 65.536 Bytes, und liefert ihre Zahl. Den Aufruf `out.flush()` macht es nicht. | Laufzeit |
+| R-13.129/i | Die Hilfen fragen nach so viel wie möglich: `readByte` ruft `readInto` mit 1 Byte, `readFully` mit dem Rest von `buf`, `readBytes` mit `max` und `skip` mit dem Rest von `n`, beide höchstens mit 65.536 Bytes, `readToEnd` und `copyTo` mit 65.536 Bytes. (F-137, offen) | Laufzeit |
+| R-13.129/j | `readBytes(0)` ruft `readInto` einmal mit leerem Puffer. `skip` mit `n` unter 1 und `readFully` mit leerem `buf` rufen es nicht. (F-137, offen) | Laufzeit |
+| R-13.129/k | Nach `takeReader()` liefern `skip` mit `n` unter 1 und `readFully` mit leerem `buf` am `TcpStream` 0, denn sie rufen `readInto` nicht. (F-143, offen) | Laufzeit |
+| R-13.129/l | Wirft `out.writeBytes` in `copyTo`, ist das zuletzt gelesene Stück dem Strom entnommen und verloren; ein weiteres `copyTo` setzt dahinter fort. (F-137, offen) | Laufzeit |
+| R-13.129/m | `copyTo` schreibt, was ein `readInto` geliefert hat, mit einem `writeBytes`, bevor es wieder liest. (F-137, offen) | Laufzeit |
+| R-13.129/n | `copyTo` ruft `writeBytes` nur mit mindestens einem Byte, an einem leeren Strom also gar nicht. (F-137, offen) | Laufzeit |
+| R-13.129/o | Nach `takeReader()` ist `readBytes(0)` am `TcpStream` ein Programmfehler, denn es ruft `readInto`. Ein negatives `max` wirft auch dort eine `ArgumentException`. (F-143, offen) | Laufzeit |
+
+### R-13.130 `ByteWriter`
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.130/a | Eine Klasse, die `ByteWriter` importiert und nicht abstrakt ist, liefert `writeBytes`; sonst ist sie ein Fehler. | abgelehnt |
+| R-13.130/b | `writeBytes(data)` schreibt alle Bytes von `data` oder wirft; die Bytes mehrerer Aufrufe stehen in der Reihenfolge der Aufrufe. Ein leeres `data` schreibt nichts. | Laufzeit |
+| R-13.130/c | Kehrt `writeBytes` zurück, hat der Strom alle Bytes angenommen; ein gepufferter Strom darf sie noch halten. | keine: eine Erlaubnis für gepufferte Ströme, die kein Programm widerlegt |
+| R-13.130/d | Ein Fehler beim Schreiben ist eine `IOException`, im Netz eine `NetException`. | Laufzeit |
+| R-13.130/e | `writeByte(b)` schreibt genau das eine Byte `b`, mit genau einem Aufruf von `writeBytes`, in der Reihenfolge mit den anderen Aufrufen; eine Klasse, die nur `writeBytes` liefert, hat es. | Laufzeit |
+| R-13.130/f | `flush()` übergibt, was der Strom selbst noch hält, an sein Ziel. | Laufzeit |
+| R-13.130/g | `flush()` tut nichts, wenn die Klasse es nicht überschreibt. Eine Klasse und ihre Unterklassen überschreiben es mit `override`, ohne `override` ist das ein Fehler; ein Aufruf über `ByteWriter` erreicht die Fassung der tatsächlichen Klasse. | abgelehnt, Laufzeit |
+| R-13.130/h | `readInto` und `writeBytes` und alle Hilfen von `ByteReader` und `ByteWriter` verlangen `mut`: Über einen lesenden Borrow lassen sie sich nicht rufen. | abgelehnt |
+| R-13.130/i | Die eigenen Methoden der Enden, die ohne `mut` deklariert sind, gehen auch über einen lesenden Borrow, etwa `read`, `readLine`, `readAll`, `write`, `writeText` und `writeLine` in `cres.net` und `write` und `writeLine` eines `ProcessWriter`. | Laufzeit |
+| R-13.130/j | `flush()` an einem `TcpStream` tut auch nach `takeWriter()` nichts. (F-143, offen) | Laufzeit |
+
+### R-13.131 `Seekable`
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.131/a | `position()` ist die Stelle des nächsten Bytes, gezählt ab 0: 0 am Anfang, nach jedem Lesen um die Zahl der gelesenen Bytes größer, `size()` am Ende. | Laufzeit |
+| R-13.131/b | `size()` ist die Länge des Stroms in Bytes, 0 bei einem leeren, und ändert sich durch Lesen und `seek` nicht. | Laufzeit |
+| R-13.131/c | `seek(pos)` setzt die Stelle, vorwärts und rückwärts; das nächste Lesen beginnt dort. `seek(size())` steht am Ende, auch an einem leeren Strom. | Laufzeit |
+| R-13.131/d | `seek(pos)` mit `pos` unter 0 oder über `size()` wirft eine `ArgumentException`, auch mit `i64::MIN` und `i64::MAX`. | Laufzeit |
+| R-13.131/e | `position()` und `size()` lassen sich über einen lesenden Borrow aufrufen, `seek` verlangt `mut`. | abgelehnt, Laufzeit |
+| R-13.131/f | `Seekable` importieren `FileReader` und `BytesReader`: Beide gehen an einen Parameter `mut Seekable`. | Laufzeit |
+| R-13.131/g | Verbindungen, Prozesse und die Konsole haben keine Stelle: `position`, `seek` und `size` gibt es an ihnen nicht. | abgelehnt |
+| R-13.131/h | Wirft `seek`, bleibt die Stelle, wo sie war. (F-137, offen) | Laufzeit |
+
+### R-13.132 `FileReader`
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.132/a | `File::openReader(path)` öffnet die Datei `path` zum Lesen und liefert `own FileReader`, einen `ByteReader` und `Seekable`, an der Stelle 0. Jeder Aufruf liefert einen eigenen Strom mit eigener Stelle. | Laufzeit |
+| R-13.132/b | Die Datei bleibt bis zur Freigabe offen: Wird sie inzwischen gelöscht, liest der `FileReader` in ihr weiter. | Laufzeit |
+| R-13.132/c | Jeder Aufruf von `readInto` ist ein Lesen beim System ohne Puffer dazwischen. | keine: wie oft das System liest, sieht ein Testprogramm nicht |
+| R-13.132/d | `size()` und `readInto` folgen einer Datei, die wächst: Am Ende liefert `readInto` 0, und hat danach jemand angehängt, liefert der nächste Aufruf die neuen Bytes, ohne `seek`. | Laufzeit |
+| R-13.132/e | Fehlt die Datei oder das Verzeichnis darüber, ist `path` ein Verzeichnis oder leer, wirft `openReader` eine `IOException`, deren `path` der übergebene Pfad ist. | Laufzeit |
+| R-13.132/f | Ein Fehler beim Lesen ist eine `IOException` mit dem Pfad der Datei. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.132/g | Ein `FileReader` lässt sich nicht mit `new` erzeugen und nicht ableiten. | abgelehnt |
+| R-13.132/h | Ein `FileReader` lässt sich nicht kopieren. | abgelehnt |
+| R-13.132/i | Es gibt einen `FileReader` nur als `own`-Wert: `shared FileReader` und `weak FileReader` sind Fehler. | abgelehnt |
+| R-13.132/j | Ein `FileReader` ist übertragbar: Ein anderer Thread kann ihn übernehmen und weiterlesen. | Laufzeit |
+| R-13.132/k | Wie viele Bytes ein Aufruf von `readInto` an einer Datei liefert, wenn mehr da sind, ist nicht festgelegt, nur dass es mindestens eines ist. (F-137, offen) | keine: sagt nur, was offen bleibt |
+| R-13.132/l | Wird die Datei kürzer, behält der `FileReader` seine Stelle: `readInto` liefert 0, bis die Datei darüber hinauswächst, und `seek` mit dieser Stelle wirft, solange sie über `size()` liegt. | Laufzeit |
+| R-13.132/m | `openReader` nimmt alles an, was das System zum Lesen öffnet, außer einem Verzeichnis. Ist es keine gewöhnliche Datei, bestimmt das System das Ende: Was es liefert, kommt an, auch wenn es keine Größe nennt. (F-136, offen) | Laufzeit |
+| R-13.132/n | Die Beschränkung auf `own` gilt dem Typ `FileReader` und nicht dahinter: `shared ByteReader s = File::openReader(p);` ist erlaubt, ebenso ein Feld `shared T?` einer generischen Klasse mit `T = FileReader`. (F-140, offen) | Laufzeit |
+| R-13.132/o | Nennt das System für etwas, das keine gewöhnliche Datei ist, keine Größe, ist `size()` 0, auch am Gerät `NUL` unter Windows. (Vorschlag zu F-136) | keine: offen, F-136 |
+
+### R-13.133 `FileWriter`
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.133/a | `File::openWriter(path)` legt die Datei `path` an oder ersetzt ihren Inhalt, und zwar beim Öffnen: Ohne ein einziges Schreiben ist sie danach leer. Es liefert `own FileWriter`, einen `ByteWriter`. | Laufzeit |
+| R-13.133/b | `File::openAppender(path)` legt die Datei `path` an oder hängt hinter ihren Inhalt an, der bleibt, wie er ist. Es liefert `own FileWriter`. | Laufzeit |
+| R-13.133/c | `flush()` übergibt dem System alles, was `writeBytes` bis dahin gesammelt hat; danach lässt sich weiterschreiben. | Laufzeit |
+| R-13.133/d | Die Freigabe übergibt den Puffer dem System und schließt die Datei, auch wenn eine Ausnahme den Block verlässt und auch bei mehr als 64 KiB: Danach steht jedes Byte in der Datei, in der Reihenfolge der Aufrufe. | Laufzeit |
+| R-13.133/e | Ist `path` ein Verzeichnis oder leer oder fehlt das Verzeichnis darüber, werfen `openWriter` und `openAppender` eine `IOException`, deren `path` der übergebene Pfad ist. | Laufzeit |
+| R-13.133/f | Ein Fehler beim Schreiben ist eine `IOException` mit dem Pfad der Datei, spätestens bei `flush()`. | Laufzeit |
+| R-13.133/g | Der Inhalt ist während des Schreibens für andere sichtbar: Nach `flush()` steht er in der Datei, solange der `FileWriter` noch offen ist. | Laufzeit |
+| R-13.133/h | Ein Abbruch hinterlässt eine halbe Datei. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.133/i | Ein `FileWriter` lässt sich nicht mit `new` erzeugen, nicht ableiten und nicht kopieren. | abgelehnt |
+| R-13.133/j | Ein `FileWriter` ist übertragbar: Ein anderer Thread kann ihn übernehmen und weiterschreiben. | Laufzeit |
+| R-13.133/k | Die Beschränkung auf `own` steht nur bei `FileReader`: Ein `FileWriter` darf auch `shared` sein. (F-140, offen) | Laufzeit |
+| R-13.133/l | Wie viel von dem, was `writeBytes` gesammelt hat, vor `flush()` und der Freigabe schon in der Datei steht, ist nicht festgelegt. (F-137, offen) | keine: sagt nur, was offen bleibt |
+| R-13.133/n | Ein Fehler, der sich erst bei der Freigabe zeigt, geht ohne Ausnahme verloren; wer ihn sehen will, ruft vorher `flush()`. | Laufzeit |
+| R-13.133/o | Ein `FileWriter` aus `openAppender` schreibt jedes Mal ans Ende, das die Datei beim Schreiben hat, auch wenn andere inzwischen angehängt oder den Inhalt ersetzt haben. (F-137, offen) | Laufzeit |
+| R-13.133/p | Ein `FileWriter` aus `openWriter` schreibt an seiner eigenen Stelle weiter, auch wenn ein anderer den Inhalt inzwischen ersetzt hat; eine Lücke davor besteht aus Nullbytes. (F-137, offen) | Laufzeit |
+
+### R-13.134 Ströme im Speicher
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.134/a | `new BytesReader(own byte[] data)` liefert die Bytes des Vektors in ihrer Reihenfolge und ist `ByteReader` und `Seekable`. Der Vektor geht an den Strom über, die Variable ist danach verschoben; ein leerer Vektor ist sofort zu Ende. | abgelehnt, Laufzeit |
+| R-13.134/b | `new BytesWriter()` ist leer und sammelt, was man schreibt; `size()` ist die Zahl der Bytes, die er hält. | Laufzeit |
+| R-13.134/c | `toBytes()` liefert eine unabhängige Kopie der gesammelten Bytes: Sie zu ändern ändert den Strom nicht, und spätere Bytes stehen nicht in ihr. | Laufzeit |
+| R-13.134/d | `take()` gibt den Vektor mit allen gesammelten Bytes heraus und lässt den Strom leer zurück: Ein zweites `take()` und `toBytes()` liefern einen leeren Vektor, und was danach geschrieben wird, steht allein darin. | Laufzeit |
+| R-13.134/e | Beide Klassen sind reiner Cres-Quelltext. | keine: woher der Code kommt, ist nicht beobachtbar |
+| R-13.134/f | `readInto` eines `BytesReader` liefert `min(buf.length, size() − position())` Bytes. (F-137, offen) | Laufzeit |
+| R-13.134/g | Nach `take()` zählt `size()` nur die seitdem geschriebenen Bytes, unmittelbar danach also 0. | Laufzeit |
+| R-13.134/h | `BytesReader` und `BytesWriter` sind übertragbar. | Laufzeit |
+
+### R-13.135 `SaveFile`
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.135/a | `SaveFile` ist ein `ByteWriter`: `writeBytes`, `writeByte` und `copyTo` in einen `SaveFile` schreiben in den offenen Vorgang, in der Reihenfolge mit `writeText`. | Laufzeit |
+| R-13.135/b | `flush()` tut nichts: Erst `commit()` macht den Inhalt sichtbar. Bis dahin fehlt eine neue Zieldatei, und eine vorhandene behält ihren Inhalt. | Laufzeit |
+| R-13.135/c | Ein `SaveFile`, der als `own ByteWriter` in einer Hülle steckt, wird mit ihr freigegeben, und sein Inhalt wird nie sichtbar, denn ohne `commit()` ist der Vorgang verworfen. | Laufzeit |
+| R-13.135/f | Ein `SaveFile` ist übertragbar: Ein anderer Thread kann ihn übernehmen, weiterschreiben und `commit()` rufen. | Laufzeit |
+
+### R-13.136 Konsole
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.136/a | `Console::input()` liefert `own ConsoleReader`, einen `ByteReader` über den Bytes der Standardeingabe. | Laufzeit |
+| R-13.136/b | `Console::output()` und `Console::errorOutput()` liefern `own ConsoleWriter`, einen `ByteWriter` über der Standardausgabe und der Fehlerausgabe. | Laufzeit |
+| R-13.136/c | Jeder Aufruf liefert ein neues Objekt auf denselben Strom. Die Freigabe schließt nichts: Andere Objekte, `print` und `Console::readLine` arbeiten danach weiter. | Laufzeit |
+| R-13.136/d | `ConsoleReader` liest aus demselben Puffer wie `Console::readLine` und `Console::read`: Abwechselnd benutzt, bekommt jeder die Bytes, die auf die zuletzt gelesenen folgen, auch mitten in einer Zeile. | Laufzeit |
+| R-13.136/e | Auf der Standardausgabe stehen die Bytes eines `ConsoleWriter` in der Reihenfolge der Aufrufe zwischen dem, was `print` und `Console::write` schreiben, auf der Fehlerausgabe zwischen dem, was `Console::error` schreibt. | Laufzeit |
+| R-13.136/f | Was ein `ConsoleWriter` geschrieben hat, ist am Programmende sichtbar, auch ohne `flush()`. | Laufzeit |
+| R-13.136/g | Was ein `ConsoleWriter` geschrieben hat, ist spätestens nach `flush()` sichtbar und bevor das Programm auf Eingabe wartet. | keine: wann eine Ausgabe sichtbar wird, sieht nur ein anderer Prozess |
+| R-13.136/h | Die Ströme der Konsole sind Bytes: Auf keinem System werden Zeilenenden übersetzt, weder CR LF und LF in der Eingabe noch in der Ausgabe. | Laufzeit |
+| R-13.136/i | Liest niemand mehr, was ein `ConsoleWriter` schreibt, ist das wie jeder Fehler beim Schreiben eine `IOException` mit dem Pfad `stdout` bzw. `stderr`, und das Programm erhält auf keinem System ein Signal, das es beendet. | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.136/j | `ConsoleReader` und `ConsoleWriter` lassen sich nicht mit `new` erzeugen, nicht ableiten und nicht kopieren. | abgelehnt |
+| R-13.136/k | `ConsoleReader` und `ConsoleWriter` sind übertragbar: Ein anderer Thread kann sie übernehmen. | Laufzeit |
+| R-13.136/l | `ConsoleReader` und `ConsoleWriter` dürfen auch `shared` sein: Die Beschränkung auf `own` steht bei ihnen nicht. (F-140, offen) | Laufzeit |
+| R-13.136/m | Ein `ConsoleWriter` schreibt zuerst aus, was `print` gesammelt hat; scheitert das, ist es ein `OutputError`, erst der Fehler seiner eigenen Bytes ist eine `IOException`. (Vorschlag zu F-142) | keine: offen, F-142 |
+| R-13.136/n | `writeBytes` eines `ConsoleWriter` übergibt seine Bytes dem System, bevor es zurückkehrt, und wirft, wenn das scheitert. `flush()` hat danach nichts mehr zu tun. (F-142, offen) | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.136/o | Was ein `ConsoleWriter` nicht schreiben konnte, ist nach seiner `IOException` verworfen; kein späterer Aufruf schreibt es noch. (Vorschlag zu F-139) | keine: offen, F-139 |
+| R-13.136/p | Die Reihenfolge der Aufrufe gilt über beide Ausgaben hinweg: Gehen Standard- und Fehlerausgabe an dasselbe Ziel, steht dort alles in der Reihenfolge der Aufrufe. | keine: im Test gehen die beiden Ausgaben an verschiedene Ziele |
+| R-13.136/q | Bevor ein `ConsoleReader` auf Eingabe wartet, auch unter einer Hülle, ist alles sichtbar, was `print`, `Console::write` und ein `ConsoleWriter` bis dahin geschrieben haben. | keine: wann eine Ausgabe sichtbar wird, sieht nur ein anderer Prozess |
+| R-13.136/r | Die Standardeingabe endet einmal: Nach dem ersten Ende liefern `ConsoleReader`, `Console::readLine` und `Console::read` nichts mehr, auch wenn die umgeleitete Datei danach wächst. (Vorschlag zu F-141) | keine: offen, F-141 |
+| R-13.136/s | Liest `Console::readLine` nach einem `ConsoleReader` mitten in einem Zeichen weiter, ersetzt es ungültige Bytes durch U+FFFD wie `Console::read`. (F-141, offen) | Laufzeit |
+| R-13.136/t | Ein Fehler beim Lesen der Standardeingabe ist aus einem `ConsoleReader` eine `IOException` mit dem Pfad `stdin` und nicht das Ende der Eingabe. (F-141, offen) | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.136/u | Wie viel der Eingabe die Laufzeit schon in ihren Puffer gelesen hat und einem Prozess aus `Process::call` deshalb fehlt, ist nicht festgelegt. (F-137, offen) | keine: sagt nur, was offen bleibt |
+| R-13.136/v | An einer Windows-Konsole wartet ein angefangenes Zeichen auf seine übrigen Bytes, auch über `flush()` hinweg; kommen sie bis zum Programmende nicht, entfällt es. Bytes, die kein gültiges UTF-8 sind, erscheinen dort als U+FFFD. (F-142, offen) | keine: lässt sich im Test nicht sicher herstellen |
+| R-13.136/x | Hat ein `ConsoleWriter` einen Fehler als `IOException` gemeldet, zählt derselbe Fehler am Programmende nicht noch einmal: Wer sie fängt, endet mit dem Exit-Code seines Programms. (F-139, offen) | keine: lässt sich im Test nicht sicher herstellen |
+
+### R-13.137 Verbindungen und Prozesse
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.137/a | `TcpStream`, `TcpReader` und `ProcessReader` importieren `ByteReader`, `TcpStream`, `TcpWriter` und `ProcessWriter` importieren `ByteWriter`; ihre Werte passen zu Parametern `mut ByteReader` und `mut ByteWriter`. | Laufzeit |
+| R-13.137/b | Eine TLS-Verbindung aus `Tls::connect` oder `TlsListener.accept` ist ein `TcpStream` und damit `ByteReader` und `ByteWriter`. | angenommen |
+| R-13.137/c | `readInto` nimmt aus demselben Puffer wie die übrigen lesenden Member der Klasse: an `TcpStream` und `TcpReader` wie `read`, `readLine`, `readAll`, `readWithin` und `readLineWithin`, an `ProcessReader` wie `readLine` und `readAll`. Bytes und Text dürfen abwechselnd gelesen werden. | Laufzeit |
+| R-13.137/d | `readInto` liefert die Bytes unverändert, auch aus einem Prozess. Erst die Methoden, die Zeilen lesen, und `readAll` machen Text daraus und ersetzen ungültiges UTF-8 durch U+FFFD. | Laufzeit |
+| R-13.137/e | Auch `readLineWithin` macht Text aus den Bytes und ersetzt ungültiges UTF-8 durch U+FFFD; `readWithin` liefert die Bytes unverändert. | Laufzeit |
+| R-13.137/f | Auf einer Verbindung, deren Schreibrichtung beendet ist, wirft `writeBytes` eine `NetException`, auch ohne ein einziges Byte. Ihr `path` ist das Ziel der Verbindung: `host:port` beim Verbinden, die Adresse der Gegenseite bei einer angenommenen Verbindung. | Laufzeit |
+| R-13.137/g | Hat die Gegenseite die Verbindung geschlossen oder abgebrochen, wirft `writeBytes` eine `NetException` mit dem Ziel der Verbindung als `path`, sobald das System es meldet. Ein Schreiben kurz danach kann noch gelingen; seine Bytes gehen verloren. | Laufzeit |
+| R-13.137/h | An einen Prozess, der seine Standardeingabe geschlossen oder geendet hat, wirft `writeBytes` mit mindestens einem Byte eine `IOException` mit `program` als `path`. | Laufzeit |
+| R-13.137/i | Wo `writeBytes` wirft, liefern `write`, `writeText` und `writeLine` weiter `false`. | Laufzeit |
+| R-13.137/j | `flush()` tut an diesen Klassen nichts, auch nach dem Ende der Schreibrichtung und des Prozesses nicht: Sie puffern nicht, und was `writeBytes` angenommen hat, kommt ohne `flush()` an. | Laufzeit |
+| R-13.137/k | Nach `takeReader()` ist `readInto` auf dem `TcpStream` ein Programmfehler, nach `takeWriter()` `writeBytes`. | Laufzeit |
+| R-13.137/l | Der Programmfehler an einem herausgenommenen Ende heißt `FailError`. | Laufzeit |
+| R-13.137/m | An einem herausgenommenen Ende entscheidet, ob `readInto` oder `writeBytes` gerufen wird: Das ist auf dem `TcpStream` auch ohne ein einziges Byte und aus einer Hilfe des Mixins ein Programmfehler. Eine Hilfe, die nichts zu lesen hat (`skip(0)`, `readFully` mit leerem `buf`), liefert nach `takeReader()` 0, und `flush()` tut nach `takeWriter()` nichts. (F-143, offen) | Laufzeit |
+| R-13.137/n | Ohne ein einziges Byte ist ein Schreiben an einen Prozess immer gelungen, auch wenn er geendet hat: `writeBytes` kehrt zurück, und `write("")` liefert `true`. (F-143, offen) | Laufzeit |
+
+### R-13.138 Puffer
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.138/a | `new BufferedReader(inner)` und `new BufferedWriter(inner)` legen einen Puffer von 65.536 Bytes vor den Strom. | Laufzeit |
+| R-13.138/b | Ein zweites Argument `capacity` setzt die Größe des Puffers. Unter 1 wirft der Konstruktor von `BufferedReader` und `BufferedWriter` eine `ArgumentException`; 1 ist erlaubt. | Laufzeit |
+| R-13.138/c | `capacity` ist eine Obergrenze und kein Bedarf, auch `i64::MAX` ist erlaubt: Der Puffer beginnt mit höchstens 65.536 Bytes und wächst nur mit den Bytes, die er aufnimmt. | Laufzeit |
+| R-13.138/d | Der Puffer eines `BufferedReader` beginnt mit dem kleineren Wert von `capacity` und 65.536 Bytes; so lang ist `buf` beim ersten Füllen. (F-144, offen) | Laufzeit |
+| R-13.138/e | Der innere Strom gehört dem Puffer und wird mit ihm freigegeben, auch wenn der Konstruktor wegen `capacity` wirft. | Laufzeit |
+| R-13.138/f | Solange der Puffer Bytes hält, liefert `BufferedReader.readInto(out)` nur aus ihm und fragt den inneren Strom nicht, auch wenn `out` größer ist als der Rest oder als `capacity`. | Laufzeit |
+| R-13.138/g | Ist der Puffer leer und `out` kleiner als `capacity`, füllt genau ein Aufruf von `readInto` des inneren Stroms den Puffer, und `out` bekommt davon, was hineinpasst. Liefert dieser Aufruf weniger, als `out` fasst, kommt kein zweiter. | Laufzeit |
+| R-13.138/h | Hat die letzte Füllung den Puffer ganz gebraucht, ist er bei der nächsten doppelt so groß, höchstens `capacity`; nach einer Füllung, die ihn nicht ganz brauchte, wächst er nicht. | Laufzeit |
+| R-13.138/i | Ist der Puffer leer und `out` nicht kleiner als `capacity`, geht der Aufruf am Puffer vorbei direkt in `out`: Der innere Strom sieht `out`, und der Puffer bleibt leer. | Laufzeit |
+| R-13.138/j | Mit leerem `out` liefert `BufferedReader.readInto` 0, ohne den inneren Strom zu fragen, auch wenn der Puffer leer ist. | Laufzeit |
+| R-13.138/k | Liefert `readInto` des inneren Stroms eine Zahl unter 0 oder über `buf.length`, wenn es den Puffer eines `BufferedReader` füllt, ist das ein Programmfehler (`IndexError`). (F-138, offen) | Laufzeit |
+| R-13.138/l | `BufferedWriter.writeBytes(data)` sammelt im Puffer, solange er mit `data` höchstens `capacity` Bytes enthält. Auch was ihn genau füllt, bleibt darin, und leere Daten schreiben ihn nicht aus. | Laufzeit |
+| R-13.138/m | Enthielte der Puffer mit `data` mehr als `capacity` Bytes, geht zuerst sein Inhalt in einem Stück an den inneren Strom. Danach geht `data` ohne Umweg weiter, wenn es nicht kleiner als `capacity` ist, sonst in den leeren Puffer; die Reihenfolge der Bytes bleibt. | Laufzeit |
+| R-13.138/n | Ein leerer Puffer wird nicht ausgeschrieben: Weder `writeBytes` noch `flush()` noch die Freigabe rufen dann `writeBytes` des inneren Stroms mit null Bytes. (F-144, offen) | Laufzeit |
+| R-13.138/o | `BufferedWriter.flush()` schreibt den Puffer aus und ruft danach `flush()` des inneren Stroms, auch bei leerem Puffer. | Laufzeit |
+| R-13.138/p | Wirft der innere Strom beim Ausschreiben, erreicht die Ausnahme den Aufrufer, und der Puffer ist danach leer: Nichts davon wird ein zweites Mal geschrieben, und `data`, für das ausgeschrieben wurde, ist nicht darin. | Laufzeit |
+| R-13.138/q | Dasselbe gilt, wenn der Aufruf am Puffer vorbei direkt in `out` geht: Eine Zahl unter 0 oder über `out.length` ist ein Programmfehler (`IndexError`). (Vorschlag zu F-138) | keine: offen, F-138 |
+
+### R-13.139 Freigabe gepufferter Schreiber
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.139/a | Der Destruktor von `BufferedWriter` schreibt aus, was noch im Puffer liegt, ruft aber nicht `flush()` des inneren Stroms. Das gilt auch während der Abwicklung nach einer Ausnahme oder einem Programmfehler. | Laufzeit |
+| R-13.139/b | Der innere Strom wird direkt nach dem Ausschreiben freigegeben und tut dabei, was seine eigene Freigabe tut; ein `BufferedWriter` als innerer Strom schreibt dann selbst aus. | Laufzeit |
+| R-13.139/c | Scheitert das Ausschreiben im Destruktor, gehen die Bytes ohne Ausnahme verloren, und das Programm läuft weiter; der innere Strom wird trotzdem freigegeben. | Laufzeit |
+| R-13.139/d | Für die Freigabe eines `TextWriter`, mit und ohne Zeichensatz, gilt dasselbe: ausschreiben ohne `flush()` des inneren Stroms, dann den Strom freigeben, ein Fehler geht verloren. | Laufzeit |
+| R-13.139/e | Die Freigabe eines `FileWriter` übergibt dem System, was noch im Puffer der Laufzeit liegt; danach steht es in der Datei. | Laufzeit |
+| R-13.139/f | Scheitert das Schreiben bei der Freigabe eines `FileWriter`, gehen die Bytes ohne Ausnahme verloren. | Laufzeit |
+| R-13.139/g | Nach einem gescheiterten `writeBytes` oder `flush()` ist der Puffer eines `FileWriter` leer wie der eines `BufferedWriter`: Was er hielt und was der Aufruf übergab, schreibt weder ein späteres `flush()` noch die Freigabe. (Vorschlag zu F-139) | keine: offen, F-139 |
+| R-13.139/h | Ein `flush()` vor der Freigabe wirft den Fehler des inneren Stroms; die Freigabe danach schreibt dieselben Bytes nicht noch einmal. | Laufzeit |
+
+### R-13.140 `TextReader` über einem Strom
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.140/a | `TextReader::of(inner)` liest Zeilen über jedem `ByteReader` wie bei einer Datei: LF trennt sie, ein CR unmittelbar vor LF entfällt, jedes andere CR bleibt, auch am Ende, und ein abschließendes LF erzeugt keine weitere Zeile. Nach der letzten Zeile liefert jeder Aufruf von `readLine()` `null`, solange nichts dazukommt. | Laufzeit |
+| R-13.140/b | Über einem leeren Strom liefert `readLine()` `null` und `readAll()` `""`. | Laufzeit |
+| R-13.140/c | Wie der Strom seine Bytes auf die Aufrufe von `readInto` verteilt, ändert an den Zeilen nichts: CR und LF und die Bytes eines Zeichens dürfen in verschiedenen Stücken liegen, und eine Zeile darf länger sein als jeder Puffer. | Laufzeit |
+| R-13.140/d | Ungültiges UTF-8 wirft beim Lesen der betroffenen Zeile eine `FormatException`, auch eine unvollständige Folge vor LF oder am Ende des Stroms. Die Zeile ist danach verbraucht, und der nächste Aufruf liefert die folgende. | Laufzeit |
+| R-13.140/e | Das Ende ist das des Stroms im Augenblick des Lesens: Über einem `FileReader`, dessen Datei wächst, liefert `readLine()` nach `null` die neuen Zeilen. | Laufzeit |
+| R-13.140/f | Auch ein `TextReader` aus `File::openTextReader` liefert nach `null` die Zeilen, um die seine Datei inzwischen gewachsen ist. | Laufzeit |
+| R-13.140/g | Eine letzte Zeile ohne LF, die schon geliefert ist, setzt ein wachsender Strom nicht fort: Was dazukommt, ist die nächste Zeile, auch wenn es nur ein LF ist. | Laufzeit |
+| R-13.140/h | Der Strom gehört dem `TextReader` und wird mit ihm freigegeben. | Laufzeit |
+| R-13.140/i | Wie viele Bytes ein `TextReader` dem Strom über die gelieferte Zeile hinaus entnimmt, ist nicht festgelegt. (F-144, offen) | keine: sagt nur, was offen bleibt |
+| R-13.140/j | `readAll()` liefert alles ab der nächsten ungelesenen Zeile bis zum Ende unverändert, mit allen CR und LF, und am Ende `""`. Danach liefert `readLine()` `null`. | Laufzeit |
+| R-13.140/k | Jeder `TextReader` hat `readAll()` mit diesem Verhalten, auch der von `File::openTextReader`. | Laufzeit |
+| R-13.140/l | Ungültiges UTF-8 wirft in `readAll()` eine `FormatException`, und nichts ist verbraucht, auch wenn sich der Strom nicht zurücksetzen lässt: Ein weiteres `readAll()` über demselben Inhalt wirft wieder, und `readLine()` liefert die Zeilen davor und danach einzeln; nur die betroffene wirft und ist dann verbraucht. | Laufzeit |
+| R-13.140/m | Nach einem Fehler in `readAll()` wirft ein weiteres wieder, solange nichts dazukommt, das eine am Ende abgebrochene Folge ergänzt. Ist sie inzwischen vollständig, liefert `readAll()` den ganzen Text. | Laufzeit |
+| R-13.140/n | Ein `TextReader` liest eine Zeile oder den Rest ganz, bevor er die Bytes prüft: Wirft der Strom vorher, kommt seine Ausnahme, auch wenn schon gelesene Bytes ungültig sind, und nichts ist verbraucht; der Fehler im Text folgt beim nächsten Aufruf. Ist die ungültige Zeile schon ganz gelesen, kommt ihr Fehler, ohne dass der Strom gefragt wird. (F-144, offen) | Laufzeit |
+| R-13.140/o | Ein `TextReader` entsteht nur über `File::openTextReader`, `TextReader::of` und `TextReader::detect`; `new TextReader()` ist ein Fehler. | abgelehnt |
+| R-13.140/p | Liefert `readInto` des Stroms eine Zahl unter 0 oder über `buf.length`, ist das in `readLine()` und `readAll()` ein Programmfehler (`IndexError`). (F-138, offen) | Laufzeit |
+| R-13.140/q | Was ein `TextReader` dem Strom entnommen und bei seiner Freigabe noch nicht geliefert hat, ist verloren. (F-144, offen) | Laufzeit |
+
+### R-13.141 `TextWriter`
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.141/a | `TextWriter::of(inner)` liefert einen `TextWriter`, dessen `write(text)` den Text unverändert als UTF-8 schreibt, auch CR, LF und U+0000. | Laufzeit |
+| R-13.141/b | `writeLine(line)` schreibt `line` und auf jedem System genau ein LF, für eine leere Zeile nur das LF. | Laufzeit |
+| R-13.141/c | Der Puffer verhält sich wie der eines `BufferedWriter` mit 65.536 Bytes, gezählt in UTF-8: Der innere Strom sieht nichts, bevor er überläuft, `flush()` läuft oder der Schreiber freigegeben wird. Ein Text, der nicht kleiner ist als der Puffer und nicht mehr dazu passt, geht ohne Umweg weiter. | Laufzeit |
+| R-13.141/d | `flush()` schreibt den Puffer aus und ruft `flush()` des inneren Stroms. Wirft der innere Strom beim Ausschreiben, ist der Puffer danach leer. | Laufzeit |
+| R-13.141/e | Die Freigabe schreibt den Rest aus, ohne `flush()` des inneren Stroms zu rufen, und gibt ihn dann frei; ein Fehler dabei geht verloren. | Laufzeit |
+| R-13.141/f | `writeLine` gibt `line` und das LF als zwei Eingaben nacheinander in den Puffer: Füllt `line` ihn genau, schreibt ihn das LF aus; eine längere Zeile geht ohne Umweg weiter, und das LF bleibt im Puffer. (F-144, offen) | Laufzeit |
+| R-13.141/g | Ein Aufruf über einen Mixin-Typ sucht die Fassung der tatsächlichen Klasse zur Laufzeit, generischer Code mit `R : ByteReader` ruft sie direkt; `copyTo` und `readToEnd` arbeiten in Stücken von 64 KiB. | keine: Kosten misst kein Konformitätstest |
+| R-13.141/h | `ByteReader`, `ByteWriter` und `Seekable` sind übertragbar, solange keine Klasse im Programm, die sie importiert, aus einem anderen Grund nicht übertragbar ist. | Laufzeit |
+| R-13.141/i | Die übrigen Klassen des Abschnitts, die keinen Strom in einem Feld halten, sind immer übertragbar, auch neben einer solchen Klasse: `FileReader`, `FileWriter`, `BytesReader`, `BytesWriter`, `ConsoleReader` und `ConsoleWriter`. | Laufzeit |
+| R-13.141/j | Eine eigene Klasse mit einem `shared`-Feld und `import ByteReader;` macht `ByteReader` im ganzen Programm nicht übertragbar; die Übergabe an einen Thread ist dann ein Fehler nach R-7.26, und die Meldung nennt die Klasse. | abgelehnt |
+| R-13.141/k | Für die Klassen, die einen Strom in einem Feld halten, gilt dieselbe Bedingung wie für dessen Mixin-Typ: für `BufferedReader` und `TextReader`, auch den von `File::openTextReader`, mit `ByteReader`, für `BufferedWriter` und `TextWriter` mit `ByteWriter`. Ist eine solche Klasse nicht übertragbar, nennt die Meldung die Klasse, an der es liegt. | abgelehnt, Laufzeit |
+| R-13.141/l | Generischer Code mit `R : ByteReader & Transferable` bleibt auch neben einer solchen Klasse erlaubt: Es zählt das Typargument, nicht der Mixin-Typ. | Laufzeit |
+| R-13.141/m | Ein `TextWriter` entsteht nur über `TextWriter::of`, mit und ohne Zeichensatz: `new TextWriter(…)` und Ableiten sind Fehler. | abgelehnt |
+
 ### R-13.142 Lesegrenze einer Verbindung
 
 | Aussage | Inhalt | Pflichten |
@@ -1781,7 +3029,7 @@ Entscheidung: §24f (F-13, 17.12.2026).
 | R-13.142/a | Eine Verbindung entsteht ohne Lesegrenze: `readTimeout()` ist `null`, und jedes Lesen wartet ohne Ende. `setReadTimeout(null)` stellt das wieder her. | Laufzeit |
 | R-13.142/b | Mit einer Lesegrenze wirft jedes Lesen ohne eigene Zeitangabe (`readInto` und die Hilfen des Mixins, `read`, `readLine`, `readAll`) eine `TimeoutException` mit dem Ziel der Verbindung als `path`, wenn es länger als die Grenze auf Bytes der Gegenseite wartet; sie ist eine `NetException`. | Laufzeit |
 | R-13.142/c | Die Grenze gilt je Warten, nicht für den ganzen Aufruf. | Laufzeit |
-| R-13.142/d | Nach der Ausnahme ist kein Byte verloren: Eine unvollständige Zeile bleibt im Leser, und was `readAll` gelesen hat, kommt beim nächsten Lesen mit. | Laufzeit |
+| R-13.142/d | Nach der Ausnahme aus `readInto`, `read`, `readLine` und `readAll` ist kein Byte verloren: Eine unvollständige Zeile bleibt im Leser, und was `readAll` gelesen hat, kommt beim nächsten Lesen mit. | Laufzeit |
 | R-13.142/e | `readWithin` und `readLineWithin` behalten ihre eigene Zeit und liefern `null`. | Laufzeit |
 | R-13.142/f | Die Grenze gehört zum Leseende: `takeReader()` nimmt sie mit. | Laufzeit |
 | R-13.142/g | Über TLS setzt die Sitzung fort, auch wenn die Grenze mitten in einem Datensatz abläuft. | Laufzeit |
@@ -1824,12 +3072,11 @@ Entscheidung: §24j (F-20, 21.12.2026).
 
 | Aussage | Inhalt | Pflichten |
 |---|---|---|
-| R-13.145/a | Wirft `readInto` des inneren Stroms, ist ein `BufferedReader` danach in dem Zustand vor dem Aufruf; weiteres Lesen liefert jedes Byte genau einmal. | Laufzeit |
+| R-13.145/a | Wirft `readInto` des inneren Stroms, ist ein `BufferedReader` nach seinem `readInto` in dem Zustand vor dem Aufruf; weiteres Lesen liefert jedes Byte genau einmal. Für die Hilfen gilt R-13.145/d. | Laufzeit |
 | R-13.145/b | Dasselbe gilt für einen `TextReader` über einem Strom, mit und ohne Zeichensatz und mit `detect`, für `readLine` und `readAll`. | Laufzeit |
 | R-13.145/c | `copyTo` hat geschrieben, was es gelesen hat; ein zweiter Aufruf kopiert den Rest. | Laufzeit |
 | R-13.145/d | Bei `readFully` stehen die gelesenen Bytes in `buf`, ihre Zahl geht verloren; was `readToEnd` und `skip` gelesen haben, ist verbraucht. | Laufzeit |
-
-Entscheidung: §24j (V-13.94, 21.12.2026).
+| R-13.145/e | Nur `readInto` lässt einen `BufferedReader` nach einer Ausnahme in dem Zustand vor dem Aufruf. Für die Hilfen des Mixins gilt an ihm dasselbe wie an jedem Strom: Was `readToEnd` und `skip` gelesen haben, auch aus seinem Puffer, ist verbraucht, `readFully` hat es in `buf` gelegt und `copyTo` geschrieben. | Laufzeit |
 
 ### R-13.146 Text in einem Zeichensatz
 
@@ -1843,8 +3090,27 @@ Entscheidung: §24j (V-13.94, 21.12.2026).
 | R-13.146/f | `readAll` hat nach ungültigen Bytes nichts verbraucht: Ein weiteres `readAll` wirft wieder, und `readLine` liefert die Zeilen davor und danach. | Laufzeit |
 | R-13.146/g | `detect` liest für die BOM nur nach, solange die ersten Bytes noch ihr Anfang sein können: Eine vollständige erste Zeile kommt ohne weiteres Lesen. | Laufzeit |
 | R-13.146/h | Eine BOM, die der Strom in mehreren Stücken liefert, wird erkannt; ein Strom, der mit dem Anfang einer BOM endet oder ihn anders fortsetzt, ist UTF-8. | Laufzeit |
+| R-13.146/i | Die Bytes der BOM eines anderen Zeichensatzes bedeuten bei `of`, was sie in `charset` bedeuten: `EF BB BF` ergibt in `Latin1` und `Windows1252` den Text `ï»¿`, in `Ascii` sind diese Bytes ungültig, ebenso `FF FE` in `Utf8`. | Laufzeit |
+| R-13.146/j | `position` zählt ab dem ersten Byte, das der `TextReader` dem Strom entnimmt: Was vorher gelesen oder mit `seek` übersprungen wurde, zählt nicht mit. (F-144, offen) | Laufzeit |
+| R-13.146/k | Endet der Strom nach mindestens einem Byte, bevor eine BOM vollständig ist, liest `detect` UTF-8, und dabei bleibt es, auch wenn dieses Lesen scheitert und der Strom danach mit dem Rest der BOM weitergeht. (F-144, offen) | Laufzeit |
+| R-13.146/l | In UTF-16 beginnt jede Zeile beim ersten Byte hinter der vorigen mit einer neuen Einheit. Hat eine letzte Zeile mit einer halben Einheit geendet und geht der Strom danach weiter, gehört das nächste Byte nicht mehr zu ihr. (F-144, offen) | Laufzeit |
+| R-13.146/m | `position` ist die Stelle des ersten betroffenen Bytes, bei einer Folge ihr Anfang, auch wenn sie erst an einem späteren Byte scheitert. `readLine()`, `readAll()` und `Charsets::decode` nennen für dieselben Bytes dieselbe Stelle. | Laufzeit |
+| R-13.146/n | Solange der Strom noch kein Byte geliefert hat, steht bei `detect` nichts fest: Wächst eine leere Datei nach dem Ende um eine BOM und Text, liest der `TextReader` in deren Zeichensatz. | Laufzeit |
+| R-13.146/o | Ein Strom, der nur aus einer BOM besteht, ist für `detect` leer: `readLine()` liefert `null`, `readAll()` `""`. | Laufzeit |
 
-Entscheidung: §24j (F-21, 21.12.2026).
+### R-13.147 Text in einem Zeichensatz schreiben
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.147/a | `TextWriter::of(inner, charset)` liefert einen `TextWriter`, der Text in `charset` schreibt: in `Utf8`, `Utf16Le`, `Utf16Be`, `Latin1`, `Windows1252` und `Ascii` mit den Bytes aus R-13.143. In UTF-8 und UTF-16 ist jeder Text darstellbar. | Laufzeit |
+| R-13.147/b | Puffer, `flush()` und Freigabe sind dieselben wie ohne Zeichensatz (R-13.141): 65.536 Bytes, gezählt in `charset`, nach einem gescheiterten Ausschreiben leer, bei der Freigabe ohne `flush()` ausgeschrieben. | Laufzeit |
+| R-13.147/c | `writeLine(line)` schreibt `line` und ein LF in der Einheit des Zeichensatzes, in `Utf16Le` also die Bytes 0A 00 und in `Utf16Be` 00 0A. | Laufzeit |
+| R-13.147/d | Der Schreiber schreibt von sich aus keine BOM. Wer eine will, schreibt `Charsets::bom(charset)` in den Strom, bevor er ihn übergibt; ein U+FEFF im Text schreibt er wie jedes Zeichen. | Laufzeit |
+| R-13.147/e | Lässt sich ein Zeichen in `charset` nicht darstellen, wirft `write(text)` eine `EncodingException` und schreibt von diesem Text nichts, gleich wie lang er ist. Was frühere Aufrufe geschrieben haben, bleibt im Puffer, auch wenn der Text nicht mehr dazu gepasst hätte, und der Schreiber ist weiter benutzbar. | Laufzeit |
+| R-13.147/f | `position` dieser `EncodingException` ist die Stelle des Zeichens im Text dieses Aufrufs, gezählt in Zeichen ab 0; frühere Aufrufe zählen nicht mit. | Laufzeit |
+| R-13.147/g | Wirft `writeLine` wegen eines solchen Zeichens, fehlt auch das LF. | Laufzeit |
+| R-13.147/h | Enthält der Text mehrere Zeichen, die sich nicht darstellen lassen, nennt `position` das erste. | Laufzeit |
+| R-13.147/i | `TextWriter::of(inner)` ohne Zeichensatz schreibt weiter UTF-8. | Laufzeit |
 
 ### R-13.148 StringView
 
@@ -1997,7 +3263,7 @@ Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells sc
 | Schranke | `need`, `comparable` | ein Mixin, das nur eine Klasse importiert; `Comparable<U>` |
 | Schranke | `of` | `Of<V>`: nennt den zweiten Typ-Parameter |
 | Feld | `none`, `shared`, `weak`, `value`, `sharedu` | keines, `shared Box?`, `weak Box?`, `U?`, `shared U?` |
-| Feld | `both` | `shared Box?`, und auch `Base` selbst hat ein solches Feld; die Meldung nennt dann keine Klasse |
+| Feld | `both` | `shared Box?`, und `Base` selbst hat ein Feld `shared W<i32?>?`; die Meldung nennt dann keine Klasse, auch nicht die Unterklasse von `W<i32?>` |
 | Feld | `inner` | `W<U>?`; nur die Unterklasse von `W<i32?>` hat ein Feld `shared Box?` |
 | Feld | `grow`, `growbase` | `Node<U>?` und `Base<…>?`, deren Typargumente ohne Ende wachsen |
 | Argument | `i32`, `i32n`, `yes`, `arg`, `self` | `i32`, `i32?`, eine Klasse mit und eine ohne die Schranke, eine Klasse mit einem Feld vom geprüften Typ |
@@ -2005,6 +3271,7 @@ Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells sc
 | Argument | `t`, `tt` | der Typ-Parameter `T` der prüfenden Klasse, ohne und mit `Transferable` |
 | Passung | `same`, `plain` | der Kopf mit dem Argument für `U`; `Base<…>` mit dem Argument selbst |
 | Verwendung | `inside` | in einem Vektor aus Arrays aus `X?` (`X?[3][]`) als Typargument für `T : Transferable`: R-7.26, und die Meldung nennt die Klasse trotzdem |
+| Verwendung | `field` | in `Map<string, Hull<…>>` als Typargument für `T : Transferable`, wobei `Hull<A>` das Feld `A? f` hat: R-7.26, und die Meldung nennt die Klasse hinter der `Map` und dem Feld (M70) |
 | Verwendung | `bound`, `with`, `channel` | Typargument für `T : Transferable`, Eingabe von `spawnWith`, Element eines Kanals: R-7.26 |
 | Verwendung | `spawn` | erfasst in `Thread::spawn`: R-16.9 |
 | Verwendung | `exception` | Feld einer Ausnahmeklasse: R-16.10 |
@@ -2048,7 +3315,7 @@ Vollständig sind ein Argument gegen eine und gegen zwei Varianten, mit und ohne
 
 ## 4. Fragen an die Spezifikation
 
-F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 (§24t), F-43 und F-44 (§24u) am selben Tag, F-45 (§24v), F-46 (§24w) und F-47 (§24x) am 29.12.2026. F-48 bis F-54 (§24y) und F-55 (§24z) sind am 30.12.2026 entschieden, F-56 am 31.12.2026 (§24ab). F-57 bis F-70 sind am 1.1.2027 entschieden (§24ad). F-71 bis F-75 sind am selben Tag entschieden (§24ae). F-112, F-113, F-115 und F-116 (§24ag), F-114 (§24af) F-117 (§24ah), F-118 und F-119 (§24ai) sind am selben Tag entschieden. F-76 bis F-111 (M70) sind offen.
+F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 (§24t), F-43 und F-44 (§24u) am selben Tag, F-45 (§24v), F-46 (§24w) und F-47 (§24x) am 29.12.2026. F-48 bis F-54 (§24y) und F-55 (§24z) sind am 30.12.2026 entschieden, F-56 am 31.12.2026 (§24ab). F-57 bis F-70 sind am 1.1.2027 entschieden (§24ad). F-71 bis F-75 sind am selben Tag entschieden (§24ae). F-112, F-113, F-115 und F-116 (§24ag), F-114 (§24af) F-117 (§24ah), F-118 und F-119 (§24ai) sind am selben Tag entschieden. F-76 bis F-111 und F-130 bis F-163 (M70) sind offen.
 
 | Frage | Fall/Aussage | Klasse | Frage | Vorschlag | Entscheidung |
 |---|---|---|---|---|---|
@@ -2168,6 +3435,40 @@ F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14
 | F-117 | R-7.13, R-7.14, R-7.16, R-7.20; aus den Nachbarfällen zu F-115 und F-116 | nicht festgelegt | In zwei weiteren Fällen kann keine Klasse beiden Methoden genügen. (1) Eine abstrakte Klasse erbt eine abstrakte Methode und importiert eine mit gleicher Parameterliste und Rumpf, aber anderer Signatur: `abstract class K : Base { import Body; }` mit `abstract string f();` in `Base` und `i32 f() { return 1; }` in `Body`. Jede konkrete Unterklasse muss `Base::f` überschreiben, und ihre Fassung passt nicht zu `Body::f` (R-7.13). (2) Ein Mixin importiert eine Methode und hat oder importiert daneben eine mit gleicher Parameterliste und anderer Signatur: `mixin M { import Named; string f(); }` mit `i32 f();` in `Named`. R-7.16 verbietet das für die Methoden eines Mixins untereinander, nennt importierte aber nicht. Jede Klasse, die `M` importiert, ist ein Fehler. Beide Prüfer nehmen `K` und `M` an. | (a) Ein Fehler an `K` und an `M`, bei einer eigenen Methode dort, sonst am Import, bei zweien am späteren. (b) Wie heute: Der Fehler zeigt sich erst an der Unterklasse und an der Klasse, die `M` importiert. Vorschlag: (a), aus demselben Grund wie in F-115. | Entschieden am 1.1.2027: (a) (§24ah). |
 | F-118 | R-7.20, R-7.13, R-7.16; aus den Nachbarfällen zu F-117 | nicht festgelegt | Was gilt, wenn erst die Typargumente der Basisklasse zwei geerbte Methoden gleich machen und die abstrakte Klasse selbst nichts beiträgt? (1) `abstract class K<T> { import Named<T>; public: abstract string f(i32 x); }` mit `i32 f(T x);` in `Named<T>` ist erlaubt, `abstract class L : K<i32> { }` erbt dann zwei Methoden `f(i32 x)` mit anderem Rückgabetyp. Nach R-7.20 dürfen sie nicht nebeneinander stehen, aber die Regel nennt als Stelle nur die eigene Methode und den Import, und `L` hat keines von beiden. (2) `abstract class S : B<i32> { }` mit `abstract string f(T x);` und `abstract i32 f(i32 x);` in `B<T>`: Hier ist kein Mixin beteiligt, und keine Regel nennt den Fall. In beiden Fällen kann keine Unterklasse genügen. Beide Prüfer nehmen `L` und `S` an. | (a) Ein Fehler am Kopf von `L` und `S`, aber nur dort, wo die Typargumente die Methoden erst gleich machen. (b) Wie heute: Der Fehler zeigt sich an der ersten konkreten Unterklasse. Vorschlag: (a), aus demselben Grund wie in F-115 und F-117. | Entschieden am 1.1.2027: (a) (§24ai). |
 | F-119 | R-7.13, R-7.21, R-7.22, R-7.14; aus der Tabelle zu F-117 | nicht festgelegt | Darf eine Unterklasse überschreiben, wenn sie eine öffentliche abstrakte Methode und daneben eine Mixin-Methode mit derselben Signatur und einem Rumpf ohne `virtual` erbt? Mit `mixin Body { i32 f() { return 1; } }`, `abstract class Base { public: abstract i32 f(); }` und `abstract class K : Base { import Body; }` ersetzt der Rumpf die abstrakte Methode nicht (R-7.14). Eine konkrete Unterklasse von `K` muss `f` also überschreiben, darf es nach R-7.22 aber nur, wenn die Mixin-Methode `virtual` ist. Beide Prüfer erlauben es (`l84`), lehnen es aber mit R-7.13 ab, sobald zwischen `Base` und `K` eine leere abstrakte Klasse steht. | (a) Erlaubt, gleich wie weit oben die abstrakte Methode steht: `k.f()` meint sie, und wer sie überschreibt, ersetzt auch den Rumpf, der hinter ihr steht. (b) Nicht erlaubt: Ein Fehler an der Unterklasse und schon an `K`, wenn `K` nicht selbst überschreibt und die Mixin-Methode nicht `virtual` ist. Vorschlag: (a), weil sich dann nur die Fälle ändern, die heute wegen der leeren Klasse abgelehnt werden. | Entschieden am 1.1.2027: (a) (§24ai). |
+| F-130 | R-13.20, R-13.103, V-13.8 | widersprüchlich festgelegt | Welche Trenner schreiben `join` und `parent`? Beide „vereinfachen den Text nicht“ und lesen `\` als Trenner. Heute schreiben sie jeden Trenner des Ergebnisses als `/`: `join("a\\b", "c")` ist `a/b/c`, `parent("a\\b\\c")` ist `a/b`, `join("a\\", "")` ist `a/`. | (a) Wie heute, im Text ergänzt. (b) Ein `\` bleibt stehen. Vorschlag: (a), denn Pfade verwenden in Cres `/`. | Offen seit dem 1.1.2027. |
+| F-131 | R-13.20, R-13.103, V-13.8 | nicht festgelegt | Was machen `new Path` und `Path::absolute` aus einem Trenner am Ende, aus `/x`, `C:/x`, `C:a` und aus der langen Form `//?/C:/x` von Windows? Heute entfernen beide den Trenner am Ende, außer an einer Wurzel, obwohl `a/` und `a` beim Zugriff Verschiedenes nennen. `Path::absolute` ergänzt unter Windows `/x` zu `C:/x` und `C:a` um das Arbeitsverzeichnis dieses Laufwerks; `new Path` lässt `C:a` stehen. Unter Linux ist `C:/x` ein relativer Pfad, obwohl `Path::isAbsolute("C:/x")` dort `true` ist. Beim Zugriff gehen `//?/` und `//./` unter Windows überall; `Path::absolute("//?/C:/a/../..")` aber ergibt `/?`, `//server` braucht zwei Anwendungen, um `C:/server` zu werden, und hinter `\\?\` mit Rückstrichen nimmt das System kein `/` als Trenner an. | (a) Wie heute, im Text ergänzt; `//?/` und `//./` zählen mit dem nächsten Teil als Wurzel, auch für `Path::absolute`, in beiden Schreibweisen, und `Path::absolute` ist idempotent. Das ändert nur die letzten drei Fälle. (b) Der Trenner am Ende bleibt, und Pfade mit `//?/` nennen nichts. Vorschlag: (a), denn `new Path` soll für denselben Ort denselben Text liefern. | Offen seit dem 1.1.2027. |
+| F-132 | R-13.19, R-13.20, R-13.31, R-13.45, R-13.52, R-13.96 | nicht festgelegt | Welche Zugriffe folgen einem Verweis, und was steht in einem `DirEntry`? Nur einzelne Regeln nennen Verweise. Heute folgen alle Zugriffe dem Verweis, auch `File::modified`, außer `delete`, `remove`, `removeAll`, `entries`, `createNew`, `moveFile` mit beiden Pfaden und `SaveFile`, dessen `commit()` eine Datei an die Stelle des Verweises setzt. Ein Verweis ins Leere zählt als fehlend; nur `Dir::create` wirft dort unter Linux. `DirEntry.path` ist ein `string`, `Path::join(verzeichnis, name)` ohne Vereinfachung (`./a`), `name` ein `string`, und ein Verzeichnisverweis von Windows hat die Art `Symlink`. Unter Linux und macOS hat auch `/dev/null` eine Änderungszeit, unter Windows ist `NUL` dort eine `IOException`. | (a) Wie heute, mit einer Regel für alle und einer Deklaration von `DirEntry`. (b) `SaveFile` schreibt neben das Ziel des Verweises, und `path` wird normalisiert. Vorschlag: (a), denn `commit()` ist ein Umbenennen am Zielpfad, und `path` beginnt dann mit dem übergebenen Text. | Offen seit dem 1.1.2027. |
+| F-133 | R-13.20, R-13.31, R-13.96, V-13.12 | nicht festgelegt | Was gilt an den Rändern von `Dir::create`, `Dir::createNew` und `moveFile`? Heute ist `createNew("a/")` neben einer Datei `a` `false`. Scheitert `create`, trägt die `IOException` den übergebenen Pfad, und schon angelegte Eltern bleiben. `..` löst beim Zugriff das System auf: Aus `p/../b` macht Windows `b`, Linux braucht dafür `p`. Scheitert das Umbenennen aus einem anderen Grund als einem fehlenden Verzeichnis von `to`, ist der Pfad `from`, bei einer Datei und `to` mit einem Trenner am Ende aber `to`. Nennen `from` und `to` als harte Links dieselbe Datei, verschwindet `from` unter Windows, unter Linux und macOS geschieht nichts. | (a) Wie heute, im Text ergänzt; bei zwei harten Links ist nicht festgelegt, ob `from` danach fort ist. (b) `createNew("a/")` neben einer Datei wirft, `..` wird vor dem Zugriff im Text aufgelöst, und `moveFile` entfernt `from` selbst. Vorschlag: (a), denn `..` im Text träfe hinter einem Verweis ein anderes Verzeichnis, und `a` und `./a` sehen aus wie zwei harte Links. | Offen seit dem 1.1.2027. |
+| F-134 | R-13.19, R-13.135, V-13.12 | nicht festgelegt | Drei Fragen zu `SaveFile`. Wann fällt ein unmögliches Ziel auf? Heute lehnt `open` jedes Ziel ab, neben dem sich keine temporäre Datei anlegen lässt oder das keinen Dateinamen hat; ein Verzeichnis als Ziel fällt erst bei `commit()` auf. Ist die temporäre Datei zu sehen? Heute ab `open`, auch in `Dir::list`; ihr Name ist nicht festgelegt. Darf `writeText` sammeln? In `cresi` und nativem Code meldet erst `commit()` einen vollen Datenträger, in `cresc` schon `writeText`. | (a) Wie heute: `open` muss nicht alles prüfen, die temporäre Datei ist sichtbar, und ein Fehler beim Schreiben zeigt sich spätestens bei `commit()`. (b) `open` lehnt auch ein Verzeichnis ab, und jedes Schreiben kehrt erst zurück, wenn das System alles angenommen hat. Vorschlag: (a), denn `commit()` muss das Ziel ohnehin prüfen und meldet jeden Fehler, bevor etwas sichtbar wird. | Offen seit dem 1.1.2027. |
+| F-135 | R-13.19, R-13.20, R-13.31, V-13.8 | nicht festgelegt | Drei Grenzen beim Zugriff. „Ein Pfad darf beliebig lang sein“: Linux nimmt höchstens 4.095 Bytes an, Windows gut 32.000 Zeichen, und jedes Dateisystem begrenzt den einzelnen Namen; darüber ist `exists` `false`, alles andere eine `IOException`. Verweigert das System die Auskunft, liefert `exists` heute `false` und wirft nie. Und `File::delete` löscht unter Windows eine schreibgeschützte Datei in `cresc`; in `cresi` und nativem Code ist es eine `IOException`. | (a) Die Bibliothek setzt keine eigene Grenze, die des Systems bleibt; `exists` wirft nie; `delete` löscht auch eine schreibgeschützte Datei, wie unter Linux und macOS (ändert `cresi` und nativen Code). (b) `delete` scheitert an ihr, und `cresc` ändert sich. Vorschlag: (a), denn sonst bedeutet `delete` auf jedem System etwas anderes. | Offen seit dem 1.1.2027. |
+| F-136 | R-13.128, R-13.131, R-13.132, R-13.133, R-13.31 | nicht festgelegt | Welche Dateien nimmt `File::openReader` an, und wo ist ihr Ende? Nach R-13.128 endet ein Strom mit Stelle bei `size()`. Bei `/proc/version`, einem Gerät oder einem FIFO nennt das System die Größe 0 und liefert trotzdem Bytes; heute kommen sie an. `seek` und `position` werfen an einem FIFO eine `IOException`. `NUL` unter Windows nehmen `cresi` und nativer Code ebenso an, `size()` liefert 0; in `cresc` wirft `openReader`. Auch `openWriter` und `openAppender` nehmen heute ein Gerät wie `/dev/full` an; R-13.133 sagt dazu nichts. | (a) `openReader` nimmt alles an, was das System zum Lesen öffnet, außer einem Verzeichnis; ist es keine gewöhnliche Datei, bestimmt das System das Ende, und `size()` ist 0, wenn es keine Größe nennt (ändert `cresc` an `NUL`); `openWriter` und `openAppender` ebenso. (b) Alles außer gewöhnlichen Dateien ist eine `IOException`. Vorschlag: (a), sonst wären `/proc` und Geräte nicht lesbar. | Offen seit dem 1.1.2027. |
+| F-137 | R-13.128, R-13.129, R-13.130, R-13.131, R-13.132, R-13.133, R-13.134, R-12.6 | nicht festgelegt | Wie viele Bytes bewegt ein Aufruf? Ein `BytesReader` füllt `buf`, soweit er reicht. Wie viel ein `FileReader` auf einmal liefert, wie viel ein `FileWriter` vor `flush()` schon übergeben hat und wie weit die Konsole vorausliest, unterscheidet sich je Laufzeit und System. Die Hilfen des Mixins fragen nach so viel wie möglich, höchstens 65.536 Bytes, `readBytes(0)` ruft `readInto` einmal mit leerem Puffer, und `copyTo` schreibt jedes Ergebnis sofort. `openAppender` schreibt ans Ende, das die Datei beim Schreiben hat; zwei `openWriter` auf derselben Datei schreiben je an ihrer eigenen Stelle. Wirft `readInto` oder `seek` eines Stroms der Bibliothek, sind `buf` und die Stelle unverändert. | (a) Festlegen, was überall gleich ist; nur die Mengen bei Dateien und Konsole ausdrücklich offenlassen. (b) Auch diese auf genaue Zahlen festlegen. Vorschlag: (a), denn sie hängen vom System ab, und wer Gewissheit braucht, ruft `readFully` oder `flush()`. | Offen seit dem 1.1.2027. |
+| F-138 | R-13.128, R-13.129, R-13.138, R-13.140, R-9.2 | nicht festgelegt | Was geschieht, wenn `readInto` einer eigenen Klasse eine Zahl unter 0 oder über `buf.length` liefert? Heute enden die meisten Hilfen und Hüllen mit `IndexError`. Nicht so `skip`, das bei −1 nie endet, `readFully`, das mehr als `buf.length` liefert, `readByte`, das ein Byte liefert, das niemand abgelegt hat, und ein `BufferedReader`, der am Puffer vorbei liest. | (a) Jede Hilfe und jede Hülle prüft die Zahl; sonst ist es ein `IndexError`. (b) Das Ergebnis bleibt offen. Vorschlag: (a), denn R-12.6 vermeidet offenes Verhalten, und die Prüfung ist ein Vergleich je Aufruf. Es ändert nur Programme, die R-13.128 verletzen. | Offen seit dem 1.1.2027. |
+| F-139 | R-13.133, R-13.136, R-13.138, R-13.139, V-13.91 | nicht festgelegt | Was wird aus den Bytes eines `FileWriter` oder `ConsoleWriter`, deren Schreiben gescheitert ist? Für `BufferedWriter` und `TextWriter` ist der Puffer danach leer (R-13.138). Hier unterscheiden sich die Laufzeiten: `cresc` hebt die Bytes eines `FileWriter` auf und schreibt sie beim nächsten `flush()` oder bei der Freigabe, `cresi` und nativer Code verwerfen sie, unter Windows bis auf das letzte Byte eines großen Stücks. | (a) Die Bytes sind verworfen, wie bei `BufferedWriter`; ein gemeldeter Fehler zählt am Programmende nicht noch einmal. (b) Sie bleiben, und der nächste Aufruf versucht es wieder. Vorschlag: (a), denn bei (b) kann ein Teil doppelt ankommen. Das ändert `cresc` und das eine Byte in der C-Laufzeit. | Offen seit dem 1.1.2027. |
+| F-140 | R-13.132, R-13.133, R-13.136, R-13.62, R-13.70, R-13.80, R-4.22, R-16.39 | nicht festgelegt | Gilt „nur als `own`-Wert“ auch hinter einem anderen Typ, und für welche Klassen? R-13.62, R-13.70, R-13.80 und R-13.132 sagen es von den Enden, den Prozessen und `FileReader`. Beide Prüfer weisen `shared` und `weak` davor seit dem 1.1.2027 zurück. Über einen Umweg geht es weiter: `shared ByteReader s = File::openReader(p);` ist erlaubt, ebenso `class Box<T> { shared T? v; }` mit `Box<FileReader>`, auch mit den Klassen aus R-16.39. Für `FileWriter`, `SaveFile`, `ConsoleReader` und `ConsoleWriter` sagt es niemand; `shared` ist dort erlaubt. | (a) Wie heute: Die Einschränkung gilt für den genannten Typ, nicht dahinter, und für die Klassen, bei denen sie steht. (b) Sie gilt für alle Ströme und auch für das Typargument. (c) Sie fällt für die Ströme weg, `shared` ist vor jeder dieser Klassen erlaubt. Vorschlag: (a), denn ein gemeinsamer Besitz schadet nicht, er gelangt in keinen anderen Thread (R-16.7). | Offen seit dem 1.1.2027. |
+| F-141 | R-13.21, R-13.128, R-13.136, R-4.18, V-13.99 | nicht festgelegt | Drei Fragen zur Standardeingabe. Was liefert `Console::readLine` für ungültiges UTF-8? Heute U+FFFD, wie `Console::read`. Was tun `readLine` und `read`, wenn das Lesen scheitert? Heute melden sie das Ende der Eingabe; ein `ConsoleReader` wirft seit dem 1.1.2027 eine `IOException` mit dem Pfad `stdin` (R-13.128). Und endet die Standardeingabe einmal, oder kommt nach dem Ende noch etwas, wenn die umgeleitete Datei wächst? In `cresc` kommt es, in `cresi` und nativem Code bleibt das Ende. | (a) `readLine` ersetzt; `readLine` und `read` werfen bei einem Lesefehler ebenfalls, denn sonst gilt der Anfang der Eingabe als die ganze; die Standardeingabe endet einmal. Das ändert alle Laufzeiten beim Lesefehler und `cresc` am Ende. (b) Nur der `ConsoleReader` wirft, und jedes Lesen fragt das System neu. Vorschlag: (a). | Offen seit dem 1.1.2027. |
+| F-142 | R-13.21, R-13.136, R-9.2, R-12.9 | widersprüchlich festgelegt | Wem gehört der Fehler, wenn gesammelte Ausgabe von `print` erst im Aufruf eines `ConsoleWriter` scheitert? Nach R-13.21 tritt der `OutputError` „bei einem späteren Aufruf“ auf, nach R-13.136 meldet ein `ConsoleWriter` eine `IOException`. In `cresc` und `cresi` endet das Programm mit `OutputError`; nativer Code wirft die `IOException`, und wer sie fängt, endet mit Exit-Code 0, obwohl Ausgabe fehlt. Und wann ist etwas sichtbar? Heute übergibt `writeBytes` seine Bytes sofort dem System, `Console::error` ebenso; nur ein angefangenes Zeichen an einer Windows-Konsole wartet auf seinen Rest, auch über `flush()` hinweg, und entfällt am Programmende. | (a) Der Fehler gehört dem, der geschrieben hat: Was `print` gesammelt hat, scheitert als `OutputError`, erst die eigenen Bytes ergeben eine `IOException` (ändert nativen Code); die Sichtbarkeit wie heute, im Text ergänzt. (b) Jeder Fehler in einem Aufruf des `ConsoleWriter` ist eine `IOException` (ändert `cresc` und `cresi`). Vorschlag: (a), sonst hängt der Exit-Code davon ab, ob eine Laufzeit sammelt. | Offen seit dem 1.1.2027. |
+| F-143 | R-13.65, R-13.74, R-13.129, R-13.130, R-13.137 | widersprüchlich festgelegt | Was gilt an einem herausgenommenen oder beendeten Ende für Aufrufe, die nichts bewegen? Nach R-13.74 sind nach `takeReader()` alle lesenden Member ein Programmfehler, R-13.137 nennt nur `readInto` und `writeBytes` und sagt von `flush()`, es tue nichts. Heute kehren `flush()` nach `takeWriter()` und `skip(0)` nach `takeReader()` zurück; `readInto` mit leerem `buf` und `writeBytes` ohne Bytes sind dort ein Programmfehler. Nach `shutdownWrite()` wirft `writeBytes` auch ohne Bytes; an einen beendeten Prozess kehrt es ohne Bytes zurück, und `write("")` ist `true`, obwohl R-13.65 nach dem Ende `false` nennt. | (a) Wie heute: Entscheidend ist, ob `readInto` oder `writeBytes` gerufen wird; an einen Prozess ist ein leeres Schreiben immer gelungen. (b) Jeder Member ist ein Programmfehler, und auch ein leeres Schreiben an einen beendeten Prozess scheitert. Vorschlag: (a), denn die Hilfen sind Quelltext über `readInto`, und ein Byte kommt nirgends an die falsche Stelle. | Offen seit dem 1.1.2027. |
+| F-144 | R-13.138, R-13.139, R-13.140, R-13.141, R-13.145, R-13.146, R-13.147, V-13.94, V-13.96 | nicht festgelegt | Was sieht der Strom unter einer Hülle, und was gilt an den Rändern? Heute schreibt ein leerer Puffer nichts, auch nicht ohne Bytes; die erste Füllung verlangt `capacity`, höchstens 65.536 Bytes; `writeLine` gibt Zeile und LF als zwei Stücke in den Puffer. Was ein `TextReader` bei seiner Freigabe noch hält, ist verloren. `position` einer `EncodingException` zählt ab dem ersten Byte, das der `TextReader` selbst liest. Der Zeichensatz von `detect` steht fest, sobald der Strom nach mindestens einem Byte geendet hat; jede Zeile beginnt beim ersten Byte hinter der vorigen mit einer neuen Einheit, auch wenn eine Datei mit einem halben Zeichen endete und dann wächst. Wirft in `copyTo` das Ziel, ist das gelesene Stück verbraucht. Kommen in `readAll` ein ungültiges Byte und eine Ausnahme des Stroms zusammen, kommt die des Stroms zuerst. | (a) Wie heute, im Text ergänzt; nur die Größe der Stücke, die ein `TextReader` liest, bleibt offen. (b) Zahl und Größe der Aufrufe am inneren Strom ganz offenlassen. Vorschlag: (a), denn alle Laufzeiten führen denselben Quelltext aus, und F-54 ist schon so genau. | Offen seit dem 1.1.2027. |
+| F-145 | R-13.31, R-13.140, R-13.145 | nicht festgelegt | Gilt R-13.145 auch für den Leser aus `File::openTextReader`? Die Regel nennt nur `TextReader` über einem Strom. Heute verliert er nach einer `IOException` mitten in einer Zeile deren Anfang, und in `cresi` und nativem Code wirft danach jedes Lesen am Ende der Datei wieder die `IOException`, statt `null` zu liefern. | (a) Ja: Nach der Ausnahme steht er wie vor dem Aufruf, wie jeder andere `TextReader` (ändert alle Laufzeiten). (b) Nein: Nach einer `IOException` ist er verbraucht, und jedes weitere Lesen wirft. Vorschlag: (a), damit ein `TextReader` sich überall gleich verhält. | Offen seit dem 1.1.2027. |
+| F-146 | R-13.22, R-12.6 | nicht festgelegt | Vier Lücken beim `CommandLineParser`. Der Text von `helpText()` ist weder festgelegt noch offengelassen. Argumentfehler sind heute ein unbekannter Schalter und zu wenige oder zu viele Positionsargumente, ein wiederholter Schalter ist keiner. Ohne Erfolg steht im Ergebnis, was vor dem Fehler gelesen wurde, nach `--help` nichts. `addPositional` nimmt jeden Namen an, auch einen leeren oder doppelten. | (a) Wie heute, im Text ergänzt; Wortlaut und Aufbau der Hilfe und der Meldungen bleiben offen (wie F-84). (b) Auch die Hilfe wird festgelegt, und `addPositional` wirft wie `addFlag`. Vorschlag: (a), denn der Name dient nur der Hilfe, und sie soll sich verbessern lassen. | Offen seit dem 1.1.2027. |
+| F-147 | R-13.47, R-13.48, R-13.49, R-13.50, R-13.103, R-13.7, V-13.44 | nicht festgelegt | Drei Lücken bei der Zeit. Wie weit reicht `Instant.plus`? Der Ursprung der Uhr ist offen, und so auch, ob `Instant::now().plus(Duration::ofNanos(i64::MAX))` überläuft; 250 Jahre gehen heute überall. Welche Zahl liefert `compareTo` der Zeitklassen? Heute −1, 0 oder 1 (wie F-86). Wann liest `toLocal()` die Zeitzone, und was gilt bei einem Versatz, den `DateTime` nicht darstellt? Heute beim ersten Aufruf, ein späteres `Env::set("TZ", …)` wirkt nicht; ein Versatz von 24 Stunden zählt als unbekannt, der Versatz ist 0, unter Windows auch für jeden Zeitpunkt vor 1970. | (a) Wie heute: 100 Jahre ab `now()` sind zugesagt, darüber entscheidet der Ursprung; `compareTo` liefert −1, 0 oder 1; ob eine Änderung der Zeitzone nach dem ersten `toLocal()` wirkt, bleibt offen. (b) `plus` bleibt am Rand stehen, und `toLocal()` liest die Zeitzone jedes Mal, unter Windows auch vor 1970. Vorschlag: (a), denn (b) rechnet anders als `Duration` und liest die Umgebung bei jedem Aufruf. | Offen seit dem 1.1.2027. |
+| F-148 | R-13.34, R-13.35, R-13.11 | nicht festgelegt | Wo liegt die Fehlerstelle in JSON, und lässt sich jede Zahl umwandeln? R-13.35 nennt die Stelle nur für das Eingabeende, den doppelten Schlüssel und die Tiefe. Heute ist es das erste Zeichen, mit dem der gelesene Text kein Anfang eines JSON-Werts mehr sein kann (`[1,]` 1:4, `trux` 1:4, `fromNumber("01")` 1:2), bei einem falschen Surrogat die erste Hexziffer (`"\udc00"` 1:4); von zwei Fehlern zählt der, der beim Lesen zuerst auffällt. R-13.34 empfiehlt `tryParse` für Zahlen; `f64::tryParse("1e5")` ist aber `null`, denn ein Gleitkommaliteral braucht einen Punkt (R-13.11, Test `l138`). | (a) Wie heute; R-13.34 nennt die Ausnahme. (b) Gemeldet wird der Anfang des fehlerhaften Teils, und `f64::parse` nimmt einen Exponenten ohne Punkt an. Vorschlag: (a). Für den zweiten Teil von (b) spricht, dass andere Programme solche Zahlen schreiben (`1e+21`). | Offen seit dem 1.1.2027. |
+| F-149 | R-13.34, R-13.94, R-13.95, R-15.16, R-15.18, R-15.29, R-16.6, R-16.19 | nicht festgelegt | Wie genau ist `cres.native` beschrieben? Heute ist `new Json()` ein Fehler, `new Parcel<T>()` ergibt ein leeres Parcel und `new Dyn()` einen `Dyn` mit `kind` 0; von beiden kann man ableiten. Die Deklaration von `Dyn`, die Namen für `ret` in `callC` und der `handler`, den ein gespeicherter Rückruf später trifft, stehen nicht im Text. Warten auf die Reihe (`turnTake`, `turnWait`) ist weder Abbruchstelle noch Verklemmung, und falsche Benutzung bleibt ohne Meldung. Liefert eine Bibliothek ein `Parcel<i32>`, kann ein Projekt ohne `native: true` damit arbeiten; nur das `using` und der Name sind Fehler. Die Meldung von `lastError` gilt bis zum nächsten Fehlschlag, in allen Threads. Ein unbekannter Name in `invoke` ist ein Programmfehler `InternalError`, den R-9.2 nicht kennt. | (a) Wie heute, mit Deklaration und Tabelle; der unbekannte Name heißt `NativeError`. Das ändert nur diesen Namen. (b) `Native` und `Dyn` ausdrücklich als Schnittstelle des Interpreters offenlassen. Vorschlag: (a), denn jedes Projekt mit `native: true` kann sie benutzen. | Offen seit dem 1.1.2027. |
+| F-150 | R-13.95, R-12.9 | nicht festgelegt | Welchen Exit-Code hat `Native::exit(256)`? Nach R-12.9 erscheint ein Rückgabewert von `main`, der nicht 0 ist, nirgends als 0: `return 256` endet unter Linux mit 1. `Native::exit(256)` endet dort mit 0, also als Erfolg. Lässt sich die Ausgabe nicht schreiben, bleibt der Exit-Code heute, wie er ist, ohne Meldung. | (a) Der Exit-Code entsteht aus `code` wie aus dem Rückgabewert von `main`; eine gescheiterte Ausgabe ändert ihn nicht. Das ändert Vielfache von 256 unter Linux und macOS von 0 auf 1. (b) Wie heute. Vorschlag: (a), sonst kommt ein Fehlercode als Erfolg an. | Offen seit dem 1.1.2027. |
+| F-151 | R-13.97, R-15.4, R-15.12, R-15.19, R-15.21, V-13.12 | nicht festgelegt | Was liefern `NativeLibrary::file` und `problem` genau, und was gilt für eine Datei in `nativePaths`, die sich nicht laden lässt? Heute ist `file` bei einer Datei aus `nativePaths` der absolute Pfad, bei einer, die das System findet, der Name aus dem Eintrag. Unabhängige Abhängigkeiten zählen in der Reihenfolge der Einträge. Der Wortlaut von `problem` hängt vom System ab. Für `files` gilt die erste Datei, die sich laden lässt (R-15.21). Ohne `files` sucht `cresc` nach einer unbrauchbaren Datei beim System weiter, `cresi` und nativer Code enden vor `main` mit `NativeError`. | (a) Wie heute, der Wortlaut bleibt offen; ohne `files` gilt die erste Datei, die es gibt, und lässt sie sich nicht laden, fehlt die Bibliothek (ändert `cresc`). (b) Es wird immer weitergesucht, und `file` ist immer ein absoluter Pfad. Vorschlag: (a), denn im Releasemodus lädt das System die Bibliothek und sucht dann nicht weiter. | Offen seit dem 1.1.2027. |
+| F-152 | R-13.43, R-13.20 | nicht festgelegt | Was zählt in `PATH` bei der Suche nach einem Programm? Ein leerer Eintrag nennt unter Windows kein Verzeichnis, unter Linux und macOS das Arbeitsverzeichnis. Ein relativer Eintrag gilt unter Windows ab dem Arbeitsverzeichnis des Aufrufers, sonst ab `workDir`: Mit `PATH` = `bin` und `workDir` = `"sub"` läuft unter Windows `bin/tool`, unter Linux `sub/bin/tool`. Sonst stimmen alle überein: Je Verzeichnis gilt unter Windows zuerst der Name mit Punkt, dann der mit `.exe`; ein Verzeichnis wird übergangen, unter Linux auch eine Datei ohne Ausführrecht. Ein Pfad ohne Punkt im letzten Teil (`./out/tool`) meint unter Windows zuerst `tool.exe`, dann `tool`. | (a) Auf jedem System wie heute unter Windows: Ein leerer Eintrag zählt nicht, ein relativer gilt ab dem Arbeitsverzeichnis des Aufrufers; der Rest wie heute, im Text ergänzt. Das ändert Linux und macOS. (b) Dem System überlassen und den Unterschied nennen. Vorschlag: (a), denn sonst bestimmt `workDir`, welches Programm läuft, und ein Pfad mit Trenner in `program` gilt schon so. | Offen seit dem 1.1.2027. |
+| F-153 | R-13.43, R-13.20 | nicht festgelegt | Was gilt, wenn beim Start unter Windows etwas zu lang ist? Für `workDir` nimmt Windows höchstens 258 Zeichen an, als voller Pfad gezählt; darüber ist es heute eine `IOException`, obwohl ein Pfad nach R-13.20 beliebig lang sein darf. Auch eine zu lange Kommandozeile ist eine `IOException`. Eine Batchdatei startet aber `cmd.exe`, und das lehnt mehr als 8.191 Zeichen erst danach ab: `run` liefert dann den Exit-Code 1 und dessen Meldung in `errorOutput`, `call` nur die 1. Ebenso bei einer Batchdatei, deren voller Pfad mehr als 259 Zeichen hat. | (a) Immer eine `IOException` mit `program`, auch für `cmd.exe`, dessen Grenze die Laufzeit vor dem Start prüft; R-13.43 nennt die Grenze von `workDir` als Ausnahme von R-13.20. Das ändert alle Laufzeiten unter Windows. (b) Wie heute, im Text genannt. Vorschlag: (a), denn die Datei läuft nicht, und der Aufrufer kann die 1 nicht von einer 1 der Batchdatei unterscheiden. | Offen seit dem 1.1.2027. |
+| F-154 | R-13.43, R-13.63, R-13.65, R-13.66, R-13.67, R-13.68, R-13.21, V-13.55 | nicht festgelegt | Was gilt an den Rändern eines Prozesses? Der Text nennt diese Punkte nicht, die Laufzeiten stimmen überein, bis auf die beiden Mengen. (1) Was die Laufzeit auf der Standardeingabe schon vorausgelesen hat, sieht ein Prozess aus `call` nicht: in `cresc` bis zu 12.288 Bytes, sonst 65.536. (2) Als eigenen Namen erhält der Prozess unter Windows den vollen Pfad, sonst den Text von `program`. (3) Beendet ein anderes Programm den Aufrufer, laufen die Prozesse aus `run` und `start` weiter. (4) `readLine` und `readAll` enden erst, wenn auch hinterlassene Prozesse die Ausgabe geschlossen haben, und ebenso gelingt das Schreiben, solange einer von ihnen die Eingabe offen hält. (5) In eine Ausgabe, die niemand liest, passen unter Windows in `cresc` etwa 64 KiB, in `cresi` und nativem Code 4 KiB, unter Linux 64 KiB. (6) `kill()` wartet nicht auf das Ende und meldet nicht, wenn das System es verweigert. | (a) Wie heute, im Text ergänzt; beide Mengen bleiben ausdrücklich offen, und unter Windows verlangen alle Laufzeiten für (5) 64 KiB. (b) Andere Festlegungen: für (3) enden alle Prozesse mit dem Aufrufer, für (4) zählt das Ende des gestarteten Prozesses, für (6) wartet `kill()`. Vorschlag: (a). (3) ließe sich unter Linux nur an den Thread binden, der gestartet hat, und ein `Child` darf ihn wechseln. | Offen seit dem 1.1.2027. |
+| F-155 | R-13.44, R-13.45, R-13.20 | nicht festgelegt | Was liefert `Env::executablePath()` bei Verweisen und nach dem Umbenennen, und was steht nach einem gescheiterten `Dir::removeAll` noch da? Unter Windows ist es der Pfad des Starts ohne `.` und `..`, mit einem Verweis darin und auch nach dem Umbenennen; unter Linux der heutige Pfad der Datei ohne Verweise, nach dem Löschen mit dem Zusatz ` (deleted)`. `removeAll` hört beim ersten Eintrag auf, der sich nicht entfernen lässt; was bis dahin fehlt, hängt von der Reihenfolge ab, und die ist in `cresc` eine andere. Löschen zwei denselben Baum zugleich, wirft einer von beiden. | (a) Beides so nennen und offenlassen, was nach einem Fehler noch da ist, wie bei `copyFile` (R-13.31). (b) Verweise überall auflösen; `removeAll` entfernt alles, was geht, und wirft erst dann. Vorschlag: (a), denn aufgelöst stünde unter Windows für ein Netzlaufwerk ein anderer Name da. | Offen seit dem 1.1.2027. |
+| F-156 | R-13.43, R-13.68, R-9.14, R-12.10 | nicht festgelegt | Endet ein Prozess von `run` oder `call`, wenn das Programm sofort endet? Bei Speichermangel und bei einem Rückruf auf einem fremden Thread wird kein Thread abgewickelt. Den Prozess eines `Child` beendet die Laufzeit dann vorher (R-13.68), den von `run` nicht: Er läuft weiter. Den von `call` beendet unter Windows und Linux das System. | (a) Wie beim `Child`: Die Laufzeit beendet vorher auch die Prozesse, auf die ein Thread in `run` oder `call` wartet. Das ändert alle Laufzeiten. (b) Wie heute, im Text genannt. Vorschlag: (a), denn sonst lässt von drei Arten zu starten nur `run` einen Prozess zurück. | Offen seit dem 1.1.2027. |
+| F-157 | R-13.73, R-13.77, R-13.83, R-13.72 | nicht festgelegt | Was darf ein Server beim Lauschen erwarten? Ist der Port an der ersten Adresse eines Namens belegt, nimmt `bind` heute in allen Laufzeiten die nächste, und erst ohne eine weitere kommt die `NetException`. Belegt ist ein Port nur durch einen Socket derselben Art: TCP und UDP teilen ihn sich. Ob `0.0.0.0` neben `127.0.0.1` am selben Port geht, hängt vom System ab: unter Windows ja, unter Linux nein. Vor dem ersten `accept()` warten 128 Verbindungen; die nächste lehnt Windows ab, Linux lässt sie warten. Bei einem `TlsListener` laufen höchstens 100 Handshakes nebeneinander; schweigen 100 Clients, wartet der nächste, bis einer fertig oder abgelaufen ist. | (a) Wie heute, im Text genannt: der Übergang zur nächsten Adresse, mindestens 100 wartende Verbindungen und 100 Handshakes nebeneinander, ein weiterer wartet; `0.0.0.0` und `::` neben einer einzelnen Adresse und was mit der 101. wartenden Verbindung geschieht, entscheidet das System. (b) Auch unter Windows ausschließlich binden und keine Zahlen nennen. Vorschlag: (a), denn für (b) müsste erst geklärt sein, was macOS tut. | Offen seit dem 1.1.2027. |
+| F-158 | R-13.71, R-13.73, R-13.77 | nicht festgelegt | Nimmt ein Socket an `::` auch IPv4 an? Unter Windows heute nicht, unter Linux ja. Eine solche Gegenseite heißt dort `::ffff:7f00:1`; `isV4()` und `isLoopback()` sind dafür `false`. Ein Programm, das nur den eigenen Rechner zulassen will, erkennt sie also nicht. | (a) `::` heißt überall nur IPv6; für beide Familien bindet ein Programm zwei Sockets. Das ändert Linux und wohl macOS: Ein Server an `::` ist dort über IPv4 nicht mehr erreichbar. (b) `::` heißt überall beide Familien, und eine abgebildete Adresse erscheint als IPv4. Das ändert Windows. (c) Das System entscheidet, im Text genannt. Vorschlag: (a), denn `bind` bindet genau eine Adresse, und abgebildete Adressen entstehen nicht. | Offen seit dem 1.1.2027. |
+| F-159 | R-13.72, R-13.74, R-13.75, R-13.76, R-13.79, R-13.84, R-16.6 | nicht festgelegt | Was gilt an den Rändern einer Verbindung? Der Text nennt diese Punkte nicht. (1) Gibt das Programm nur das Leseende frei, geht das Schreiben weiter, und was die Gegenseite schickt, bleibt im System liegen; sind dessen Puffer voll, wartet sie, bis auch das Schreibende frei ist. (2) `connectWithin` beginnt auch mit null einen Versuch und liefert die Verbindung, wenn sie sofort steht. Die Auflösung des Namens zählt zur Zeit, lässt sich aber nicht abbrechen. Nach `null` kann bei der Gegenseite trotzdem eine Verbindung ohne Daten ankommen. (3) Nahm ein Lesen genau den Rest, ist `atEnd()` ohne TLS noch `false`; über TLS kann es schon `true` sein. (4) Nimmt die Gegenseite nichts mehr an, wartet die Freigabe einer TLS-Verbindung höchstens eine Sekunde darauf, `close_notify` zu senden, und schließt dann ohne. (5) Sind Name und Port falsch, kommt die `ArgumentException` des Ports, denn er wird zuerst geprüft. (6) Am Ende der Verbindung liefert `readWithin` auch mit einer Dauer von null den leeren Vektor, nicht `null`. (7) Lehnt `setReadTimeout` eine Dauer ab, bleibt die alte Grenze. | (a) Wie heute, im Text ergänzt; (3) bleibt offen, sicher `true` ist `atEnd()` erst, wenn ein Lesen das Ende geliefert hat. (b) Andere Festlegungen: (1) weiterlesen und verwerfen wie bei der Ausgabe eines Prozesses, (2) bei null nichts versuchen, (3) auch über TLS erst nach dem Ende `true`, (4) beliebig lange warten. Vorschlag: (a), denn (1) brauchte einen Thread je Verbindung, und (4) hielte ein Programm beliebig lange auf. | Offen seit dem 1.1.2027. |
+| F-160 | R-13.77, R-13.78 | nicht festgelegt | Welche Ziele lehnt `sendTo` ab? Nimmt das System ein Datagramm nicht an, ist das heute in allen Laufzeiten eine `NetException` mit dem Ziel, etwa bei einer Adresse der anderen Familie. Was das System ablehnt, ist aber verschieden: Port 0 geht unter Windows ohne Fehler verloren und wirft unter Linux, bei `0.0.0.0` ist es umgekehrt. Dass 65.507 Bytes immer gehen, sagt R-13.77 nicht; unter Windows und Linux gehen sie, macOS ist nicht geprüft. | (a) Port 0, `0.0.0.0` und `::` als Ziel lehnt `sendTo` selbst mit einer `NetException` ab, auf allen Systemen gleich. Das ändert Windows bei Port 0 und Linux bei `0.0.0.0` und `::`. (b) Eine `NetException`, wenn das System ablehnt, und offen, was es ablehnt. Vorschlag: (a), denn kein solches Ziel nennt einen Empfänger. | Offen seit dem 1.1.2027. |
+| F-161 | R-13.71, R-13.72, R-13.82 | nicht festgelegt | Was ist ein gültiger Rechnername? Was `IpAddress::parse` ablehnt, liest Linux trotzdem als Adresse: `010.0.0.1` führt zu `8.0.0.1`, `127.1` zu `127.0.0.1`; unter Windows ist beides eine `NetException`. Ein Zonenindex (`::1%1`) fällt auf beiden Systemen still weg. Ein Name mit Zeichen außerhalb von ASCII geht ungewandelt an das System, unter Windows zudem in der falschen Zeichentabelle. | (a) Eine `NetException` für jeden Namen, der ein `:` enthält oder dessen letzter Teil nur aus Ziffern besteht oder mit `0x` beginnt, wenn `IpAddress::parse` ihn nicht annimmt, und für jeden mit Zeichen außerhalb von ASCII; gemeint ist dann die Form mit `xn--`. Das ändert Linux bei Zahlen, alle Systeme bei einem Zonenindex und bei solchen Namen. (b) Das System entscheidet, im Text genannt. Vorschlag: (a), denn für leere Namen ist es am 24.12.2026 schon so entschieden. Mit (a) verbindet `::1%1` nicht mehr, was heute unter Linux geht; eine verbindungslokale Adresse mit Zone ist nicht geprüft. | Offen seit dem 1.1.2027. |
+| F-162 | R-13.81, R-13.82, R-13.83, V-13.65 | nicht festgelegt | Wie genau ist die Prüfung eines Zertifikats beschrieben? Beide Systeme prüfen gleich, der Text nennt diese Punkte aber nicht. Der Name zählt ohne Rücksicht auf Groß- und Kleinschreibung. Ein Platzhalter steht für genau einen Namensteil. Der Name im Subjekt (CN) zählt, wenn das Zertifikat keinen DNS-Eintrag hat. Gültig sein muss jedes Zertifikat der Kette, auch der Anker; ohne Angabe zur Verwendung genügt es. Ein Zertifikat einer Zwischenstelle in `trust` ist kein Anker, hilft aber, die Kette zu schließen. Einen Block anderer Art neben einem Zertifikat übergeht `trust`, etwa einen Schlüssel, obwohl R-13.81 für einen Block, der sich nicht als Zertifikat lesen lässt, eine `TlsException` nennt. Als Schlüssel eines Servers gehen überall RSA ab 2048 Bit, P-256 und P-384; andere lehnt `bind` je nach System ab, oder kein Client kommt zustande, ohne dass das Programm es erfährt. | (a) Wie heute, im Text ergänzt; die drei Arten von Schlüsseln sind zugesagt, für andere bleibt offen, ob `bind` wirft oder kein Handshake gelingt. (b) Strenger nach RFC 9525, der CN zählt nie, und `bind` lehnt jede andere Art von Schlüssel ab. Vorschlag: (a), denn eigene Zertifikate haben oft nur einen CN, und (b) verböte unter Linux Schlüssel, die dort gehen. | Offen seit dem 1.1.2027. |
+| F-163 | R-13.75, R-13.82, R-13.84, R-13.85 | nicht festgelegt | Was gilt nach einem Fehler in einer TLS-Verbindung? Nach einem beschädigten Datensatz wirft das Lesen heute genau einmal; was vorher ankam, bleibt im Leser und kommt beim nächsten Lesen, danach ist die Verbindung am Ende. Eine Fehlermeldung der Gegenseite wirkt genauso. Das Schreiben gelingt danach unter Windows weiter, mit OpenSSL liefert es `false`. Verlangt die Gegenseite in TLS 1.2 eine neue Aushandlung, wirft das Lesen unter Windows eine `TlsException`; mit OpenSSL geht die Verbindung nach der Ablehnung weiter, wenn die Gegenseite sie nicht beendet. | (a) Das Lesen wie heute, und nach der `TlsException` liefert jedes Schreiben `false`; nach einer abgelehnten Aushandlung bleibt offen, ob die Verbindung weitergeht oder das Lesen wirft. Das ändert Windows beim Schreiben. (b) Das Schreiben bleibt möglich. Vorschlag: (a), denn TLS beendet die Verbindung nach einem solchen Fehler (RFC 8446, Abschnitt 6.2). | Offen seit dem 1.1.2027. |
 
 ## 5. Festlegungen an einer Stelle
 
@@ -2184,3 +3485,10 @@ Jede dieser Festlegungen steht in genau einer Regel, der normativen. Die anderen
 | Stabiles Sortieren | R-13.16 | R-13.26, R-13.104, R-13.111 |
 | Leerraum am Rand eines Textes | R-13.13 | R-13.40, R-13.148 |
 | Dauer und Art der Leihe einer Quelle während eines Durchlaufs | R-13.10 | R-13.109, R-13.110, R-13.117 |
+| Zeilen eines Textes: LF trennt, ein CR davor entfällt | R-13.31 | R-13.66, R-13.76, R-13.140 |
+| Das Ende eines Stroms ist das im Augenblick des Lesens | R-13.128 | R-13.132, R-13.140 |
+| Was aus einem Fehler bei der Freigabe eines Schreibers wird | R-13.139 | R-13.19, R-13.133, R-13.141 |
+| `/` ist der Trenner in Pfaden, auch unter Windows | R-13.20 | R-13.31, R-13.44 |
+| Welches Warten ein Programmfehler in einem anderen Thread abbricht | R-16.6 | R-13.43, R-13.68, R-13.69, R-13.79 |
+| Welches Ziel ein Fehler im Netz als `path` nennt | R-13.78 | R-13.71, R-13.72, R-13.85, R-13.137, R-13.142 |
+| Welche Werte an einen anderen Thread gehen | R-16.7 | R-13.19, R-13.34, R-13.62, R-13.70, R-13.80, R-13.94, R-13.95, R-13.132, R-13.141 |

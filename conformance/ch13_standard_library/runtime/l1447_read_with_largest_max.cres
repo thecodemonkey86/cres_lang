@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.76, R-12.10
+// Aussage: R-13.76/d
+// Erwartet: Ausgabe "abc\ndef"; Exit-Code 0
+// Höchstdauer: 60 s
+// max ist eine Obergrenze und kein Bedarf: Mit dem größten i64 liefern read und readWithin, was da ist, statt so
+// viel Speicher anzufordern.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.time.Duration;
+
+class Collect {
+public:
+    static string three(TcpStream s, bool within) {
+        string text = "";
+        while (text.length < 3) {
+            byte[] part = [];
+            if (within) {
+                part = s.readWithin(i64::MAX, Duration::ofSeconds(30)) ?? part;
+            } else {
+                part = s.read(i64::MAX);
+            }
+            if (part.length == 0) {
+                return text + "?";
+            }
+            text += string::fromUtf8(part);
+        }
+        return text;
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    discard c.writeText("abc");
+    print(Collect::three(s, false));
+    discard c.writeText("def");
+    print(Collect::three(s, true));
+    return 0;
+}

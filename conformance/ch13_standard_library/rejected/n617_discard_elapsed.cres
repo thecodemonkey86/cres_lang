@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.22
+// Aussage: R-13.22/y
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// elapsed ist nodiscard; sein Ergebnis darf auch mit discard nicht verworfen werden.
+
+using cres.env.ElapsedTimer;
+
+i32 main(string[] args) {
+    ElapsedTimer t = new ElapsedTimer();
+    discard t.elapsed(); // FEHLER
+    return 0;
+}

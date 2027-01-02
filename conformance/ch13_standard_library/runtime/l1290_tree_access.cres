@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34
+// Aussage: R-13.34/b, R-13.34/g, R-13.34/h, R-13.34/i, R-13.34/j
+// Erwartet: Ausgabe "0 0\n3\nlist a name\n2\n10\ntrue\nnull-Knoten\nfehlt\n4 z\n3 20"; Exit-Code 0
+// Die Knoten gehen an den Baum über und leben mit ihm weiter, auch nach dem Ende der Methode,
+// die ihn baut. keyAt folgt der Einfügereihenfolge, nicht dem Alphabet; get unterscheidet ein
+// Feld mit JSON-null (ein Knoten) von einem fehlenden Schlüssel (Cres-null).
+
+using cres.json.Json;
+using cres.json.JsonKind;
+
+class Probe {
+public:
+    static Json build() {
+        Json inner = Json::newArray();
+        inner.append(Json::fromNumber("10"));
+        inner.append(Json::fromBoolean(true));
+        Json o = Json::newObject();
+        o.addMember("list", inner);
+        o.addMember("a", Json::newNull());
+        o.addMember("name", Json::fromString("x"));
+        return o;
+    }
+
+    static string show(Json? v) {
+        if (v == null) {
+            return "fehlt";
+        }
+        if (v.kind() == JsonKind::Null) {
+            return "null-Knoten";
+        }
+        return "anderer Knoten";
+    }
+
+    static i64 size(Json? v) {
+        if (v == null) {
+            return -1;
+        }
+        return v.length();
+    }
+
+    static string element(Json? v, i64 index) {
+        if (v == null) {
+            return "fehlt";
+        }
+        if (v.at(index).kind() == JsonKind::Boolean) {
+            return v.at(index).asBoolean().toString();
+        }
+        return v.at(index).asNumberText();
+    }
+}
+
+i32 main(string[] args) {
+    Json emptyArray = Json::newArray();
+    Json emptyObject = Json::newObject();
+    print($"{emptyArray.length()} {emptyObject.length()}");
+
+    Json o = Probe::build();
+    print(o.length().toString());
+    print(o.keyAt(0) + " " + o.keyAt(1) + " " + o.keyAt(2));
+    print(Probe::size(o.get("list")).toString());
+    print(Probe::element(o.get("list"), 0));
+    print(Probe::element(o.get("list"), 1));
+    print(Probe::show(o.get("a")));
+    print(Probe::show(o.get("b")));
+
+    o.addMember("z", Json::newNull());
+    print($"{o.length()} {o.keyAt(3)}");
+
+    // append hängt hinten an
+    Json numbers = Json::newArray();
+    numbers.append(Json::fromNumber("10"));
+    numbers.append(Json::fromNumber("15"));
+    numbers.append(Json::fromNumber("20"));
+    print($"{numbers.length()} {numbers.at(2).asNumberText()}");
+    return 0;
+}

@@ -1,0 +1,90 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.83, R-13.85
+// Aussage: R-13.83/i, R-13.83/r, R-13.85/d
+// Erwartet: Ausgabe "Klartext: geschlossen\nlehnt ab: TlsException\nangenommen: gut\nzweite: ohne Daten, Ende"; Exit-Code 0
+// Höchstdauer: 60 s
+// Drei Clients scheitern: einer schickt Klartext, einer schließt sofort, einer lehnt das Zertifikat
+// ab. Der erste Aufruf liefert den vierten. Der fünfte endet nach dem Handshake ohne Daten.
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+class Servant {
+public:
+    static string serve(TlsListener listener) {
+        TcpStream? first = listener.acceptWithin(Duration::ofSeconds(30));
+        if (first == null) { return "niemand"; }
+        string line = first.readLine() ?? "ohne Daten";
+        TcpStream? second = listener.acceptWithin(Duration::ofSeconds(30));
+        if (second == null) { return line + "|niemand"; }
+        string data = second.read(10).isEmpty() ? "ohne Daten" : "Daten";
+        string end = second.readLine() == null && second.atEnd() ? "Ende" : "offen";
+        return line + "|" + data + ", " + end;
+    }
+
+    static void closeAtOnce(i32 port) {
+        TcpStream s = TcpStream::connect("127.0.0.1", port);
+    }
+
+    static void handshakeOnly(i32 port) {
+        TcpStream s = Tls::connect("127.0.0.1", port, Client::trusting(Pem::ROOT));
+    }
+}
+
+i32 main(string[] args) {
+    TlsConfig serverConfig = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+    TlsListener listener = TlsListener::bind("127.0.0.1", 0, serverConfig);
+    i32 port = listener.localAddress().port();
+    Task<string> server = Thread::spawn(own () => Servant::serve(listener));
+
+    TcpStream plain = TcpStream::connect("127.0.0.1", port);
+    discard plain.writeText("GET / HTTP/1.0\r\n\r\n");
+    while (!plain.read(4096).isEmpty()) { }      // bis zum Ende; davor darf eine Fehlermeldung kommen
+    print("Klartext: geschlossen");
+    Servant::closeAtOnce(port);
+    print("lehnt ab: " + Client::attempt("127.0.0.1", port, TlsConfig::client()));
+
+    TcpStream good = Tls::connect("127.0.0.1", port, Client::trusting(Pem::ROOT));
+    discard good.writeLine("gut");
+    Servant::handshakeOnly(port);
+    string[] parts = server.join().split("|");
+    print("angenommen: " + parts[0]);
+    print("zweite: " + (parts.length > 1 ? parts[1] : "fehlt"));
+    return 0;
+}

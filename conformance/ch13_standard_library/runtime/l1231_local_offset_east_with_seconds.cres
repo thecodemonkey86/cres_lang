@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49, R-13.103
+// Aussage: R-13.49/k
+// Erwartet: Ausgabe "2001-09-09T06:42:40+04:56 296\ntrue"; Exit-Code 0
+// Die Zeitzone liegt 4:56:58 vor UTC, das sind 296 Minuten und 58 Sekunden. Abgeschnitten wird zur Null
+// hin, also 296 und nicht 297.
+
+using cres.env.Env;
+using cres.time.DateTime;
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    Env::set("TZ", "ABC-4:56:58");
+    SystemTime t = SystemTime::ofEpochSeconds(1000000000);
+    DateTime local = t.toLocal();
+    print($"{local} {local.offsetMinutes()}");
+    print($"{local.toSystemTime() == t}");
+    return 0;
+}

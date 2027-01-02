@@ -9,6 +9,7 @@
 package compiler.interp;
 
 using cres.text.StringBuilder;
+using cres.io.File;
 using cres.io.TextReader;
 using cres.io.SaveFile;
 using cres.io.FileReader;
@@ -483,6 +484,7 @@ public:
     // Prüfmodus: Einträge, die ByteRuntime.entryOf zuletzt verliehen hat
     shared Obj[] lent = [];
     StringBuilder? text = null;
+    File? file = null;
     TextReader? reader = null;
     SaveFile? save = null;
     // M61: offene Dateien als Ströme

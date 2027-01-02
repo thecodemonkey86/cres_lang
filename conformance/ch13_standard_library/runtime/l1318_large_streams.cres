@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/z
+// Erwartet: Ausgabe "70000 70000\n5000"; Exit-Code 0
+// Höchstdauer: 60 s
+// Zuerst füllt der Prozess die Fehlerausgabe, dann die Standardausgabe, je 7000 Zeilen mit 10 Zeichen: Wer sie
+// nacheinander liest, verklemmt. Danach kommt zu jeder Zeile einer großen Eingabe eine Zeile Ausgabe zurück.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.text.Text;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+}
+
+i32 main(string[] args) {
+    ProcessResult r = Shell::run(
+        "(for /l %i in (1,1,7000) do @echo abcdefghij)>&2& for /l %i in (1,1,7000) do @echo abcdefghij",
+        "i=0; while [ $i -lt 7000 ]; do echo abcdefghij >&2; i=$((i+1)); done; "
+            + "i=0; while [ $i -lt 7000 ]; do echo abcdefghij; i=$((i+1)); done",
+        "");
+    string out = r.output.replace("\r", "").replace("\n", "");
+    string err = r.errorOutput.replace("\r", "").replace("\n", "");
+    print($"{out.length} {err.length}");
+
+    // Beide Shells führen die Zeilen ihrer Standardeingabe als Befehle aus.
+    string input = Text::repeat("echo abcdefghij\n", 5000);
+    string[] plain = [];
+    if (Shell::windows()) {
+        plain = ["/q", "/d"];           // ohne Echo der Befehle, ohne AutoRun
+    }
+    ProcessResult e = Process::run(Shell::program(), plain, input, null);
+    print((e.output.split("abcdefghij").length - 1).toString());
+    return 0;
+}

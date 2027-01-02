@@ -632,7 +632,7 @@ impl Interp {
             "listen" => self.net_listen(&text(0), int(1), "cres.net.TcpListener", None),
             "accept" => self.net_accept(int(0), int(1)),
             "reader" => self.net_object("cres.net.TcpReader", &mut [Value::I64(int(0))]),
-            "writer" => self.net_object("cres.net.TcpWriter", &mut [Value::I64(int(0)), Value::Bool(flag(1))]),
+            "writer" => self.net_object("cres.net.TcpWriter", &mut [Value::I64(int(0)), Value::Bool(flag(1)), Value::Str(Rc::from(text(2).as_str()))]),
             "address" => {
                 let id = int(0);
                 let nets = &self.w.st().net;

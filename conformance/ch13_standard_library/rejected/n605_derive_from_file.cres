@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.19
+// Aussage: R-13.19/x
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von File lässt sich nicht ableiten.
+
+using cres.io.File;
+
+class LogFile : File { // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

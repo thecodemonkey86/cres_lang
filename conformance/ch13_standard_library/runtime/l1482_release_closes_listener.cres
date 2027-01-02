@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.80
+// Aussage: R-13.80/n
+// Erwartet: Ausgabe "verbunden\ngeschlossen"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Client ist über TCP verbunden, aber noch nicht angenommen. Die Freigabe des Listeners
+// schließt den Socket; der Client liest deshalb das Ende (ein Abbruch gilt als Ende, R-13.76).
+using cres.net.TcpStream;
+using cres.time.Duration;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Probe {
+public:
+    static void release(own TlsListener listener) { }
+}
+
+i32 main(string[] args) {
+    TlsConfig config = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+    TlsListener listener = TlsListener::bind("127.0.0.1", 0, config);
+    TcpStream waiting = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    print("verbunden");
+    Probe::release(listener);
+    byte[]? rest = waiting.readWithin(1, Duration::ofSeconds(20));
+    if (rest == null) {
+        print("noch offen");
+    } else {
+        print(rest.isEmpty() ? "geschlossen" : "Daten");
+    }
+    return 0;
+}

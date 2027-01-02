@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.19
+// Aussage: R-13.20/e
+// Erwartet: Ausgabe "zu langer Name: true\nzu langer Pfad: true\nunter einer Datei: true\nunzulässig oder im Kreis: true"; Exit-Code 0
+// Höchstdauer: 60 s
+// File::exists und Dir::exists sind jedes Mal false, ohne Exception, auch wenn das System die Frage mit einem Fehler beantwortet.
+// Im Kreis führt unter Linux und macOS ein Link auf sich selbst; unter Windows sind *, ? und < in einem Namen nicht zulässig.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+using cres.text.Text;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static bool nothing(string path) {
+        return !File::exists(path) && !Dir::exists(path);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_exists_never_throws";
+    Probe::fresh(dir);
+    string file = $"{dir}/a.txt";
+    File::writeText(file, "x");
+    string name = Text::repeat("n", 300);
+    string dots = Text::repeat("./", 20000);
+    print($"zu langer Name: {Probe::nothing($"{dir}/{name}")}");
+    print($"zu langer Pfad: {Probe::nothing(dots + file)}");
+    print($"unter einer Datei: {Probe::nothing($"{file}/b")}");
+    bool ok = false;
+    if (Env::os() == Os::Windows) {
+        ok = Probe::nothing($"{dir}/a*") && Probe::nothing($"{dir}/a?txt") && Probe::nothing($"{dir}/<a");
+    } else {
+        i32 code = Process::call("sh", ["-c", $"ln -s l {dir}/l"], null);
+        assert(code == 0, "ln");
+        ok = Probe::nothing($"{dir}/l") && Probe::nothing($"{dir}/l/a");
+    }
+    print($"unzulässig oder im Kreis: {ok}");
+    Dir::removeAll(dir);
+    return 0;
+}

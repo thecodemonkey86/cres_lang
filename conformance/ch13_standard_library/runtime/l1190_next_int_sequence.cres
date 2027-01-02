@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.24
+// Aussage: R-13.24/a, R-13.24/b, R-13.24/c
+// Erwartet: Ausgabe "6: 0 0 5 5 4 0 4 3 4 5\ndanach 12589033428110817649\n1: 0 0 0\ndanach 17057574109182124193\n2: 0 0 1 1 0 0 0 1\ndanach 14044878350692344958\n1000: 557 522 900 383 371\ndanach 2648436617965840162\n4611686018427387905: 3516655840686148798 2593261852873483500 626481432380783592 3220720863576102921 2757936347244757122 3976650851835950308\ndanach 17382059060629927385\n9223372036854775807: 5320248114040590185 1883086673733362909 2758650265534708655\ndanach 15154927347600407493"; Exit-Code 0
+// Die Werte sind nachgerechnet. Die Zahl hinter jeder Reihe zeigt, wie viele Züge sie verbraucht hat:
+// Mit der Grenze 1 ist es je einer, mit 4611686018427387905 (2 hoch 62 plus 1) werden
+// Zahlen unter der Schwelle verworfen, und die sechs Werte brauchen mehr als sechs Züge.
+
+using cres.random.Random;
+
+class Draws {
+public:
+    static void show(ui64 seed, i64 bound, i64 count) {
+        Random r = new Random(seed);
+        string line = $"{bound}:";
+        for (i64 i = 0; i < count; i++) {
+            i64 x = r.nextInt(bound);
+            line = line + $" {x}";
+        }
+        print(line);
+        ui64 next = r.nextUi64();
+        print($"danach {next}");
+    }
+}
+
+i32 main(string[] args) {
+    Draws::show(42, 6, 10);
+    Draws::show(42, 1, 3);
+    Draws::show(42, 2, 8);
+    Draws::show(1, 1000, 5);
+    Draws::show(3, 4611686018427387905, 6);
+    Draws::show(5, i64::MAX, 3);
+    return 0;
+}

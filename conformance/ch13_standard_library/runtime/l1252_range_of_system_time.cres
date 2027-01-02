@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.50
+// Aussage: R-13.50/e
+// Erwartet: Ausgabe "2262-04-11T23:47:16.854775807Z\nArgumentException\n1677-09-21T00:12:43.145224192Z\nArgumentException\n2262-04-12T00:47:16.854775807+01:00\nArgumentException\nArgumentException\n1677-09-20T23:12:43.145224192-01:00\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\n1678-06-15T00:00:00Z\n2261-06-15T00:00:00Z"; Exit-Code 0
+// Der erste und der letzte Zeitpunkt von SystemTime gehen noch, eine Nanosekunde weiter nicht mehr. Es
+// zählt der Zeitpunkt nach Abzug des Versatzes: Mit +01:00 darf die Ortszeit eine Stunde später sein,
+// mit −01:00 nicht. Auch die Jahre weit außerhalb ergeben in beiden Modi eine ArgumentException.
+
+using cres.time.DateTime;
+
+class Parts {
+public:
+    // der Text des Werts oder der Name der Ausnahme
+    static void show(i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nano,
+            i32 offset) {
+        try {
+            print(DateTime::of(year, month, day, hour, minute, second, nano, offset).toString());
+        } catch (ArgumentException e) {
+            print("ArgumentException");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Parts::show(2262, 4, 11, 23, 47, 16, 854775807, 0);
+    Parts::show(2262, 4, 11, 23, 47, 16, 854775808, 0);
+    Parts::show(1677, 9, 21, 0, 12, 43, 145224192, 0);
+    Parts::show(1677, 9, 21, 0, 12, 43, 145224191, 0);
+    Parts::show(2262, 4, 12, 0, 47, 16, 854775807, 60);
+    Parts::show(2262, 4, 12, 0, 47, 16, 854775808, 60);
+    Parts::show(2262, 4, 11, 23, 0, 0, 0, -60);
+    Parts::show(1677, 9, 20, 23, 12, 43, 145224192, -60);
+    Parts::show(1677, 9, 20, 23, 12, 43, 145224191, -60);
+    Parts::show(1677, 9, 21, 1, 0, 0, 0, 60);
+    Parts::show(0, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(1, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(-1, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(1600, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(2300, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(9999, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(10000, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(i32::MAX, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(i32::MIN, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(1678, 6, 15, 0, 0, 0, 0, 0);
+    Parts::show(2261, 6, 15, 0, 0, 0, 0, 0);
+    return 0;
+}

@@ -1,0 +1,11 @@
+using acme.par.Par;
+
+i32 main(string[] args) {
+    var p = Par::parcel();
+    print(p.open().toString());
+    var d = Par::number(5);
+    i64 before = d.i;
+    d.i = 9;
+    print(before.toString() + " " + d.i.toString());
+    return 0;
+}

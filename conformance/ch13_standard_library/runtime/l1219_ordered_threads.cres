@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.48, R-16.18
+// Aussage: R-13.48/c
+// Erwartet: Ausgabe "geordnet 20"; Exit-Code 0
+// Höchstdauer: 60 s
+// spawn und join ordnen die Aufrufe (R-16.18): Das now() im neuen Thread ist nicht kleiner als das davor
+// und nicht größer als das nach join(). Zwanzig Runden, gedruckt wird nur, ob es immer stimmt.
+
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    i64 good = 0;
+    for (i64 i = 0; i < 20; i++) {
+        Instant before = Instant::now();
+        Task<Instant> task = Thread::spawn(own () => Instant::now());
+        Instant inside = task.join();
+        Instant after = Instant::now();
+        bool first = !inside.since(before).isNegative();
+        bool second = !after.since(inside).isNegative();
+        if (first && second) {
+            good++;
+        }
+    }
+    print($"geordnet {good}");
+    return 0;
+}

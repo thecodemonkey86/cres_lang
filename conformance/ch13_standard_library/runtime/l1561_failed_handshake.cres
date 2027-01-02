@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.85
+// Aussage: R-13.85/a
+// Erwartet: Ausgabe "Klartext: TlsException\nschließt: TlsException\nTLS 1.1: TlsException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Drei Gegenseiten ohne brauchbares TLS: Eine antwortet mit Text, eine schließt, eine wählt in ihrer
+// Antwort (ServerHello) die Fassung 1.1, die R-13.82 nicht zulässt.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+
+class Peer {
+public:
+    // Liest den Anfang der Nachricht des Clients, antwortet und schließt.
+    static void serve(TcpListener listener, Slice<byte> answer) {
+        TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+        if (c == null) { return; }
+        byte[] unused1 = c.read(5);
+        if (answer.length > 0) { discard c.write(answer); }
+    }
+
+    // ServerHello: Kopf (22, 3.2, Länge 42), Nachricht 2 mit 38 Bytes, Fassung 3.2, 32 Bytes
+    // Zufall, keine Sitzung, Verfahren 0x002f, keine Kompression.
+    static byte[] oldHello() {
+        ui8[] values = [22, 3, 2, 0, 42, 2, 0, 0, 38, 3, 2];
+        for (i64 i = 0; i < 32; i++) {
+            values.push(7);
+        }
+        values.push(0);
+        values.push(0);
+        values.push(47);
+        values.push(0);
+        byte[] all = [];
+        for (ui8 v : values) {
+            all.push(cast<byte>(v));
+        }
+        return all;
+    }
+
+    static string attempt(own byte[] answer) {
+        TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+        i32 port = listener.localAddress().port();
+        Thread server = Thread::spawn(own () => { Peer::serve(listener, answer); });
+        TlsConfig config = TlsConfig::client();
+        string result = "verbunden";
+        try {
+            TcpStream s = Tls::connect("127.0.0.1", port, config);
+        } catch (TlsException e) {
+            result = "TlsException";
+        } catch (NetException e) {
+            result = "NetException";
+        }
+        server.join();
+        return result;
+    }
+}
+
+i32 main(string[] args) {
+    print("Klartext: " + Peer::attempt("220 bereit, aber ohne TLS\r\n".bytes()));
+    print("schließt: " + Peer::attempt([]));
+    print("TLS 1.1: " + Peer::attempt(Peer::oldHello()));
+    return 0;
+}

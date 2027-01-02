@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.35, R-13.34
+// Aussage: R-13.35/f
+// Erwartet: Ausgabe "Richtig: 14 von 14\nFalsch: 21 von 21"; Exit-Code 0
+// Die Grammatik number: keine führende Null, kein +, auf beiden Seiten des Punkts eine Ziffer,
+// hinter e mindestens eine. Gültige Zahlen behalten ihre Schreibweise (R-13.34).
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+
+class Probe {
+public:
+    static string read(string text) {
+        try {
+            return Json::parse(text).asNumberText();
+        } catch (JsonParseException e) {
+            return "Fehler";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string[] valid = ["0", "-0", "9", "10", "-120", "0.0", "0.50", "-0.1", "12.034", "1e0", "1E00",
+                      "1e+2", "1.5E-10", "0e999"];
+    i64 good = 0;
+    for (string t : valid) {
+        if (Probe::read(t) == t) {
+            good++;
+        } else {
+            print("Richtig: " + t + " ergibt " + Probe::read(t));
+        }
+    }
+    print($"Richtig: {good} von {valid.length}");
+
+    string[] invalid = ["01", "-01", "00", "+1", ".5", "-.5", "1.", "1.e3", "1e", "1e+", "1E-", "-",
+                        "--1", "0x1", "1_000", "1e1.5", "NaN", "Infinity", "-Infinity", "\u{661}",
+                        "1a"];
+    i64 bad = 0;
+    for (string t : invalid) {
+        if (Probe::read(t) == "Fehler") {
+            bad++;
+        } else {
+            print("angenommen: " + t);
+        }
+    }
+    print($"Falsch: {bad} von {invalid.length}");
+    return 0;
+}

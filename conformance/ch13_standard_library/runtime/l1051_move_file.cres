@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/i, R-13.31/k, R-13.31/l, R-13.31/o, R-13.31/p
+// Erwartet: Ausgabe "umbenannt: false eins\nersetzt: false eins\nfrom fehlt: r31_move_file/fehlt\nto bleibt: eins\nVerzeichnis fehlt: r31_move_file/x/b\nfrom bleibt: eins false\nDatei auf Verzeichnis: r31_move_file/d\nDatei auf leeres Verzeichnis: r31_move_file/leer\nVerzeichnis auf Datei: r31_move_file/c\nVerzeichnis auf Verzeichnis: r31_move_file/d\nVerzeichnis auf leeres: r31_move_file/leer\nalles bleibt: c,d,leer i.txt 0\nDatei auf sich selbst: kein Fehler\nVerzeichnis auf sich selbst: kein Fehler\nandere Schreibweise: kein Fehler\nunverändert: eins i.txt\nfreier Platz: false i.txt"; Exit-Code 0
+// Eine Datei ersetzt eine Datei. Sobald to da ist und einer der Pfade ein Verzeichnis nennt, ist es eine IOException mit to, außer beide nennen dasselbe.
+// An einen freien Platz zieht ein Verzeichnis mit seinem Inhalt um.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    static string names(string path) {
+        return string::join(",", Dir::list(path));
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_move_file";
+    Probe::fresh(dir);
+    string a = $"{dir}/a";
+    string b = $"{dir}/b";
+    string c = $"{dir}/c";
+    string full = $"{dir}/d";
+    string empty = $"{dir}/leer";
+    File::writeText(a, "eins");
+    File::moveFile(a, b);
+    print($"umbenannt: {File::exists(a)} {File::readText(b)}");
+    File::writeText(c, "ein längerer Inhalt");
+    File::moveFile(b, c);
+    print($"ersetzt: {File::exists(b)} {File::readText(c)}");
+    Probe::io("from fehlt", () => File::moveFile($"{dir}/fehlt", c));
+    print($"to bleibt: {File::readText(c)}");
+    Probe::io("Verzeichnis fehlt", () => File::moveFile(c, $"{dir}/x/b"));
+    print($"from bleibt: {File::readText(c)} {Dir::exists($"{dir}/x")}");
+
+    Dir::create(full);
+    Dir::create(empty);
+    File::writeText($"{full}/i.txt", "x");
+    Probe::io("Datei auf Verzeichnis", () => File::moveFile(c, full));
+    Probe::io("Datei auf leeres Verzeichnis", () => File::moveFile(c, empty));
+    Probe::io("Verzeichnis auf Datei", () => File::moveFile(full, c));
+    Probe::io("Verzeichnis auf Verzeichnis", () => File::moveFile(empty, full));
+    Probe::io("Verzeichnis auf leeres", () => File::moveFile(full, empty));
+    print($"alles bleibt: {Probe::names(dir)} {Probe::names(full)} {Dir::list(empty).length}");
+    Probe::io("Datei auf sich selbst", () => File::moveFile(c, c));
+    Probe::io("Verzeichnis auf sich selbst", () => File::moveFile(full, full));
+    Probe::io("andere Schreibweise", () => File::moveFile($"./{full}", full));
+    print($"unverändert: {File::readText(c)} {Probe::names(full)}");
+    string free = $"{dir}/neu";
+    File::moveFile(full, free);
+    print($"freier Platz: {Dir::exists(full)} {Probe::names(free)}");
+    Dir::removeAll(dir);
+    return 0;
+}

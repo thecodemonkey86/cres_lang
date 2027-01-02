@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/w, R-13.43/x
+// Erwartet: Ausgabe "0\n1\n255\n7\nsystem: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Exit-Code kommt unverändert zurück und ist nie ein Fehler. Unter Windows ist er der ganze i32 (1000, -5),
+// sonst zählt ein Ende durch SIGKILL (9) als 137 und eines durch SIGTERM (15) als 143.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+
+    static i32 call(string win, string posix) {
+        return Process::call(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+i32 main(string[] args) {
+    print(Shell::run("exit 0", "exit 0", "").exitCode.toString());
+    print(Shell::run("exit 1", "exit 1", "").exitCode.toString());
+    print(Shell::run("exit 255", "exit 255", "").exitCode.toString());
+    print(Shell::call("exit 7", "exit 7").toString());
+
+    i32 first = Shell::run("exit 1000", "kill -9 $$", "").exitCode;
+    i32 second = Shell::call("exit -5", "kill -15 $$");
+    bool expected = Shell::windows() ? first == 1000 && second == -5 : first == 137 && second == 143;
+    print(expected ? "system: ok" : $"system: {first} {second}");
+    return 0;
+}

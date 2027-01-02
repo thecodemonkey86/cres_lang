@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-5.24, R-13.34
+// Aussage: R-13.34/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// at liefert ref Json, einen lesenden Borrow: Eine mut-Methode darunter verlangt einen schreibbaren Ort.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json list = Json::newArray();
+    list.append(Json::newArray());
+    list.at(0).append(Json::newNull());   // FEHLER
+    return 0;
+}

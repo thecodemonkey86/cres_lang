@@ -1,0 +1,96 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/i
+// Erwartet: Ausgabe "Anker abgelaufen: TlsException\nZwischenstelle abgelaufen: TlsException\nohne Verwendung: hallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Zertifikate der ersten beiden Server gelten selbst noch, aber die Wurzel bzw. die Zwischenstelle
+// darüber ist seit 2001 abgelaufen. Das dritte nennt keine Verwendung und gilt deshalb für jede.
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Wurzel, gültig nur im Jahr 2000
+    static const string OLD_ROOT = "-----BEGIN CERTIFICATE-----\nMIIBdDCCARqgAwIBAgICEBEwCgYIKoZIzj0EAwIwITEfMB0GA1UEAwwWQ3JlcyB0\nZXN0IGV4cGlyZWQgcm9vdDAeFw0wMDAxMDEwMDAwMDBaFw0wMTAxMDEwMDAwMDBa\nMCExHzAdBgNVBAMMFkNyZXMgdGVzdCBleHBpcmVkIHJvb3QwWTATBgcqhkjOPQIB\nBggqhkjOPQMBBwNCAARHeFGBZSwDn956yGFd+VNFGaZbk9W5G5weDUCSmb/CQPp4\nMslDivVqEK6lgganCsZlY2Wr1RqeJph1+eSsOkKco0IwQDAPBgNVHRMBAf8EBTAD\nAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUw8MJz7EyGag5lZZ4qDr4xj2X\nLRswCgYIKoZIzj0EAwIDSAAwRQIgICWJt8VfalAhRcITu7f5q0gAFuUZDXz5e6/7\n8LFQJrYCIQCsvt0Lnk8TiIrEISCsNXyE6/M9QW4Tj8TZjhDsqRdPVw==\n-----END CERTIFICATE-----\n";
+    // Server unter OLD_ROOT, selbst gültig
+    static const string UNDER_OLD = "-----BEGIN CERTIFICATE-----\nMIIB6zCCAZCgAwIBAgICEBIwCgYIKoZIzj0EAwIwITEfMB0GA1UEAwwWQ3JlcyB0\nZXN0IGV4cGlyZWQgcm9vdDAgFw0wMDAxMDEwMDAwMDBaGA8yMTIwMDEwMTAwMDAw\nMFowMjEwMC4GA1UEAwwnQ3JlcyB0ZXN0IHNlcnZlciBiZWxvdyB0aGUgZXhwaXJl\nZCByb290MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEG/y5SNa1PDJwLqe5ZniU\nuHVpmGgtX87NgeA0HPm/LJ7MNHUNqm3q/dK9bRYv90i26lw1bQS2B6+GBUHZHmea\ny6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAK\nBggrBgEFBQcDATAdBgNVHQ4EFgQUg4P1l3892ZPaP4lloln2JkMBrQIwHwYDVR0j\nBBgwFoAUw8MJz7EyGag5lZZ4qDr4xj2XLRswLAYDVR0RBCUwI4IJbG9jYWxob3N0\nhwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoGCCqGSM49BAMCA0kAMEYCIQC/qRxg\nEz22yUULkRve8eBKY549L/esLUbCBB1iTjNjuwIhAL2zpkdbz2bbRqdCuMMupBRN\nOsVLL69DbrZi1yxPLGEU\n-----END CERTIFICATE-----\n";
+    static const string UNDER_OLD_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgLW5ML93Iw4LVVEqL\nbUXkdgodvrujq6skV1XR/g5yMSChRANCAAQb/LlI1rU8MnAup7lmeJS4dWmYaC1f\nzs2B4DQc+b8snsw0dQ2qber90r1tFi/3SLbqXDVtBLYHr4YFQdkeZ5rL\n-----END PRIVATE KEY-----\n";
+    // Zwischenstelle unter ROOT, gültig nur im Jahr 2000
+    static const string OLD_INTER = "-----BEGIN CERTIFICATE-----\nMIIBnTCCAUKgAwIBAgICEBMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMB4XDTAwMDEwMTAwMDAwMFoXDTAxMDEwMTAwMDAwMFowKTEn\nMCUGA1UEAwweQ3JlcyB0ZXN0IGV4cGlyZWQgaW50ZXJtZWRpYXRlMFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAENS3WjkhhZa7TwewTI8hIko42VIWQhoiWSublLuIT\nPaaknw+iKeYp3ZMOSRNqJJGRXrlnSEJtQaRO6SJq9TygRaNmMGQwEgYDVR0TAQH/\nBAgwBgEB/wIBADAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFB8LJbIMcm5ro8kd\noghI2JXMQ7idMB8GA1UdIwQYMBaAFOl2UcScs9sRXfeWld9cZpUUWvYJMAoGCCqG\nSM49BAMCA0kAMEYCIQD0Iuz06nn3OWMTxky+qdY+gxa1baZ33EsV3nc4V0Rk/gIh\nAMhBhFL/TvIq7gOYM4AJwMj+zmM1Q6navLzzp7DfHrPk\n-----END CERTIFICATE-----\n";
+    // Server unter OLD_INTER, selbst gültig
+    static const string UNDER_OLD_INTER = "-----BEGIN CERTIFICATE-----\nMIIB+zCCAaCgAwIBAgICEBQwCgYIKoZIzj0EAwIwKTEnMCUGA1UEAwweQ3JlcyB0\nZXN0IGV4cGlyZWQgaW50ZXJtZWRpYXRlMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAw\nMTAxMDAwMDAwWjA6MTgwNgYDVQQDDC9DcmVzIHRlc3Qgc2VydmVyIGJlbG93IHRo\nZSBleHBpcmVkIGludGVybWVkaWF0ZTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA\nBMrLAyQCNJ91DsxcMRTsoZ5jyn9kJLL/85KhKPBGXDO68txhLZEel3EbU94IXh9x\ntx0wGCWvAl298WquMKhGvNqjgaQwgaEwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8E\nBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwHQYDVR0OBBYEFCezuE1ggq/yTN+k\neLOlDh5l7Q/tMB8GA1UdIwQYMBaAFB8LJbIMcm5ro8kdoghI2JXMQ7idMCwGA1Ud\nEQQlMCOCCWxvY2FsaG9zdIcEfwAAAYcQAAAAAAAAAAAAAAAAAAAAATAKBggqhkjO\nPQQDAgNJADBGAiEAhF7QcOMIguS5NdjjeQhvl8n8TvDnVDwSRDCBfJzn0l8CIQCo\nxxa8kAwGMd8WH0mnxtzptvhpl914mtPe522Dpy2MCg==\n-----END CERTIFICATE-----\n";
+    static const string UNDER_OLD_INTER_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgUlTLPsW/NWtvpDKb\n4OmnEkILJLLTFpQTLgZJE0CdiZ2hRANCAATKywMkAjSfdQ7MXDEU7KGeY8p/ZCSy\n//OSoSjwRlwzuvLcYS2RHpdxG1PeCF4fcbcdMBglrwJdvfFqrjCoRrza\n-----END PRIVATE KEY-----\n";
+    // wie LEAF, ohne Angabe zur Verwendung
+    static const string NO_USE = "-----BEGIN CERTIFICATE-----\nMIIBtjCCAVygAwIBAgICEBUwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAp\nMScwJQYDVQQDDB5DcmVzIHRlc3Qgc2VydmVyIHdpdGhvdXQgYSB1c2UwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAATqdc2kQVy1Kc0HEFahTnYHFPprn8Ea8mT4f5Hx\nw2uqtWT6nNSgMG1iYRjrof91ODZd3LNAWqkocGyiFfoC3d8mo34wfDAMBgNVHRMB\nAf8EAjAAMB0GA1UdDgQWBBQY7hqPaJLrOvD/wShyiD/zbNKLxjAfBgNVHSMEGDAW\ngBTpdlHEnLPbEV33lpXfXGaVFFr2CTAsBgNVHREEJTAjgglsb2NhbGhvc3SHBH8A\nAAGHEAAAAAAAAAAAAAAAAAAAAAEwCgYIKoZIzj0EAwIDSAAwRQIhAKq4yY97gZXD\nRm38+FgqZHYLB+sPI/55q0RBeGLpm1+pAiBpyETVbhWK7YN5rA3fQ4cqc1N2Cjn9\nJreQcbtfVBCH8g==\n-----END CERTIFICATE-----\n";
+    static const string NO_USE_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgwb+3UIDVMm/AHYiy\nrtxsJD9Iymbt8n5rBDwO7WTsoiyhRANCAATqdc2kQVy1Kc0HEFahTnYHFPprn8Ea\n8mT4f5Hxw2uqtWT6nNSgMG1iYRjrof91ODZd3LNAWqkocGyiFfoC3d8m\n-----END PRIVATE KEY-----\n";
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+class Check {
+public:
+    // Ein Server an place, ein Client, der trust vertraut und sich mit host verbindet. Der Server
+    // nimmt an, bis der Client fertig ist; good sagt, ob er eine Verbindung bekommen soll.
+    static string one(string place, string host, string cert, string key, string trust, bool good) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        TlsListener listener = TlsListener::bind(place, 0, config);
+        i32 port = listener.localAddress().port();
+        AtomicBool stop = AtomicBool::open(false);
+        AtomicBool seen = stop.clone();
+        Task<i64> server = Thread::spawn(own () => Check::serve(listener, seen));
+        string result = Client::attempt(host, port, Client::trusting(trust));
+        stop.store(true);
+        i64 accepted = server.join();
+        i64 wanted = good ? 1 : 0;
+        return accepted == wanted ? result : $"{result}, angenommen {accepted}";
+    }
+
+    static i64 serve(TlsListener listener, AtomicBool stop) {
+        i64 accepted = 0;
+        while (!stop.load()) {
+            TcpStream? c = listener.acceptWithin(Duration::ofMillis(100));
+            if (c != null) {
+                accepted++;
+                discard c.writeLine("hallo");
+            }
+        }
+        return accepted;
+    }
+}
+
+i32 main(string[] args) {
+    print("Anker abgelaufen: " + Check::one("127.0.0.1", "127.0.0.1", Pem::UNDER_OLD, Pem::UNDER_OLD_KEY, Pem::OLD_ROOT, false));
+    string chain = Pem::UNDER_OLD_INTER + Pem::OLD_INTER;
+    print("Zwischenstelle abgelaufen: " + Check::one("127.0.0.1", "127.0.0.1", chain, Pem::UNDER_OLD_INTER_KEY, Pem::ROOT, false));
+    print("ohne Verwendung: " + Check::one("127.0.0.1", "127.0.0.1", Pem::NO_USE, Pem::NO_USE_KEY, Pem::ROOT, true));
+    return 0;
+}

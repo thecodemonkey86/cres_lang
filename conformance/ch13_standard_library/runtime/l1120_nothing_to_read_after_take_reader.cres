@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.74, R-13.129
+// Aussage: R-13.137/l, R-13.137/m
+// Erwartet: Ausgabe "taken\n0\n0"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Höchstdauer: 60 s
+// Nach takeReader() zählt, ob readInto gerufen wird: skip(0) und readFully mit leerem buf rufen es nicht
+// und liefern 0; readInto selbst ist auch mit leerem buf ein Programmfehler.
+
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    TcpStream near = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    TcpStream far = listener.accept();
+    far.writeBytes("ab".bytes());
+    TcpReader? reader = near.takeReader();
+    if (reader != null) { print("taken"); }
+    byte[] none = [];
+    print(near.skip(0).toString());
+    print(near.readFully(mut none).toString());
+    print(near.readInto(mut none).toString());
+    return 0;
+}

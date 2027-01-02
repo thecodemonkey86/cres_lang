@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.75, R-13.76
+// Aussage: R-13.75/g, R-13.75/e
+// Erwartet: Ausgabe "letzte\nnull\nletzte\nnull\ntrue\nfalse"; Exit-Code 0
+// Höchstdauer: 60 s
+// Beim Lesen sieht es gleich aus, ob die Gegenseite nur shutdownWrite gerufen oder die Verbindung geschlossen hat.
+// Im ersten Fall gelingt das Schreiben weiter, im zweiten liefert es false, sobald das System es meldet, und wirft
+// nicht; davor darf es noch gelingen.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Thread;
+
+class End {
+public:
+    static void release(own TcpStream x) { }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    discard s.writeText("letzte");
+    s.shutdownWrite();
+    print(c.readLine() ?? "null");
+    print(c.readLine() ?? "null");
+
+    (TcpStream d, TcpStream t) = Pair::open();
+    discard t.writeText("letzte");
+    End::release(t);
+    print(d.readLine() ?? "null");
+    print(d.readLine() ?? "null");
+
+    print(c.writeText("x").toString());
+    bool sent = true;
+    for (i32 i = 0; i < 2000 && sent; i++) {
+        sent = d.writeText("x");
+        Thread::sleep(10);
+    }
+    print(sent.toString());
+    return 0;
+}

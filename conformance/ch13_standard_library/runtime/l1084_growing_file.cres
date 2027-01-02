@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.132, R-13.131
+// Aussage: R-13.132/d, R-13.131/c
+// Erwartet: Ausgabe "3 abc\n0\n5 3\nde\n0\n7 5\nfg\n8"; Exit-Code 0
+// Erst abc, am Ende 0; dann wächst die Datei zweimal um zwei Bytes. size() folgt, die Stelle bleibt, und das
+// nächste Lesen liefert ohne seek nur die neuen Bytes.
+using cres.io.File;
+using cres.io.FileReader;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r132_growing_file.txt";
+    Files::drop(path);
+    File::writeText(path, "abc");
+    {
+        FileReader r = File::openReader(path);
+        byte[] buf = "....".bytes();
+        string text = string::fromUtf8(r.readToEnd());
+        print($"{r.size()} {text}");
+        print(r.readInto(mut buf).toString());
+
+        File::appendText(path, "de");
+        print($"{r.size()} {r.position()}");
+        print(string::fromUtf8(r.readToEnd()));
+        print(r.readInto(mut buf).toString());
+
+        File::appendText(path, "fg");
+        print($"{r.size()} {r.position()}");
+        print(string::fromUtf8(r.readToEnd()));
+
+        File::appendText(path, "h");
+        r.seek(8);                              // verglichen wird mit der jetzigen Länge
+        print(r.position().toString());
+    }
+    File::delete(path);
+    return 0;
+}

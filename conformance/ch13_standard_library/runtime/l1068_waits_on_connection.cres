@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128
+// Aussage: R-13.128/d, R-13.128/g, R-13.128/i, R-13.128/j, R-13.128/k
+// Erwartet: Ausgabe "0\nabc.......\nde\n0 0"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Gegenseite schickt erst etwas, wenn sie ein Byte bekommen hat: Der leere Puffer darf also nicht
+// warten, der volle muss es. abc kommt an, ohne dass die zehn Plätze voll werden; die Freigabe des
+// TcpStream der Gegenseite schließt und beendet readToEnd.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class Peer {
+public:
+    static void serve(own TcpListener l) {
+        TcpStream s = l.accept();
+        if (s.readByte() == null) { return; }   // wartet auf die Anforderung
+        Thread::sleep(50);
+        s.writeBytes("abc".bytes());
+        if (s.readByte() == null) { return; }   // hält offen, bis abc angekommen ist
+        s.writeBytes("de".bytes());
+    }                                           // die Freigabe von s schließt
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    Thread t = Thread::spawnWith(l, own (own TcpListener x) => Peer::serve(x));
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+
+    byte[] none = [];
+    c.setReadTimeout(Duration::ofMillis(50));
+    print(c.readInto(mut none).toString());     // noch ist nichts unterwegs, auch die Lesegrenze greift nicht
+    c.setReadTimeout(null);
+
+    byte go = cast<byte>(cast<ui8>(1));
+    c.writeByte(go);
+    byte[] buf = "..........".bytes();
+    i64 n = 0;
+    while (n < 3) {
+        i64 k = c.readInto(mut buf[n..]);
+        if (k == 0) { fail("the connection ended too early"); }
+        n += k;
+    }
+    print(string::fromUtf8(buf));
+
+    c.writeByte(go);
+    print(string::fromUtf8(c.readToEnd()));
+    i64 end = c.readInto(mut buf);
+    i64 again = c.readInto(mut buf);
+    print($"{end} {again}");
+    t.join();
+    return 0;
+}

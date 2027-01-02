@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.44
+// Aussage: R-13.44/c
+// Erwartet: Ausgabe "through a link: ok\nthrough . and ..: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das übersetzte Programm startet sich über einen Verweis auf sein Verzeichnis und über einen Pfad mit . und .. Der Pfad,
+// den die zweite Instanz nennt, enthält weder . noch ..; statt des Verweises steht unter Linux und macOS dessen Ziel
+// darin, unter Windows der Verweis. In einem Interpreter entfällt die Probe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Console;
+using cres.io.Path;
+using cres.process.Process;
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+class Link {
+public:
+    static void make(string target) {
+        if (Env::os() == Os::Windows) {
+            discard Process::run("cmd.exe", ["/c", "mklink", "/J", "r44_link", target.replace("/", "\\")], "", null);
+        } else {
+            discard Process::run("sh", ["-c", "ln -s \"$1\" r44_link", "sh", target], "", null);
+        }
+    }
+
+    static void remove() {
+        if (Env::os() == Os::Windows) {
+            discard Process::run("cmd.exe", ["/c", "rmdir", "r44_link"], "", null);
+        } else {
+            discard Process::run("sh", ["-c", "rm -f r44_link"], "", null);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string path(string program) {
+        return Process::run(program, [], "", null).output;
+    }
+}
+
+i32 main(string[] args) {
+    string exe = Env::executablePath();
+    if (Env::get("R44_LINK") != null) {
+        Console::write(exe);
+        return 0;
+    }
+    bool link = true;
+    bool dots = true;
+    if (Self::compiled()) {
+        Env::set("R44_LINK", "1");
+        string dir = Path::parent(exe);
+        string name = Path::fileName(exe);
+        Link::remove();
+        Link::make(dir);
+        string expected = Env::os() == Os::Windows ? Path::absolute("r44_link") + "/" + name : exe;
+        link = Probe::path("./r44_link/" + name) == expected;
+        dots = Probe::path(dir + "/../" + Path::fileName(dir) + "/./" + name) == exe;
+        Link::remove();
+    }
+    print(link ? "through a link: ok" : "through a link: falsch");
+    print(dots ? "through . and ..: ok" : "through . and ..: falsch");
+    return 0;
+}

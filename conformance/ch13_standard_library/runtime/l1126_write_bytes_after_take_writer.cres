@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.74
+// Aussage: R-13.137/k, R-13.137/l
+// Erwartet: Ausgabe "taken"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Höchstdauer: 60 s
+// Nach takeWriter() ist writeBytes auf dem TcpStream ein Programmfehler; kein catch fängt ihn.
+
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    TcpStream near = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    TcpStream far = listener.accept();
+    near.writeBytes("a".bytes());
+    TcpWriter? writer = near.takeWriter();
+    if (writer != null) { print("taken"); }
+    try {
+        near.writeBytes("b".bytes());
+        print("written");
+    } catch (Exception e) {
+        print("caught");
+    }
+    return 0;
+}

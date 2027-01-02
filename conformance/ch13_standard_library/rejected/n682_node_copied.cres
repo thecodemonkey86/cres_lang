@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.11, R-13.34
+// Aussage: R-13.34/v
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Klassen der Standardbibliothek haben kein copy, und die Deklaration von Json nennt keines.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json a = Json::newNull();
+    Json b = copy(a);   // FEHLER
+    print("kopiert");
+    return 0;
+}

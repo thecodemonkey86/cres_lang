@@ -1,0 +1,84 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.129
+// Aussage: R-13.129/c, R-13.129/d
+// Erwartet: Ausgabe "one call\n1\n0\nsome\n0 0 0\nArgumentException\n1\n0\n0 0 0 null\nArgumentException\nArgumentException\nArgumentException"; Exit-Code 0
+// readBytes(8) ist ein Aufruf von readInto mit höchstens acht Plätzen; der Strom liefert höchstens drei
+// Bytes. Bei 0 und am Ende ist der Vektor leer, ein negatives max wirft auch am Ende.
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+
+class Steps {                                   // eigener Strom: höchstens step Bytes je Aufruf
+    import ByteReader;
+    byte[] data;
+    i64 step;
+public:
+    i64 at = 0;                                 // Stelle des nächsten Bytes
+    i64 calls = 0;
+    i64 largest = 0;                            // größter Puffer, der ankam
+
+    constructor(own byte[] data, i64 step) {
+        this.data = data;
+        this.step = step;
+    }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        calls++;
+        if (buf.length > largest) { largest = buf.length; }
+        i64 n = 0;
+        while (n < step && n < buf.length && at < data.length) {
+            buf[n] = data[at];
+            n++;
+            at++;
+        }
+        return n;
+    }
+}
+
+class Try {
+public:
+    static string read(mut ByteReader r, i64 max) {
+        try {
+            return r.readBytes(max).length.toString();
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Steps s = new Steps("abcdefghij".bytes(), 3);
+    byte[] some = s.readBytes(8);
+    i64 n = some.length;
+    bool ok = s.calls == 1 && s.largest <= 8 && n >= 1 && n <= 3 && s.at == n;
+    ok = ok && string::fromUtf8(some) == "abcdefghij".substring(0, n);
+    print(ok ? "one call" : $"{s.calls} calls, {n} bytes");
+
+    print(Try::read(mut s, 1));
+    print(Try::read(mut s, 0));
+    print(s.readByte() == null ? "end" : "some");       // 0 war nicht das Ende
+
+    discard s.skip(100);
+    string a = Try::read(mut s, 5);
+    string b = Try::read(mut s, 5);
+    string c = Try::read(mut s, 0);
+    print($"{a} {b} {c}");
+    print(Try::read(mut s, -1));
+
+    Steps single = new Steps("abc".bytes(), 1);  // ein Aufruf liefert hier ein Byte
+    print(Try::read(mut single, 3));
+    Steps broken = new Steps("abc".bytes(), 0);  // 0 ist für jede Hilfe das Ende
+    print(Try::read(mut broken, 3));
+    byte[] buf = "..".bytes();
+    i64 n1 = broken.readFully(mut buf);
+    i64 n2 = broken.skip(3);
+    i64 n3 = broken.readToEnd().length;
+    string none = broken.readByte() == null ? "null" : "some";
+    print($"{n1} {n2} {n3} {none}");
+
+    BytesReader r = new BytesReader("abc".bytes());
+    print(Try::read(mut r, -1));
+    print(Try::read(mut r, i64::MIN));
+    discard r.skip(3);
+    print(Try::read(mut r, -1));
+    return 0;
+}

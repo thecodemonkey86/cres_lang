@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/f
+// Erwartet: Ausgabe "[a]\n[]\n[b]\nnull"; Exit-Code 0
+// Eingabe: "a\n\nb\n"
+// Ein LF am Ende erzeugt keine weitere Zeile, eine Leerzeile davor zählt.
+
+using cres.io.Console;
+
+class Probe {
+public:
+    // null bleibt von "" unterscheidbar, CR wird sichtbar
+    static string show(string? line) {
+        if (line == null) {
+            return "null";
+        }
+        return "[" + line.replace("\r", "<CR>") + "]";
+    }
+}
+
+i32 main(string[] args) {
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::readLine()));
+    return 0;
+}

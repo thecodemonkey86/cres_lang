@@ -1,0 +1,83 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/l
+// Erwartet: Ausgabe "Adresse nur im Subjekt: TlsException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das Zertifikat heißt im Subjekt 127.0.0.1 und hat keine alternativen Namen. Für eine Adresse zählt nur
+// ein IP-Eintrag.
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // unter ROOT, Subjekt 127.0.0.1, keine alternativen Namen
+    static const string CN_ADDRESS = "-----BEGIN CERTIFICATE-----\nMIIBrTCCAVKgAwIBAgICEBkwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAo\nMRIwEAYDVQQKDAlDcmVzIHRlc3QxEjAQBgNVBAMMCTEyNy4wLjAuMTBZMBMGByqG\nSM49AgEGCCqGSM49AwEHA0IABBU+NNZe0nNfw7dU/HxhDvLWcpsMKzuJjdW+ty6p\naz4CdOMGmUK4yC9u9mGRiIOkhKLMtq/vbQIgHSkiyQwZYDOjdTBzMAwGA1UdEwEB\n/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB0GA1Ud\nDgQWBBSSiaWqEEH4gKdlucTCYsVlE9CPCjAfBgNVHSMEGDAWgBTpdlHEnLPbEV33\nlpXfXGaVFFr2CTAKBggqhkjOPQQDAgNJADBGAiEAkkP+Z5Ud9qwCmaEr7lK6AXiS\nV9901ay7MBUoYwr3g/4CIQC4smfSTQIubolvw5gZNKDbNxhOrT7Stnmw8uEe0Y0z\nWg==\n-----END CERTIFICATE-----\n";
+    static const string CN_ADDRESS_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgLFasF6cJtFz5hxHb\nf62ZenYDpEeM3auiqhwTlQ0Pu5GhRANCAAQVPjTWXtJzX8O3VPx8YQ7y1nKbDCs7\niY3VvrcuqWs+AnTjBplCuMgvbvZhkYiDpISizLav720CIB0pIskMGWAz\n-----END PRIVATE KEY-----\n";
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+class Check {
+public:
+    // Ein Server mit diesem Zertifikat, ein Client, der der Wurzel vertraut. Der Server nimmt an,
+    // bis der Client fertig ist; good sagt, ob er eine Verbindung bekommen soll.
+    static string one(string host, string cert, string key, bool good) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        TlsListener listener = TlsListener::bind(host, 0, config);
+        i32 port = listener.localAddress().port();
+        AtomicBool stop = AtomicBool::open(false);
+        AtomicBool seen = stop.clone();
+        Task<i64> server = Thread::spawn(own () => Check::serve(listener, seen));
+        string result = Client::attempt(host, port, Client::trusting(Pem::ROOT));
+        stop.store(true);
+        i64 accepted = server.join();
+        i64 wanted = good ? 1 : 0;
+        return accepted == wanted ? result : $"{result}, angenommen {accepted}";
+    }
+
+    static i64 serve(TlsListener listener, AtomicBool stop) {
+        i64 accepted = 0;
+        while (!stop.load()) {
+            TcpStream? c = listener.acceptWithin(Duration::ofMillis(100));
+            if (c != null) {
+                accepted++;
+                discard c.writeLine("hallo");
+            }
+        }
+        return accepted;
+    }
+}
+
+i32 main(string[] args) {
+    print("Adresse nur im Subjekt: " + Check::one("127.0.0.1", Pem::CN_ADDRESS, Pem::CN_ADDRESS_KEY, false));
+    return 0;
+}

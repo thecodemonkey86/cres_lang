@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.14, R-13.128
+// Aussage: R-13.128/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Anforderung readInto fehlt, und die Klasse ist nicht abstract.
+using cres.io.ByteReader;
+
+class Silent { import ByteReader; }     // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

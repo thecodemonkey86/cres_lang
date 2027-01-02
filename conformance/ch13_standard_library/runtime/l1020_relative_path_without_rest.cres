@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/as, R-13.20/at, R-13.20/au
+// Erwartet: Ausgabe "a zu ..: null\n../a zu .: null\n.. zu .: null\n. zu ..: null\n../a zu ..: a\n../a/b zu ../a: b\nLaufwerk in anderer Schreibweise: ok"; Exit-Code 0
+// Die Komponenten von .. sind kein Anfang derer von a und umgekehrt; den Rest gäbe erst das Arbeitsverzeichnis, und das fragt der Vergleich nicht.
+// c: und C: sind unter Windows dasselbe Laufwerk, unter Linux und macOS zwei verschiedene Namen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Path;
+
+class Probe {
+public:
+    static string rel(string path, string base1) {
+        Path? r = new Path(path).relativeTo(new Path(base1));
+        if (r == null) {
+            return "null";
+        }
+        return r.toString();
+    }
+
+    static void show(string path, string base1) {
+        print($"{path} zu {base1}: {Probe::rel(path, base1)}");
+    }
+}
+
+i32 main(string[] args) {
+    Probe::show("a", "..");
+    Probe::show("../a", ".");
+    Probe::show("..", ".");
+    Probe::show(".", "..");
+    Probe::show("../a", "..");
+    Probe::show("../a/b", "../a");
+    string drive = Probe::rel("c:/w/a", "C:/w");
+    print("Laufwerk in anderer Schreibweise: " + (drive == (Env::os() == Os::Windows ? "a" : "null") ? "ok" : drive));
+    return 0;
+}

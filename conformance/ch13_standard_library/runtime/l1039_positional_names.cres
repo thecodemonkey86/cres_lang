@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
+// Aussage: R-13.22/f
+// Erwartet: Ausgabe "5 Werte: true 1|2|3|4|5 false\nmit Schalter: true 1|2|3|4|5 true\n4 Werte: false\n--help: true"; Exit-Code 0
+// Die Namen sind leer, doppelt, mit Leerzeichen und wie ein Schalter geschrieben. Jeder steht für ein Pflichtargument und deklariert keinen Schalter.
+// Je Zeile: error ist null, die Werte und der Schalter -v, den addFlag daneben deklariert.
+
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
+
+i32 main(string[] args) {
+    CommandLineParser p = new CommandLineParser("k", "b");
+    p.addPositional("");
+    p.addPositional("x");
+    p.addPositional("x");
+    p.addPositional("zwei Wörter");
+    p.addPositional("-v");
+    p.addFlag("-v", "ein Schalter");
+    string[] five = ["1", "2", "3", "4", "5"];
+    CommandLineResult a = p.parse(five);
+    print($"5 Werte: {a.error == null} {string::join("|", a.positional)} {a.isSet("-v")}");
+    string[] flag = ["1", "-v", "2", "3", "4", "5"];
+    CommandLineResult b = p.parse(flag);
+    print($"mit Schalter: {b.error == null} {string::join("|", b.positional)} {b.isSet("-v")}");
+    string[] four = ["1", "2", "3", "4"];
+    CommandLineResult c = p.parse(four);
+    print($"4 Werte: {c.error == null}");
+    p.addPositional("--help");
+    string[] help = ["--help"];
+    CommandLineResult d = p.parse(help);
+    print($"--help: {d.helpRequested}");
+    return 0;
+}

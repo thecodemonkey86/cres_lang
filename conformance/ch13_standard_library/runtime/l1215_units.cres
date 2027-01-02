@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.47
+// Aussage: R-13.47/a, R-13.47/b, R-13.47/c
+// Erwartet: Ausgabe "0 1 -1 9223372036854775807 -9223372036854775808\n0: 0 0 0 0\n3: 3000000 3000000000 180000000000 10800000000000\n-3: -3000000 -3000000000 -180000000000 -10800000000000\nRand: 9223372036854000000 -9223372036000000000 9223372020000000000 -9223369200000000000\n999999: 0 ms, 0 s\n1000000: 1 ms, 0 s\n-999999: 0 ms, 0 s\n-1000000: -1 ms, 0 s\n-1000001: -1 ms, 0 s\n999999999: 999 ms, 0 s\n1000000000: 1000 ms, 1 s\n-999999999: -999 ms, 0 s\n-1000000000: -1000 ms, -1 s\n-1999999999: -1999 ms, -1 s\n9223372036854775807: 9223372036854 ms, 9223372036 s\n-9223372036854775808: -9223372036854 ms, -9223372036 s"; Exit-Code 0
+// Jede Dauer ist eine Zahl von Nanosekunden; die Zeile „Rand“ nimmt je Einheit das größte n, das noch
+// passt. millis() und seconds() schneiden zur Null hin ab: −999.999 ns sind 0 ms und nicht −1.
+
+using cres.time.Duration;
+
+class Units {
+public:
+    static void all(i64 n) {
+        i64 millis = Duration::ofMillis(n).nanos();
+        i64 seconds = Duration::ofSeconds(n).nanos();
+        i64 minutes = Duration::ofMinutes(n).nanos();
+        i64 hours = Duration::ofHours(n).nanos();
+        print($"{n}: {millis} {seconds} {minutes} {hours}");
+    }
+
+    static void truncated(i64 nanos) {
+        Duration d = Duration::ofNanos(nanos);
+        print($"{d.nanos()}: {d.millis()} ms, {d.seconds()} s");
+    }
+}
+
+i32 main(string[] args) {
+    i64 zero = Duration::ofNanos(0).nanos();
+    i64 one = Duration::ofNanos(1).nanos();
+    i64 minusOne = Duration::ofNanos(-1).nanos();
+    i64 largest = Duration::ofNanos(i64::MAX).nanos();
+    i64 smallest = Duration::ofNanos(i64::MIN).nanos();
+    print($"{zero} {one} {minusOne} {largest} {smallest}");
+    Units::all(0);
+    Units::all(3);
+    Units::all(-3);
+    i64 millis = Duration::ofMillis(9223372036854).nanos();
+    i64 seconds = Duration::ofSeconds(-9223372036).nanos();
+    i64 minutes = Duration::ofMinutes(153722867).nanos();
+    i64 hours = Duration::ofHours(-2562047).nanos();
+    print($"Rand: {millis} {seconds} {minutes} {hours}");
+
+    i64[] values = [999999, 1000000, -999999, -1000000, -1000001, 999999999, 1000000000,
+        -999999999, -1000000000, -1999999999, i64::MAX, i64::MIN];
+    for (i64 nanos : values) {
+        Units::truncated(nanos);
+    }
+    return 0;
+}

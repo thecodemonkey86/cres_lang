@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71
+// Aussage: R-13.71/k
+// Erwartet: Ausgabe "connect: ArgumentException ArgumentException ArgumentException\nconnectWithin: ArgumentException ArgumentException ArgumentException\nTcpListener: ArgumentException ArgumentException ArgumentException\nUdpSocket: ArgumentException ArgumentException ArgumentException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Port unter 0 oder über 65535 (hier -1, 65536 und der größte i32) wirft in jeder Funktion, die
+// einen Port nimmt, eine ArgumentException und keine NetException.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+using cres.time.Duration;
+
+class Attempt {
+public:
+    static void run(i32 kind, i32 port) {
+        if (kind == 0) {
+            discard TcpStream::connect("127.0.0.1", port);
+        } else if (kind == 1) {
+            discard TcpStream::connectWithin("127.0.0.1", port, Duration::ofSeconds(10));
+        } else if (kind == 2) {
+            discard TcpListener::bind("127.0.0.1", port);
+        } else {
+            discard UdpSocket::bind("127.0.0.1", port);
+        }
+    }
+
+    static string outcome(i32 kind, i32 port) {
+        try {
+            Attempt::run(kind, port);
+            return "angenommen";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string[] names = ["connect", "connectWithin", "TcpListener", "UdpSocket"];
+    for (i32 kind = 0; kind < 4; kind++) {
+        string below = Attempt::outcome(kind, -1);
+        string above = Attempt::outcome(kind, 65536);
+        string far = Attempt::outcome(kind, i32::MAX);
+        print(names[kind] + ": " + below + " " + above + " " + far);
+    }
+    return 0;
+}

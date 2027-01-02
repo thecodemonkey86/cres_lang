@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/a, R-13.43/aa
+// Erwartet: Ausgabe "aus fehler\n0 0 0\nunchanged: ok\ninvalid UTF-8: ok\ninvalid UTF-8 as error output: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Standard- und Fehlerausgabe kommen getrennt an, leer, wenn nichts geschrieben ist. U+FEFF, CR LF und NUL bleiben
+// stehen; nur das Byte FF wird ersetzt, die Zahl der Ersatzzeichen ist offen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.encoding.Hex;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // a, dann mindestens ein Ersatzzeichen, dann b
+    static bool replaced(string s) {
+        return s.startsWith("a") && s.endsWith("b") && s.length > 2 && s.replace("\uFFFD", "") == "ab";
+    }
+}
+
+i32 main(string[] args) {
+    ProcessResult both = Shell::run("echo aus& echo fehler>&2", "echo aus; echo fehler >&2", "");
+    print(both.output.trim() + " " + both.errorOutput.trim());
+
+    ProcessResult silent = Shell::run("exit 0", "exit 0", "");
+    print($"{silent.exitCode} {silent.output.length} {silent.errorOutput.length}");
+
+    // U+FEFF, a, CR LF, NUL, b, é
+    File::writeBytes("r43_output_raw.bin", Hex::decode("efbbbf610d0a0062c3a9"));
+    ProcessResult raw = Shell::run("type r43_output_raw.bin", "printf '\\357\\273\\277a\\r\\n\\000b\\303\\251'", "");
+    print("unchanged: " + Probe::ok(raw.output == "\uFEFFa\r\n\0b\u00E9"));
+
+    File::writeBytes("r43_output_bad.bin", Hex::decode("61ff62"));
+    ProcessResult bad = Shell::run("type r43_output_bad.bin", "printf 'a\\377b'", "");
+    print("invalid UTF-8: " + Probe::ok(Probe::replaced(bad.output)));
+    ProcessResult worse = Shell::run("type r43_output_bad.bin>&2", "printf 'a\\377b' >&2", "");
+    print("invalid UTF-8 as error output: " + Probe::ok(Probe::replaced(worse.errorOutput)));
+
+    File::delete("r43_output_raw.bin");
+    File::delete("r43_output_bad.bin");
+    return 0;
+}

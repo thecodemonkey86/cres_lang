@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.77
+// Aussage: R-13.77/a, R-13.77/c, R-13.77/e, R-13.77/i
+// Erwartet: Ausgabe "true\ntrue\ntrue\ntrue\ntrue\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Zwei Sockets an Port 0 haben verschiedene Ports. Jeder Inhalt, auch der leere, kommt als eigenes Datagramm
+// mit genau diesen Bytes und der Adresse des sendenden Sockets an.
+using cres.net.Datagram;
+using cres.net.UdpSocket;
+using cres.time.Duration;
+
+class Mail {
+public:
+    // Ein Datagramm darf verloren gehen: senden, bis dieser Inhalt ankommt, und den Absender liefern.
+    static string deliver(UdpSocket source, UdpSocket target, string text) {
+        for (i32 i = 0; i < 40; i++) {
+            source.sendTo(target.localAddress(), text.bytes());
+            Datagram? d = target.receiveWithin(Duration::ofMillis(250));
+            if (d != null && string::fromUtf8(d.data) == text) {
+                return d.sender.toString();
+            }
+        }
+        return "nichts";
+    }
+}
+
+i32 main(string[] args) {
+    UdpSocket a = UdpSocket::bind("127.0.0.1", 0);
+    UdpSocket b = UdpSocket::bind("127.0.0.1", 0);
+    string from = a.localAddress().toString();
+    print((from == "127.0.0.1:" + a.localAddress().port().toString()).toString());
+    print((a.localAddress().port() > 0 && a.localAddress().port() != b.localAddress().port()).toString());
+    print((Mail::deliver(a, b, "eins") == from).toString());
+    print((Mail::deliver(a, b, "") == from).toString());
+    print((Mail::deliver(a, b, "zwei\nZeilen") == from).toString());
+    print((Mail::deliver(b, a, "zurueck") == b.localAddress().toString()).toString());
+    return 0;
+}

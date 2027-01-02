@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/x
+// Erwartet: Ausgabe "erste Hälfte: true\nRest der Zeile: true true false\n[c]\nnull"; Exit-Code 0
+// Eingabe: "äb\nc\n"
+// read(1) nimmt das erste der zwei Bytes von ä, readLine beginnt mit dem zweiten. Allein ist es kein gültiges UTF-8 und wird U+FFFD; b und die nächste Zeile bleiben.
+// Wie viele Ersatzzeichen entstehen, prüft der Test nicht.
+
+using cres.io.Console;
+
+i32 main(string[] args) {
+    string half = Console::read(1);
+    print($"erste Hälfte: {half.contains("\uFFFD")}");
+    string line = Console::readLine() ?? "null";
+    print($"Rest der Zeile: {line.startsWith("\uFFFD")} {line.endsWith("b")} {line.contains("ä")}");
+    print("[" + (Console::readLine() ?? "null") + "]");
+    print(Console::readLine() ?? "null");
+    return 0;
+}

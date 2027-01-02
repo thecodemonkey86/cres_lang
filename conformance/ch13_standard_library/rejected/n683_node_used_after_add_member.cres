@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.34
+// Aussage: R-13.34/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// addMember nimmt den Feldwert als own: Er gehört danach dem Objekt, und die Variable ist verschoben.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json object = Json::newObject();
+    Json item = Json::fromNumber("1");
+    object.addMember("a", item);
+    print(item.asNumberText());   // FEHLER
+    return 0;
+}

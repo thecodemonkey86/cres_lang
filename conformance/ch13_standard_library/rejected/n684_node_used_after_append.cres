@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.34
+// Aussage: R-13.34/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// append nimmt den Knoten als own: Er gehört danach dem Array, und die Variable ist verschoben.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json list = Json::newArray();
+    Json item = Json::fromNumber("1");
+    list.append(item);
+    print(item.asNumberText());   // FEHLER
+    return 0;
+}

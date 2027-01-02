@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.19
+// Aussage: R-13.19/v
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// writeBytes verlangt mut; ein Parameter ohne mut ist nur lesbar.
+
+using cres.io.SaveFile;
+
+class Saver {
+public:
+    static void save(SaveFile s, Slice<byte> data) {
+        s.writeBytes(data); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

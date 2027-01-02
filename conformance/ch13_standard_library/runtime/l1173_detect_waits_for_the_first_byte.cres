@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.140
+// Aussage: R-13.146/n
+// Erwartet: Ausgabe "all [], null, [41] [42] null\nnull, [41] null\nnull, [c3a9] at 3 null"; Exit-Code 0
+// Solange der Strom noch kein Byte geliefert hat, steht der Zeichensatz bei detect nicht fest: Wächst eine
+// leere Datei nach dem Ende um eine BOM und Text, liest der TextReader in deren Zeichensatz, ohne BOM in
+// UTF-8.
+
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.io.TextReader;
+
+class Lines {
+public:
+    static string line(mut TextReader r) {
+        try {
+            string? s = r.readLine();
+            if (s == null) { return "null"; }
+            return "[" + Hex::encode(s.bytes()) + "]";
+        } catch (EncodingException e) {
+            return $"at {e.position}";
+        }
+    }
+
+    static string all(mut TextReader r) {
+        try {
+            return "all [" + Hex::encode(r.readAll().bytes()) + "]";
+        } catch (EncodingException e) {
+            return $"all at {e.position}";
+        }
+    }
+
+    // hängt die Bytes an die Datei an
+    static void append(string path, string hex) {
+        FileWriter w = File::openAppender(path);
+        w.writeBytes(Hex::decode(hex));
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r146_detect_waits_for_the_first_byte.tmp";
+    File::writeBytes(path, Hex::decode(""));
+    {
+        TextReader r = TextReader::detect(File::openReader(path));
+        string text = Lines::all(mut r) + ", " + Lines::line(mut r) + ",";
+        Lines::append(path, "fffe41000a004200");
+        for (i64 i = 0; i < 3; i++) { text += " " + Lines::line(mut r); }
+        print(text);
+    }
+    File::writeBytes(path, Hex::decode(""));
+    {
+        TextReader r = TextReader::detect(File::openReader(path));
+        string text = Lines::line(mut r) + ", ";
+        Lines::append(path, "feff0041000a");
+        text += Lines::line(mut r);
+        print(text + " " + Lines::line(mut r));
+    }
+    File::writeBytes(path, Hex::decode(""));
+    {
+        TextReader r = TextReader::detect(File::openReader(path));
+        string text = Lines::line(mut r) + ",";
+        Lines::append(path, "c3a90aff");
+        for (i64 i = 0; i < 3; i++) { text += " " + Lines::line(mut r); }
+        print(text);
+    }
+    File::delete(path);
+    return 0;
+}

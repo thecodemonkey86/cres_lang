@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34, R-9.14, R-9.2
+// Aussage: R-13.34/l, R-13.34/m
+// Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// append an ein Objekt.
+// Ein Aufruf für die falsche Art ist der Programmfehler FailError: Kein catch fängt ihn, und das
+// Programm endet mit Exit-Code 2 (R-9.14).
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json v = Json::newObject();
+    v.addMember("a", Json::newNull());
+    print("davor");
+    try {
+        v.append(Json::newNull());
+        print("kein Fehler");
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    return 0;
+}

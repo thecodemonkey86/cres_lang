@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.5, R-13.47
+// Aussage: R-13.47/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Werte von Duration entstehen nur mit den statischen Methoden;
+// einen Konstruktor hat die Klasse nicht.
+
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    Duration value = new Duration();  // FEHLER
+    print($"{value == value}");
+    return 0;
+}

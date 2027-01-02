@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19, R-13.4
+// Aussage: R-13.19/b, R-13.19/y
+// Erwartet: Ausgabe "open: r19_io_errors/fehlt.txt\nwriteText: r19_io_errors/fehlt/a.txt\nwriteBytes: r19_io_errors/fehlt/b.bin\nText an Verzeichnis: r19_io_errors/d\nBytes an Verzeichnis: r19_io_errors/d\nangelegt: false\nd ist Verzeichnis: true"; Exit-Code 0
+// Jede IOException trägt den übergebenen Pfad (V-13.12). Beim Schreiben entsteht kein fehlendes Verzeichnis, und ein vorhandenes bleibt.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_io_errors";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/d");
+    byte[] data = [];
+    Probe::io("open", () => { File f = File::open($"{dir}/fehlt.txt"); });
+    Probe::io("writeText", () => File::writeText($"{dir}/fehlt/a.txt", "x"));
+    Probe::io("writeBytes", () => File::writeBytes($"{dir}/fehlt/b.bin", data));
+    Probe::io("Text an Verzeichnis", () => File::writeText($"{dir}/d", "x"));
+    Probe::io("Bytes an Verzeichnis", () => File::writeBytes($"{dir}/d", data));
+    print($"angelegt: {Dir::exists($"{dir}/fehlt")}");
+    print($"d ist Verzeichnis: {Dir::exists($"{dir}/d")}");
+    Dir::removeAll(dir);
+    return 0;
+}

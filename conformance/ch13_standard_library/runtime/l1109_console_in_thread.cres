@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.136
+// Aussage: R-13.136/k
+// Erwartet: Ausgabe "from thread\n3"; Exit-Code 0
+// Höchstdauer: 60 s
+// Eingabe: "xy\n"
+// Ein anderer Thread übernimmt den ConsoleWriter, danach einer den ConsoleReader; die Eingabe hat drei Bytes.
+// join ordnet die Ausgaben.
+using cres.io.Console;
+using cres.io.ConsoleReader;
+using cres.io.ConsoleWriter;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    ConsoleWriter w = Console::output();
+    Thread t = Thread::spawnWith(w, own (own ConsoleWriter x) => { x.writeBytes("from thread\n".bytes()); });
+    t.join();
+    ConsoleReader r = Console::input();
+    Task<i64> n = Thread::spawnWith(r, own (own ConsoleReader x) => x.skip(100));
+    print(n.join().toString());
+    return 0;
+}

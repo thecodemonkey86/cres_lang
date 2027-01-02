@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.20
+// Aussage: R-13.31/m
+// Erwartet: Ausgabe "Verzeichnis in sich: r31_move_failure/d\nDatei nach neu/: r31_move_failure/neu/\nalles bleibt: a,d x i.txt"; Exit-Code 0
+// Ein Verzeichnis passt nicht in sich selbst: Die IOException trägt from. neu/ kann keine Datei sein: Sie trägt to. Nichts ändert sich.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    static string names(string path) {
+        return string::join(",", Dir::list(path));
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_move_failure";
+    Probe::fresh(dir);
+    string a = $"{dir}/a";
+    string d = $"{dir}/d";
+    File::writeText(a, "x");
+    Dir::create(d);
+    File::writeText($"{d}/i.txt", "z");
+    Probe::io("Verzeichnis in sich", () => File::moveFile(d, $"{d}/x"));
+    Probe::io("Datei nach neu/", () => File::moveFile(a, $"{dir}/neu/"));
+    print($"alles bleibt: {Probe::names(dir)} {File::readText(a)} {Probe::names(d)}");
+    Dir::removeAll(dir);
+    return 0;
+}

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.19, R-13.135
+// Aussage: R-13.19/w
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein SaveFile entsteht nur mit SaveFile::open.
+using cres.io.SaveFile;
+
+i32 main(string[] args) {
+    SaveFile s = new SaveFile();     // FEHLER
+    return 0;
+}

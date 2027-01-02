@@ -1,0 +1,109 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.81
+// Aussage: R-13.81/n, R-13.81/k
+// Erwartet: Ausgabe "trust, kein Ende: ArgumentException\ntrust, Ende vor Anfang: ArgumentException\ntrust, nur ein Schlüssel: ArgumentException\nZertifikat, kein Ende: ArgumentException\nZertifikat, Ende vor Anfang: ArgumentException\nSchlüssel, kein Ende: ArgumentException\nSchlüssel, Ende vor Anfang: ArgumentException\nhinter einem ganzen Block: hallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Block reicht von BEGIN bis zum nächsten END dahinter. Was keiner ist, zählt als Text: Allein ist
+// es ein Text ohne Block, hinter einem ganzen Block wird es übergangen.
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Servant {
+public:
+    static own TlsListener listen(string host, string cert, string key) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        return TlsListener::bind(host, 0, config);
+    }
+
+    // Begrüßt die nächsten count Verbindungen, deren Handshake gelingt.
+    static i64 greet(TlsListener listener, i64 count) {
+        i64 done = 0;
+        while (done < count) {
+            TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+            if (c == null) { return done; }
+            discard c.writeLine("hallo");
+            done++;
+        }
+        return done;
+    }
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+class Probe {
+public:
+    static string trust(string pem) {
+        TlsConfig config = TlsConfig::client();
+        try {
+            config.trust(pem);
+            return "angenommen";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+
+    static string server(string cert, string key) {
+        try {
+            TlsConfig config = TlsConfig::server(cert, key);
+            return "angenommen";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string open = Pem::ROOT.replace("-----END CERTIFICATE-----\n", "");
+    string openKey = Pem::LEAF_KEY.replace("-----END PRIVATE KEY-----\n", "");
+    string turned = "-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\n";
+    string turnedKey = "-----END PRIVATE KEY-----\n-----BEGIN PRIVATE KEY-----\n";
+    print("trust, kein Ende: " + Probe::trust(open));
+    print("trust, Ende vor Anfang: " + Probe::trust(turned));
+    print("trust, nur ein Schlüssel: " + Probe::trust(Pem::LEAF_KEY));
+    print("Zertifikat, kein Ende: " + Probe::server(open, Pem::LEAF_KEY));
+    print("Zertifikat, Ende vor Anfang: " + Probe::server(turned, Pem::LEAF_KEY));
+    print("Schlüssel, kein Ende: " + Probe::server(Pem::LEAF, openKey));
+    print("Schlüssel, Ende vor Anfang: " + Probe::server(Pem::LEAF, turnedKey));
+
+    TlsListener listener = Servant::listen("127.0.0.1", Pem::LEAF, Pem::LEAF_KEY);
+    i32 port = listener.localAddress().port();
+    Task<i64> server = Thread::spawn(own () => Servant::greet(listener, 1));
+    print("hinter einem ganzen Block: " + Client::attempt("127.0.0.1", port, Client::trusting(Pem::ROOT + open)));
+    discard server.join();
+    return 0;
+}

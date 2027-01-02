@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/t, R-13.31/w
+// Erwartet: Ausgabe "size: 5\nsize leer: 0\nsize fehlt: r31_delete_and_size/fehlt\nsize Verzeichnis: r31_delete_and_size/d\ngelöscht: false\nnoch einmal: r31_delete_and_size/a\nleeres Verzeichnis: r31_delete_and_size/d\nvolles Verzeichnis: r31_delete_and_size\nd bleibt: true"; Exit-Code 0
+// size zählt Bytes (ü und ß haben zwei). delete entfernt nur Dateien; fehlt etwas oder liegt dort ein Verzeichnis, ist es eine IOException mit dem Pfad.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_delete_and_size";
+    Probe::fresh(dir);
+    string a = $"{dir}/a";
+    string empty = $"{dir}/leer";
+    Dir::create($"{dir}/d");
+    File::writeText(a, "üßx");
+    File::writeText(empty, "");
+    print($"size: {File::size(a)}");
+    print($"size leer: {File::size(empty)}");
+    Probe::io("size fehlt", () => print(File::size($"{dir}/fehlt").toString()));
+    Probe::io("size Verzeichnis", () => print(File::size($"{dir}/d").toString()));
+    File::delete(a);
+    print($"gelöscht: {File::exists(a)}");
+    Probe::io("noch einmal", () => File::delete(a));
+    Probe::io("leeres Verzeichnis", () => File::delete($"{dir}/d"));
+    Probe::io("volles Verzeichnis", () => File::delete(dir));
+    print($"d bleibt: {Dir::exists($"{dir}/d")}");
+    Dir::removeAll(dir);
+    return 0;
+}

@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.129
+// Aussage: R-13.129/l
+// Erwartet: Ausgabe "full\nabc\n2\nabcgh"; Exit-Code 0
+// Der Strom liefert drei Bytes je Aufruf, das Ziel wirft beim zweiten Schreiben: def ist gelesen und verloren,
+// ein zweites copyTo schreibt den Rest gh.
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+
+class Source {
+    import ByteReader;
+    byte[] data;
+    i64 at = 0;
+public:
+    constructor(own byte[] data) { this.data = data; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        i64 n = 0;
+        while (n < 3 && n < buf.length && at < data.length) {
+            buf[n] = data[at];
+            n++;
+            at++;
+        }
+        return n;
+    }
+}
+
+class Target {
+    import ByteWriter;
+    i64 calls = 0;
+public:
+    byte[] all = [];
+
+    void writeBytes(Slice<byte> data) mut {
+        calls++;
+        if (calls == 2) { throw new Exception("full"); }
+        all.addAll(data);
+    }
+}
+
+i32 main(string[] args) {
+    Source s = new Source("abcdefgh".bytes());
+    Target t = new Target();
+    try {
+        i64 n = s.copyTo(mut t);
+        print($"copied {n}");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print(string::fromUtf8(t.all));
+    print(s.copyTo(mut t).toString());
+    print(string::fromUtf8(t.all));
+    return 0;
+}

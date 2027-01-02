@@ -156,11 +156,13 @@ Fehlt die Freigabe, ist das ein Fehler an dieser Anforderung, der die Bibliothek
 - sie ruft Cres-Code nur über Rückrufe nach R-15.24 bis R-15.28 auf und startet keine Threads, die nach dem Aufruf Cres-Werte berühren;
 - sie ruft einen geliehenen Rückruf nur bis zum Ende des Aufrufs, einen übernommenen nur bis zu seinem `release`, und `release` genau einmal (R-15.25, R-15.26).
 
-Verletzt C-Code eine dieser Bedingungen, legt die Spezifikation das Verhalten des Programms nicht fest. Die Prüfung dieser Bedingungen ist nicht Aufgabe des Compilers; deshalb muss jede Stelle, an der sie gelten müssen, nach R-15.13 und R-15.14 ausdrücklich zugelassen sein.
+Für ein Programm, das `cres.native` benutzt (R-15.18), gilt R-12.6 ebenso nur, solange nie zwei Threads zugleich den Inhalt eines `Parcel` benutzen (R-13.94) und jeder Aufruf von `Native` eine Adresse, eine Signatur und Argumente nennt, die zur gerufenen Funktion oder Methode passen (R-13.95).
+
+Verletzt ein Programm oder sein C-Code eine dieser Bedingungen, legt die Spezifikation das Verhalten des Programms nicht fest. Die Prüfung dieser Bedingungen ist nicht Aufgabe des Compilers; deshalb muss jede Stelle, an der sie gelten müssen, nach R-15.13 und R-15.14 ausdrücklich zugelassen sein.
 
 Aufrufe von C werden nicht gegeneinander gesperrt: Ruft ein Programm Funktionen einer Bibliothek aus mehreren Threads zugleich auf (R-16.23), muss die Bibliothek das erlauben. Erlaubt sie es nicht, sorgt das Programm dafür, dass immer nur ein Thread sie ruft, zum Beispiel mit einem `Mutex`, der das Handle besitzt (R-16.38) (ergänzt am 24.12.2026).
 
-**R-15.18 (cres.native).** Das Paket `cres.native` der Standardbibliothek (R-13.94, R-13.95) greift an den Prüfungen der Sprache vorbei: Es trägt Werte ungeprüft über Threadgrenzen und ruft C-Funktionen und eingebaute Methoden über ihren Namen auf. Es gehört deshalb auf die C-Seite dieser Grenze: Einen Typ aus `cres.native` darf nur ein Projekt mit `native: true` benutzen; in jedem anderen Projekt ist das `using` oder der qualifizierte Name ein Fehler. Für Bibliotheken, die es benutzen, gilt R-15.14 wie für jede Bibliothek mit `native: true`.
+**R-15.18 (cres.native).** Das Paket `cres.native` der Standardbibliothek (R-13.94, R-13.95, R-13.97) greift an den Prüfungen der Sprache vorbei: Es trägt Werte ungeprüft über Threadgrenzen und ruft C-Funktionen und eingebaute Methoden über ihren Namen auf. Es gehört deshalb auf die C-Seite dieser Grenze: Einen Typ aus `cres.native` darf nur ein Projekt mit `native: true` benutzen; in jedem anderen Projekt ist das `using` oder der qualifizierte Name ein Fehler. Für Bibliotheken, die es benutzen, gilt R-15.14 wie für jede Bibliothek mit `native: true`.
 
 ## 5. Bauen und Ausführen
 

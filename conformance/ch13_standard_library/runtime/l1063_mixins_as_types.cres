@@ -1,0 +1,84 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128
+// Aussage: R-13.128/a, R-13.128/b, R-13.128/c
+// Erwartet: Ausgabe "hello\nabcdef\n5\n3\n7\n4\n3\nabxxx"; Exit-Code 0
+// Ein Parameter vom Mixin-Typ, ein Feld own ByteReader und generischer Code nehmen den Strom des
+// Programms und den der Bibliothek; 7 und 4 sind die übersprungenen Bytes, 5 und 3 die gelesenen.
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+
+class Steps {                                   // eigener Strom: höchstens step Bytes je Aufruf
+    import ByteReader;
+    byte[] data;
+    i64 step;
+public:
+    i64 at = 0;                                 // Stelle des nächsten Bytes
+    i64 calls = 0;
+    i64 largest = 0;                            // größter Puffer, der ankam
+
+    constructor(own byte[] data, i64 step) {
+        this.data = data;
+        this.step = step;
+    }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        calls++;
+        if (buf.length > largest) { largest = buf.length; }
+        i64 n = 0;
+        while (n < step && n < buf.length && at < data.length) {
+            buf[n] = data[at];
+            n++;
+            at++;
+        }
+        return n;
+    }
+}
+
+class Holder {
+    own ByteReader source;
+public:
+    constructor(own ByteReader source) { this.source = source; }
+    i64 rest() mut { return source.readToEnd().length; }
+}
+
+class Use {
+public:
+    static string text(mut ByteReader r) { return string::fromUtf8(r.readToEnd()); }
+
+    static i64 count<R : ByteReader>(mut R r) { return r.skip(100); }
+
+    static void put(mut ByteWriter w, string text) { w.writeBytes(text.bytes()); }
+
+    static i64 fill<W : ByteWriter>(mut W w, i64 n) {
+        byte x = cast<byte>(cast<ui8>(120));    // x
+        for (i64 i = 0; i < n; i++) { w.writeByte(x); }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    Steps a = new Steps("hello".bytes(), 2);
+    print(Use::text(mut a));
+    BytesReader b = new BytesReader("abcdef".bytes());
+    print(Use::text(mut b));
+
+    own ByteReader c = new Steps("moved".bytes(), 2);
+    Holder h = new Holder(c);
+    print(h.rest().toString());
+    own ByteReader d = new BytesReader("xyz".bytes());
+    Holder k = new Holder(d);
+    print(k.rest().toString());
+
+    Steps e = new Steps("1234567".bytes(), 2);
+    print(Use::count(mut e).toString());
+    BytesReader f = new BytesReader("1234".bytes());
+    print(Use::count(mut f).toString());
+
+    BytesWriter w = new BytesWriter();
+    Use::put(mut w, "ab");
+    print(Use::fill(mut w, 3).toString());
+    print(string::fromUtf8(w.toBytes()));
+    return 0;
+}

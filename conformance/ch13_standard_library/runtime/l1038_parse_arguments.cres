@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
+// Aussage: R-13.22/d, R-13.22/h, R-13.22/i
+// Erwartet: Ausgabe "true false a|b true false\ntrue false b|a false true\nerstes Ergebnis: a|b true false\ntrue false -| false false\nkein Argument: true 0\nnicht deklariert: ArgumentException\nnur ähnlich: ArgumentException\n--help: ArgumentException"; Exit-Code 0
+// Je Zeile: error ist null, helpRequested, die Werte in Aufrufreihenfolge, --force, -v. Ein Schalter darf vor, zwischen und hinter den Werten stehen.
+// Ein zweites parse lässt das erste Ergebnis unverändert. Im dritten sind die Werte - und ein leeres Wort.
+
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
+
+class Probe {
+public:
+    static CommandLineParser parser() {
+        CommandLineParser p = new CommandLineParser("kopiere", "Kopiert eine Datei.");
+        p.addPositional("von");
+        p.addPositional("nach");
+        p.addFlag("--force", "ersetzt das Ziel");
+        p.addFlag("-v", "nennt jede Datei");
+        return p;
+    }
+
+    static string show(CommandLineResult r) {
+        return $"{r.error == null} {r.helpRequested} {string::join("|", r.positional)} {r.isSet("--force")} {r.isSet("-v")}";
+    }
+
+    static void isSet(string label, CommandLineResult r, string flag) {
+        try {
+            bool found = r.isSet(flag);
+            print($"{label}: {found}");
+        } catch (ArgumentException e) {
+            print($"{label}: ArgumentException");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    CommandLineParser p = Probe::parser();
+    string[] one = ["a", "--force", "b"];
+    CommandLineResult first = p.parse(one);
+    print(Probe::show(first));
+    string[] two = ["-v", "b", "a"];
+    CommandLineResult second = p.parse(two);
+    print(Probe::show(second));
+    print($"erstes Ergebnis: {string::join("|", first.positional)} {first.isSet("--force")} {first.isSet("-v")}");
+    string[] three = ["-", ""];
+    CommandLineResult third = p.parse(three);
+    print(Probe::show(third));
+
+    CommandLineParser plain = new CommandLineParser("nichts", "");
+    string[] none = [];
+    CommandLineResult empty = plain.parse(none);
+    print($"kein Argument: {empty.error == null} {empty.positional.length}");
+    Probe::isSet("nicht deklariert", first, "--quiet");
+    Probe::isSet("nur ähnlich", first, "force");
+    Probe::isSet("--help", first, "--help");
+    return 0;
+}

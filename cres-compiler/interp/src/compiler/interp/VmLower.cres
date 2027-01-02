@@ -494,12 +494,13 @@ private:
         return true;
     }
 
-    // Kann eine Variable dieses Typs einen shared-Verweis halten (Wurzel einer Sperre, V-1)?
+    // Hält eine Variable dieses Typs einen shared-Verweis, der zu sperren ist (V-1)? Das entscheidet der
+    // statische Typ; hinter einem Typ-Parameter ist nichts gesperrt (Kapitel 5)
     bool maybeShared(i64 t) {
         if (t < 0) {
             return true;
         }
-        if (c.live.kind(t) == TK::Shared || c.live.kind(t) == TK::Param) {
+        if (c.live.kind(t) == TK::Shared) {
             return true;
         }
         if (c.live.kind(t) == TK::Nullable) {
@@ -4963,8 +4964,13 @@ private:
         return d;
     }
 
+    // string, auch hinter shared (R-4.52)
     bool isStringTy(i64 t) {
-        return t >= 0 && c.live.kind(t) == TK::Prim && c.live.rawPrim(t) == "string";
+        i64 u = t;
+        while (u >= 0 && c.live.kind(u) == TK::Shared) {
+            u = c.live.arg(u, 0);
+        }
+        return u >= 0 && c.live.kind(u) == TK::Prim && c.live.rawPrim(u) == "string";
     }
 
     // M44: eine Kette von + über string; alle Teile von links nach rechts in Register, dann ein

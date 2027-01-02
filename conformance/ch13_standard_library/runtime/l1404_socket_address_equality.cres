@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71
+// Aussage: R-13.71/n
+// Erwartet: Ausgabe "true\nfalse\nfalse\nfalse"; Exit-Code 0
+// Adresse und Port zählen beide, die Schreibweise nicht: gleich, anderer Port, andere Adresse, andere Familie.
+using cres.net.SocketAddress;
+
+class Make {
+public:
+    static own SocketAddress address(string text) {
+        SocketAddress? a = SocketAddress::parse(text);
+        if (a == null) {
+            fail("keine Adresse: " + text);
+        }
+        return a;
+    }
+}
+
+i32 main(string[] args) {
+    SocketAddress a = Make::address("[0:0::1]:80");
+    print((a == Make::address("[::1]:80")).toString());
+    print((a == Make::address("[::1]:81")).toString());
+    print((a == Make::address("[::2]:80")).toString());
+    print((Make::address("1.2.3.4:80") == Make::address("[::ffff:1.2.3.4]:80")).toString());
+    return 0;
+}

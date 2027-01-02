@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/l
+// Erwartet: Ausgabe "[Länge 10]\n[]\n[grün;blau]\n[Länge 3]\n[]\n[abc]\n[]\n[xy<CR>]\n[]\n[rest]\nnull"; Exit-Code 0
+// Eingabe: "Länge 10\r\n\r\ngrün;blauLänge 3\r\n\r\nabc\nxy\r\nrest"
+// Nach dem Kopf in Zeilen folgt ein Rumpf in Bytes (grün;blau sind 10) und gleich danach der nächste Kopf.
+// Endet read zwischen CR und LF, liefert readLine die leere Zeile davor.
+
+using cres.io.Console;
+
+class Probe {
+public:
+    // null bleibt von "" unterscheidbar, CR wird sichtbar
+    static string show(string? line) {
+        if (line == null) {
+            return "null";
+        }
+        return "[" + line.replace("\r", "<CR>") + "]";
+    }
+}
+
+i32 main(string[] args) {
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::read(10)));
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::read(3)));
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::read(3)));
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::readLine()));
+    print(Probe::show(Console::readLine()));
+    return 0;
+}

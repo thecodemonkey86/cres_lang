@@ -1,0 +1,18 @@
+using cres.native.Dyn;
+using cres.sync.Thread;
+
+class Box {
+public:
+    i64 value = 0;
+}
+
+class SharedDyn : Dyn {
+public:
+    shared Box? box = null;
+}
+
+i32 main(string[] args) {
+    Thread t = Thread::spawnWith(new Dyn(), own (own Dyn d) => print(d.i.toString()));   // FEHLER
+    t.join();
+    return 0;
+}

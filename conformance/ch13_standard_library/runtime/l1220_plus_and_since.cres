@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.48
+// Aussage: R-13.48/f, R-13.48/g, R-13.48/h
+// Erwartet: Ausgabe "5000000000 -5000000000\n0\n-7\nzusammen 0\nfalse true\nunverändert 0"; Exit-Code 0
+// plus und since gehören zusammen: (a + d) − a ist genau d, auch negativ, gleich wo die Uhr steht.
+// Die verstrichene Zeit ist für einen Punkt vor a nicht negativ, für einen in einer Stunde negativ;
+// so lange läuft der Test nie.
+
+using cres.time.Duration;
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    Instant a = Instant::now();
+    Instant b = a.plus(Duration::ofSeconds(5));
+    print($"{b.since(a).nanos()} {a.since(b).nanos()}");
+    print($"{a.since(a).nanos()}");
+    Instant earlier = a.plus(Duration::ofNanos(-7));
+    print($"{earlier.since(a).nanos()}");
+    Instant back = b.plus(Duration::ofSeconds(-5));
+    print($"zusammen {back.since(a).nanos()}");
+
+    bool past = a.plus(Duration::ofMillis(-1)).elapsed().isNegative();
+    bool future = a.plus(Duration::ofHours(1)).elapsed().isNegative();
+    print($"{past} {future}");
+
+    // a selbst ist noch derselbe Punkt
+    print($"unverändert {earlier.plus(Duration::ofNanos(7)).since(a).nanos()}");
+    return 0;
+}

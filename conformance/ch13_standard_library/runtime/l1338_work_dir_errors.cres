@@ -1,0 +1,86 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/ak, R-13.43/aj
+// Erwartet: Ausgabe "run: IOException IOException IOException IOException\ncall: IOException IOException IOException IOException\nstart: IOException IOException IOException IOException"; Exit-Code 0
+// Höchstdauer: 60 s
+// workDir ist leer, hat ein NUL-Zeichen, fehlt oder ist eine Datei: Jedes Mal misslingt der Start, und die IOException
+// nennt das Programm, nicht workDir.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string run(string program, string[] a, string? dir) {
+        try {
+            return Process::run(program, a, "", dir).exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static string call(string program, string[] a, string? dir) {
+        try {
+            return Process::call(program, a, dir).toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static string start(string program, string[] a, string? dir) {
+        try {
+            Child c = Process::start(program, a, dir);
+            return c.wait().toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    File::writeText("r43_work_dir_errors.txt", "x");
+    string[] dirs = ["", "r43_work\0dir", "r43_work_dir_missing", "r43_work_dir_errors.txt"];
+    string[] quit = Shell::args("exit 0", "exit 0");
+    string[] lines = ["run:", "call:", "start:"];
+    for (string dir : dirs) {
+        lines[0] += " " + Probe::run(Shell::program(), quit, dir);
+        lines[1] += " " + Probe::call(Shell::program(), quit, dir);
+        lines[2] += " " + Probe::start(Shell::program(), quit, dir);
+    }
+    for (string line : lines) {
+        print(line);
+    }
+    Files::clean("r43_work_dir_errors.txt");
+    return 0;
+}

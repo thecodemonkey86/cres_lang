@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-15.18, R-13.94
+// Aussage: R-13.94/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Einen Typ aus cres.native darf nur ein Projekt mit native: true benutzen.
+// Ein einzelner Test hat kein native: true; in jedem solchen Projekt ist das using der Fehler.
+
+using cres.native.Parcel;   // FEHLER
+
+i32 main(string[] args) {
+    print("nie");
+    return 0;
+}

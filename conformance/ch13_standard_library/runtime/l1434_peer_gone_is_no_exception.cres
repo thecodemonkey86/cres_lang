@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.75, R-13.76, R-13.78, R-13.74, R-13.72
+// Aussage: R-13.75/e, R-13.76/l, R-13.78/j, R-13.74/k, R-13.72/h
+// Erwartet: Ausgabe "eins\nnull\nfalse\nfalse\nfalse\nabc\nnull\n0\n<>\ntrue\ntrue\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// c schreibt ohne Pause, während s freigegeben wird: Spätestens nach einer Sekunde schließt s, und c erhält
+// false statt einer Ausnahme. Lesen gilt dann als am Ende; die angefangene Zeile "abc" ist die letzte.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    discard s.writeText("eins\nabc");
+    print(c.readLine() ?? "null");
+    print(c.readLineWithin(Duration::ofMillis(1000)) ?? "null");     // "abc" bleibt im Leser
+    string near = c.localAddress().toString();
+    string far = c.peerAddress().toString();
+    byte[] block = [];
+    for (i32 i = 0; i < 4096; i++) {
+        block.push(cast<byte>(cast<ui8>(120)));
+    }
+    Thread closing = Thread::spawnWith(s, own (own TcpStream x) => { });
+    while (c.write(block)) { }
+    print(c.write(block).toString());
+    print(c.writeText("x").toString());
+    print(c.writeLine("x").toString());
+    closing.join();
+
+    print(c.readLine() ?? "null");
+    print(c.readLine() ?? "null");
+    print(c.read(10).length.toString());
+    print("<" + c.readAll() + ">");
+    print(c.atEnd().toString());
+    print((c.localAddress().toString() == near).toString());
+    print((c.peerAddress().toString() == far).toString());
+    return 0;
+}

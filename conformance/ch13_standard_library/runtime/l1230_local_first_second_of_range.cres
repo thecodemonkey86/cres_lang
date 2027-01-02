@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49, R-13.103
+// Aussage: R-13.49/j, R-13.49/t
+// Erwartet: Ausgabe "0: true true\n1: true true\n854775807: true true\n854775808: true true"; Exit-Code 0
+// Die Zeitzone hat immer denselben Versatz, also auch in der ersten Sekunde des Bereichs von SystemTime:
+// +05:00, oder 0 unter Windows, das vor 1970 keinen nennt. Beides ist darstellbar, und der Zeitpunkt
+// bleibt derselbe. Die letzten beiden Werte liegen an der Grenze zur zweiten Sekunde.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.time.DateTime;
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    Env::set("TZ", "UTC-5");
+    i32 expected = Env::os() == Os::Windows ? 0 : 300;
+    i64[] steps = [0, 1, 854775807, 854775808];
+    for (i64 step : steps) {
+        SystemTime t = SystemTime::ofEpochNanos(i64::MIN + step);
+        DateTime local = t.toLocal();
+        bool offset = local.offsetMinutes() == expected;
+        bool instant = local.toSystemTime() == t;
+        print($"{step}: {offset} {instant}");
+    }
+    return 0;
+}

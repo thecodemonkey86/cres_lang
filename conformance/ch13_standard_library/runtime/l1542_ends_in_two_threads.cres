@@ -1,0 +1,110 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.84
+// Aussage: R-13.84/k
+// Erwartet: Ausgabe "zweites Leseende: null\nzweites Schreibende: null\ngeschrieben: 200\ngelesen: 200"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die beiden Enden überleben ihren TcpStream. Ein Thread liest das Echo, während der Hauptthread
+// schreibt; die Freigabe des Schreibendes beendet die Richtung, und der Server hört auf.
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Servant {
+public:
+    static own TlsListener listen() {
+        TlsConfig config = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+        return TlsListener::bind("127.0.0.1", 0, config);
+    }
+
+    static own TcpStream next(TlsListener listener) {
+        TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+        if (c == null) { fail("niemand hat sich verbunden"); }
+        return c;
+    }
+}
+
+class Client {
+public:
+    static own TcpStream connect(i32 port) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(Pem::ROOT);
+        return Tls::connect("127.0.0.1", port, config);
+    }
+}
+
+class Ends {
+public:
+    TcpReader reader;
+    TcpWriter writer;
+
+    constructor(own TcpReader reader, own TcpWriter writer) {
+        this.reader = reader;
+        this.writer = writer;
+    }
+
+    static own Ends split(own TcpStream s) {
+        TcpReader? r = s.takeReader();
+        TcpWriter? w = s.takeWriter();
+        if (r == null || w == null) { fail("ein Ende fehlt"); }
+        print("zweites Leseende: " + (s.takeReader() == null ? "null" : "noch eins"));
+        print("zweites Schreibende: " + (s.takeWriter() == null ? "null" : "noch eins"));
+        return new Ends(r, w);      // der TcpStream endet hier
+    }
+
+    static void echo(TlsListener listener) {
+        TcpStream c = Servant::next(listener);
+        string? line = c.readLine();
+        while (line != null) {
+            discard c.writeLine(line);
+            line = c.readLine();
+        }
+    }
+
+    static i64 write(own TcpWriter target) {
+        i64 good = 0;
+        for (i64 i = 0; i < 200; i++) {
+            if (target.writeLine($"Zeile {i}")) { good++; }
+        }
+        return good;      // das Schreibende endet hier
+    }
+
+    static i64 read(TcpReader source) {
+        i64 good = 0;
+        string? line = source.readLine();
+        while (line != null) {
+            if (line == $"Zeile {good}") { good++; }
+            line = source.readLine();
+        }
+        return good;
+    }
+}
+
+i32 main(string[] args) {
+    TlsListener listener = Servant::listen();
+    i32 port = listener.localAddress().port();
+    Thread server = Thread::spawn(own () => { Ends::echo(listener); });
+    Ends ends = Ends::split(Client::connect(port));
+    (TcpReader r, TcpWriter w) = ends;
+    Task<i64> reading = Thread::spawn(own () => Ends::read(r));
+    i64 written = Ends::write(w);
+    print($"geschrieben: {written}");
+    print($"gelesen: {reading.join()}");
+    server.join();
+    return 0;
+}

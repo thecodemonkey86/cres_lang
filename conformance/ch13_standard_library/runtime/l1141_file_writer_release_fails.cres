@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.139, R-13.133
+// Aussage: R-13.139/f
+// Erwartet: Ausgabe "leaving\nreleased\nflush true\nleaving\nreleased"; Exit-Code 0
+// Höchstdauer: 60 s
+// Scheitert das Schreiben bei der Freigabe eines FileWriter, gehen die Bytes ohne Ausnahme verloren; ein
+// flush() davor zeigt den Fehler. Unter Linux scheitert es an /dev/full, unter Windows an einem Bereich,
+// den ein zweiter Prozess sperrt. Unter macOS gibt es keinen einfachen Weg; dort steht nur die Ausgabe da.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+
+class Disk {
+public:
+    // ab hier scheitert Schreiben in die Datei (Windows)
+    static own Child lock(string path) {
+        string script = "$f = [IO.File]::Open('" + path + "', 'Open', 'ReadWrite', 'ReadWrite');"
+            + " $f.Lock(0, 1000000); 'ready'; [void][Console]::In.ReadLine()";
+        Child c = Process::start("powershell", ["-NoProfile", "-Command", script], null);
+        ProcessReader? r = c.takeOutput();
+        if (r == null || (r.readLine() ?? "") != "ready") { print("keine Sperre"); }
+        return c;
+    }
+
+    static void attempt(string path, bool flushes) {
+        own Child? holder = null;
+        {
+            FileWriter w = File::openWriter(path);
+            w.writeBytes("abc".bytes());
+            if (Env::os() == Os::Windows) { holder = Disk::lock(path); }
+            if (flushes) {
+                try {
+                    w.flush();
+                    print("flushed");
+                } catch (IOException e) {
+                    print("flush " + (e.path == path).toString());
+                }
+            }
+            print("leaving");
+        }
+        print("released");
+        if (holder != null) {
+            holder.kill();
+            discard holder.wait();
+            if (File::size(path) != 0) { print("angekommen"); }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::os() == Os::MacOS) {
+        print("leaving\nreleased\nflush true\nleaving\nreleased");
+        return 0;
+    }
+    string path = "/dev/full";
+    if (Env::os() == Os::Windows) { path = "r139_file_writer_release_fails.tmp"; }
+    Disk::attempt(path, false);
+    Disk::attempt(path, true);
+    if (Env::os() == Os::Windows) { File::delete(path); }
+    return 0;
+}

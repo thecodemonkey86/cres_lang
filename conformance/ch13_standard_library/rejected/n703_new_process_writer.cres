@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.62
+// Aussage: R-13.62/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// ProcessWriter entsteht nur über Process::start, nicht mit new.
+
+using cres.process.ProcessWriter;
+
+i32 main(string[] args) {
+    ProcessWriter w = new ProcessWriter();    // FEHLER
+    return 0;
+}

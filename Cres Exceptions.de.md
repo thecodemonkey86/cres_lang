@@ -32,7 +32,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 | Destruktor | eine Exception verlässt einen Destruktor (V-11) | beide | `DestructorError` |
 | Abbruch | Aufruf von `fail(text)` (R-9.19) | beide | `FailError` |
 | Ressourcen | Stacküberlauf, fehlender Speicher (Kapitel 12, R-12.10) | beide | `StackOverflowError`, `OutOfMemoryError` |
-| C-Anbindung | ein Argument, Ergebnis oder Rückrufparameter, der sich nicht umwandeln lässt, eine fehlende Bibliothek oder ein fehlendes Symbol, eine Exception aus einem Rückruf, ein Rückruf nach `release` oder auf einem fremden Thread (Kapitel 15), eine unbekannte optionale Bibliothek (R-13.97), ein leeres `Parcel` (R-13.94) | beide; fehlt eine Bibliothek ohne `files` und ohne `optional: true` oder eines ihrer Symbole, ist das im Releasemodus ein Fehler beim Bauen (R-12.5, R-15.12; präzisiert am 29.12.2026) | `NativeError` |
+| C-Anbindung | ein Argument, Ergebnis oder Rückrufparameter, der sich nicht umwandeln lässt, eine fehlende Bibliothek oder ein fehlendes Symbol, eine Exception aus einem Rückruf, ein Rückruf nach `release` oder auf einem fremden Thread (Kapitel 15), eine unbekannte optionale Bibliothek (R-13.97), ein leeres `Parcel` (R-13.94), in einem interpretierten Programm eine Methode von `Native`, die nur übersetzte Programme anbieten (R-13.95) | beide; fehlt eine Bibliothek ohne `files` und ohne `optional: true` oder eines ihrer Symbole, ist das im Releasemodus ein Fehler beim Bauen (R-12.5, R-15.12; präzisiert am 29.12.2026) | `NativeError` |
 | Ausgabe | die Standardausgabe lässt sich nicht schreiben (`print`, `Console::write` und das Ende des Programms, R-13.21; ergänzt am 24.12.2026) | beide | `OutputError` |
 | Threads | ein zweites `join` und jedes Warten nach ihm, ein Thread, der auf sich selbst wartet, eine nicht abgeholte Exception bei der Freigabe eines Handles oder Pools, eine Verklemmung, eine Kanalkapazität, eine Zahl von Workern oder eine Grenze eines Bereichs unter 1, das Warten auf einen Pool oder seine Freigabe in einer seiner Aufgaben, ein `Select` ohne Kanal, das erneute Anfordern einer gehaltenen Sperre, ein Thread, der sich nicht starten lässt (Kapitel 16: R-16.2 bis R-16.4, R-16.14, R-16.19, R-16.25 bis R-16.28, R-16.34, R-16.35, R-16.37, R-16.43) | beide | `ThreadError` |
 
@@ -56,7 +56,7 @@ public:
 }
 ```
 
-Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere Felder haben. Weil eine Exception mit `join()` in einen anderen Thread gelangt, muss jede solche Klasse übertragbar sein (R-16.10): Kein Feld in ihrem Baum hat einen Typ mit `weak` oder mit `shared` vor einem Typ, der nicht kopierbar ist.
+Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere Felder haben. Weil eine Exception mit `join()` in einen anderen Thread gelangt, muss jede solche Klasse übertragbar sein (R-16.10): Kein Feld in ihrem Baum hat einen Typ mit `weak` oder mit `shared` vor einem Typ, der nicht kopierbar ist; der Inhalt eines `Parcel` zählt dabei nicht (R-13.94).
 
 ## 3. throw
 

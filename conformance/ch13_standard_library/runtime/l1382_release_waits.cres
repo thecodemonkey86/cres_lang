@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.68
+// Aussage: R-13.68/a, R-13.68/b
+// Erwartet: Ausgabe "end of the block: true\nexception: true\nafter kill: false"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Freigabe schließt die Eingabe; der Prozess rechnet danach noch und legt zuletzt eine Datei an. Sie ist da, sobald
+// der Block verlassen ist, auch durch eine Ausnahme. Nach kill() legt der Prozess sie nicht mehr an.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Leave : Exception {
+public:
+    constructor(string message) : base(message) {
+    }
+}
+
+class Probe {
+public:
+    static own Child start() {
+        Files::clean("r68_waits_done.txt");
+        return Shell::start("set /p x=& (for /l %i in (1,1,20000) do @set y=%i)& echo x>r68_waits_done.txt", "read x; i=0; while [ $i -lt 100000 ]; do i=$((i+1)); done; echo x > r68_waits_done.txt");
+    }
+
+    static void leave() {
+        Child c = Probe::start();
+        throw new Leave("raus");
+    }
+}
+
+i32 main(string[] args) {
+    {
+        Child c = Probe::start();
+    }
+    print("end of the block: " + File::exists("r68_waits_done.txt").toString());
+
+    try {
+        Probe::leave();
+    } catch (Leave e) {
+        print("exception: " + File::exists("r68_waits_done.txt").toString());
+    }
+
+    {
+        Child c = Probe::start();
+        c.kill();
+    }
+    Thread::sleep(1000);
+    print("after kill: " + File::exists("r68_waits_done.txt").toString());
+    Files::clean("r68_waits_done.txt");
+    return 0;
+}

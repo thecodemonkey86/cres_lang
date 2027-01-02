@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.141, R-16.7, R-16.9
+// Aussage: R-13.141/h, R-13.141/i, R-13.141/k
+// Erwartet: Ausgabe "a\nbcd\nef\n676869\nwrite 6a6b\nrelease\nwrite 6c6d\nrelease\nwrite 6e\nrelease\nnopq\n2"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ohne eine Klasse, die dem widerspricht, sind die Mixin-Typen übertragbar und mit ihnen die Klassen, die
+// einen Strom in einem Feld halten; die übrigen sind es immer. Jeder Strom geht mit spawnWith in einen
+// Thread, der ihn benutzt und freigibt.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.Seekable;
+using cres.io.TextReader;
+using cres.io.TextWriter;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print("write " + Hex::encode(data)); }
+    }
+
+    destructor() { print("release"); }
+}
+
+i32 main(string[] args) {
+    ByteReader any = new BytesReader("a".bytes());
+    Task<string> t1 = Thread::spawnWith(any, own (own ByteReader r) => string::fromUtf8(r.readToEnd()));
+    print(t1.join());
+    BufferedReader buffered = new BufferedReader(new BytesReader("bcd".bytes()), 2);
+    Task<string> t2 = Thread::spawnWith(buffered, own (own BufferedReader r) => string::fromUtf8(r.readToEnd()));
+    print(t2.join());
+    TextReader text = TextReader::of(new BytesReader("ef\n".bytes()));
+    Task<string> t3 = Thread::spawnWith(text, own (own TextReader r) => r.readLine() ?? "null");
+    print(t3.join());
+    BytesWriter memory = new BytesWriter();
+    Task<string> t4 = Thread::spawnWith(memory, own (own BytesWriter w) => {
+        w.writeBytes("ghi".bytes());
+        return Hex::encode(w.toBytes());
+    });
+    print(t4.join());
+    ByteWriter sink = new Sink();
+    Thread t5 = Thread::spawnWith(sink, own (own ByteWriter w) => { w.writeBytes("jk".bytes()); });
+    t5.join();
+    BufferedWriter collected = new BufferedWriter(new Sink());
+    Thread t6 = Thread::spawnWith(collected, own (own BufferedWriter w) => { w.writeBytes("lm".bytes()); });
+    t6.join();
+    TextWriter lines = TextWriter::of(new Sink());
+    Thread t7 = Thread::spawnWith(lines, own (own TextWriter w) => { w.write("n"); });
+    t7.join();
+
+    string path = "r141_streams_go_to_another_thread.tmp";
+    FileWriter out = File::openWriter(path);
+    Thread t8 = Thread::spawnWith(out, own (own FileWriter w) => { w.writeBytes("nopq".bytes()); });
+    t8.join();
+    FileReader file = File::openReader(path);
+    Task<string> t9 = Thread::spawnWith(file, own (own FileReader r) => string::fromUtf8(r.readToEnd()));
+    print(t9.join());
+    Seekable place = File::openReader(path);
+    Task<string> t10 = Thread::spawnWith(place, own (own Seekable s) => {
+        s.seek(2);
+        return s.position().toString();
+    });
+    print(t10.join());
+    File::delete(path);
+    return 0;
+}

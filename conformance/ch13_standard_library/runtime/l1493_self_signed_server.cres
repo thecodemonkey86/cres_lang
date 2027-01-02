@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.81
+// Aussage: R-13.81/h
+// Erwartet: Ausgabe "ohne trust: TlsException\nsein Zertifikat: hallo\nals Stelle gekennzeichnet: hallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Zwei Server mit Zertifikaten, die sich selbst unterschreiben; nur das zweite nennt sich
+// Zertifizierungsstelle. In trust macht jedes die Verbindung zu seinem Server vertrauenswürdig.
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // unterschreibt sich selbst: localhost, 127.0.0.1, ::1
+    static const string SELF = "-----BEGIN CERTIFICATE-----\nMIIBtjCCAVygAwIBAgICEA0wCgYIKoZIzj0EAwIwIDEeMBwGA1UEAwwVQ3JlcyB0\nZXN0IHNlbGYtc2lnbmVkMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAw\nWjAgMR4wHAYDVQQDDBVDcmVzIHRlc3Qgc2VsZi1zaWduZWQwWTATBgcqhkjOPQIB\nBggqhkjOPQMBBwNCAATCC2LZKlfooMY76j+ToKwxgUYsFzurCE4zoImdPBXLjpGh\neAHfVkm64hthkqCPmFVuSe7jwPN/N4vZrX3J1Vfso4GDMIGAMAwGA1UdEwEB/wQC\nMAAwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB0GA1UdDgQW\nBBTzvG68YpR4+1maf1Q4Uiq6sixpljAsBgNVHREEJTAjgglsb2NhbGhvc3SHBH8A\nAAGHEAAAAAAAAAAAAAAAAAAAAAEwCgYIKoZIzj0EAwIDSAAwRQIhAI0+3N8GcLrW\nJ70zRJMa+s8B5MeBU0Wxv9Rc+QEq/nIoAiBQDTlRrKatfniK8FbGEwNPiSDJl269\nSpL3opW6z/IPtQ==\n-----END CERTIFICATE-----\n";
+    static const string SELF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgNRIetYEliSqPsyzM\nYS5l70tuggbc6y0CBVEEP6/hOaehRANCAATCC2LZKlfooMY76j+ToKwxgUYsFzur\nCE4zoImdPBXLjpGheAHfVkm64hthkqCPmFVuSe7jwPN/N4vZrX3J1Vfs\n-----END PRIVATE KEY-----\n";
+    // ebenso, als Zertifizierungsstelle gekennzeichnet
+    static const string SELF_CA = "-----BEGIN CERTIFICATE-----\nMIIBzjCCAXOgAwIBAgICEA4wCgYIKoZIzj0EAwIwKjEoMCYGA1UEAwwfQ3JlcyB0\nZXN0IHNlbGYtc2lnbmVkIGF1dGhvcml0eTAgFw0wMDAxMDEwMDAwMDBaGA8yMTIw\nMDEwMTAwMDAwMFowKjEoMCYGA1UEAwwfQ3JlcyB0ZXN0IHNlbGYtc2lnbmVkIGF1\ndGhvcml0eTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABKD0Mhi4q3EUqARAWROY\nq/jrccE5v6ZNQBIQAIDhKpn/e7yAflJjWLQj098S3bHOwAjf+rMZVHD95mP7IWNo\n8FqjgYYwgYMwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAoQwEwYDVR0l\nBAwwCgYIKwYBBQUHAwEwHQYDVR0OBBYEFIYvMqhrwkOfKnwUFXo+kIWCgRksMCwG\nA1UdEQQlMCOCCWxvY2FsaG9zdIcEfwAAAYcQAAAAAAAAAAAAAAAAAAAAATAKBggq\nhkjOPQQDAgNJADBGAiEAonLSaFPZ0kLtiuLcNOkPSorEiWEdsSinXeJZdCbc10kC\nIQDNpnEefoZR/Qy0Y1jZtGdB+RcfkGDrhnFIygYIt9tXiQ==\n-----END CERTIFICATE-----\n";
+    static const string SELF_CA_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgHlPbWKy5S3e6LZuL\nIQ+hVZTE4Qb8B0AYVi8ss7DZ+FShRANCAASg9DIYuKtxFKgEQFkTmKv463HBOb+m\nTUASEACA4SqZ/3u8gH5SY1i0I9PfEt2xzsAI3/qzGVRw/eZj+yFjaPBa\n-----END PRIVATE KEY-----\n";
+}
+
+class Servant {
+public:
+    static own TlsListener listen(string host, string cert, string key) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        return TlsListener::bind(host, 0, config);
+    }
+
+    // Begrüßt die nächsten count Verbindungen, deren Handshake gelingt.
+    static i64 greet(TlsListener listener, i64 count) {
+        i64 done = 0;
+        while (done < count) {
+            TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+            if (c == null) { return done; }
+            discard c.writeLine("hallo");
+            done++;
+        }
+        return done;
+    }
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+i32 main(string[] args) {
+    TlsListener first = Servant::listen("127.0.0.1", Pem::SELF, Pem::SELF_KEY);
+    TlsListener second = Servant::listen("127.0.0.1", Pem::SELF_CA, Pem::SELF_CA_KEY);
+    i32 a = first.localAddress().port();
+    i32 b = second.localAddress().port();
+    Task<i64> one = Thread::spawn(own () => Servant::greet(first, 1));
+    Task<i64> two = Thread::spawn(own () => Servant::greet(second, 1));
+    print("ohne trust: " + Client::attempt("127.0.0.1", a, TlsConfig::client()));
+    print("sein Zertifikat: " + Client::attempt("127.0.0.1", a, Client::trusting(Pem::SELF)));
+    print("als Stelle gekennzeichnet: " + Client::attempt("127.0.0.1", b, Client::trusting(Pem::SELF_CA)));
+    discard one.join();
+    discard two.join();
+    return 0;
+}

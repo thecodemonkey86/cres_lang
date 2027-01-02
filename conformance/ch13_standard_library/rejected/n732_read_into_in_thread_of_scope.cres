@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-16.12, R-13.79
+// Aussage: R-13.79/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// readInto ist mut, ein Thread eines Bereichs leiht aber nur lesend.
+using cres.net.TcpStream;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+class Use {
+public:
+    static void inThread(mut TcpStream s) {
+        Thread::scope((mut Scope threads) => {
+            threads.spawn(() => {    // FEHLER
+                byte[] buf = "...".bytes();
+                i64 count = s.readInto(mut buf);
+            });
+        });
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

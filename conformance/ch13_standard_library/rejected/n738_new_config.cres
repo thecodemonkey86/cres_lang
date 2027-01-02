@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.5, R-13.80
+// Aussage: R-13.80/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein TlsConfig entsteht nur mit client und server.
+using cres.tls.TlsConfig;
+
+i32 main(string[] args) {
+    TlsConfig config = new TlsConfig(); // FEHLER
+    return 0;
+}

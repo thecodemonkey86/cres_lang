@@ -1,0 +1,95 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.66
+// Aussage: R-13.66/c, R-13.66/e
+// Erwartet: Ausgabe "eins\nrest: ok\n[] []\nnull\nline: xyz\nbyte: 114\ntext: est\ninvalid line: ok\ninvalid rest: ok\nlarge: 70000"; Exit-Code 0
+// Höchstdauer: 60 s
+// readAll liefert, was nach gelesenen Zeilen und Bytes noch übrig ist, mit unveränderten Zeilenenden, am Ende "". Ein
+// ungültiges Byte wird in einer Zeile wie im Rest zu U+FFFD und ist keine Ausnahme.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.encoding.Hex;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Probe {
+public:
+    // start, dann mindestens ein Ersatzzeichen, dann end
+    static bool replaced(string s, string start, string end) {
+        return s.startsWith(start) && s.endsWith(end) && s.contains("\uFFFD") && s.replace("\uFFFD", "") == start + end;
+    }
+}
+
+i32 main(string[] args) {
+    File::writeText("r66_all.txt", "eins\nzwei\r\n\ndrei");
+    Child c = Shell::start("type r66_all.txt", "printf 'eins\\nzwei\\r\\n\\ndrei'");
+    ProcessReader r = Ends::output(mut c);
+    print(r.readLine() ?? "null");
+    print(r.readAll() == "zwei\r\n\ndrei" ? "rest: ok" : "rest: falsch");
+    string first = r.readAll();
+    string second = r.readAll();
+    print($"[{first}] [{second}]");
+    print(r.readLine() ?? "null");
+
+    File::writeText("r66_bytes.txt", "xyz\nrest");
+    Child b = Shell::start("type r66_bytes.txt", "printf 'xyz\\nrest'");
+    ProcessReader mixed = Ends::output(mut b);
+    print("line: " + (mixed.readLine() ?? "null"));
+    byte? letter = mixed.readByte();
+    print("byte: " + (letter == null ? "null" : letter.toString()));
+    print("text: " + mixed.readAll());
+
+    File::writeBytes("r66_bad.bin", Hex::decode("61ff620a63fe64"));
+    Child bad = Shell::start("type r66_bad.bin", "printf 'a\\377b\\nc\\376d'");
+    ProcessReader broken = Ends::output(mut bad);
+    print("invalid line: " + (Probe::replaced(broken.readLine() ?? "", "a", "b") ? "ok" : "falsch"));
+    print("invalid rest: " + (Probe::replaced(broken.readAll(), "c", "d") ? "ok" : "falsch"));
+
+    Child big = Shell::start("for /l %i in (1,1,7000) do @echo abcdefghij",
+                             "i=0; while [ $i -lt 7000 ]; do echo abcdefghij; i=$((i+1)); done");
+    ProcessReader all = Ends::output(mut big);
+    print("large: " + all.readAll().replace("\r", "").replace("\n", "").length.toString());
+
+    discard c.wait();
+    discard b.wait();
+    discard bad.wait();
+    File::delete("r66_all.txt");
+    File::delete("r66_bytes.txt");
+    File::delete("r66_bad.bin");
+    return 0;
+}

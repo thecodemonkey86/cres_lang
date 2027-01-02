@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.73, R-13.79
+// Aussage: R-13.73/e, R-13.73/f, R-13.79/d
+// Erwartet: Ausgabe "true\ntrue\neins\nzwei"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ohne Verbindung liefert acceptWithin nach Ablauf null, nie vor den 100 ms. Danach verbindet sich ein
+// Thread erst nach einer Pause: accept und acceptWithin warten auf ihn.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.time.Instant;
+
+class Client {
+public:
+    static void later(i32 port, string line) {
+        Thread::sleep(200);
+        TcpStream c = TcpStream::connect("127.0.0.1", port);
+        discard c.writeLine(line);
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    Instant start = Instant::now();
+    TcpStream? early = l.acceptWithin(Duration::ofMillis(100));
+    print((start.elapsed().millis() >= 100).toString());
+    print((early == null).toString());
+
+    Thread first = Thread::spawn(own () => Client::later(port, "eins"));
+    TcpStream a = l.accept();
+    print(a.readLine() ?? "null");
+    first.join();
+
+    Thread second = Thread::spawn(own () => Client::later(port, "zwei"));
+    TcpStream? b = l.acceptWithin(Duration::ofSeconds(30));
+    if (b == null) {
+        print("abgelaufen");
+    } else {
+        print(b.readLine() ?? "null");
+    }
+    second.join();
+    return 0;
+}

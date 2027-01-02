@@ -1,0 +1,44 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.97, R-15.19
+# Aussage: R-13.97/f, R-13.97/g
+# Erwartet: Ausgabe "1 1 2 2\ntrue crestest2\nfalse null tl_missing_b\nfalse null tl_missing_mixed\ncrestest2\ncrestest\ncrestest2"; Exit-Code 0
+# Vier Projekte beschreiben Bibliotheken gleichen Namens. Verfügbar ist ein Name nur, wenn jede es ist;
+# file und problem nennen die erste. Zuerst kommen die Abhängigkeiten in der Reihenfolge der Einträge
+# (acme.b vor acme.a), jede nach ihren eigenen (acme.c vor acme.b), zuletzt das Programm.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+dependencies:
+  - name: acme.b
+    path: b
+    allowNative: true
+  - name: acme.a
+    path: a
+    allowNative: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: util
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]
+  - name: part
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]
+  - name: mixed
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]
+  - name: own
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]

@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.73
+// Aussage: R-13.73/a, R-13.73/b, R-13.73/c
+// Erwartet: Ausgabe "true\ntrue\ntrue\ntrue\ntrue\n<rest>\nnull"; Exit-Code 0
+// Höchstdauer: 60 s
+// Port 0 ergibt zwei verschiedene Ports. Zwei Verbindungen warten, accept nimmt sie in der Reihenfolge
+// ihres Kommens; auch die dritte, deren Gegenseite schon geschlossen hat, samt ihren Bytes.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    TcpListener other = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    print((port >= 1 && port <= 65535).toString());
+    print((other.localAddress().port() != port).toString());
+    print((l.localAddress().toString() == "127.0.0.1:" + port.toString()).toString());
+
+    TcpStream first = TcpStream::connect("127.0.0.1", port);
+    TcpStream second = TcpStream::connect("127.0.0.1", port);
+    TcpStream a = l.accept();
+    TcpStream b = l.accept();
+    print((a.peerAddress() == first.localAddress()).toString());
+    print((b.peerAddress() == second.localAddress()).toString());
+
+    {
+        TcpStream gone = TcpStream::connect("127.0.0.1", port);
+        discard gone.writeText("rest");
+    }
+    TcpStream d = l.accept();
+    print("<" + d.readAll() + ">");
+    print(d.readLine() ?? "null");
+    return 0;
+}

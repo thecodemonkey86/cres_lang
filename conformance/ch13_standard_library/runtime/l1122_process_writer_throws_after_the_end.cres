@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.65
+// Aussage: R-13.137/a, R-13.137/h, R-13.137/i, R-13.137/j
+// Erwartet: Ausgabe "7\ntrue\nfalse\nfalse\nflushed"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein ProcessWriter ist ein ByteWriter: Die Shell liest die Bytes als Befehl und endet mit 7. Danach
+// wirft writeBytes eine IOException mit program als path, write und writeLine liefern false, und
+// flush() tut nichts.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.ByteWriter;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+
+class Attempt {
+public:
+    static void send(mut ByteWriter w, string text) {
+        w.writeBytes(text.bytes());
+    }
+
+    // "written" oder der path der Ausnahme
+    static string bytes(mut ByteWriter w, string text) {
+        try {
+            Attempt::send(mut w, text);
+        } catch (IOException e) {
+            return e.path;
+        }
+        return "written";
+    }
+}
+
+i32 main(string[] args) {
+    string program = "sh";
+    string[] options = [];
+    if (Env::os() == Os::Windows) {
+        program = "cmd.exe";
+        options.push("/d");
+        options.push("/q");
+    }
+    Child child = Process::start(program, options, null);
+    ProcessWriter? input = child.takeInput();
+    if (input != null) {
+        Attempt::send(mut input, "exit 7\n");
+        print(child.wait().toString());
+        print((Attempt::bytes(mut input, "x\n") == program).toString());
+        print(input.write("x\n").toString());
+        print(input.writeLine("x").toString());
+        input.flush();
+        print("flushed");
+    }
+    return 0;
+}

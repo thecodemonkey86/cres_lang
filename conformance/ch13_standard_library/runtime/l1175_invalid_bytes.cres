@@ -1,0 +1,101 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.143
+// Erwartet: Ausgabe "[61] at 3 [64] null\n[41] at 2 [42] null\nat 1 at 4 at 7 at 10 at 13 [79] null\n[61] at 4 null\nat 0 null\nall at 3, all at 3, [61] at 3 all [63], null\nerror error [62] null\nerror error [62] null\nall error, all error, [61] error all [63], null"; Exit-Code 0
+// Ungültige Bytes werfen in jedem Zeichensatz, auch in Utf8, eine EncodingException; position zählt ab
+// dem Anfang des Stroms, frühere Zeilen also mit. Die betroffene Zeile ist verbraucht, die folgende
+// kommt; readAll verbraucht nichts. In UTF-16 ist das letzte Byte einer ungeraden Zahl ein Fehler der
+// letzten Zeile. Bei einem einzelnen Surrogat steht nur der Fehler da, nicht die Stelle.
+
+using cres.encoding.Charset;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Lines {
+    bool places;       // mit der Stelle des Fehlers?
+public:
+    constructor(bool places) { this.places = places; }
+
+    string next(mut TextReader r) {
+        try {
+            string? line = r.readLine();
+            if (line == null) { return "null"; }
+            return "[" + Hex::encode(line.bytes()) + "]";
+        } catch (EncodingException e) {
+            return this.places ? $"at {e.position}" : "error";
+        }
+    }
+
+    string rest(mut TextReader r) {
+        try {
+            return "all [" + Hex::encode(r.readAll().bytes()) + "],";
+        } catch (EncodingException e) {
+            return this.places ? $"all at {e.position}," : "all error,";
+        }
+    }
+
+    void show(Charset charset, string hex) {
+        TextReader r = TextReader::of(new Pieces([hex]), charset);
+        string text = this.next(mut r);
+        string last = text;
+        while (last != "null") {
+            last = this.next(mut r);
+            text += " " + last;
+        }
+        print(text);
+    }
+
+    // readAll zweimal, zwei Zeilen einzeln, dann der Rest
+    void showAll(Charset charset, string hex) {
+        TextReader r = TextReader::of(new Pieces([hex]), charset);
+        string text = this.rest(mut r);
+        text += " " + this.rest(mut r);
+        text += " " + this.next(mut r);
+        text += " " + this.next(mut r);
+        text += " " + this.rest(mut r);
+        print(text + " " + this.next(mut r));
+    }
+}
+
+i32 main(string[] args) {
+    Lines at = new Lines(true);
+    at.show(Charset::Utf8, "610a62ff630a64");
+    at.show(Charset::Ascii, "410a800a42");
+    at.show(Charset::Windows1252, "78810a788d0a788f0a78900a789d0a79");
+    at.show(Charset::Utf16Le, "61000a0062");
+    at.show(Charset::Utf16Be, "00");
+    at.showAll(Charset::Utf8, "610a62ff0a63");
+    Lines plain = new Lines(false);
+    plain.show(Charset::Utf16Le, "3dd80a0000de0a006200");
+    plain.show(Charset::Utf16Be, "d83d000ade00000a0062");
+    plain.showAll(Charset::Utf16Le, "61000a0000dc0a006300");
+    return 0;
+}

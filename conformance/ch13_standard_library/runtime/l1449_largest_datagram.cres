@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.77
+// Aussage: R-13.77/d, R-13.77/i
+// Erwartet: Ausgabe "65507\ngesendet\nArgumentException\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// 65.507 Bytes nimmt sendTo an, eines mehr wirft eine ArgumentException. Kommt das große Datagramm an, ist es
+// vollständig; geht es verloren, ist die Ausgabe dieselbe (V-13.63).
+using cres.net.Datagram;
+using cres.net.UdpSocket;
+using cres.time.Duration;
+
+class Size {
+public:
+    static string send(UdpSocket source, UdpSocket target, i64 count) {
+        byte[] data = [];
+        for (i64 i = 0; i < count; i++) {
+            data.push(cast<byte>(cast<ui8>(7)));
+        }
+        try {
+            source.sendTo(target.localAddress(), data);
+            return "gesendet";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    UdpSocket a = UdpSocket::bind("127.0.0.1", 0);
+    UdpSocket b = UdpSocket::bind("127.0.0.1", 0);
+    print(UdpSocket::MAX_DATAGRAM.toString());
+    print(Size::send(a, b, 65507));
+    print(Size::send(a, b, 65508));
+    Datagram? d = b.receiveWithin(Duration::ofMillis(500));
+    print((d == null || d.data.length == 65507).toString());
+    return 0;
+}

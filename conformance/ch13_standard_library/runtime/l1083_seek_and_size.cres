@@ -1,0 +1,94 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.131
+// Aussage: R-13.131/a, R-13.131/b, R-13.131/c, R-13.131/d, R-13.131/e, R-13.131/f
+// Erwartet: Ausgabe "memory\n0/5\n97 1/5\n3/5\n98 2/5\n5/5 null\n101 5/5\nArgumentException\nArgumentException\nArgumentException\nArgumentException\n97 1/5\n0/0 null\nArgumentException\nArgumentException\nfile\n0/5\n97 1/5\n3/5\n98 2/5\n5/5 null\n101 5/5\nArgumentException\nArgumentException\nArgumentException\nArgumentException\n97 1/5\n0/0 null\nArgumentException\nArgumentException"; Exit-Code 0
+// Stelle und Länge eines Stroms mit den Bytes a bis e (97 bis 101), gelesen über einen lesenden Borrow. seek(5)
+// ist das Ende, -1, 6 und die Grenzen von i64 werfen; der leere Strom hat nur die Stelle 0.
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.Seekable;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Check {
+public:
+    static string place(Seekable s) { return $"{s.position()}/{s.size()}"; }
+
+    static void move(mut Seekable s, i64 pos) { s.seek(pos); }
+
+    static string fails(mut Seekable s, i64 pos) {
+        try { s.seek(pos); } catch (ArgumentException e) { return "ArgumentException"; }
+        return "no exception";
+    }
+
+    static string next<R : ByteReader & Seekable>(mut R r) {
+        string b = Show::text(r.readByte());
+        string p = Check::place(r);
+        return $"{b} {p}";
+    }
+
+    static void full<R : ByteReader & Seekable>(string name, mut R r) {
+        print(name);
+        print(Check::place(r));
+        print(Check::next(mut r));
+        discard r.skip(2);
+        print(Check::place(r));
+        Check::move(mut r, 1);                  // zurück
+        print(Check::next(mut r));
+        Check::move(mut r, 5);                  // das Ende
+        string p = Check::place(r);
+        string b = Show::text(r.readByte());
+        print($"{p} {b}");
+        Check::move(mut r, 4);                  // das letzte Byte
+        print(Check::next(mut r));
+        print(Check::fails(mut r, -1));
+        print(Check::fails(mut r, 6));
+        print(Check::fails(mut r, i64::MIN));
+        print(Check::fails(mut r, i64::MAX));
+        Check::move(mut r, 0);
+        print(Check::next(mut r));
+    }
+
+    static void none<R : ByteReader & Seekable>(mut R r) {
+        Check::move(mut r, 0);
+        string p = Check::place(r);
+        string b = Show::text(r.readByte());
+        print($"{p} {b}");
+        print(Check::fails(mut r, 1));
+        print(Check::fails(mut r, -1));
+    }
+}
+
+i32 main(string[] args) {
+    BytesReader a = new BytesReader("abcde".bytes());
+    Check::full("memory", mut a);
+    BytesReader b = new BytesReader([]);
+    Check::none(mut b);
+
+    string path = "r131_seek_and_size.txt";
+    Files::drop(path);
+    File::writeText(path, "abcde");
+    {
+        FileReader f = File::openReader(path);
+        Check::full("file", mut f);
+    }
+    File::writeText(path, "");
+    {
+        FileReader f = File::openReader(path);
+        Check::none(mut f);
+    }
+    File::delete(path);
+    return 0;
+}

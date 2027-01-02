@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.34
+// Aussage: R-13.34/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// parse ist nodiscard: Auch mit discard darf das Ergebnis nicht verworfen werden.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    discard Json::parse("1");   // FEHLER
+    return 0;
+}

@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.136, R-13.21
+// Aussage: R-13.136/b, R-13.136/c, R-13.136/e, R-13.21/b
+// Erwartet: Ausgabe "ok"; Fehlerausgabe enthält "one two three\nfour"; Exit-Code 0
+// Zwei ConsoleWriter und Console::error schreiben auf die Fehlerausgabe, in der Reihenfolge der Aufrufe; die
+// Freigabe des ersten schließt sie nicht, und die Zeile von Console::error endet mit LF.
+using cres.io.Console;
+using cres.io.ConsoleWriter;
+
+i32 main(string[] args) {
+    {
+        ConsoleWriter first = Console::errorOutput();
+        first.writeBytes("one ".bytes());
+    }
+    ConsoleWriter second = Console::errorOutput();
+    second.writeBytes("two ".bytes());
+    Console::error("three");
+    second.writeBytes("four\n".bytes());
+    print("ok");
+    return 0;
+}

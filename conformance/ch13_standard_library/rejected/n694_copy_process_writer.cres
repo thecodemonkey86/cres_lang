@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.62, R-7.11
+// Aussage: R-13.62/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// copy eines ProcessWriter ist ein Fehler.
+
+using cres.process.ProcessWriter;
+
+class Use {
+public:
+    static void twice(ProcessWriter w) {
+        ProcessWriter second = copy(w);    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-16.6
+// Aussage: R-13.79/b
+// Erwartet: Ausgabe "weg\nweg\nweg\nweg"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Höchstdauer: 60 s
+// Vier Threads warten in accept, beim Lesen, beim Schreiben (niemand liest) und in receive, als main scheitert.
+// Jeder wird dort abgebrochen und abgewickelt: Sein Destruktor läuft, danach endet das Programm.
+using cres.net.Datagram;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+using cres.sync.AtomicI64;
+using cres.sync.Thread;
+
+class Guard {
+public:
+    destructor() {
+        print("weg");
+    }
+}
+
+class Wait {
+public:
+    static void accept(AtomicI64 started, TcpListener l) {
+        Guard g = new Guard();
+        discard started.add(1);
+        TcpStream s = l.accept();
+        print("nicht abgebrochen");
+    }
+
+    static void read(AtomicI64 started, TcpStream c) {
+        Guard g = new Guard();
+        discard started.add(1);
+        byte[] data = c.read(1);
+        print("nicht abgebrochen");
+    }
+
+    static void write(AtomicI64 started, TcpStream c) {
+        Guard g = new Guard();
+        byte[] block = [];
+        for (i32 i = 0; i < 65536; i++) {
+            block.push(cast<byte>(cast<ui8>(0)));
+        }
+        discard started.add(1);
+        while (c.write(block)) { }
+        print("nicht abgebrochen");
+    }
+
+    static void receive(AtomicI64 started, UdpSocket u) {
+        Guard g = new Guard();
+        discard started.add(1);
+        Datagram d = u.receive();
+        print("nicht abgebrochen");
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    AtomicI64 started = AtomicI64::open(0);
+    AtomicI64 first = started.clone();
+    AtomicI64 second = started.clone();
+    AtomicI64 third = started.clone();
+    AtomicI64 fourth = started.clone();
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+    (TcpStream silent, TcpStream silentPeer) = Pair::open();
+    (TcpStream full, TcpStream fullPeer) = Pair::open();
+    Thread a = Thread::spawn(own () => Wait::accept(first, l));
+    Thread b = Thread::spawn(own () => Wait::read(second, silent));
+    Thread c = Thread::spawn(own () => Wait::write(third, full));
+    Thread d = Thread::spawn(own () => Wait::receive(fourth, u));
+    while (started.load() < 4) {
+        Thread::sleep(10);
+    }
+    Thread::sleep(300);
+    fail("Ende");
+}

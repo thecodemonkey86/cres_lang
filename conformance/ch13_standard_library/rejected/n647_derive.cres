@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.19, R-13.135
+// Aussage: R-13.19/w
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von SaveFile lässt sich nicht ableiten.
+using cres.io.SaveFile;
+
+class Mine : SaveFile { }     // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

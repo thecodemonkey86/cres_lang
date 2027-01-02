@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.13, R-13.70
+// Aussage: R-13.70/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// writeLine liefert bool: Ohne discard ist das unbenutzte Ergebnis ein Fehler.
+using cres.net.TcpWriter;
+
+class Drop {
+public:
+    static void line(TcpWriter w) {
+        w.writeLine("x");    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

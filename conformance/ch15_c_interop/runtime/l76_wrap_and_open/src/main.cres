@@ -1,0 +1,43 @@
+using cres.native.Parcel;
+
+class Note {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("frei " + name);
+    }
+}
+
+class Probe {
+public:
+    static void unopened() {
+        Parcel<Note> p = Parcel<Note>::wrap(new Note("a"));
+        print("gepackt");
+    }
+
+    static own Note opened() {
+        Parcel<Note> p = Parcel<Note>::wrap(new Note("b"));
+        return p.open();
+    }
+
+    static void useOpened() {
+        Note n = Probe::opened();
+        print("geöffnet " + n.name);
+    }
+}
+
+i32 main(string[] args) {
+    Probe::unopened();
+    Probe::useOpened();
+    Parcel<string?> none = Parcel<string?>::wrap(null);
+    Parcel<i64> number = Parcel<i64>::wrap(5);
+    Parcel<string[]> list = Parcel<string[]>::wrap(["x", "y"]);
+    Parcel<bool> flag = Parcel<bool>::wrap(true);
+    string? text = none.open();
+    string[] items = list.open();
+    print((text == null ? "null" : "Text") + " " + number.open().toString() + " " + items[0] + " " + flag.open().toString());
+    return 0;
+}

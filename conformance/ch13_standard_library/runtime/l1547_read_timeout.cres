@@ -1,0 +1,118 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.84
+// Aussage: R-13.84/x, R-13.84/z
+// Erwartet: Ausgabe "am Anfang: keine\n0 ms: ArgumentException\n-1 ms: ArgumentException\ngesetzt: 150\nreadLine: TimeoutException am Ziel\nnoch einmal: TimeoutException am Ziel\nganze Zeile: hallo\nam Leseende: 150\nreadAll: TimeoutException\naufgehoben: keine\nRest: welt"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Lesegrenze läuft ab, während der Server schweigt; er schickt den Rest erst auf Zuruf. Nichts geht
+// verloren, und die Grenze wandert mit dem Leseende.
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TimeoutException;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Servant {
+public:
+    static own TlsListener listen() {
+        TlsConfig config = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+        return TlsListener::bind("127.0.0.1", 0, config);
+    }
+
+    static own TcpStream next(TlsListener listener) {
+        TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+        if (c == null) { fail("niemand hat sich verbunden"); }
+        return c;
+    }
+}
+
+class Client {
+public:
+    static own TcpStream connect(i32 port) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(Pem::ROOT);
+        return Tls::connect("127.0.0.1", port, config);
+    }
+}
+
+class Limit {
+public:
+    static void serve(TlsListener listener) {
+        TcpStream c = Servant::next(listener);
+        discard c.writeText("hal");
+        string? unused1 = c.readLine();
+        discard c.writeText("lo\nwe");
+        string? unused2 = c.readLine();
+        discard c.writeText("lt");
+    }
+
+    static string set(mut TcpStream s, i64 millis) {
+        try {
+            s.setReadTimeout(Duration::ofMillis(millis));
+            return "gesetzt";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+
+    static string show(own Duration? limit) {
+        return limit == null ? "keine" : $"{limit.millis()}";
+    }
+
+    static string line(TcpStream s, string target) {
+        try {
+            return s.readLine() ?? "nichts";
+        } catch (TimeoutException e) {
+            return e.path == target ? "TimeoutException am Ziel" : "TimeoutException an " + e.path;
+        }
+    }
+
+    static string all(TcpReader r) {
+        try {
+            return r.readAll();
+        } catch (TimeoutException e) {
+            return "TimeoutException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TlsListener listener = Servant::listen();
+    i32 port = listener.localAddress().port();
+    Thread server = Thread::spawn(own () => { Limit::serve(listener); });
+    TcpStream s = Client::connect(port);
+    string target = $"127.0.0.1:{port}";
+    print("am Anfang: " + Limit::show(s.readTimeout()));
+    print("0 ms: " + Limit::set(mut s, 0));
+    print("-1 ms: " + Limit::set(mut s, -1));
+    discard Limit::set(mut s, 150);
+    print("gesetzt: " + Limit::show(s.readTimeout()));
+    print("readLine: " + Limit::line(s, target));
+    print("noch einmal: " + Limit::line(s, target));
+    discard s.writeLine("weiter");
+    s.setReadTimeout(Duration::ofSeconds(20));
+    print("ganze Zeile: " + Limit::line(s, target));
+    discard Limit::set(mut s, 150);
+    TcpReader? r = s.takeReader();
+    if (r == null) { fail("kein Leseende"); }
+    print("am Leseende: " + Limit::show(r.readTimeout()));
+    print("readAll: " + Limit::all(r));
+    r.setReadTimeout(null);
+    print("aufgehoben: " + Limit::show(r.readTimeout()));
+    discard s.writeLine("Rest");
+    print("Rest: " + Limit::all(r));
+    server.join();
+    return 0;
+}

@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49
+// Aussage: R-13.49/j
+// Erwartet: Ausgabe "5 von 5"; Exit-Code 0
+// Welche Zeitzone der Rechner hat, ist offen; gedruckt wird nur, was für jede gilt: toLocal() ist
+// derselbe Zeitpunkt, sein Versatz liegt im erlaubten Bereich, und atOffset mit diesem Versatz
+// liefert denselben Wert. Winter, Sommer, vor 1970 und ein Zeitpunkt mit Bruchteil.
+
+using cres.time.DateTime;
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    string[] texts = ["1970-01-01T00:00:00Z", "2026-01-15T12:00:00Z", "2026-07-15T12:00:00Z",
+        "1965-06-01T23:30:00Z", "2024-02-29T23:59:59.999999999Z"];
+    i64 good = 0;
+    for (string text : texts) {
+        SystemTime t = SystemTime::parse(text);
+        DateTime local = t.toLocal();
+        i32 offset = local.offsetMinutes();
+        bool inRange = offset >= -1439 && offset <= 1439;
+        bool instant = local.toSystemTime().epochNanos() == t.epochNanos();
+        bool agrees = local == t.atOffset(offset);
+        if (inRange && instant && agrees) {
+            good++;
+        }
+    }
+    print($"{good} von {texts.length}");
+    return 0;
+}

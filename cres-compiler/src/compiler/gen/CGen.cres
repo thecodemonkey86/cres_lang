@@ -1527,7 +1527,8 @@ private:
         return t >= 0 && c.types.kind(t) == TK::Prim && c.types.rawPrim(t) != "string";
     }
 
-    // kann der Wert ein shared-Verweis sein (Sperren, V-1)?
+    // Hält eine Variable dieses Typs einen shared-Verweis, der zu sperren ist (V-1)? Das entscheidet der
+    // statische Typ; hinter einem Typ-Parameter ist nichts gesperrt (Kapitel 5, „Sperren für Pfade“)
     bool mayBeShared(i64 t) {
         if (t < 0) {
             return true;
@@ -1536,7 +1537,7 @@ private:
         while (c.types.kind(u) == TK::Nullable) {
             u = c.types.arg(u, 0);
         }
-        return c.types.kind(u) == TK::Shared || c.types.kind(u) == TK::Param || c.types.kind(u) == TK::Error;
+        return c.types.kind(u) == TK::Shared || c.types.kind(u) == TK::Error;
     }
 
     // M63 (R-4.53): Kann ein Wert des Typs t eine Zelle sein? Nur unter shared (auch hinter ?), und
@@ -4145,6 +4146,9 @@ private:
         string[] tabCounts = [];
         string[] tabNames = [];
         string[] direct = [];
+        // die Anmeldungen der optionalen Bibliotheken und ihre Projekte
+        string[] lazy = [];
+        i64[] lazyProjects = [];
         for (i64 d = 0; d < c.p.defs.length; d++) {
             if (!c.p.defs[d].isExtern) {
                 continue;
@@ -4210,7 +4214,8 @@ private:
                     pre.append("static const char* const NLD_" + ls + "[] = { " + string::join(", ", quoted) + " };\n");
                     string lv = CGen::libVar(lib);
                     if (extModes[d] == CGen::EXT_LAZY) {
-                        b.append("    rt_native_register(&" + lv + ");\n");
+                        lazy.push("    rt_native_register(&" + lv + ");\n");
+                        lazyProjects.push(proj);
                     } else {
                         b.append("    if (rt_native_load_lib(&" + lv + ") != ST_OK) return ST_FATAL;\n");
                     }
@@ -4251,6 +4256,14 @@ private:
                     } else {
                         b.append("    if (!(" + slot + " = rt_native_sym(" + lv + ", " + cstr(name) + ", " + cstr(cSymbol(d, m.name)) + "))) return ST_FATAL;\n");
                     }
+                }
+            }
+        }
+        // R-13.97: NativeLibrary fragt die Abhängigkeiten eines Projekts vor ihm selbst
+        for (i64 p : ws.dependencyOrder()) {
+            for (i64 k = 0; k < lazy.length; k++) {
+                if (lazyProjects[k] == p) {
+                    b.append(lazy[k]);
                 }
             }
         }
@@ -10463,7 +10476,7 @@ private:
     }
 
     // Objekt hinter der Wurzelvariable r eines Orts. Mit einem shared-Typ ist es immer der Verweis
-    // (eine Schleifenvariable hält nur eine Sicht darauf), mit einem Typ-Parameter sagt es der Wert
+    // (eine Schleifenvariable hält nur eine Sicht darauf); ohne bekannten Typ sagt es der Wert
     string rootObj(Node e, string r) mut {
         if (e.kind == "name") {
             i64 t = typeOf(e);

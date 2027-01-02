@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34
+// Aussage: R-13.34/a, R-13.34/e
+// Erwartet: Ausgabe "Null\nBoolean\nNumber\nString\nArray\nObject\nfalse\ntrue\n0\n61 0 1f600 65 301"; Exit-Code 0
+// Jede Fabrikmethode liefert einen Knoten der Art, die ihr Name nennt; das switch ohne default
+// nennt genau die sechs Varianten. asBoolean und asString geben den Wert unverändert zurück,
+// auch den leeren Text, U+0000, ein Zeichen über U+FFFF und ein kombinierendes Zeichen.
+
+using cres.fmt.Fmt;
+using cres.json.Json;
+using cres.json.JsonKind;
+
+class Probe {
+public:
+    static string name(JsonKind k) {
+        string r = "";
+        switch (k) {
+            case JsonKind::Null:
+                r = "Null";
+            case JsonKind::Boolean:
+                r = "Boolean";
+            case JsonKind::Number:
+                r = "Number";
+            case JsonKind::String:
+                r = "String";
+            case JsonKind::Array:
+                r = "Array";
+            case JsonKind::Object:
+                r = "Object";
+        }
+        return r;
+    }
+
+    // die Codepunkte hexadezimal
+    static string codes(string s) {
+        string r = "";
+        for (char c : s) {
+            if (r != "") {
+                r = r + " ";
+            }
+            r = r + Fmt::hex(cast<i64>(c));
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    Json n = Json::newNull();
+    Json no = Json::fromBoolean(false);
+    Json yes = Json::fromBoolean(true);
+    Json number = Json::fromNumber("7");
+    Json text = Json::fromString("a\0\u{1F600}e\u{301}");
+    Json empty = Json::fromString("");
+    Json list = Json::newArray();
+    Json object = Json::newObject();
+
+    print(Probe::name(n.kind()));
+    print(Probe::name(no.kind()));
+    print(Probe::name(number.kind()));
+    print(Probe::name(text.kind()));
+    print(Probe::name(list.kind()));
+    print(Probe::name(object.kind()));
+
+    print(no.asBoolean().toString());
+    print(yes.asBoolean().toString());
+    print(empty.asString().length.toString());
+    print(Probe::codes(text.asString()));
+    return 0;
+}

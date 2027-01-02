@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.132
+// Aussage: R-13.132/j
+// Erwartet: Ausgabe "97\nbcde"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Hauptthread liest a (97), der andere Thread übernimmt den Leser und liest an derselben Stelle weiter.
+using cres.io.File;
+using cres.io.FileReader;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r132_reader_in_thread.txt";
+    Files::drop(path);
+    File::writeText(path, "abcde");
+    {
+        FileReader r = File::openReader(path);
+        print(Show::text(r.readByte()));
+        Task<string> t = Thread::spawnWith(r, own (own FileReader x) => string::fromUtf8(x.readToEnd()));
+        print(t.join());
+    }
+    File::delete(path);
+    return 0;
+}

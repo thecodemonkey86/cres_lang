@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.65
+// Aussage: R-13.65/d
+// Erwartet: Ausgabe "false"; Exit-Code 0
+// Höchstdauer: 60 s
+// Hat der Prozess geendet, liefert auch writeLine("") false, denn es hat das LF zu schreiben. Was write("") liefert,
+// ist F-143 (R-13.137/n).
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("exit 0", "exit 0");
+    ProcessWriter w = Ends::input(mut c);
+    discard c.wait();
+    print(w.writeLine("").toString());
+    return 0;
+}

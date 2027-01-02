@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/z
+// Erwartet: Ausgabe "a/b\na//b\na/\na/b/c/d\n/\na/b\na\nC:/\n//server/share/"; Exit-Code 0
+// Beide lesen einen Rückstrich als Trenner und schreiben jeden Trenner des Ergebnisses als /, auf jedem System gleich.
+// Hinter a\ kommt kein weiterer Trenner dazu; der in "/b" bleibt.
+
+using cres.io.Path;
+
+i32 main(string[] args) {
+    print(Path::join("a\\", "b"));
+    print(Path::join("a\\", "/b"));
+    print(Path::join("a\\", ""));
+    print(Path::join("a\\b", "c\\d"));
+    print(Path::join("\\", ""));
+    print(Path::parent("a\\b\\c"));
+    print(Path::parent("a\\b"));
+    print(Path::parent("C:\\x"));
+    print(Path::parent("\\\\server\\share\\a"));
+    return 0;
+}

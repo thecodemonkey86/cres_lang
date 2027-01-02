@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.141, R-16.7
+// Aussage: R-13.141/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Counted importiert ByteReader und hat ein Feld mit shared. Damit ist der Typ ByteReader im ganzen
+// Programm nicht übertragbar, auch für den BytesReader, der hier in den Thread ginge.
+
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.sync.Thread;
+
+class Tally {
+public:
+    i64 calls = 0;
+}
+
+class Counted {
+    shared Tally tally;
+    import ByteReader;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        this.tally.calls++;
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    ByteReader source = new BytesReader("abc".bytes());
+    Thread t = Thread::spawnWith(source, own (own ByteReader r) => { print(r.skip(1).toString()); });   // FEHLER
+    t.join();
+    return 0;
+}

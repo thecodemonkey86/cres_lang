@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.45, R-13.19
+// Aussage: R-13.45/b
+// Erwartet: Ausgabe "false\ninhalt"; Exit-Code 0
+// Eine Datei, die das Programm offen hat, lässt sich auf jedem System löschen, also auch das Verzeichnis darüber; der
+// FileReader liest danach weiter in ihr.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.FileReader;
+
+class Files {
+public:
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Files::cleanDir("r45_open");
+    Dir::create("r45_open/a");
+    File::writeText("r45_open/a/datei.txt", "inhalt");
+    FileReader reader = File::openReader("r45_open/a/datei.txt");
+    Dir::removeAll("r45_open");
+    print(Dir::exists("r45_open").toString());
+    byte[] data = reader.readToEnd();
+    print(string::fromUtf8(data));
+    return 0;
+}

@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.78, R-13.72
+// Aussage: R-13.78/g
+// Erwartet: Ausgabe "frei\ntrue true true\nfrei\ntrue true true\ntrue\ntrue true\nfrei\ntrue\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Verbindung ist zu Ende, sobald die Schreibrichtung beendet und das Leseende frei ist, gleich in welcher
+// Reihenfolge und ob das Schreibende davor, danach oder gar nicht entnommen wurde. Ihr Ziel und ihre Adressen nennen
+// der TcpStream und der TcpWriter trotzdem.
+
+using cres.net.TcpStream;
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpWriter;
+using cres.net.NetException;
+class P {
+public:
+    static string end(mut TcpWriter w) {
+        try { w.writeBytes("x".bytes()); return "gesendet"; } catch (NetException e) { return e.path; }
+    }
+    static string stream(mut TcpStream s) {
+        try { s.writeBytes("x".bytes()); return "gesendet"; } catch (NetException e) { return e.path; }
+    }
+    static string drop(mut TcpStream s) {
+        TcpReader? r = s.takeReader();
+        return r != null ? "frei" : "schon weg";
+    }
+}
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    string goal = "127.0.0.1:" + port.toString();
+    // Leseende frei, dann beendet
+    TcpStream a = TcpStream::connect("127.0.0.1", port);
+    TcpStream a2 = l.accept();
+    string mine = a.localAddress().toString();
+    print(P::drop(mut a));
+    a.shutdownWrite();
+    print($"{P::stream(mut a) == goal} {a.localAddress().toString() == mine} {a.peerAddress().toString() == goal}");
+    // beendet, dann Leseende frei, dann Schreibende entnommen
+    TcpStream b = TcpStream::connect("127.0.0.1", port);
+    TcpStream b2 = l.accept();
+    mine = b.localAddress().toString();
+    b.shutdownWrite();
+    print(P::drop(mut b));
+    print($"{P::stream(mut b) == goal} {b.localAddress().toString() == mine} {b.peerAddress().toString() == goal}");
+    TcpWriter? w = b.takeWriter();
+    if (w != null) { print((P::end(mut w) == goal).toString()); }
+    print($"{b.localAddress().toString() == mine} {b.peerAddress().toString() == goal}");
+    // beendet, Schreibende entnommen, dann Leseende frei
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    TcpStream c2 = l.accept();
+    c.shutdownWrite();
+    TcpWriter? v = c.takeWriter();
+    print(P::drop(mut c));
+    if (v != null) { print((P::end(mut v) == goal).toString()); }
+    print((c.peerAddress().toString() == goal).toString());
+    return 0;
+}

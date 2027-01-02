@@ -1,0 +1,52 @@
+using acme.a.InfoA;
+using cres.io.Path;
+using cres.native.NativeLibrary;
+
+extern("util") class Util {
+public:
+    static i32 tl_number();
+}
+
+extern("gone") class Gone {
+public:
+    static i32 tl_missing_main();
+}
+
+extern("deep") class Deep {
+public:
+    static i32 tl_number();
+}
+
+class Probe {
+public:
+    // der Name der Datei ohne Vorsilbe und Endung
+    static string file(string name) {
+        string? path = NativeLibrary::file(name);
+        if (path == null) {
+            return "null";
+        }
+        return Path::fileName(path).contains("crestest2") ? "crestest2" : "crestest";
+    }
+
+    // welches der fehlenden Symbole die Meldung nennt
+    static string missing(string name) {
+        string problem = NativeLibrary::problem(name) ?? "null";
+        string r = "";
+        for (string s : ["tl_missing_a", "tl_missing_main"]) {
+            if (problem.contains(s)) {
+                r = r + s;
+            }
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    print(Util::tl_number().toString() + " " + InfoA::number().toString() + " " + InfoA::inner().toString());
+    // acme.a vor dem Programm
+    print(NativeLibrary::isAvailable("util").toString() + " " + Probe::file("util"));
+    print(NativeLibrary::isAvailable("gone").toString() + " " + Probe::file("gone") + " " + Probe::missing("gone"));
+    // acme.c vor acme.a
+    print(NativeLibrary::isAvailable("deep").toString() + " " + Probe::file("deep"));
+    return 0;
+}

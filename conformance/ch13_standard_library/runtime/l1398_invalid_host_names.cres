@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71, R-13.78
+// Aussage: R-13.71/g
+// Erwartet: Ausgabe "abgelehnt: 20"; Exit-Code 0
+// Höchstdauer: 60 s
+// Vier Namen, die es nicht gibt, in fünf Methoden. Am Port lauscht jemand: Wer am NUL-Zeichen abschneidet
+// oder die Klammern weglässt, käme durch. Jeder der 20 Aufrufe wirft eine NetException.
+using cres.net.Dns;
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+using cres.time.Duration;
+
+class Attempt {
+public:
+    static void run(i32 kind, string host, i32 port) {
+        if (kind == 0) {
+            discard Dns::resolve(host);
+        } else if (kind == 1) {
+            discard TcpStream::connect(host, port);
+        } else if (kind == 2) {
+            discard TcpStream::connectWithin(host, port, Duration::ofSeconds(10));
+        } else if (kind == 3) {
+            discard TcpListener::bind(host, 0);
+        } else {
+            discard UdpSocket::bind(host, 0);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    string[] hosts = ["", "127.0.0.1\0", "[127.0.0.1]", "[::1]"];
+    i32 rejected = 0;
+    for (string host : hosts) {
+        for (i32 kind = 0; kind < 5; kind++) {
+            try {
+                Attempt::run(kind, host, port);
+                print("angenommen: " + kind.toString() + " <" + host + ">");
+            } catch (NetException e) {
+                rejected++;
+            }
+        }
+    }
+    print("abgelehnt: " + rejected.toString());
+    return 0;
+}

@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34
+// Aussage: R-13.34/d
+// Erwartet: Ausgabe "3 4 eigener Text\nFormatException\nFormatException\n1:4"; Exit-Code 0
+// JsonParseException hat die Felder line und column und einen Konstruktor, der sie setzt, und
+// lässt sich als FormatException fangen, auch wenn fromNumber sie wirft. [1, endet hinter
+// dem dritten Zeichen, also ist die Stelle 1:4 (R-13.35).
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+
+i32 main(string[] args) {
+    JsonParseException own1 = new JsonParseException("eigener Text", 3, 4);
+    print($"{own1.line} {own1.column} {own1.message}");
+
+    try {
+        throw new JsonParseException("x", 1, 1);
+    } catch (FormatException e) {
+        print("FormatException");
+    }
+
+    try {
+        Json n = Json::fromNumber("x");
+        print("angenommen");
+    } catch (FormatException e) {
+        print("FormatException");
+    }
+
+    try {
+        Json v = Json::parse("[1,");
+        print("angenommen");
+    } catch (JsonParseException e) {
+        print($"{e.line}:{e.column}");
+    }
+    return 0;
+}

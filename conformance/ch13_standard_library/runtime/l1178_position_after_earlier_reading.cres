@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146
+// Aussage: R-13.146/j
+// Erwartet: Ausgabe "[4243] at 3 null\nat 0 null\nat 0 null\n[] at 4 null"; Exit-Code 0
+// position zählt ab dem ersten Byte, das der TextReader selbst dem Strom entnimmt: Was vorher gelesen oder
+// mit seek übersprungen ist, zählt nicht mit, eine BOM an dieser Stelle dagegen schon.
+
+using cres.encoding.Charset;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.BytesReader;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.TextReader;
+
+class Lines {
+public:
+    static string line(mut TextReader r) {
+        try {
+            string? s = r.readLine();
+            if (s == null) { return "null"; }
+            return "[" + Hex::encode(s.bytes()) + "]";
+        } catch (EncodingException e) {
+            return $"at {e.position}";
+        }
+    }
+
+    static void show(mut TextReader r) {
+        string last = Lines::line(mut r);
+        string text = last;
+        while (last != "null") {
+            last = Lines::line(mut r);
+            text += " " + last;
+        }
+        print(text);
+    }
+}
+
+i32 main(string[] args) {
+    byte[] data = Hex::decode("4142430aff0a");
+    BytesReader source = new BytesReader(Hex::decode("4142430aff0a"));
+    byte? first = source.readByte();
+    if (first == null) { print("leer"); }
+    TextReader behind = TextReader::of(source, Charset::Utf8);
+    Lines::show(mut behind);
+
+    string path = "r146_position_after_earlier_reading.tmp";
+    File::writeBytes(path, data);
+    {
+        FileReader f = File::openReader(path);
+        f.seek(4);
+        TextReader r = TextReader::of(f, Charset::Utf8);
+        Lines::show(mut r);
+    }
+    {
+        FileReader f = File::openReader(path);
+        f.seek(4);
+        TextReader r = TextReader::detect(f);
+        Lines::show(mut r);
+    }
+    File::delete(path);
+
+    BytesReader marked = new BytesReader(Hex::decode("41efbbbf0aff"));
+    marked.seek(1);
+    TextReader detected = TextReader::detect(marked);
+    Lines::show(mut detected);
+    return 0;
+}

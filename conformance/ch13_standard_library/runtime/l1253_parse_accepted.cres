@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.51
+// Aussage: R-13.51/d, R-13.51/e
+// Erwartet: Ausgabe "0 0 1795874709000000000 true\n100000000 0 1767323045100000000 true\n120000000 0 1767323045120000000 true\n123000000 0 1767323045123000000 true\n100000 0 1767323045000100000 true\n123450000 0 1767323045123450000 true\n1000 0 1767323045000001000 true\n123456700 0 1767323045123456700 true\n123456780 0 1767323045123456780 true\n1 0 1767323045000000001 true\n123456789 0 1767323045123456789 true\n250000000 60 1795874709250000000 true\n0 -30 1795876509000000000 true\n0 1439 1795788369000000000 true\n0 -1439 1795961049000000000 true\n0 0 1709164800000000000 true\n854775807 0 9223372036854775807 true\n145224192 0 -9223372036854775808 true\ntrue true true\n2026-11-28T14:05:09Z 0"; Exit-Code 0
+// Bruchteile aus einer bis neun Ziffern ohne Null am Ende, Versätze bis ±23:59 und die Ränder von
+// SystemTime. Gedruckt sind nano(), Versatz und Zeitpunkt; true heißt, toString() gibt den Text zurück.
+// +00:00 und -00:00 sind derselbe Wert wie Z, auch in toString().
+
+using cres.time.DateTime;
+
+i32 main(string[] args) {
+    string[] texts = [
+        "2026-11-28T14:05:09Z",
+        "2026-01-02T03:04:05.1Z",
+        "2026-01-02T03:04:05.12Z",
+        "2026-01-02T03:04:05.123Z",
+        "2026-01-02T03:04:05.0001Z",
+        "2026-01-02T03:04:05.12345Z",
+        "2026-01-02T03:04:05.000001Z",
+        "2026-01-02T03:04:05.1234567Z",
+        "2026-01-02T03:04:05.12345678Z",
+        "2026-01-02T03:04:05.000000001Z",
+        "2026-01-02T03:04:05.123456789Z",
+        "2026-11-28T15:05:09.25+01:00",
+        "2026-11-28T14:05:09-00:30",
+        "2026-11-28T14:05:09+23:59",
+        "2026-11-28T14:05:09-23:59",
+        "2024-02-29T00:00:00Z",
+        "2262-04-11T23:47:16.854775807Z",
+        "1677-09-21T00:12:43.145224192Z"];
+    for (string text : texts) {
+        DateTime d = DateTime::parse(text);
+        bool round = d.toString() == text;
+        print($"{d.nano()} {d.offsetMinutes()} {d.toSystemTime().epochNanos()} {round}");
+    }
+    DateTime z = DateTime::parse("2026-11-28T14:05:09Z");
+    DateTime plus = DateTime::parse("2026-11-28T14:05:09+00:00");
+    DateTime minus = DateTime::parse("2026-11-28T14:05:09-00:00");
+    bool first = z == plus;
+    bool second = z == minus;
+    bool third = plus == minus;
+    print($"{first} {second} {third}");
+    print($"{minus} {minus.offsetMinutes()}");
+    return 0;
+}

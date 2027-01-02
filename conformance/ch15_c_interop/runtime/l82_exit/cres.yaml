@@ -1,0 +1,15 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95
+# Aussage: R-13.95/l
+# Erwartet: Ausgabe "davor"; Exit-Code 2
+# Höchstdauer: 60 s
+# exit(2) beendet das Programm sofort mit diesem Exit-Code und wartet nicht auf den schlafenden Thread;
+# was ausgegeben war, ist geschrieben. In einem interpretierten Programm ist der Aufruf ein
+# Programmfehler, der ebenso endet.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

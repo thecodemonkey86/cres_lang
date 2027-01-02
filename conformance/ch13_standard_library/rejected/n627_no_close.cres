@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.128
+// Aussage: R-13.128/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Einen Member close gibt es an keinem Strom; die Freigabe schließt.
+using cres.io.BytesReader;
+
+i32 main(string[] args) {
+    BytesReader r = new BytesReader([]);
+    r.close();     // FEHLER
+    return 0;
+}

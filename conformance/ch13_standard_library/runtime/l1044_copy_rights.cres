@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/d
+// Erwartet: Ausgabe "neues Ziel: -rwxr-x---\nvorhandenes Ziel: -rwxr-x---"; Exit-Code 0
+// Höchstdauer: 60 s
+// Unter Linux und macOS bekommt to die Rechte von from (750), auch wenn es to mit anderen Rechten (600) schon gab.
+// Unter Windows stehen nur dieselben Zeilen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static void sh(string command) {
+        i32 code = Process::call("sh", ["-c", command], null);
+        assert(code == 0, command);
+    }
+
+    static string mode(string path) {
+        ProcessResult r = Process::run("sh", ["-c", $"ls -l {path} | cut -c1-10"], "", null);
+        return r.output.trim();
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_copy_rights";
+    Probe::fresh(dir);
+    string a = $"{dir}/a";
+    string b = $"{dir}/b";
+    string c = $"{dir}/c";
+    File::writeText(a, "x");
+    File::writeText(c, "alt");
+    string fresh = "-rwxr-x---";
+    string replaced = fresh;
+    if (Env::os() != Os::Windows) {
+        Probe::sh($"chmod 750 {a} && chmod 600 {c}");
+        i64 n = File::copyFile(a, b) + File::copyFile(a, c);
+        assert(n == 2, "zwei Bytes");
+        fresh = Probe::mode(b);
+        replaced = Probe::mode(c);
+    }
+    print($"neues Ziel: {fresh}");
+    print($"vorhandenes Ziel: {replaced}");
+    Dir::removeAll(dir);
+    return 0;
+}

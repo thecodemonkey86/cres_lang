@@ -1,0 +1,79 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34, R-13.35, R-13.11
+// Aussage: R-13.34/o, R-13.34/p, R-13.34/r
+// Erwartet: Ausgabe "16\n16\n17\n1:1 1:2 1:3 1:3 1:4\n-42\n1500\nnull null null"; Exit-Code 0
+// Der Zahlentext bleibt Zeichen für Zeichen erhalten, auch außerhalb von i64 und f64. fromNumber
+// nimmt keinen Leerraum und nichts außer einer Zahl; endet der Text zu früh, liegt die Stelle
+// hinter dem letzten Zeichen. tryParse liefert null, wenn der Wert nicht in den Typ passt.
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+
+class Probe {
+public:
+    static string position(string text) {
+        try {
+            Json n = Json::fromNumber(text);
+            return "angenommen";
+        } catch (JsonParseException e) {
+            return $"{e.line}:{e.column}";
+        }
+    }
+
+    static string whole(i64? n) {
+        if (n == null) {
+            return "null";
+        }
+        return n.toString();
+    }
+
+    static string real(f64? x) {
+        if (x == null) {
+            return "null";
+        }
+        return x.toString();
+    }
+}
+
+i32 main(string[] args) {
+    string[] valid = ["0", "-0", "7", "-12", "0.5", "-0.0", "1.250", "10", "1e5", "1E5", "1e+5",
+                      "1E-05", "0e0", "-1.0e10", "1e400", "123456789012345678901234567890"];
+    i64 made = 0;
+    i64 read = 0;
+    for (string t : valid) {
+        if (Json::fromNumber(t).asNumberText() == t) {
+            made++;
+        } else {
+            print("fromNumber ändert " + t);
+        }
+        if (Json::parse(t).asNumberText() == t) {
+            read++;
+        } else {
+            print("parse ändert " + t);
+        }
+    }
+    print(made.toString());
+    print(read.toString());
+
+    string[] invalid = [" 1", "1 ", "1\n", "\t1", "1\0", "1,2", "null", "[1]", "\"1\"", "\u{FEFF}1",
+                        "01", "-01", "+1", ".5", "NaN", "Infinity", "\u{661}"];
+    i64 thrown = 0;
+    for (string t : invalid) {
+        if (Probe::position(t) != "angenommen") {
+            thrown++;
+        } else {
+            print("fromNumber nimmt " + t);
+        }
+    }
+    print(thrown.toString());
+
+    print(Probe::position("") + " " + Probe::position("-") + " " + Probe::position("1.") + " "
+          + Probe::position("1e") + " " + Probe::position("1e+"));
+
+    print(Probe::whole(i64::tryParse(Json::fromNumber("-42").asNumberText())));
+    print(Probe::real(f64::tryParse(Json::fromNumber("1.5e3").asNumberText())));
+    print(Probe::whole(i64::tryParse(Json::fromNumber("1.0").asNumberText())) + " "
+          + Probe::whole(i64::tryParse(Json::fromNumber("9223372036854775808").asNumberText())) + " "
+          + Probe::real(f64::tryParse(Json::fromNumber("1.0e400").asNumberText())));
+    return 0;
+}

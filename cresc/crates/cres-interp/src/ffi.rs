@@ -549,25 +549,29 @@ impl Natives {
                 dirs.extend(search_dirs(p, def));
                 let mut loaded = None;
                 let mut last = String::new();
-                for file in &files {
-                    let found = dirs.iter().map(|dir| dir.join(file)).find(|path| path.is_file());
-                    // SAFETY: Das Laden führt Initialisierungscode der Bibliothek aus; das Projekt
-                    // hat C-Code ausdrücklich zugelassen (R-15.13, R-15.14, R-15.16).
-                    let mut r = match &found {
-                        Some(path) => unsafe { Library::new(path) },
-                        None => unsafe { Library::new(file) },
-                    };
+                'files: for file in &files {
                     let mut hint = "";
-                    if let (Err(e), Some(_)) = (&r, &found) {
-                        // ERROR_MOD_NOT_FOUND, obwohl es die Datei gibt: Es fehlt eine DLL, die sie braucht
-                        if cfg!(windows) && load_error(e) == "error 126" {
-                            hint = "; a DLL that it needs was not found, binPaths in nativeLibraries names directories with DLLs";
+                    // R-15.21: die erste Datei, die sich laden lässt, erst in den Ordnern, dann beim System
+                    for path in dirs.iter().map(|dir| dir.join(file)).filter(|path| path.is_file()) {
+                        // SAFETY: Das Laden führt Initialisierungscode der Bibliothek aus; das Projekt
+                        // hat C-Code ausdrücklich zugelassen (R-15.13, R-15.14, R-15.16).
+                        match unsafe { Library::new(&path) } {
+                            Ok(l) => {
+                                used = cres_sema::project::slash_path(&path);
+                                loaded = Some(l);
+                                break 'files;
+                            }
+                            // ERROR_MOD_NOT_FOUND, obwohl es die Datei gibt: Es fehlt eine DLL, die sie braucht
+                            Err(e) if cfg!(windows) && load_error(&e) == "error 126" => {
+                                hint = "; a DLL that it needs was not found, binPaths in nativeLibraries names directories with DLLs";
+                            }
+                            Err(_) => {}
                         }
-                        r = unsafe { Library::new(file) };
                     }
-                    match r {
+                    // SAFETY: wie oben
+                    match unsafe { Library::new(file) } {
                         Ok(l) => {
-                            used = found.as_deref().map_or_else(|| file.clone(), cres_sema::project::slash_path);
+                            used = file.clone();
                             loaded = Some(l);
                             break;
                         }
@@ -647,11 +651,14 @@ impl Natives {
     /// ersten, sonst die Meldung die der ersten, die fehlt. `None`, wenn das
     /// Programm keine optionale Bibliothek dieses Namens hat.
     pub fn ask(&self, p: &Program, name: &str) -> Option<Result<String, String>> {
+        let mut defs: Vec<DefId> = (0..p.defs.len()).filter(|&d| p.defs[d].ext.as_ref().is_some_and(|e| e.lib == name)).collect();
+        if defs.len() > 1 {
+            // die Abhängigkeiten eines Projekts vor ihm selbst
+            let order = p.ws.dependency_order();
+            defs.sort_by_key(|&d| order.iter().position(|&x| x == p.defs[d].project));
+        }
         let mut found = None;
-        for (def, d) in p.defs.iter().enumerate() {
-            if d.ext.as_ref().is_none_or(|e| e.lib != name) {
-                continue;
-            }
+        for def in defs {
             let id = lib_id(p, def);
             match self.optional(p, &id) {
                 Some(true) if found.is_none() => found = Some(Ok(self.files.borrow().get(&id).cloned().unwrap_or_default())),

@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/k
+// Erwartet: Ausgabe "ArgumentException\nArgumentException\neins"; Exit-Code 0
+// Eingabe: "eins\n"
+// Ein negatives count wirft und verbraucht nichts von der Eingabe.
+
+using cres.io.Console;
+
+class Probe {
+public:
+    static void read(i64 count) {
+        try {
+            print("gelesen: " + Console::read(count));
+        } catch (ArgumentException e) {
+            print("ArgumentException");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Probe::read(-1);
+    Probe::read(i64::MIN);
+    print(Console::readLine() ?? "null");
+    return 0;
+}

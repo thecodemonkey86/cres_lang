@@ -261,13 +261,14 @@ USES = {
                           "{{ Use::see(y); }}).join(); }} }}"),
     "channel": ("R-7.26", "class {Q}{T} {{ public: static void q() {{ var c = Channel<{t}>::open(1); }} }}"),
     "inside":  ("R-7.26", "class {Q}{T} {{ public: static void q({t}?[3][] x) {{ Check::test(x); }} }}"),
+    "field":   ("R-7.26", "class {Q}{T} {{ public: static void q(Map<string, Hull<{t}>> x) {{ Check::test(x); }} }}"),
     "exception": ("R-16.10", "class {Q}{T} : Exception {{ public: {field} f; constructor() : base(\"x\") {{ }} }}"),
 }
 
 USING = ["using cres.collections.Map;", "using cres.collections.Set;", "using cres.sync.Channel;",
          "using cres.sync.Thread;", "using cres.sync.Transferable;"]
 HELPERS = ["class Check { public: static void test<T : Transferable>(T x) { } }",
-           "class Use { public: static void see<T>(T x) { } }"]
+           "class Use { public: static void see<T>(T x) { } }", "class Hull<A> { public: A? f; }"]
 
 
 def query(program, name, use, t, params=(), where=False):

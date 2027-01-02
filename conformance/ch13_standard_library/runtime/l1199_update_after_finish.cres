@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.46
+// Aussage: R-13.46/f
+// Erwartet: Ausgabe "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Nach finishHex() ist auch ein update mit einer leeren Slice ein Programmfehler.
+
+using cres.hash.Sha256;
+
+i32 main(string[] args) {
+    Sha256 hash = new Sha256();
+    hash.updateText("abc");
+    print(hash.finishHex());
+    byte[] nothing = [];
+    hash.update(nothing);
+    print("nicht erreicht");
+    return 0;
+}

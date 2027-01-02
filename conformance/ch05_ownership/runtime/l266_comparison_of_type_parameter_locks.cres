@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Hinter einem Typ-Parameter ist nichts gesperrt, außer für equals, compareTo und hash: Ruft der
+// generische Rumpf compareTo an einem eigenen Parameter R r auf, ist das Objekt für den Aufruf lesend
+// gesperrt, auch wenn erst compareTo selbst über einen zweiten Verweis schreibt.
+// Regel: V-1, R-7.26
+// Erwartet: Ausgabe "free\nstart"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+class Pos {
+    import Comparable<Pos>;
+public:
+    i64[] items = [1, 2, 3];
+    weak Pos? twin = null;
+    bool equals(Pos o) { return true; }
+    i32 compareTo(Pos o) {
+        shared Pos? t = twin?.lock();
+        if (t != null) {
+            print("start");
+            t.items = [7];
+            print("not reached");
+        }
+        return 0;
+    }
+}
+
+class U {
+public:
+    static i32 order<R : Comparable<R>>(own R r, R s) { return r.compareTo(s); }
+}
+
+i32 main(string[] args) {
+    shared Pos q = new Pos();
+    shared Pos z = new Pos();
+    if (U::order(q, z) == 0) { print("free"); }
+    q.twin = q;
+    return U::order(q, z);
+}

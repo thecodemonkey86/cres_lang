@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/u
+// Erwartet: Ausgabe "Links fort: a,d\nDatei bleibt: eins\nVerzeichnis bleibt: i.txt"; Exit-Code 0
+// Höchstdauer: 60 s
+// Gelöscht werden ein Link auf eine Datei, einer auf ein Verzeichnis und einer ins Leere; ihre Ziele bleiben.
+// Die Links legt sh unter Linux und macOS an; unter Windows fehlen sie von Anfang an.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static void sh(string command) {
+        i32 code = Process::call("sh", ["-c", command], null);
+        assert(code == 0, command);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_delete_link";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/d");
+    File::writeText($"{dir}/a", "eins");
+    File::writeText($"{dir}/d/i.txt", "x");
+    if (Env::os() != Os::Windows) {
+        Probe::sh($"ln -s a {dir}/l1 && ln -s d {dir}/l2 && ln -s fehlt {dir}/l3");
+        File::delete($"{dir}/l1");
+        File::delete($"{dir}/l2");
+        File::delete($"{dir}/l3");
+    }
+    print("Links fort: " + string::join(",", Dir::list(dir)));
+    print($"Datei bleibt: {File::readText($"{dir}/a")}");
+    print("Verzeichnis bleibt: " + string::join(",", Dir::list($"{dir}/d")));
+    Dir::removeAll(dir);
+    return 0;
+}

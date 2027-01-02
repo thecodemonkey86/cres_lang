@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79
+// Aussage: R-13.79/i
+// Erwartet: Ausgabe "null\nnull\nnull\nverbunden"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Thread wartet schon in read bzw. accept und hält die Reihe. Die Aufrufe mit 100 ms kommen nie an die
+// Reihe und liefern trotzdem null; erst danach kommt das Byte bzw. die Verbindung für den Wartenden.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Scope;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class Wait {
+public:
+    static void forByte(TcpStream s) {
+        byte[] data = s.read(1);
+        if (data.length != 1) {
+            print("kein Byte");
+        }
+    }
+
+    static void forConnection(TcpListener l) {
+        TcpStream s = l.accept();
+        print("verbunden");
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    TcpStream s = l.accept();
+    Thread::scope((mut Scope threads) => {
+        threads.spawn(() => Wait::forByte(s));
+        Thread::sleep(200);
+        print(s.readWithin(1, Duration::ofMillis(100)) == null ? "null" : "gelesen");
+        print(s.readLineWithin(Duration::ofMillis(100)) == null ? "null" : "gelesen");
+        discard c.writeText("x");
+    });
+    Thread::scope((mut Scope threads) => {
+        threads.spawn(() => Wait::forConnection(l));
+        Thread::sleep(200);
+        print(l.acceptWithin(Duration::ofMillis(100)) == null ? "null" : "angenommen");
+        discard TcpStream::connect("127.0.0.1", port);
+    });
+    return 0;
+}

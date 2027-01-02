@@ -1,0 +1,35 @@
+package acme.b;
+
+using acme.c.InfoC;
+
+extern("util") class L0 {
+public:
+    static i32 tl_number();
+}
+
+extern("part") class L1 {
+public:
+    static i32 tl_missing_b();
+}
+
+extern("order") class L2 {
+public:
+    static i32 tl_number();
+}
+
+extern("deep") class L3 {
+public:
+    static i32 tl_number();
+}
+
+export class InfoB {
+public:
+    static i32 number() {
+        return L0::tl_number();
+    }
+
+    // die Bibliothek der eigenen Abhängigkeit
+    static i32 inner() {
+        return InfoC::number();
+    }
+}

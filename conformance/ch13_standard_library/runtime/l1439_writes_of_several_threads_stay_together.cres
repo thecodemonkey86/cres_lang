@@ -1,0 +1,78 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.75, R-13.70
+// Aussage: R-13.75/c, R-13.70/p
+// Erwartet: Ausgabe "300 0"; Exit-Code 0
+// Höchstdauer: 60 s
+// Drei Threads schreiben je 100 Zeilen aus 2000 gleichen Zeichen, mit writeLine, writeText und write, über
+// dieselbe geliehene Verbindung. Jede Zeile kommt ganz an: 300 reine, keine gemischte.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Scope;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Lines {
+public:
+    static string full(string letter) {
+        string text = "";
+        for (i32 i = 0; i < 2000; i++) {
+            text += letter;
+        }
+        return text;
+    }
+
+    static void send(TcpStream c, string letter, i32 kind) {
+        string text = Lines::full(letter);
+        byte[] data = (text + "\n").bytes();
+        for (i32 i = 0; i < 100; i++) {
+            bool sent = kind == 0 ? c.writeLine(text) : (kind == 1 ? c.writeText(text + "\n") : c.write(data));
+            if (!sent) {
+                print("nicht gesendet");
+            }
+        }
+    }
+
+    static string check(TcpStream s) {
+        string a = Lines::full("a");
+        string b = Lines::full("b");
+        string d = Lines::full("d");
+        i32 whole = 0;
+        i32 mixed = 0;
+        string? line = s.readLine();
+        while (line != null) {
+            if (line == a || line == b || line == d) {
+                whole++;
+            } else {
+                mixed++;
+            }
+            line = s.readLine();
+        }
+        return whole.toString() + " " + mixed.toString();
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    Task<string> reading = Thread::spawnWith(s, own (own TcpStream x) => {
+        return Lines::check(x);
+    });
+    Thread::scope((mut Scope threads) => {
+        threads.spawn(() => Lines::send(c, "a", 0));
+        threads.spawn(() => Lines::send(c, "b", 1));
+        threads.spawn(() => Lines::send(c, "d", 2));
+    });
+    c.shutdownWrite();
+    print(reading.join());
+    return 0;
+}

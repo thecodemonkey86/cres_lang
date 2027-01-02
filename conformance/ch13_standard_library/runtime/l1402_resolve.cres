@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71, R-13.78
+// Aussage: R-13.71/o, R-13.71/p, R-13.71/q, R-13.78/a, R-13.78/d
+// Erwartet: Ausgabe "127.0.0.1\n::1\n::1\n2001:db8::1\n<>\n<[::1]>\ntrue\n0"; Exit-Code 0
+// Höchstdauer: 60 s
+// Eine Adresse als Text liefert genau sich selbst. Den leeren Namen und den in eckigen Klammern gibt es nicht; path
+// ist der übergebene Name. localhost hat nur Loopback-Adressen, und keine kommt doppelt.
+using cres.net.Dns;
+using cres.net.IpAddress;
+using cres.net.NetException;
+
+class Names {
+public:
+    static string all(string host) {
+        string text = "";
+        for (IpAddress a : Dns::resolve(host)) {
+            if (text.length > 0) {
+                text += " ";
+            }
+            text += a.toString();
+        }
+        return text;
+    }
+
+    static string path(string host) {
+        try {
+            discard Dns::resolve(host);
+            return "aufgeloest";
+        } catch (NetException e) {
+            return "<" + e.path + ">";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Names::all("127.0.0.1"));
+    print(Names::all("::1"));
+    print(Names::all("0:0:0:0:0:0:0:1"));
+    print(Names::all("2001:DB8::1"));
+
+    print(Names::path(""));
+    print(Names::path("[::1]"));
+
+    IpAddress[] known = Dns::resolve("localhost");
+    bool loopback = known.length > 0;
+    i32 twice = 0;
+    for (i64 i = 0; i < known.length; i++) {
+        if (!known[i].isLoopback()) {
+            loopback = false;
+        }
+        for (i64 k = i + 1; k < known.length; k++) {
+            if (known[i] == known[k]) {
+                twice++;
+            }
+        }
+    }
+    print(loopback.toString());
+    print(twice.toString());
+    return 0;
+}

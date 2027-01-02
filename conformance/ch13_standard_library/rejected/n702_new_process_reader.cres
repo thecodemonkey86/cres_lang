@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.62
+// Aussage: R-13.62/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// ProcessReader entsteht nur über Process::start, nicht mit new.
+
+using cres.process.ProcessReader;
+
+i32 main(string[] args) {
+    ProcessReader r = new ProcessReader();    // FEHLER
+    return 0;
+}

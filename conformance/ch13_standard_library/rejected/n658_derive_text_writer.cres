@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.6, R-13.141
+// Aussage: R-13.141/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von TextWriter lässt sich nicht ableiten: Er hat keinen Konstruktor, den eine Unterklasse rufen könnte.
+
+using cres.io.BytesWriter;
+using cres.io.TextWriter;
+
+class Loud : TextWriter {   // FEHLER
+public:
+    void shout(string text) mut { this.writeLine(text + "!"); }
+}
+
+i32 main(string[] args) {
+    TextWriter w = TextWriter::of(new BytesWriter());
+    w.write("a");
+    return 0;
+}

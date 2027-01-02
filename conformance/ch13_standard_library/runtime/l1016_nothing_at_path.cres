@@ -1,0 +1,102 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.19, R-13.31
+// Aussage: R-13.20/s, R-13.20/t, R-13.20/u
+// Erwartet: Ausgabe "leer: 24 von 24\nNUL: 25 von 25\nDoppelpunkt: ok\ncreate leer: ok\nim Verzeichnis: q.txt"; Exit-Code 0
+// Unter einem leeren Pfad und einem mit NUL-Zeichen liegt nichts: exists ist false, jeder andere Zugriff wirft eine IOException mit genau diesem Pfad.
+// Unter Windows gilt das auch für a:b, sonst ist das ein gewöhnlicher Name. Nur Dir::create("") tut nichts.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.SaveFile;
+using cres.io.TextReader;
+using cres.time.SystemTime;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // 1, wenn act eine IOException mit genau diesem Pfad wirft
+    static i64 one(string label, string path, Func<void> act) {
+        try {
+            act();
+        } catch (IOException e) {
+            if (e.path == path) {
+                return 1;
+            }
+            print($"{label}: Pfad {e.path}");
+            return 0;
+        }
+        print($"{label}: kein Fehler");
+        return 0;
+    }
+
+    static i64 all(string p, string good) {
+        byte[] data = [];
+        i64 n = 0;
+        if (!File::exists(p) && !Dir::exists(p)) {
+            n++;
+        }
+        n += Probe::one("open", p, () => { File f = File::open(p); });
+        n += Probe::one("readText", p, () => print(File::readText(p)));
+        n += Probe::one("readBytes", p, () => print(File::readBytes(p).length.toString()));
+        n += Probe::one("writeText", p, () => File::writeText(p, "x"));
+        n += Probe::one("writeBytes", p, () => File::writeBytes(p, data));
+        n += Probe::one("appendText", p, () => File::appendText(p, "x"));
+        n += Probe::one("copyFile von", p, () => print(File::copyFile(p, $"{good}.2").toString()));
+        n += Probe::one("copyFile nach", p, () => print(File::copyFile(good, p).toString()));
+        n += Probe::one("moveFile von", p, () => File::moveFile(p, $"{good}.2"));
+        n += Probe::one("moveFile nach", p, () => File::moveFile(good, p));
+        n += Probe::one("delete", p, () => File::delete(p));
+        n += Probe::one("size", p, () => print(File::size(p).toString()));
+        n += Probe::one("modified", p, () => { SystemTime t = File::modified(p); });
+        n += Probe::one("openTextReader", p, () => { TextReader r = File::openTextReader(p); });
+        n += Probe::one("openReader", p, () => { FileReader r = File::openReader(p); });
+        n += Probe::one("openWriter", p, () => { FileWriter w = File::openWriter(p); });
+        n += Probe::one("openAppender", p, () => { FileWriter w = File::openAppender(p); });
+        n += Probe::one("SaveFile", p, () => { SaveFile s = SaveFile::open(p); s.commit(); });
+        n += Probe::one("list", p, () => print(Dir::list(p).length.toString()));
+        n += Probe::one("entries", p, () => print(Dir::entries(p).length.toString()));
+        n += Probe::one("createNew", p, () => print(Dir::createNew(p).toString()));
+        n += Probe::one("remove", p, () => Dir::remove(p));
+        n += Probe::one("removeAll", p, () => Dir::removeAll(p));
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_nothing_at_path";
+    Probe::fresh(dir);
+    string good = $"{dir}/q.txt";
+    File::writeText(good, "x");
+    print($"leer: {Probe::all("", good)} von 24");
+    string nul = $"{dir}/a\0b";
+    i64 count = Probe::all(nul, good) + Probe::one("create", nul, () => Dir::create(nul));
+    print($"NUL: {count} von 25");
+
+    string colon = $"{dir}/a:b";
+    bool fine = false;
+    if (Env::os() == Os::Windows) {
+        fine = Probe::all(colon, good) + Probe::one("create", colon, () => Dir::create(colon)) == 25
+            && !File::exists($"{dir}/a");
+    } else {
+        File::writeText(colon, "y");
+        fine = File::readText(colon) == "y" && Dir::list(dir).contains("a:b");
+        File::delete(colon);
+    }
+    print("Doppelpunkt: " + (fine ? "ok" : "falsch"));
+    Dir::create("");
+    print("create leer: ok");
+    print("im Verzeichnis: " + string::join(",", Dir::list(dir)));
+    Dir::removeAll(dir);
+    return 0;
+}

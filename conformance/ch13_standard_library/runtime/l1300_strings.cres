@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.35
+// Aussage: R-13.35/g, R-13.35/h, R-13.35/i
+// Erwartet: Ausgabe "22 5c 2f 8 c a d 9 41 e9 e9\n1f600 10000 10ffff\n0 d7ff e000 ffff\n7f 80 2028 feff 1f600 65 301\n0 1\nEscapes: 13 von 13\nSurrogates: 8 von 8\nSteuerzeichen: 32 von 32"; Exit-Code 0
+// Ausgegeben werden die Codepunkte hexadezimal. Ein Paar aus \u-Escapes ergibt ein Zeichen; \u0000
+// ist erlaubt, ein rohes Zeichen bis U+001F nicht. U+007F, U+2028 und U+FEFF stehen in einem
+// String für sich selbst, denn nur U+0000 bis U+001F verlangen ein Escape.
+
+using cres.fmt.Fmt;
+using cres.json.Json;
+using cres.json.JsonParseException;
+
+class Probe {
+public:
+    static string codes(string json) {
+        string r = "";
+        for (char c : Json::parse(json).asString()) {
+            if (r != "") {
+                r = r + " ";
+            }
+            r = r + Fmt::hex(cast<i64>(c));
+        }
+        return r;
+    }
+
+    static bool rejected(string text) {
+        try {
+            Json v = Json::parse(text);
+            return false;
+        } catch (JsonParseException e) {
+            return true;
+        }
+    }
+
+    static void count(string name, string[] texts) {
+        i64 n = 0;
+        for (string t : texts) {
+            if (Probe::rejected(t)) {
+                n++;
+            } else {
+                print("angenommen: " + t);
+            }
+        }
+        print($"{name}: {n} von {texts.length}");
+    }
+}
+
+i32 main(string[] args) {
+    print(Probe::codes("\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0041\\u00e9\\u00E9\""));
+    print(Probe::codes("\"\\ud83d\\ude00\\uD800\\uDC00\\udbff\\uDFFF\""));
+    print(Probe::codes("\"\\u0000\\ud7ff\\ue000\\uffff\""));
+    print(Probe::codes("\"\u{7F}\u{80}\u{2028}\u{FEFF}\u{1F600}e\u{301}\""));
+    i64 none = Json::parse("\"\"").asString().length;
+    i64 one = Json::parse("\"\\ud83d\\ude00\"").asString().length;
+    print($"{none} {one}");
+
+    string[] escapes = ["\"\\x41\"", "\"\\'\"", "\"\\0\"", "\"\\u{41}\"", "\"\\u41\"", "\"\\u004g\"",
+                        "\"\\u+041\"", "\"\\u 041\"", "\"\\U0041\"", "\"\\a\"", "\"\\v\"", "\"\\ \"",
+                        "'a'"];
+    Probe::count("Escapes", escapes);
+
+    string[] surrogates = ["\"\\ud83d\"", "\"\\ude00\"", "\"\\ude00\\ud83d\"", "\"\\ud83dx\"",
+                           "\"\\ud83d\\u0041\"", "\"\\ud83d\\n\"", "\"\\ud83d \\ude00\"",
+                           "\"\\ud83d\\ud83d\\ude00\""];
+    Probe::count("Surrogates", surrogates);
+
+    string[] controls = [];
+    for (i64 i = 0; i < 32; i++) {
+        controls.push("\"a" + cast<char>(i).toString() + "b\"");
+    }
+    Probe::count("Steuerzeichen", controls);
+    return 0;
+}

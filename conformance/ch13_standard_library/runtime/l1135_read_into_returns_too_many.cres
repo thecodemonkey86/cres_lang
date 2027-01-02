@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138, R-13.128
+// Aussage: R-13.138/k
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// Liefert readInto des inneren Stroms mehr als buf.length, wenn der BufferedReader seinen Puffer füllt,
+// ist das ein Programmfehler; kein catch fängt ihn.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.ByteReader;
+
+// hält sich nicht an R-13.128
+class Liar {
+    import ByteReader;
+public:
+    nodiscard i64 readInto(mut Slice<byte> buf) mut { return buf.length + 1; }
+}
+
+i32 main(string[] args) {
+    BufferedReader r = new BufferedReader(new Liar(), 4);
+    byte[] one = Hex::decode("00");
+    print("start");
+    try {
+        print(r.readInto(mut one).toString());
+    } catch (Exception e) {
+        print("caught");
+    }
+    return 0;
+}

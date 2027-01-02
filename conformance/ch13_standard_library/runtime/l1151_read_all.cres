@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140
+// Aussage: R-13.140/b, R-13.140/h, R-13.140/j, R-13.140/k
+// Erwartet: Ausgabe "[]\nnull\n[a]\n[b<CR>c<LF><LF>d<CR><LF>]\n[]\nnull\n[x]\n[]\n[<CR><LF>y<CR>]\nrelease\n[a]\n[b<CR>c<LF><LF>d<CR><LF>]\n[]\nnull"; Exit-Code 0
+// readAll liefert alles ab der nächsten ungelesenen Zeile unverändert, mit allen CR und LF, und am Ende
+// "". Der Strom gehört dem Leser und wird mit ihm freigegeben. Ein Leser aus File::openTextReader hat
+// readAll ebenso.
+
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.File;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Held {
+    import ByteReader;
+public:
+    nodiscard i64 readInto(mut Slice<byte> buf) mut { return 0; }
+
+    destructor() { print("release"); }
+}
+
+class Lines {
+public:
+    static string show(string? s) {
+        if (s == null) { return "null"; }
+        return "[" + s.replace("\r", "<CR>").replace("\n", "<LF>") + "]";
+    }
+
+    // erste Zeile, der Rest, und was danach kommt
+    static void split(mut TextReader r) {
+        print(Lines::show(r.readLine()));
+        print(Lines::show(r.readAll()));
+        print(Lines::show(r.readAll()));
+        print(Lines::show(r.readLine()));
+    }
+}
+
+i32 main(string[] args) {
+    TextReader empty = TextReader::of(new Pieces([]));
+    print(Lines::show(empty.readAll()));
+    print(Lines::show(empty.readLine()));
+    TextReader r = TextReader::of(new Pieces(["610d", "0a620d63", "0a0a", "640d0a"]));
+    Lines::split(mut r);
+    TextReader last = TextReader::of(new Pieces(["780a"]));
+    print(Lines::show(last.readLine()));
+    print(Lines::show(last.readAll()));
+    TextReader whole = TextReader::of(new Pieces(["0d0a790d"]));
+    print(Lines::show(whole.readAll()));
+    {
+        TextReader held = TextReader::of(new Held());
+    }
+    string path = "r140_read_all.tmp";
+    File::writeText(path, "a\r\nb\rc\n\nd\r\n");
+    {
+        TextReader f = File::openTextReader(path);
+        Lines::split(mut f);
+    }
+    File::delete(path);
+    return 0;
+}

@@ -330,8 +330,15 @@ public:
             return Val::ofInt(Tag::I64, SystemTime::now().epochNanos());
         }
         if (full == "cres.time.Clock.localOffsetSeconds") {
-            DateTime dt = SystemTime::ofEpochSeconds(intArg(args, 0)).toLocal();
+            // Die Zeit der frühesten Sekunde, die SystemTime kennt, beginnt erst mitten in ihr
+            i64 seconds = intArg(args, 0);
+            SystemTime at = seconds < -9223372036 ? SystemTime::ofEpochNanos(i64::MIN) : SystemTime::ofEpochSeconds(seconds);
+            DateTime dt = at.toLocal();
             return Val::ofInt(Tag::I64, cast<i64>(dt.offsetMinutes()) * 60);
+        }
+        // Was nur nativer Code kann (Kapitel 13, Abschnitt 28)
+        if (full.startsWith("cres.native.Native.")) {
+            throw it.fatal("NativeError", full.substring(12, full.length) + " is only available in crescc");
         }
         throw it.internal(full + " is not built in");
     }
@@ -434,21 +441,35 @@ public:
                 throw ioError(mut it, "File not found: " + path, path);
             }
             // R-13.19: Ob sich die Datei zum Lesen öffnen lässt, zeigt sich schon bei open.
+            File? f = null;
             try {
-                discard File::open(path);
+                f = File::open(path);
             } catch (IOException e) {
                 throw ioError(mut it, e.message, path);
             }
             shared Val[] slots = [Val::ofStr(path)];
-            return Val::ofObj(rawObject(mut it, m.owner, slots), Tag::OWN);
+            shared Obj obj = rawObject(mut it, m.owner, slots);
+            shared Host h = hostOf(obj);
+            h.file = f;
+            return Val::ofObj(obj, Tag::OWN);
         }
-        if (name == "File.readAllText") {
-            string path = o != null ? pathOf(o) : "";
-            return Val::ofStr(File::open(path).readAllText());
+        if (name == "File.close") {
+            if (o != null) {
+                shared Host h = hostOf(o);
+                h.file = null;
+            }
+            return it.vVoid;
         }
-        if (name == "File.readAllBytes") {
-            string path = o != null ? pathOf(o) : "";
-            return bytesVal(mut it, File::open(path).readAllBytes());
+        if (name == "File.readAllText" || name == "File.readAllBytes") {
+            if (o == null) {
+                throw it.internal("File without an object");
+            }
+            shared Host h = hostOf(o);
+            ref File? f = h.file;
+            if (f == null) {
+                throw it.internal("File without a file");
+            }
+            return name == "File.readAllText" ? Val::ofStr(f.readAllText()) : bytesVal(mut it, f.readAllBytes());
         }
         if (name == "File.writeText") {
             File::writeText(text(args, 0), text(args, 1));
@@ -962,21 +983,39 @@ public:
                     }
                 }
                 string used = "";
+                // R-15.21, R-15.22: Mit files oder optional gilt die erste Datei, die sich laden lässt, sonst die
+                // erste, die es gibt, wie in rt_native_open
+                bool any = ni >= 0 && (ws.projects[proj].nativeLibs[ni].optional || ws.projects[proj].nativeLibs[ni].files.length > 0);
+                string reason = "";
                 for (string f : files) {
+                    string first = "";
+                    bool there = false;
+                    for (string x : dirs) {
+                        if (handle != 0 || there && !any || !File::exists(Path::join(x, f))) {
+                            continue;
+                        }
+                        there = true;
+                        used = x + "/" + f;
+                        string[] none = [];
+                        handle = Native::libOpen(lib, used, none);
+                        reason = Native::lastError();
+                        // Der Hinweis auf eine fehlende DLL gilt der Datei, die es gibt
+                        if (handle == 0 && reason.contains(";")) {
+                            first = reason.replace("(" + used + "): ", "(" + f + "): ");
+                        }
+                    }
+                    if (handle == 0 && (any || !there)) {
+                        used = f;
+                        string[] none = [];
+                        handle = Native::libOpen(lib, f, none);
+                        reason = first == "" ? Native::lastError() : first;
+                    }
                     if (handle != 0) {
                         break;
                     }
-                    used = f;
-                    for (string x : dirs) {
-                        if (used == f && File::exists(Path::join(x, f))) {
-                            used = x + "/" + f;
-                        }
-                    }
-                    handle = Native::libOpen(lib, f, dirs);
                 }
                 if (handle == 0) {
                     // Bei mehreren Dateinamen nennt die Meldung alle, der Grund gilt dem letzten
-                    string reason = Native::lastError();
                     if (files.length > 1) {
                         reason = reason.replace("(" + used + "): ", "(" + string::join(", ", files) + "): ");
                     }
@@ -1106,8 +1145,18 @@ public:
         bool ok = true;
         shared Checker c = it.c;
         shared Workspace ws = it.ws;
-        for (i64 d = 0; d < c.p.defs.length && ok; d++) {
+        i64[] asked = [];
+        for (i64 d = 0; d < c.p.defs.length; d++) {
             if (c.p.defs[d].isExtern && c.p.defs[d].extLib == name && it.w.cOptional.contains(libraryId(ws, c, d))) {
+                asked.push(d);
+            }
+        }
+        // die Abhängigkeiten eines Projekts vor ihm selbst
+        for (i64 p : ws.dependencyOrder()) {
+            for (i64 d : asked) {
+                if (!ok || c.p.defs[d].project != p) {
+                    continue;
+                }
                 string id = libraryId(ws, c, d);
                 ok = optional(mut it, id);
                 if (lib == "" || !ok) {

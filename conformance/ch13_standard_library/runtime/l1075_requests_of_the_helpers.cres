@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.129
+// Aussage: R-13.129/i, R-13.129/j
+// Erwartet: Ausgabe "1\n10 65536 65536 0\n5 3 1\n10 6 2\n65536 60000 20000\n65536 65536 65536"; Exit-Code 0
+// Der Strom schreibt auf, wie groß der Puffer jedes Aufrufs ist, und liefert höchstens step Bytes: 1; 10, 65.536,
+// 65.536 und 0; fünf Plätze, von denen je zwei voll werden; 10 und 100.000 Bytes zu überspringen, von denen je 4 und
+// 40.000 kommen. skip unter 1 und readFully ohne Platz rufen nicht, readToEnd ruft, bis 0 kommt (3, 2, 0 Bytes).
+using cres.io.ByteReader;
+
+class Asks {
+    import ByteReader;
+    i64 left;                                   // so viele Bytes kommen noch
+    i64 step;
+public:
+    string log = "";
+
+    constructor(i64 left, i64 step) {
+        this.left = left;
+        this.step = step;
+    }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        log += log == "" ? "" : " ";
+        log += buf.length.toString();
+        byte x = cast<byte>(cast<ui8>(120));
+        i64 n = 0;
+        while (n < step && n < buf.length && left > 0) {
+            buf[n] = x;
+            n++;
+            left--;
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    Asks a = new Asks(10, 3);
+    if (a.readByte() == null) { print("end"); }
+    print(a.log);
+
+    Asks b = new Asks(10, 1);
+    i64 total = b.readBytes(10).length;
+    total += b.readBytes(100000).length;
+    total += b.readBytes(i64::MAX).length;
+    total += b.readBytes(0).length;
+    if (total != 3) { print($"{total} bytes"); }
+    print(b.log);
+
+    Asks c = new Asks(10, 2);
+    byte[] none = [];
+    byte[] five = ".....".bytes();
+    discard c.readFully(mut none);
+    discard c.readFully(mut five);
+    print(c.log);
+
+    Asks d = new Asks(100, 4);
+    discard d.skip(0);
+    discard d.skip(-1);
+    discard d.skip(10);
+    print(d.log);
+    Asks e = new Asks(200000, 40000);
+    discard e.skip(100000);
+    print(e.log);
+
+    Asks f = new Asks(5, 3);
+    if (f.readToEnd().length != 5) { print("not all"); }
+    print(f.log);
+    return 0;
+}

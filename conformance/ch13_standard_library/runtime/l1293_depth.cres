@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.35
+// Aussage: R-13.35/p, R-13.35/q
+// Erwartet: Ausgabe "ok ok ok ok\n201\n1:129 1:641 2:129"; Exit-Code 0
+// 128 offene Container sind erlaubt, der an der Wurzel zählt mit, ein Skalar darin nicht, und
+// geschlossene zählen nicht mehr. Der 129. ist ein Fehler an seiner öffnenden Klammer: nach 128
+// Anfängen {"a": zu je fünf Zeichen ist das Spalte 641.
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+using cres.text.Text;
+
+class Probe {
+public:
+    static string at(string text) {
+        try {
+            Json v = Json::parse(text);
+            return "ok";
+        } catch (JsonParseException e) {
+            return $"{e.line}:{e.column}";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string arrays = Text::repeat("[", 128);
+    string arrayEnds = Text::repeat("]", 128);
+    string objects = Text::repeat("{\"a\":", 128);
+    string objectEnds = Text::repeat("}", 128);
+    string mixed = Text::repeat("[{\"a\":", 64);
+    string mixedEnds = Text::repeat("}]", 64);
+    print(Probe::at(arrays + arrayEnds) + " " + Probe::at(arrays + "1,\"x\",null" + arrayEnds) + " "
+          + Probe::at(objects + "1" + objectEnds) + " " + Probe::at(mixed + "true" + mixedEnds));
+
+    Json row = Json::parse("[" + Text::repeat("[],", 200) + "[]]");
+    print(row.length().toString());
+
+    print(Probe::at(arrays + "[]" + arrayEnds) + " " + Probe::at(objects + "[]" + objectEnds) + " "
+          + Probe::at("\n" + arrays + "{}" + arrayEnds));
+    return 0;
+}

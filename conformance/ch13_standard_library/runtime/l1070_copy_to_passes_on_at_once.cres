@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.129
+// Aussage: R-13.129/i, R-13.129/m, R-13.129/n
+// Erwartet: Ausgabe "read 65536\nwrite 3\nread 65536\nwrite 2\nread 65536\n5\nread 65536\n0"; Exit-Code 0
+// Strom und Ziel melden jeden Aufruf: copyTo schreibt, was ein readInto geliefert hat, bevor es wieder liest.
+// Der zweite Aufruf findet den Strom am Ende und ruft writeBytes nicht.
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+
+class Source {
+    import ByteReader;
+    i64 left;
+public:
+    constructor(i64 left) { this.left = left; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        print($"read {buf.length}");
+        byte x = cast<byte>(cast<ui8>(120));
+        i64 n = 0;
+        while (n < 3 && n < buf.length && left > 0) {
+            buf[n] = x;
+            n++;
+            left--;
+        }
+        return n;
+    }
+}
+
+class Target {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut { print($"write {data.length}"); }
+}
+
+i32 main(string[] args) {
+    Source s = new Source(5);
+    Target t = new Target();
+    i64 n = s.copyTo(mut t);
+    print(n.toString());
+    n = s.copyTo(mut t);
+    print(n.toString());
+    return 0;
+}

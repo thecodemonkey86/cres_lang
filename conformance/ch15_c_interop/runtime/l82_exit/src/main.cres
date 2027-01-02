@@ -1,0 +1,15 @@
+using cres.native.Native;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    Thread t = Thread::spawn(own () => {
+        Thread::sleep(Duration::ofMinutes(10));
+        print("Thread");
+    });
+    print("davor");
+    Native::exit(2);
+    print("danach");
+    t.join();
+    return 0;
+}

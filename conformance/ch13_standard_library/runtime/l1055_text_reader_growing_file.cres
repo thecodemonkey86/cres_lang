@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.140
+// Aussage: R-13.31/ab, R-13.140/f
+// Erwartet: Ausgabe "leer: null null\nangehängt: [eins] null\nzwei Zeilen: [zwei] [] null\nohne LF: [dr] null\ndanach: [ei] null null"; Exit-Code 0
+// Was nach dem Ende dazukommt, liefern die nächsten Aufrufe. Die Zeile dr war mit dem Dateiende schon fertig; ei ist die nächste Zeile und setzt sie nicht fort (R-13.140).
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.TextReader;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // null bleibt von "" unterscheidbar, CR wird sichtbar
+    static string show(string? line) {
+        if (line == null) {
+            return "null";
+        }
+        return "[" + line.replace("\r", "<CR>") + "]";
+    }
+
+    static void run(string path) {
+        File::writeText(path, "");
+        TextReader r = File::openTextReader(path);
+        print($"leer: {Probe::show(r.readLine())} {Probe::show(r.readLine())}");
+        File::appendText(path, "eins\n");
+        print($"angehängt: {Probe::show(r.readLine())} {Probe::show(r.readLine())}");
+        File::appendText(path, "zwei\n\n");
+        print($"zwei Zeilen: {Probe::show(r.readLine())} {Probe::show(r.readLine())} {Probe::show(r.readLine())}");
+        File::appendText(path, "dr");
+        print($"ohne LF: {Probe::show(r.readLine())} {Probe::show(r.readLine())}");
+        File::appendText(path, "ei\n");
+        print($"danach: {Probe::show(r.readLine())} {Probe::show(r.readLine())} {Probe::show(r.readLine())}");
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_text_reader_growing_file";
+    Probe::fresh(dir);
+    Probe::run($"{dir}/a.txt");
+    Dir::removeAll(dir);
+    return 0;
+}

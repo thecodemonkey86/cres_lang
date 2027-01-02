@@ -1,0 +1,15 @@
+using cres.native.Dyn;
+using cres.native.Native;
+
+i32 main(string[] args) {
+    Dyn callback = new Dyn();
+    callback.kind = Dyn::CALLBACK;
+    callback.i = 1;
+    callback.s = "i64;i64";
+    Dyn[] values = [];
+    values.push(callback);
+    print("davor");
+    Dyn r = Native::callC(0, "void", values);
+    print("gerufen");
+    return 0;
+}

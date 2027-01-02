@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
+// Aussage: R-13.22/p, R-13.22/q, R-13.22/r, R-13.22/t
+// Erwartet: Ausgabe "mindestens 60: true\nnie weniger: true\nstart: true\nrestart liefert das Intervall: true\nIntervalle überlappen nicht: true\nunter 1 ms: true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jede Dauer wird nur nach unten geprüft, mit Abstand, weil das System den Schlaf von 100 ms nur ungefähr einhält (R-16.32).
+// Eine zweite, früher gestartete Uhr zeigt, dass start und restart den Startpunkt neu setzen. Von 1000 sofort abgelesenen Uhren zeigt mindestens eine 0.
+
+using cres.env.ElapsedTimer;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    ElapsedTimer total = new ElapsedTimer();
+    ElapsedTimer timer = new ElapsedTimer();
+    Thread::sleep(100);
+    i64 first = timer.elapsed();
+    print($"mindestens 60: {first >= 60}");
+    bool rising = true;
+    i64 last = first;
+    for (i64 i = 0; i < 1000; i++) {
+        i64 now = timer.elapsed();
+        rising = rising && now >= last;
+        last = now;
+    }
+    print($"nie weniger: {rising}");
+
+    // ohne neuen Startpunkt zählte der erste Schlaf mit
+    timer.start();
+    i64 afterStart = timer.elapsed();
+    print($"start: {total.elapsed() - afterStart >= 60}");
+
+    total.start();
+    timer.start();
+    Thread::sleep(100);
+    i64 sum = timer.restart();
+    print($"restart liefert das Intervall: {sum >= 60}");
+    Thread::sleep(100);
+    sum += timer.restart();
+    sum += timer.elapsed();
+    print($"Intervalle überlappen nicht: {sum >= 120 && sum <= total.elapsed()}");
+
+    bool zero = false;
+    for (i64 k = 0; k < 1000; k++) {
+        ElapsedTimer fresh = new ElapsedTimer();
+        if (fresh.elapsed() == 0) {
+            zero = true;
+        }
+    }
+    print($"unter 1 ms: {zero}");
+    return 0;
+}

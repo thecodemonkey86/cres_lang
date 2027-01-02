@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.51
+// Aussage: R-13.51/j
+// Erwartet: Ausgabe "FormatException FormatException\nFormatException FormatException\nFormatException FormatException\nFormatException FormatException\nFormatException FormatException\nFormatException FormatException\nFormatException FormatException\nFormatException FormatException\nFormatException FormatException\nFormatException FormatException\nFormatException FormatException\n9223372036854775807 9223372036854775807\n-9223372036854775808 -9223372036854775808\n9223372036854775807 9223372036854775807\n-9223372036854775808 -9223372036854775808"; Exit-Code 0
+// Form und Teile stimmen, aber der Zeitpunkt liegt außerhalb des Bereichs von SystemTime, zum Teil nur
+// um eine Nanosekunde oder nur durch den Versatz. Das ist eine FormatException, bei beiden Klassen.
+// Die vier letzten Texte liegen genau auf einem Rand und werden gelesen.
+
+using cres.time.DateTime;
+using cres.time.SystemTime;
+
+class Parse {
+public:
+    static string date(string text) {
+        try {
+            return $"{DateTime::parse(text).toSystemTime().epochNanos()}";
+        } catch (FormatException e) {
+            return "FormatException";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+
+    static string system(string text) {
+        try {
+            return $"{SystemTime::parse(text).epochNanos()}";
+        } catch (FormatException e) {
+            return "FormatException";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string[] texts = [
+        "9999-12-31T23:59:59Z",
+        "0000-01-01T00:00:00Z",
+        "0001-01-01T00:00:00Z",
+        "1600-02-29T00:00:00Z",
+        "1677-09-20T23:59:59Z",
+        "2262-04-12T00:00:00Z",
+        "2300-01-01T00:00:00Z",
+        "2262-04-11T23:47:16.854775808Z",
+        "1677-09-21T00:12:43.145224191Z",
+        "2262-04-11T23:47:16.854775807-00:01",
+        "1677-09-21T00:12:43.145224192+00:01",
+        "2262-04-11T23:47:16.854775807Z",
+        "1677-09-21T00:12:43.145224192Z",
+        "2262-04-12T23:46:16.854775807+23:59",
+        "1677-09-20T00:13:43.145224192-23:59"];
+    for (string text : texts) {
+        print(Parse::date(text) + " " + Parse::system(text));
+    }
+    return 0;
+}

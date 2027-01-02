@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/d
+// Erwartet: Ausgabe "0 0 0\n7 0 0"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der erste Prozess liest von 10 MB Eingabe nichts, der zweite nur die erste Zeile. Beides ist kein Fehler: run wartet auf
+// ihr Ende und liefert den Exit-Code, der Rest der Eingabe geht verloren.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.text.Text;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+}
+
+i32 main(string[] args) {
+    string input = "eins\n" + Text::repeat(Text::repeat("0123456789", 100), 10000);
+    ProcessResult none = Shell::run("exit 0", "exit 0", input);
+    print($"{none.exitCode} {none.output.length} {none.errorOutput.length}");
+    ProcessResult line = Shell::run("set /p x=& exit 7", "read x; exit 7", input);
+    print($"{line.exitCode} {line.output.length} {line.errorOutput.length}");
+    return 0;
+}

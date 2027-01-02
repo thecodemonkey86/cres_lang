@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.80
+// Aussage: R-13.80/a
+// Erwartet: Ausgabe "Netz: kaputt an host:1\nDatei: kaputt an host:1\nTLS: kaputt an host:1"; Exit-Code 0
+// Eine TlsException trägt message und path und wird als TlsException, NetException und
+// IOException gefangen; gewählt wird der erste catch, der passt (R-9.7).
+using cres.net.NetException;
+using cres.tls.TlsException;
+
+class Probe {
+public:
+    static void fails() {
+        throw new TlsException("kaputt", "host:1");
+    }
+}
+
+i32 main(string[] args) {
+    try {
+        Probe::fails();
+    } catch (NetException e) {
+        print($"Netz: {e.message} an {e.path}");
+    }
+    try {
+        Probe::fails();
+    } catch (IOException e) {
+        print($"Datei: {e.message} an {e.path}");
+    }
+    try {
+        Probe::fails();
+    } catch (TlsException e) {
+        print($"TLS: {e.message} an {e.path}");
+    }
+    return 0;
+}

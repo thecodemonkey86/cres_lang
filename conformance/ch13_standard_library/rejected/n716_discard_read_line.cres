@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.70
+// Aussage: R-13.70/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// readLine ist nodiscard: Eine gelesene Zeile geht nicht mit discard verloren.
+using cres.net.TcpStream;
+
+class Drop {
+public:
+    static void line(TcpStream s) {
+        discard s.readLine();    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

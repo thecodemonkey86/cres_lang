@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34
+// Aussage: R-13.34/c, R-13.34/k
+// Erwartet: Ausgabe "ArgumentException\n2 a b\n1\nArgumentException\n1 1\nleer 5\n2"; Exit-Code 0
+// addMember mit vorhandenem Schlüssel wirft und lässt Felder, Reihenfolge und Wert, wie sie waren.
+// Verglichen wird der dekodierte Text: \u0061 ist a. Der leere Schlüssel ist ein Schlüssel wie
+// jeder andere; é aus einem und aus zwei Zeichen sind verschiedene Texte, also zwei Felder.
+
+using cres.json.Json;
+
+class Probe {
+public:
+    static string add(mut Json o, string key) {
+        try {
+            o.addMember(key, Json::fromNumber("2"));
+            return "angenommen";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+
+    static string number(Json? v) {
+        if (v == null) {
+            return "fehlt";
+        }
+        return v.asNumberText();
+    }
+}
+
+i32 main(string[] args) {
+    Json o = Json::newObject();
+    o.addMember("a", Json::fromNumber("1"));
+    o.addMember("b", Json::newNull());
+    print(Probe::add(mut o, "a"));
+    print($"{o.length()} {o.keyAt(0)} {o.keyAt(1)}");
+    print(Probe::number(o.get("a")));
+
+    // Text: {"\u0061":1}
+    Json escaped = Json::parse("{\"\\u0061\":1}");
+    print(Probe::add(mut escaped, "a"));
+    print($"{escaped.length()} " + Probe::number(escaped.get("a")));
+
+    Json empty = Json::parse("{\"\":5}");
+    if (empty.keyAt(0) == "") {
+        print("leer " + Probe::number(empty.get("")));
+    }
+
+    Json accents = Json::newObject();
+    accents.addMember("\u{E9}", Json::newNull());
+    accents.addMember("e\u{301}", Json::newNull());
+    print(accents.length().toString());
+    return 0;
+}

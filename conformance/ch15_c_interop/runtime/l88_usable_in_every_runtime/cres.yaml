@@ -1,0 +1,18 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95, R-13.94, R-13.97
+# Aussage: R-13.95/b
+# Erwartet: Ausgabe "7\n3\ntrue\n500"; Exit-Code 0
+# Parcel, Dyn, NativeLibrary und Native::callDepth lassen sich in einem übersetzten wie in einem
+# interpretierten Programm benutzen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true

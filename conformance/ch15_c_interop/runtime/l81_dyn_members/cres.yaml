@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95
+# Aussage: R-13.95/y, R-13.95/z
+# Erwartet: Ausgabe "0 1 2 3 4 5 6 7 8 9 10 11 12 13\n0 0 true 0 0\n6 2 a 1.5"; Exit-Code 0
+# Die Konstanten für kind, die Werte eines neuen Dyn (Art NULL, sonst 0, leerer Text, keine Elemente)
+# und seine Felder, die sich ändern lassen; items nimmt weitere Dyn auf.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

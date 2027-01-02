@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138
+// Aussage: R-13.138/a, R-13.138/l, R-13.138/m
+// Erwartet: Ausgabe "collected\nwrite 65536\nnext\nwrite 1\nflush\nwrite 65537\n65536 1 65536\n1 2\ntrue"; Exit-Code 0
+// Ohne zweites Argument fasst der Puffer 65.536 Bytes: Genau so viele bleiben im Schreiber, das nächste
+// Byte schreibt sie in einem Stück aus. Der Leser reicht ein out dieser Länge an den inneren Strom durch,
+// ein Byte weniger nicht.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.text.Text;
+
+class Tally {
+public:
+    i64 calls = 0;
+    i64 length = 0;
+}
+
+// füllt jeden Puffer ganz
+class Source {
+    shared Tally tally;
+    import ByteReader;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        this.tally.calls++;
+        this.tally.length = buf.length;
+        return buf.length;
+    }
+}
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print($"write {data.length}"); }
+    }
+
+    override void flush() mut { print("flush"); }
+}
+
+i32 main(string[] args) {
+    byte[] data = Hex::decode(Text::repeat("61", 65537));
+    {
+        BufferedWriter w = new BufferedWriter(new Sink());
+        w.writeBytes(data[0..65000]);
+        w.writeBytes(data[0..536]);
+        print("collected");
+        w.writeBytes(data[0..1]);
+        print("next");
+        w.flush();
+        w.writeBytes(data);                          // größer als der leere Puffer: ohne Umweg
+    }
+    shared Tally t = new Tally();
+    BufferedReader r = new BufferedReader(new Source(t));
+    i64 n = r.readInto(mut data[0..65536]);
+    print($"{n} {t.calls} {t.length}");
+    n = r.readInto(mut data[0..1]);                  // der Puffer war leer geblieben
+    print($"{n} {t.calls}");
+    BufferedReader s = new BufferedReader(new Source(t));
+    n = s.readInto(mut data[0..65535]);
+    print((n <= 65535 && t.length != 65535).toString());      // der innere Strom sah den Puffer, nicht out
+    return 0;
+}

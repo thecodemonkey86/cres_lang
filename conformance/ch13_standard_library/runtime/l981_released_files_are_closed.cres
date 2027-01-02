@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/k
+// Erwartet: Ausgabe "3000"; Exit-Code 0
+// Der Destruktor schließt die Datei. Blieben die 3000 Dateien offen, stieße das Programm an die Grenze des Systems (üblich sind 1024 und 256).
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_released_files_are_closed";
+    Probe::fresh(dir);
+    string path = $"{dir}/a.txt";
+    File::writeText(path, "x");
+    i64 opened = 0;
+    for (i64 i = 0; i < 3000; i++) {
+        File f = File::open(path);
+        opened++;
+    }
+    print(opened.toString());
+    Dir::removeAll(dir);
+    return 0;
+}

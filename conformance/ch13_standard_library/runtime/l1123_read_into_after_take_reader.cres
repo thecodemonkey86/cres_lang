@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.74
+// Aussage: R-13.137/k, R-13.137/l
+// Erwartet: Ausgabe "1\ntaken"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Höchstdauer: 60 s
+// Nach takeReader() ist readInto auf dem TcpStream ein Programmfehler, obwohl Bytes bereitliegen; kein
+// catch fängt ihn.
+
+using cres.encoding.Hex;
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    TcpStream near = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    TcpStream far = listener.accept();
+    far.writeBytes("ab".bytes());
+    byte[] one = Hex::decode("00");
+    print(near.readInto(mut one).toString());
+    TcpReader? reader = near.takeReader();
+    if (reader != null) { print("taken"); }
+    try {
+        print(near.readInto(mut one).toString());
+    } catch (Exception e) {
+        print("caught");
+    }
+    return 0;
+}

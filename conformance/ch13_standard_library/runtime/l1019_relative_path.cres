@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/ar, R-13.20/as
+// Erwartet: Ausgabe "src/main.cres\n.\nnull\nnull\nnull\nnull\nx/y\na\nb\nnull\nnull\nnull\n..c\nLaufwerk: ok"; Exit-Code 0
+// Verglichen werden ganze Komponenten der normalisierten Pfade: application liegt nicht unter app, App nicht unter app.
+// Nur der Buchstabe eines Laufwerks darf sich unter Windows in der Schreibweise unterscheiden.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Path;
+
+class Probe {
+public:
+    static string rel(string path, string base1) {
+        Path? r = new Path(path).relativeTo(new Path(base1));
+        if (r == null) {
+            return "null";
+        }
+        return r.toString();
+    }
+}
+
+i32 main(string[] args) {
+    print(Probe::rel("app/src/main.cres", "app"));
+    print(Probe::rel("app", "app"));
+    print(Probe::rel("app", "app/src"));
+    print(Probe::rel("application/x", "app"));
+    print(Probe::rel("lib/x", "app"));
+    print(Probe::rel("App/x", "app"));
+    print(Probe::rel("a/../app/x//y", "./app"));
+    print(Probe::rel("a", "."));
+    print(Probe::rel("/a/b", "/a"));
+    print(Probe::rel("/a/b", "a"));
+    print(Probe::rel("a/b", "/a"));
+    print(Probe::rel("/b", "/a"));
+    print(Probe::rel("a/..c", "a"));
+    bool ok = true;
+    if (Env::os() == Os::Windows) {
+        ok = Probe::rel("c:/A/b", "C:/A") == "b" && Probe::rel("C:/A/b", "C:/a") == "null"
+            && Probe::rel("C:/a", "D:/a") == "null" && Probe::rel("//server/share/a/b", "//server/share/a") == "b";
+    }
+    print("Laufwerk: " + (ok ? "ok" : "falsch"));
+    return 0;
+}

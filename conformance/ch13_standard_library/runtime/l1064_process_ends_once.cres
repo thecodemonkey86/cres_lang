@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128
+// Aussage: R-13.128/k
+// Erwartet: Ausgabe "abc\n0 0\n0"; Exit-Code 0
+// Höchstdauer: 60 s
+// Nach dem Ende der Ausgabe eines Prozesses liefert jeder Aufruf 0. cmd und sh beenden die Zeile
+// verschieden, deshalb zählt nur ihr Anfang; die letzte 0 ist der Exit-Code.
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+
+class Start {
+public:
+    static own Child echo() {
+        if (Env::os() == Os::Windows) { return Process::start("cmd.exe", ["/c", "echo", "abc"], null); }
+        return Process::start("sh", ["-c", "echo abc"], null);
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Start::echo();
+    ProcessReader? pipe = c.takeOutput();
+    if (pipe != null) {
+        string text = string::fromUtf8(pipe.readToEnd());
+        print(text.startsWith("abc") ? "abc" : text);
+        byte[] buf = "....".bytes();
+        i64 end = pipe.readInto(mut buf);
+        i64 again = pipe.readInto(mut buf);
+        print($"{end} {again}");
+    }
+    print(c.wait().toString());
+    return 0;
+}

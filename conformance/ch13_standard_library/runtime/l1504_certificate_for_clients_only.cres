@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/j
+// Erwartet: Ausgabe "nur für Clients: TlsException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das Zertifikat nennt als Verwendung nur die Authentifizierung von Clients und ist sonst gut.
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // wie LEAF, nur zur Authentifizierung von Clients
+    static const string USAGE = "-----BEGIN CERTIFICATE-----\nMIIB1DCCAXqgAwIBAgICEAkwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAg\nMR4wHAYDVQQDDBVDcmVzIHRlc3QgY2xpZW50IG9ubHkwWTATBgcqhkjOPQIBBggq\nhkjOPQMBBwNCAAQi/ABKs+rNvZG9Lq95A9GsuuxGs4p34m7T6e9HtQsKxkCOdiV5\n9ZwrXd26GJSVmkLD0FVTD1TocbGn9Ugph/K+o4GkMIGhMAwGA1UdEwEB/wQCMAAw\nDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMCMB0GA1UdDgQWBBTL\naiQ+tEJb346/gCHKqDsz35aqZDAfBgNVHSMEGDAWgBTpdlHEnLPbEV33lpXfXGaV\nFFr2CTAsBgNVHREEJTAjgglsb2NhbGhvc3SHBH8AAAGHEAAAAAAAAAAAAAAAAAAA\nAAEwCgYIKoZIzj0EAwIDSAAwRQIgNxdM7pInOVrnF2GGDHr3TxlCUweQUwnfxhrh\nOrzizbsCIQDMvGaIgx06eNRjuXvXn9u8RPIDaDv+eW6mSCIKZcU+DQ==\n-----END CERTIFICATE-----\n";
+    static const string USAGE_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgiZ7ocgFWhOE4fsDk\nW+cqQBO+lS6iHTpH53nbPd8m/omhRANCAAQi/ABKs+rNvZG9Lq95A9GsuuxGs4p3\n4m7T6e9HtQsKxkCOdiV59ZwrXd26GJSVmkLD0FVTD1TocbGn9Ugph/K+\n-----END PRIVATE KEY-----\n";
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+class Check {
+public:
+    // Ein Server mit diesem Zertifikat, ein Client, der der Wurzel vertraut. Der Server nimmt an,
+    // bis der Client fertig ist; good sagt, ob er eine Verbindung bekommen soll.
+    static string one(string host, string cert, string key, bool good) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        TlsListener listener = TlsListener::bind(host, 0, config);
+        i32 port = listener.localAddress().port();
+        AtomicBool stop = AtomicBool::open(false);
+        AtomicBool seen = stop.clone();
+        Task<i64> server = Thread::spawn(own () => Check::serve(listener, seen));
+        string result = Client::attempt(host, port, Client::trusting(Pem::ROOT));
+        stop.store(true);
+        i64 accepted = server.join();
+        i64 wanted = good ? 1 : 0;
+        return accepted == wanted ? result : $"{result}, angenommen {accepted}";
+    }
+
+    static i64 serve(TlsListener listener, AtomicBool stop) {
+        i64 accepted = 0;
+        while (!stop.load()) {
+            TcpStream? c = listener.acceptWithin(Duration::ofMillis(100));
+            if (c != null) {
+                accepted++;
+                discard c.writeLine("hallo");
+            }
+        }
+        return accepted;
+    }
+}
+
+i32 main(string[] args) {
+    print("nur für Clients: " + Check::one("127.0.0.1", Pem::USAGE, Pem::USAGE_KEY, false));
+    return 0;
+}

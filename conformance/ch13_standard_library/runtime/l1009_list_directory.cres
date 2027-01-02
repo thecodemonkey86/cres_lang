@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.4
+// Aussage: R-13.20/a, R-13.20/c
+// Erwartet: Ausgabe "a.txt,b.txt,c\nd.txt\nleer: 0\nlist fehlt: r20_list_directory/fehlt\nlist Datei: r20_list_directory/a.txt\nlist *: r20_list_directory/*\nentries fehlt: r20_list_directory/fehlt\nentries Datei: r20_list_directory/a.txt"; Exit-Code 0
+// Nur die unmittelbaren Einträge, als Namen und sortiert (die Namen sind so gewählt, dass jede Ordnung sie gleich sortiert).
+// Ein Stern ist kein Platzhalter: Unter diesem Pfad liegt nichts.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_list_directory";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/c");
+    Dir::create($"{dir}/c/leer");
+    Dir::remove($"{dir}/c/leer");
+    File::writeText($"{dir}/c/d.txt", "x");
+    File::writeText($"{dir}/b.txt", "x");
+    File::writeText($"{dir}/a.txt", "x");
+    print(string::join(",", Dir::list(dir)));
+    print(string::join(",", Dir::list($"{dir}/c")));
+    File::delete($"{dir}/c/d.txt");
+    print($"leer: {Dir::list($"{dir}/c").length}");
+    Probe::io("list fehlt", () => print(Dir::list($"{dir}/fehlt").length.toString()));
+    Probe::io("list Datei", () => print(Dir::list($"{dir}/a.txt").length.toString()));
+    Probe::io("list *", () => print(Dir::list($"{dir}/*").length.toString()));
+    Probe::io("entries fehlt", () => print(Dir::entries($"{dir}/fehlt").length.toString()));
+    Probe::io("entries Datei", () => print(Dir::entries($"{dir}/a.txt").length.toString()));
+    Dir::removeAll(dir);
+    return 0;
+}

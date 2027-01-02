@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.11, R-13.80
+// Aussage: R-13.80/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// copy verlangt eine Klasse mit copy; TlsListener hat keines.
+using cres.tls.TlsListener;
+
+class Probe {
+public:
+    static void twice(TlsListener listener) {
+        TlsListener other = copy(listener); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

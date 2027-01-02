@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.133
+// Aussage: R-13.133/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein FileWriter entsteht nur über die Methoden der Bibliothek, nie mit new.
+using cres.io.FileWriter;
+
+i32 main(string[] args) {
+    FileWriter s = new FileWriter();     // FEHLER
+    return 0;
+}

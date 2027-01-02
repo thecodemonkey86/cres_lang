@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140, R-13.128, R-13.132
+// Aussage: R-13.140/e, R-13.140/g, R-13.140/j
+// Erwartet: Ausgabe "[a]\n[b]\nnull\n[c]\n[d<CR>]\nnull\n[]\n[e]\nnull\n[]\n[f<LF>g]\n[]\nnull"; Exit-Code 0
+// Das Ende ist das des Stroms im Augenblick des Lesens: Nach null kommen die Zeilen, die inzwischen
+// angehängt sind. Die schon gelieferten Zeilen "b" und "d" mit CR setzt nichts fort; was dazukommt, auch
+// nur ein LF, beginnt eine neue Zeile. readAll folgt der Datei ebenso.
+
+using cres.io.File;
+using cres.io.TextReader;
+
+class Lines {
+public:
+    static string show(string? s) {
+        if (s == null) { return "null"; }
+        return "[" + s.replace("\r", "<CR>").replace("\n", "<LF>") + "]";
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r140_growing_file.tmp";
+    File::writeText(path, "a\nb");
+    {
+        TextReader r = TextReader::of(File::openReader(path));
+        print(Lines::show(r.readLine()));
+        print(Lines::show(r.readLine()));
+        print(Lines::show(r.readLine()));
+        File::appendText(path, "c\nd\r");
+        print(Lines::show(r.readLine()));
+        print(Lines::show(r.readLine()));
+        print(Lines::show(r.readLine()));
+        File::appendText(path, "\ne\n");
+        print(Lines::show(r.readLine()));
+        print(Lines::show(r.readLine()));
+        print(Lines::show(r.readLine()));
+        print(Lines::show(r.readAll()));
+        File::appendText(path, "f\ng");
+        print(Lines::show(r.readAll()));
+        print(Lines::show(r.readAll()));
+        print(Lines::show(r.readLine()));
+    }
+    File::delete(path);
+    return 0;
+}

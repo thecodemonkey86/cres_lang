@@ -1,0 +1,84 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140, R-13.146
+// Aussage: R-13.140/l, R-13.140/m
+// Erwartet: Ausgabe "error, error, [610ac3a9], []\nerror, error, [610ac3a9], []\nerror, error, [610ac3a9], []\nerror, error, [610a42], []\nerror, error, error, [61] error [62] null"; Exit-Code 0
+// Endet die Datei mitten in einer Folge, wirft readAll, und das wieder, solange nichts dazukommt, das sie
+// ergänzt. Ist der Rest angehängt, liefert readAll den ganzen Text, auch bei File::openTextReader und in
+// einem Zeichensatz. In der letzten Zeile folgt auf C3 ein LF: Der Fehler bleibt.
+
+using cres.encoding.Charset;
+using cres.encoding.Hex;
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.io.TextReader;
+
+class Growing {
+public:
+    // EncodingException ist eine FormatException
+    static string all(mut TextReader r) {
+        try {
+            return "[" + Hex::encode(r.readAll().bytes()) + "]";
+        } catch (FormatException e) {
+            return "error";
+        }
+    }
+
+    static string line(mut TextReader r) {
+        try {
+            string? s = r.readLine();
+            if (s == null) { return "null"; }
+            return "[" + Hex::encode(s.bytes()) + "]";
+        } catch (FormatException e) {
+            return "error";
+        }
+    }
+
+    // hängt die Bytes an die Datei an
+    static void append(string path, string hex) {
+        FileWriter w = File::openAppender(path);
+        w.writeBytes(Hex::decode(hex));
+    }
+
+    static void complete(mut TextReader r, string path, string hex) {
+        string text = Growing::all(mut r) + ", " + Growing::all(mut r) + ", ";
+        Growing::append(path, hex);
+        text += Growing::all(mut r) + ", ";
+        print(text + Growing::all(mut r));
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r140_sequence_completed_later.tmp";
+    byte[] broken = Hex::decode("610ac3");
+    File::writeBytes(path, broken);
+    {
+        TextReader r = TextReader::of(File::openReader(path));
+        Growing::complete(mut r, path, "a9");
+    }
+    File::writeBytes(path, broken);
+    {
+        TextReader r = File::openTextReader(path);
+        Growing::complete(mut r, path, "a9");
+    }
+    File::writeBytes(path, broken);
+    {
+        TextReader r = TextReader::of(File::openReader(path), Charset::Utf8);
+        Growing::complete(mut r, path, "a9");
+    }
+    File::writeBytes(path, Hex::decode("61000a0042"));
+    {
+        TextReader r = TextReader::of(File::openReader(path), Charset::Utf16Le);
+        Growing::complete(mut r, path, "00");
+    }
+    File::writeBytes(path, broken);
+    {
+        TextReader r = TextReader::of(File::openReader(path));
+        string text = Growing::all(mut r) + ", " + Growing::all(mut r) + ", ";
+        Growing::append(path, "0a62");
+        text += Growing::all(mut r) + ",";
+        for (i64 i = 0; i < 4; i++) { text += " " + Growing::line(mut r); }
+        print(text);
+    }
+    File::delete(path);
+    return 0;
+}

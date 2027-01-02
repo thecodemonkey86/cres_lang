@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.65
+// Aussage: R-13.65/a, R-13.65/b, R-13.65/e
+// Erwartet: Ausgabe "true\nab\nc\nd\ne\né\n0"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Shell liest Befehle aus den Stücken, die write und writeLine schreiben: Nur writeLine und LF im Text beenden eine
+// Zeile, und write("") ändert nichts. Nach der Freigabe des ProcessWriter endet die Shell am Ende ihrer Eingabe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+
+class Script {
+public:
+    // Eine Shell, die die Zeilen ihrer Standardeingabe als Befehle ausführt
+    static own Child start() {
+        if (Env::os() == Os::Windows) {
+            return Process::start("cmd.exe", ["/q", "/d"], null);       // ohne Echo der Befehle, ohne AutoRun
+        }
+        return Process::start("sh", [], null);
+    }
+
+    // Ohne die Eingabeaufforderung, die cmd.exe auch mit /q vor jede Ausgabe schreibt
+    static string tail(string line) {
+        return line.substring((line.lastIndexOf(">") ?? -1) + 1, line.length);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Feed {
+public:
+    static bool all(own ProcessWriter w) {
+        bool ok = w.write("ec");
+        ok = w.write("ho ab\nec") && ok;
+        ok = w.write("") && ok;
+        ok = w.write("ho c") && ok;
+        ok = w.writeLine("") && ok;
+        ok = w.writeLine("echo d\necho e") && ok;
+        ok = w.writeLine("echo é") && ok;
+        return w.writeLine("exit 0") && ok;
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Script::start();
+    ProcessReader r = Ends::output(mut c);
+    ProcessWriter? w = c.takeInput();
+    assert(w != null, "keine Eingabe");
+    print(Feed::all(w).toString());
+    // cmd.exe gibt zuerst seine Begrüßung aus und am Ende noch einmal die Eingabeaufforderung; die gesuchten Zeilen haben höchstens zwei Zeichen.
+    string? line = r.readLine();
+    while (line != null) {
+        string text = Script::tail(line);
+        if (text != "" && text.length <= 2) {
+            print(text);
+        }
+        line = r.readLine();
+    }
+    print(c.wait().toString());
+    return 0;
+}

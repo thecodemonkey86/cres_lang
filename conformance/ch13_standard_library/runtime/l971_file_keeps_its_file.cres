@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/ab
+// Erwartet: Ausgabe "gelöscht: eins\numbenannt: zwei zwei\nersetzt: alt neu\nSaveFile: alt neu"; Exit-Code 0
+// Ein offenes File liest in der Datei weiter, die es geöffnet hat, nicht in der, die danach unter dem Namen liegt.
+// Je Zeile der Text des offenen File und danach der unter dem neuen oder dem alten Namen.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // am Ende sind alle Dateien freigegeben
+    static void run(string dir) {
+        string p1 = $"{dir}/a1.txt";
+        File::writeText(p1, "eins");
+        File f1 = File::open(p1);
+        File::delete(p1);
+        print($"gelöscht: {Probe::text(f1)}");
+
+        string p2 = $"{dir}/a2.txt";
+        string p2b = $"{dir}/a2b.txt";
+        File::writeText(p2, "zwei");
+        File f2 = File::open(p2);
+        File::moveFile(p2, p2b);
+        print($"umbenannt: {Probe::text(f2)} {File::readText(p2b)}");
+
+        string p3 = $"{dir}/a3.txt";
+        string next = $"{dir}/neu.txt";
+        File::writeText(p3, "alt");
+        File f3 = File::open(p3);
+        File::writeText(next, "neu");
+        File::moveFile(next, p3);
+        print($"ersetzt: {Probe::text(f3)} {File::readText(p3)}");
+
+        string p4 = $"{dir}/a4.txt";
+        File::writeText(p4, "alt");
+        File f4 = File::open(p4);
+        SaveFile save = SaveFile::open(p4);
+        save.writeText("neu");
+        save.commit();
+        print($"SaveFile: {Probe::text(f4)} {File::readText(p4)}");
+    }
+
+    static string text(File f) {
+        try {
+            return f.readAllText();
+        } catch (IOException e) {
+            return "IOException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_file_keeps_its_file";
+    Probe::fresh(dir);
+    Probe::run(dir);
+    Dir::removeAll(dir);
+    return 0;
+}

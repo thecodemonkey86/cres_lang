@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/m
+// Erwartet: Ausgabe "empty: ok\nspace and tab: ok\nbackslash at the end: ok\nquotation mark: ok\nother characters: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Unter Windows zeigt echo in cmd.exe die Kommandozeile, wie sie dasteht. In Anführungszeichen stehen nur das leere
+// Argument und eines mit Leerzeichen oder Tabulator, nicht eines mit einem Anführungszeichen (davor steht nach den Regeln
+// der C-Laufzeit ein Rückstrich) oder dem Zeichen U+000B. Linux und macOS haben keine Kommandozeile.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Process;
+
+class Probe {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Das Argument so, wie es in der Kommandozeile steht
+    static bool seen(string argument, string expected) {
+        if (!Probe::windows()) {
+            return true;
+        }
+        string output = Process::run("cmd.exe", ["/d", "/c", "echo", argument], "", null).output;
+        return output == expected + "\r\n";
+    }
+}
+
+i32 main(string[] args) {
+    print("empty: " + Probe::ok(Probe::seen("", "\"\"")));
+    print("space and tab: " + Probe::ok(Probe::seen("a b", "\"a b\"") && Probe::seen("a\tb", "\"a\tb\"")));
+    print("backslash at the end: " + Probe::ok(Probe::seen("c\\", "c\\") && Probe::seen("a b\\", "\"a b\\\\\"")));
+    print("quotation mark: " + Probe::ok(Probe::seen("a\"b", "a\\\"b") && Probe::seen("a \"b", "\"a \\\"b\"")));
+    print("other characters: " + Probe::ok(Probe::seen("a,b;c=d'e", "a,b;c=d'e") && Probe::seen("a\u{B}b", "a\u{B}b")));
+    return 0;
+}

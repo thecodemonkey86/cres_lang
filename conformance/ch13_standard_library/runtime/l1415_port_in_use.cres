@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.73, R-13.78
+// Aussage: R-13.73/g, R-13.73/i, R-13.78/a
+// Erwartet: Ausgabe "NetException\nNetException\nhallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Derselbe Port an derselben einzigen Adresse ist belegt, für TCP wie für UDP. Der erste Lauscher nimmt
+// danach weiter an.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    try {
+        discard TcpListener::bind("127.0.0.1", port);
+        print("gebunden");
+    } catch (NetException e) {
+        print("NetException");
+    }
+    UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+    try {
+        discard UdpSocket::bind("127.0.0.1", u.localAddress().port());
+        print("gebunden");
+    } catch (NetException e) {
+        print("NetException");
+    }
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    TcpStream s = l.accept();
+    discard c.writeLine("hallo");
+    print(s.readLine() ?? "null");
+    return 0;
+}

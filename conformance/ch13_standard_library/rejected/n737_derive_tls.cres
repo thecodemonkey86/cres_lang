@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.80, R-13.1
+// Aussage: R-13.80/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Tls hat nur statische Member; ableiten lässt es sich nicht.
+using cres.tls.Tls;
+
+class MyTls : Tls { } // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

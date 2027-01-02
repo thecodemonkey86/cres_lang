@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.139, R-9.14
+// Aussage: R-13.139/a, R-13.139/b
+// Erwartet: Ausgabe "write ab\nrelease"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Auch nach einem Programmfehler laufen die Destruktoren: Der Puffer wird ausgeschrieben, dann der
+// innere Strom freigegeben.
+
+using cres.io.BufferedWriter;
+using cres.io.ByteWriter;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print("write " + string::fromUtf8(data)); }
+    }
+
+    override void flush() mut { print("flush"); }
+
+    destructor() { print("release"); }
+}
+
+i32 main(string[] args) {
+    BufferedWriter w = new BufferedWriter(new Sink());
+    w.writeBytes("ab".bytes());
+    if (args.length == 0) { fail("stop"); }
+    return 0;
+}

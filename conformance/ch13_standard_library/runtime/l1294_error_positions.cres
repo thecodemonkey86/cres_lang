@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.35
+// Aussage: R-13.35/n
+// Erwartet: Ausgabe "1:4 1:2 1:3 1:4\n1:8 1:6 1:6 1:2\n1:4 1:4 1:1 1:5\n1:2 1:3 1:3 1:1 1:1\n1:3 1:3 1:6\n1:4 1:10 1:10\n1:8 1:8 1:9\n3:1 2:3"; Exit-Code 0
+// Die Stelle ist das erste Zeichen, mit dem der gelesene Text nicht mehr der Anfang eines Werts sein
+// kann. Ein \u-Escape wird erst nach seinen vier Hexziffern beurteilt: Darf das Surrogat dort nicht
+// stehen oder folgt auf ein hohes ein anderes \u-Escape, ist es die erste Hexziffer.
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+
+class Probe {
+public:
+    static string at(string text) {
+        try {
+            Json v = Json::parse(text);
+            return "angenommen";
+        } catch (JsonParseException e) {
+            return $"{e.line}:{e.column}";
+        }
+    }
+
+    static void line(string[] texts) {
+        string r = "";
+        for (string t : texts) {
+            if (r != "") {
+                r = r + " ";
+            }
+            r = r + Probe::at(t);
+        }
+        print(r);
+    }
+}
+
+i32 main(string[] args) {
+    string[] lists = ["[1,]", "[,1]", "[1}", "[1 2]"];
+    Probe::line(lists);
+    string[] objects = ["{\"a\":1,}", "{\"a\" 1}", "{\"a\":}", "{1:2}"];
+    Probe::line(objects);
+    string[] literals = ["trux", "truE", "True", "nulll"];
+    Probe::line(literals);
+    // Zahlen, weiterer Text, ein Kommentar und eine BOM
+    string[] rest = ["01", "[01]", "1 2", "// x", "\u{FEFF}1"];
+    Probe::line(rest);
+    // in Strings: falsches Escape, Steuerzeichen und G statt einer Hexziffer
+    string[] strings = ["\"\\x\"", "\"a\tb\"", "\"\\u12G4\""];
+    Probe::line(strings);
+    // tiefes Surrogat allein; auf ein hohes folgt ein Buchstabe als Escape und ein zweites hohes
+    string[] pairs = ["\"\\udc00\"", "\"\\ud800\\u0041\"", "\"\\ud800\\ud800\""];
+    Probe::line(pairs);
+    // auf ein hohes Surrogat folgt gar kein \u-Escape
+    string[] alone = ["\"\\ud800\"", "\"\\ud800x\"", "\"\\ud800\\n\""];
+    Probe::line(alone);
+    // in einer späteren Zeile
+    string[] later = ["[\n1,\n]", "[1,\r\n  x]"];
+    Probe::line(later);
+    return 0;
+}

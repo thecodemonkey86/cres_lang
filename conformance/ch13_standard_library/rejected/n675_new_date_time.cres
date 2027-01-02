@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.5, R-13.50
+// Aussage: R-13.50/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Werte von DateTime entstehen nur mit of, parse und den Methoden von SystemTime;
+// einen Konstruktor hat die Klasse nicht.
+
+using cres.time.DateTime;
+
+i32 main(string[] args) {
+    DateTime value = new DateTime();  // FEHLER
+    print($"{value == value}");
+    return 0;
+}

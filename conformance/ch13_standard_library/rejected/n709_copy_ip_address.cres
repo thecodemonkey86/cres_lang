@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.11, R-13.70
+// Aussage: R-13.70/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// IpAddress ist eine Klasse der Standardbibliothek ohne copy.
+using cres.net.IpAddress;
+
+class Twice {
+public:
+    static void make(IpAddress a) {
+        IpAddress b = copy(a);    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -118,7 +118,7 @@ TARGETS = {
                   "funcs": ["no_copy", "has_copy",
                             # M68, R-16.7: what may go to another thread; the type arguments of the classes below
                             # it, open type parameters (R-16.8) and type arguments that grow without end
-                            "can_satisfy", "transfer_reason", "settled", "types_under", "no_fit", "unify", "unify_all",
+                            "can_satisfy", "transfer_reason", "settled", "counted", "types_under", "no_fit", "unify", "unify_all",
                             "bind", "allowed", "opened", "given", "unknown", "room", "deeper", "cut", "solid", "flows",
                             "grows", "growing", "transfer_fixed", "transferable_in", "own_fields_transferable",
                             "fields_transferable",
@@ -133,7 +133,9 @@ TARGETS = {
                             # F-118, R-7.14: the same, if only the type arguments of the base class make them equal
                             "check_type_args", "at_odds",
                             # R-7.13: a method overrides every inherited one with its parameter list
-                            "alike", "overridden"]}],
+                            "alike", "overridden",
+                            # M70: classes that exist only as own (R-13.62), the field that the message names (R-16.9)
+                            "is_own_only", "reason_in", "part_types", "outer_reason", "holds_arguments"]}],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
@@ -174,7 +176,7 @@ TARGETS = {
                  {"file": "cres-compiler/front/src/compiler/sema/Program.cres",
                   "funcs": ["noCopy", "hasCopy",
                             # M68, R-16.7: what may go to another thread
-                            "canSatisfy", "firstArgIs", "same", "transferReason", "settled", "transferableIn",
+                            "canSatisfy", "firstArgIs", "same", "transferReason", "settled", "counted", "transferableIn",
                             "transferFixed", "typesUnder", "noFit", "bare", "unify", "unifyAll", "bind", "allowed",
                             "opened", "within", "given", "unknown", "room", "countParts", "deeper", "cut", "solid",
                             "growing", "grows", "reached", "flows", "passed", "ownFieldsTransferable",
@@ -190,7 +192,9 @@ TARGETS = {
                             # F-118, R-7.14: the same, if only the type arguments of the base class make them equal
                             "typeArgFindings", "atOdds",
                             # R-7.13: a method overrides every inherited one with its parameter list
-                            "alike", "addAlike", "overridden"]},
+                            "alike", "addAlike", "overridden",
+                            # M70: classes that exist only as own (R-13.62), the field that the message names (R-16.9)
+                            "isOwnOnly", "reasonIn", "partTypes", "outerReason", "holdsArguments"]},
                  {"file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres", "funcs": ["valueWritten", "assigns", "ownPart"]}],
     },
 }
@@ -446,7 +450,9 @@ class Worker:
             code, out = run(["cargo", "build", "-q", "-p", "cresc"], env=self.env, cwd=self.copy)
         else:
             crescc = os.path.join(HERE, "build", "crescc" + EXE)
-            code, out = run([crescc, "build", "-o", self.exe, self.copy], env=self.env)
+            # like the compiler of the bootstrap: a debug build ends after 12000 nested calls, and some of the
+            # accepted and rejected programs with growing types go deeper (M68)
+            code, out = run([crescc, "build", "--release", "-o", self.exe, self.copy], env=self.env)
         return code == 0 and os.path.exists(self.exe), out
 
     def apply(self, m):

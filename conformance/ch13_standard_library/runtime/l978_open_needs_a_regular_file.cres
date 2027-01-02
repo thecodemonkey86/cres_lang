@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/c
+// Erwartet: Ausgabe "Verzeichnis: r19_open_needs_a_regular_file\nGerät und Pipe: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Schon File::open wirft, ohne dass gelesen wird. Unter Linux und macOS gilt das auch für ein Gerät und eine Pipe; unter Windows steht nur dieselbe Zeile.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    // wirft act eine IOException mit genau diesem Pfad?
+    static bool fails(string path, Func<void> act) {
+        try {
+            act();
+        } catch (IOException e) {
+            return e.path == path;
+        }
+        return false;
+    }
+
+    static void sh(string command) {
+        i32 code = Process::call("sh", ["-c", command], null);
+        assert(code == 0, command);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_open_needs_a_regular_file";
+    Probe::fresh(dir);
+    Probe::io("Verzeichnis", () => { File f = File::open(dir); });
+    bool ok = true;
+    if (Env::os() != Os::Windows) {
+        string pipe = $"{dir}/pipe";
+        Probe::sh($"mkfifo {pipe}");
+        ok = Probe::fails(pipe, () => { File f = File::open(pipe); }) && Probe::fails("/dev/null", () => { File f = File::open("/dev/null"); });
+    }
+    print("Gerät und Pipe: " + (ok ? "ok" : "falsch"));
+    Dir::removeAll(dir);
+    return 0;
+}

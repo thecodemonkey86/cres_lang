@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.130, R-13.74
+// Aussage: R-13.137/a, R-13.137/j
+// Erwartet: Ausgabe "6162\n6364\n6566\nend\nflushed"; Exit-Code 0
+// Höchstdauer: 60 s
+// TcpStream und TcpWriter sind ByteWriter und puffern nicht: Die Bytes kommen vor jedem flush() an, und
+// flush() sendet nichts und wirft auch nach shutdownWrite() nicht. Leere Daten senden nichts.
+
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+using cres.text.Text;
+using cres.time.Duration;
+
+class Wire {
+public:
+    static void send(mut ByteWriter w, string text) {
+        w.writeBytes(text.bytes());
+    }
+
+    // genau n Bytes über den Mixin-Typ, weniger nur am Ende
+    static string take(mut ByteReader r, i64 n) {
+        byte[] buf = Hex::decode(Text::repeat("00", n));
+        i64 got = 0;
+        while (got < n) {
+            i64 k = r.readInto(mut buf[got..n]);
+            if (k == 0) { break; }
+            got += k;
+        }
+        return got == 0 ? "end" : Hex::encode(buf[0..got]);
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    TcpStream near = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    TcpStream far = listener.accept();
+    far.setReadTimeout(Duration::ofSeconds(20));   // hielte jemand die Bytes zurück, endete das Warten
+    Wire::send(mut near, "ab");
+    print(Wire::take(mut far, 2));
+    near.flush();
+    {
+        TcpWriter? writer = near.takeWriter();
+        if (writer != null) {
+            Wire::send(mut writer, "cd");
+            print(Wire::take(mut far, 2));
+            writer.flush();
+            Wire::send(mut writer, "");
+            Wire::send(mut writer, "ef");
+            print(Wire::take(mut far, 2));
+            writer.flush();
+        }
+    }
+    print(Wire::take(mut far, 1));                 // die Freigabe des Endes hat die Richtung beendet
+    far.shutdownWrite();
+    far.flush();
+    print("flushed");
+    return 0;
+}

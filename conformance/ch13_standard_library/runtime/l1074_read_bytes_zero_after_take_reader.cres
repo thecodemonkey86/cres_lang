@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.129, R-13.74
+// Aussage: R-13.129/o
+// Erwartet: Ausgabe "0\ntaken"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Höchstdauer: 60 s
+// Vor takeReader liefert readBytes(0) einen leeren Vektor. Danach ruft es readInto am TcpStream ohne Leseende,
+// und das ist ein Programmfehler.
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    print(c.readBytes(0).length.toString());
+    TcpReader? r = c.takeReader();
+    print(r == null ? "no end" : "taken");
+    print(c.readBytes(0).length.toString());
+    return 0;
+}

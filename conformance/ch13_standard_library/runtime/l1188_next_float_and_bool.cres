@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.24
+// Aussage: R-13.24/a, R-13.24/f, R-13.24/g
+// Erwartet: Ausgabe "755370490430936 false 12544586762248559009\noben false, genau true, im Bereich true\n6331357011769570 true 10590380919521690900\noben true, genau true, im Bereich true\n0 true 1899287859794548136\noben false, genau true, im Bereich true\n9007199254740991 true 4127032435182421712\noben true, genau true, im Bereich true\n4503599627370496 true 17257888900607121705\noben true, genau true, im Bereich true\n4503599627370495 true 2747311395672863945\noben false, genau true, im Bereich true"; Exit-Code 0
+// nextFloat() mal 2 hoch 53 ist genau die um 11 verschobene Zahl, denn beides ist ohne Rundung
+// darstellbar. Die letzten vier Startwerte haben als erste Zahl 0, ui64::MAX, 2 hoch 63 und
+// 2 hoch 63 minus 1, also die Ränder 0 und 1 − 2 hoch −53 und beide Seiten des obersten Bits.
+
+using cres.random.Random;
+
+class Floats {
+public:
+    static void show(ui64 seed) {
+        Random r = new Random(seed);
+        f64 f = r.nextFloat();
+        bool b = r.nextBool();
+        ui64 next = r.nextUi64();
+        i64 scaled = cast<i64>(f * 9007199254740992.0);
+        print($"{scaled} {b} {next}");
+
+        // Dieselbe erste Zahl, einmal als bool und einmal roh
+        Random top = new Random(seed);
+        bool high = top.nextBool();
+        Random plain = new Random(seed);
+        ui64 x = plain.nextUi64();
+        bool exact = f == cast<f64>(x >> 11) / 9007199254740992.0;
+        bool inside = f >= 0.0 && f < 1.0;
+        print($"oben {high}, genau {exact}, im Bereich {inside}");
+    }
+}
+
+i32 main(string[] args) {
+    Floats::show(42);
+    Floats::show(1);
+    Floats::show(14092058508772706262);
+    Floats::show(1955209015103813879);
+    Floats::show(9302349107990861236);
+    Floats::show(5527295704097554033);
+    return 0;
+}

@@ -77,7 +77,7 @@ py -X utf8 ../cres-compiler/combos.py --calls --show static/i8,v32/T.Tv
 
 ## Standardbibliothek (`library/`)
 
-Die Funktionen aus Kapitel 13, die nur von ihren Argumenten abhängen: die Methoden der Zahlen, von `char` und `string`, `Math`, `Text`, `Fmt`, `Base64`, `Hex`, `Utf16` und die Zeichensätze (M70). Das Modell ist in Python nach dem Wortlaut der Regeln geschrieben, ohne einen Blick in die Umsetzung. Wo Python selbst eine Norm kennt (Unicode, IEEE 754, RFC 4648), dient sie als zweite Meinung. Die transzendenten Funktionen fehlen mit Begründung, weil ihre letzten Stellen von der Plattform abhängen (R-13.37).
+Was aus Kapitel 13 nur von seinen Argumenten abhängt (M70): die Methoden der Zahlen, von `char` und `string`, `Math`, `Text`, `Fmt`, `Base64`, `Hex`, `Utf16` und die Zeichensätze; dazu Pfade als Text, die Befehlszeile, die Folge von `Random`, JSON mit seinen Fehlerstellen, SHA-256, `Duration`, `SystemTime` und `DateTime`, die Leser, Schreiber und Puffer über Strömen im Speicher und die Adressen von `cres.net`. Das Modell ist in Python nach dem Wortlaut der Regeln geschrieben, ohne einen Blick in die Umsetzung. Wo Python selbst eine Norm kennt (Unicode, IEEE 754, RFC 4648, JSON, Kalender, IP-Adressen), dient sie als zweite Meinung. Die transzendenten Funktionen fehlen mit Begründung, weil ihre letzten Stellen von der Plattform abhängen (R-13.37).
 
 ```
 py -X utf8 library/test_model.py                          # Modell gegen Beispiele der Kapitel, Python und Rechengesetze
@@ -87,7 +87,8 @@ py -X utf8 library/compare.py --only Base64 --impls cresc # nur diese Funktionen
 
 | Pfad | Zweck |
 |---|---|
-| `library/model.py` | das Modell; an jeder Funktion steht ihre Regel |
+| `library/model.py` | das Modell, erster Teil: Zahlen, Texte und Kodierungen; an jeder Funktion steht ihre Regel |
+| `library/data.py` | zweiter Teil: Pfade, Befehlszeile, Zufall, JSON, Hash, Zeit, Ströme und Adressen |
 | `library/table.py` | je Funktion Regel, Arten der Argumente, Art des Ergebnisses, der Ausdruck in Cres und die Funktion des Modells; `Draw` zieht die Argumente, Ränder bevorzugt |
 | `library/compare.py` | Vergleich mit den Laufzeiten; Programmfehler laufen einzeln und müssen mit ihrem Namen enden |
 | `library/test_model.py` | Prüfung des Modells und der Vollständigkeit: Jede Funktion dieser Klassen steht in der Tabelle oder mit Grund in `LEFT_OUT` |

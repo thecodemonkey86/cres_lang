@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/ag
+// Erwartet: Ausgabe "r20_directory_entry_path/x/y/a.txt\nr20_directory_entry_path/x/y/a.txt\nr20_directory_entry_path/x//y/a.txt\n./r20_directory_entry_path/x/./y/a.txt\n./r20_directory_entry_path\n./r20_directory_entry_path\nRückstrich: ok\nLaufwerk: ok\nFelder: a.txt File"; Exit-Code 0
+// path beginnt mit dem übergebenen Text, unverändert, auch mit . und doppelten Trennern; hinter einem Trenner kommt keiner dazu.
+// Unter Windows wird ein Rückstrich zu /, und hinter C: steht kein Trenner; unter Linux und macOS gehört der Rückstrich zum Namen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.FileType;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static string path(string dir, string name) {
+        for (DirEntry e : Dir::entries(dir)) {
+            if (e.name == name) {
+                return e.path;
+            }
+        }
+        return "fehlt";
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_directory_entry_path";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/x/y");
+    File::writeText($"{dir}/x/y/a.txt", "");
+    print(Probe::path($"{dir}/x/y", "a.txt"));
+    print(Probe::path($"{dir}/x/y/", "a.txt"));
+    print(Probe::path($"{dir}/x//y", "a.txt"));
+    print(Probe::path($"./{dir}/x/./y", "a.txt"));
+    print(Probe::path(".", dir));
+    print(Probe::path("./", dir));
+    bool slash = false;
+    bool drive = true;
+    if (Env::os() == Os::Windows) {
+        slash = Probe::path($"{dir}\\x\\y", "a.txt") == $"{dir}/x/y/a.txt";
+        string here = Env::currentDir();
+        if (!here.startsWith("//")) {
+            string c = here.substring(0, 2);
+            drive = Probe::path(c, dir) == c + dir;
+        }
+    } else {
+        File::writeText($"{dir}/u\\v", "");
+        slash = Probe::path(dir, "u\\v") == $"{dir}/u\\v";
+    }
+    print("Rückstrich: " + (slash ? "ok" : "falsch"));
+    print("Laufwerk: " + (drive ? "ok" : "falsch"));
+    DirEntry[] entries = Dir::entries($"{dir}/x/y");
+    string name = entries[0].name;
+    FileType kind = entries[0].kind;
+    print($"Felder: {name} " + (kind == FileType::File ? "File" : "anders"));
+    Dir::removeAll(dir);
+    return 0;
+}

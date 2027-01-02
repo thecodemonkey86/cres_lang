@@ -77,7 +77,7 @@ py -X utf8 ../cres-compiler/combos.py --calls --show static/i8,v32/T.Tv
 
 ## Standard library (`library/`)
 
-The functions of chapter 13 that depend only on their arguments: the methods of the numbers, of `char` and `string`, `Math`, `Text`, `Fmt`, `Base64`, `Hex`, `Utf16` and the charsets (M70). The model is written in Python from the wording of the rules, without a look at the implementation. Where Python itself knows a standard (Unicode, IEEE 754, RFC 4648), it serves as a second opinion. The transcendental functions are left out with a reason, because their last digits depend on the platform (R-13.37).
+What depends only on its arguments in chapter 13 (M70): the methods of the numbers, of `char` and `string`, `Math`, `Text`, `Fmt`, `Base64`, `Hex`, `Utf16` and the charsets; and paths as text, the command line, the sequence of `Random`, JSON with its error positions, SHA-256, `Duration`, `SystemTime` and `DateTime`, the readers, writers and buffers over streams in memory and the addresses of `cres.net`. The model is written in Python from the wording of the rules, without a look at the implementation. Where Python itself knows a standard (Unicode, IEEE 754, RFC 4648, JSON, the calendar, IP addresses), it serves as a second opinion. The transcendental functions are left out with a reason, because their last digits depend on the platform (R-13.37).
 
 ```
 py -X utf8 library/test_model.py                          # model against examples of the chapters, Python and laws
@@ -87,7 +87,8 @@ py -X utf8 library/compare.py --only Base64 --impls cresc # only these functions
 
 | Path | Purpose |
 |---|---|
-| `library/model.py` | the model; every function names its rule |
+| `library/model.py` | the model, first part: numbers, texts and encodings; every function names its rule |
+| `library/data.py` | second part: paths, command line, random numbers, JSON, hash, time, streams and addresses |
 | `library/table.py` | for each function the rule, the kinds of its arguments, the kind of its result, the expression in Cres and the function of the model; `Draw` draws the arguments, edges preferred |
 | `library/compare.py` | comparison with the runtimes; program errors run one by one and must end with their name |
 | `library/test_model.py` | check of the model and of its completeness: every function of these classes is in the table or in `LEFT_OUT` with a reason |

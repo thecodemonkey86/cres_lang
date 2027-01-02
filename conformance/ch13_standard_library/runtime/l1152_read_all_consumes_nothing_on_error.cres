@@ -1,0 +1,85 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140
+// Aussage: R-13.140/d, R-13.140/k, R-13.140/l
+// Erwartet: Ausgabe "all FormatException\n[a]\nall FormatException\nall FormatException\n[b]\nFormatException\nall [d<LF>e]\nall []\nnull\n1\nall FormatException\n[a]\nall FormatException\nall FormatException\n[b]\nFormatException\nall [d<LF>e]\nall []\nnull"; Exit-Code 0
+// Wirft readAll wegen ungültiger Bytes, steht der Leser wie vor dem Aufruf: Ein weiteres readAll wirft
+// wieder, und readLine liefert die Zeilen davor und danach; nur die betroffene wirft und ist verbraucht.
+// Dasselbe gilt für einen Leser aus File::openTextReader.
+
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.File;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Lines {
+public:
+    static void next(mut TextReader r) {
+        try {
+            string? line = r.readLine();
+            print(line == null ? "null" : "[" + line + "]");
+        } catch (FormatException e) {
+            print("FormatException");
+        }
+    }
+
+    static void all(mut TextReader r) {
+        try {
+            print("all [" + r.readAll().replace("\n", "<LF>") + "]");
+        } catch (FormatException e) {
+            print("all FormatException");
+        }
+    }
+
+    static void run(mut TextReader r) {
+        Lines::all(mut r);
+        Lines::next(mut r);
+        Lines::all(mut r);
+        Lines::all(mut r);
+        Lines::next(mut r);
+        Lines::next(mut r);
+        Lines::all(mut r);
+        Lines::all(mut r);
+        Lines::next(mut r);
+    }
+}
+
+i32 main(string[] args) {
+    TextReader r = TextReader::of(new Pieces(["610a62", "0a63ff", "0a64", "0a65"]));
+    Lines::run(mut r);
+    print("1");
+    string path = "r140_read_all_consumes_nothing_on_error.tmp";
+    File::writeBytes(path, Hex::decode("610a620a63ff0a640a65"));
+    {
+        TextReader f = File::openTextReader(path);
+        Lines::run(mut f);
+    }
+    File::delete(path);
+    return 0;
+}

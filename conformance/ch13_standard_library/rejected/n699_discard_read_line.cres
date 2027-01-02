@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.62
+// Aussage: R-13.62/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// readLine ist nodiscard: Das Ergebnis muss verwendet werden, discard genügt nicht.
+
+using cres.process.ProcessReader;
+
+class Use {
+public:
+    static void once(mut ProcessReader r) {
+        discard r.readLine();    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

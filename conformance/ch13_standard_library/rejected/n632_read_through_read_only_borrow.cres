@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.130
+// Aussage: R-13.130/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Parameter ist nur lesend geliehen, skip verlangt wie alle Hilfen mut.
+using cres.io.ByteReader;
+
+class Use {
+public:
+    static i64 drop(ByteReader r) {
+        return r.skip(1);     // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

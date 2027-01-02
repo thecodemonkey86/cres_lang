@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21, R-12.10
+// Aussage: R-13.21/j
+// Erwartet: Ausgabe "[abc<LF>d]\n[]\nnull"; Exit-Code 0
+// Eingabe: "abc\nd"
+// count ist nur eine Grenze: Auch die größte Zahl braucht keinen Speicher für mehr, als die Eingabe hat.
+
+using cres.io.Console;
+
+i32 main(string[] args) {
+    string all = Console::read(i64::MAX);
+    print("[" + all.replace("\n", "<LF>") + "]");
+    print("[" + Console::read(i64::MAX) + "]");
+    print(Console::readLine() ?? "null");
+    return 0;
+}

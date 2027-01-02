@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.70
+// Aussage: R-13.70/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Einen TcpListener gibt es nur als own-Wert, nicht als shared.
+using cres.net.TcpListener;
+
+class Keep {
+public:
+    static void listen(shared TcpListener l) { }    // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

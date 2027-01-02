@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.146
+// Aussage: R-13.31/x, R-13.31/aa, R-13.31/ab, R-13.31/ah
+// Erwartet: Ausgabe "Zeilen [eins] [] [zw<CR>ei<CR>] [drei] [] [ende<CR>] null null\nZeilen [a] [] null null\nZeilen null null\nZeilen [] null null\nZeilen [<CR>] null null\nBOM: 2 true\nzwei Reader: eins eins zwei zwei\nlange Zeile: 200000 kurz"; Exit-Code 0
+// Nur ein CR unmittelbar vor LF entfällt; ein LF am Ende erzeugt keine weitere Zeile; nach dem Ende bleibt es bei null.
+// Die Dateien sind byteweise geschrieben. Eine BOM gehört zur ersten Zeile (R-13.146). Jeder Reader zählt für sich.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.TextReader;
+using cres.text.Text;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static void write(string path, string text) {
+        byte[] data = text.bytes();
+        File::writeBytes(path, data);
+    }
+
+    // alle Zeilen in einer, danach zwei Aufrufe hinter dem Ende
+    static void all(string path, string text) {
+        Probe::write(path, text);
+        string s = "Zeilen ";
+        {
+            TextReader r = File::openTextReader(path);
+            string? line = r.readLine();
+            while (line != null) {
+                s = s + "[" + line.replace("\r", "<CR>") + "] ";
+                line = r.readLine();
+            }
+            s = s + "null " + (r.readLine() ?? "null");
+            print(s + (r.readLine() == null ? "" : " doch noch eine"));
+        }
+        File::delete(path);
+    }
+
+    static void more(string path) {
+        Probe::write(path, "\uFEFFx\n");
+        TextReader bom = File::openTextReader(path);
+        string first = bom.readLine() ?? "";
+        print($"BOM: {first.length} {first.startsWith("\uFEFF")}");
+
+        string other = $"{path}.2";
+        Probe::write(other, "eins\nzwei\n");
+        TextReader a = File::openTextReader(other);
+        string a1 = a.readLine() ?? "null";
+        TextReader b = File::openTextReader(other);
+        string b1 = b.readLine() ?? "null";
+        string a2 = a.readLine() ?? "null";
+        string b2 = b.readLine() ?? "null";
+        print($"zwei Reader: {a1} {b1} {a2} {b2}");
+
+        string big = $"{path}.3";
+        Probe::write(big, Text::repeat("z", 200000) + "\nkurz");
+        TextReader c = File::openTextReader(big);
+        string c1 = c.readLine() ?? "null";
+        string c2 = c.readLine() ?? "null";
+        print($"lange Zeile: {c1.length} {c2}");
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_text_reader_lines";
+    Probe::fresh(dir);
+    string path = $"{dir}/a.txt";
+    Probe::all(path, "eins\r\n\nzw\rei\r\r\ndrei\n\r\nende\r");
+    Probe::all(path, "a\n\n");
+    Probe::all(path, "");
+    Probe::all(path, "\n");
+    Probe::all(path, "\r");
+    Probe::more(path);
+    Dir::removeAll(dir);
+    return 0;
+}

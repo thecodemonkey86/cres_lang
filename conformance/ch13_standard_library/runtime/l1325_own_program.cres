@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-12.8, R-12.9
+// Aussage: R-13.43/c, R-13.43/k, R-13.43/l, R-13.43/w
+// Erwartet: Ausgabe "arguments: ok\ninput: ok\nexit code: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das übersetzte Programm startet sich selbst und gibt aus, was es als args (R-12.8) und als Bytes der Eingabe bekommt:
+// genau die übergebenen Texte, unter Windows nach den Regeln der C-Laufzeit zerlegt, und UTF-8 ohne umgewandelte
+// Zeilenenden. Es endet mit 1044. In einem Interpreter nennt executablePath() nicht das Programm; dort entfällt die Probe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Console;
+using cres.io.ConsoleReader;
+using cres.io.Path;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+class Texts {
+public:
+    static string[] all() {
+        return ["", "a b", "sag \"hi\"", "ende\\", "c:\\mein ordner\\", "\\\"", "a\\\\\"b", "a\\\\b", "*", "%PATH%", "$HOME", "^&|<>",
+                "x\ny\r\nz", "tab\there", "", "\u{1D11E}e\u0301\u20AC"];
+    }
+
+    static string shown(Slice<string> texts) {
+        return texts.length.toString() + "|" + string::join("|", texts);
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::get("R43_OWN_PROGRAM") != null) {
+        Console::write(Texts::shown(args) + "\n");       // ohne umgewandelte Zeilenenden
+        ConsoleReader input = Console::input();
+        byte[] data = input.readToEnd();
+        for (byte b : data) {
+            Console::write(b.toString() + "\n");
+        }
+        return 1044;
+    }
+    string expected = Texts::shown(Texts::all()) + "\n195\n169\n10\n13\n10\n65\n";
+    string output = expected;
+    // Unter Windows der ganze i32, sonst die niedrigen 8 Bit (R-12.9): 1044 = 4 * 256 + 20
+    i32 wanted = Env::os() == Os::Windows ? 1044 : 20;
+    i32 code = wanted;
+    if (Self::compiled()) {
+        Env::set("R43_OWN_PROGRAM", "1");
+        ProcessResult r = Process::run(Env::executablePath(), Texts::all(), "é\n\r\nA", null);
+        output = r.output;
+        code = r.exitCode;
+    }
+    print(output.startsWith(Texts::shown(Texts::all()) + "\n") ? "arguments: ok" : "arguments: " + output);
+    print(output == expected ? "input: ok" : "input: " + output);
+    print(code == wanted ? "exit code: ok" : "exit code: " + code.toString());
+    return 0;
+}

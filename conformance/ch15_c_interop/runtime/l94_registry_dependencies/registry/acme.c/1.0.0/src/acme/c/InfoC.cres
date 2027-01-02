@@ -1,0 +1,13 @@
+package acme.c;
+
+extern("deep") class L0 {
+public:
+    static i32 tl_number();
+}
+
+export class InfoC {
+public:
+    static i32 number() {
+        return L0::tl_number();
+    }
+}

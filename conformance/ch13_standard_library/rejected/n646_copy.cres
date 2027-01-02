@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.11, R-13.19, R-13.135
+// Aussage: R-13.19/w
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// SaveFile hat kein copy, wie alle Klassen der Standardbibliothek.
+using cres.io.SaveFile;
+
+i32 main(string[] args) {
+    SaveFile a = SaveFile::open("a");
+    SaveFile b = copy(a);     // FEHLER
+    return 0;
+}

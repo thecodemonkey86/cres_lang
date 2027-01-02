@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.131
+// Aussage: R-13.131/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// TcpStream importiert Seekable nicht und hat kein size.
+using cres.net.TcpStream;
+
+class Use {
+public:
+    static i64 length(TcpStream s) {
+        return s.size();     // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

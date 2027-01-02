@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.75
+// Aussage: R-13.75/b
+// Erwartet: Ausgabe "sofort\n2621440\ntrue\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die erste Zeile kommt ohne flush an, obwohl der Schreiber danach wartet. Ein einziger write von 2.621.440
+// Bytes kehrt mit true zurück, obwohl main erst spät liest; alle Bytes kommen unverändert an.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Data {
+public:
+    static string wide() {
+        string text = "0123456789";
+        for (i32 i = 0; i < 18; i++) {
+            text += text;
+        }
+        return text;
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    Task<bool> writing = Thread::spawnWith(s, own (own TcpStream x) => {
+        discard x.writeLine("sofort");
+        string? start = x.readLine();
+        return x.write(Data::wide().bytes());
+    });
+    print(c.readLine() ?? "null");
+    discard c.writeLine("los");
+    Thread::sleep(500);
+    string got = c.readAll();
+    print(got.length.toString());
+    print((got == Data::wide()).toString());
+    print(writing.join().toString());
+    return 0;
+}

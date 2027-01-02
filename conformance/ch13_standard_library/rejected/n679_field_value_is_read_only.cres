@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-5.24, R-13.34
+// Aussage: R-13.34/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// get liefert ref Json?, einen lesenden Borrow: Auch hinter ?. ist darunter nichts schreibbar.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json object = Json::newObject();
+    object.addMember("a", Json::newArray());
+    object.get("a")?.append(Json::newNull());   // FEHLER
+    return 0;
+}

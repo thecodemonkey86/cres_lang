@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.47, R-13.7, R-13.8
+// Aussage: R-13.47/j
+// Erwartet: Ausgabe "gleich true false true\nHashwert true\nStunde true\nOrdnung 81\nnegativ true false"; Exit-Code 0
+// Es zählt die Zahl der Nanosekunden mit ihrem Vorzeichen, nicht die Einheit und nicht der Betrag:
+// −2 s ist kleiner als 1 s. Gleiche Dauern haben denselben Hashwert (R-13.8).
+
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    Duration second = Duration::ofSeconds(1);
+    Duration millis = Duration::ofMillis(1000);
+    Duration more = Duration::ofNanos(1000000001);
+    print($"gleich {second == millis} {second == more} {second != more}");
+    print($"Hashwert {second.hash() == millis.hash()}");
+    print($"Stunde {Duration::ofHours(-1) == Duration::ofMinutes(-60)}");
+
+    // aufsteigend
+    i64[] nanos = [i64::MIN, -2000000000, -1000000000, -1, 0, 1, 1000000000, 2000000000, i64::MAX];
+    i64 good = 0;
+    for (i64 i = 0; i < nanos.length; i++) {
+        for (i64 k = 0; k < nanos.length; k++) {
+            Duration a = Duration::ofNanos(nanos[i]);
+            Duration b = Duration::ofNanos(nanos[k]);
+            bool less = (a < b) == (i < k) && (a <= b) == (i <= k);
+            bool greater = (a > b) == (i > k) && (a >= b) == (i >= k);
+            bool equal = (a == b) == (i == k);
+            if (less && greater && equal) {
+                good++;
+            }
+        }
+    }
+    print($"Ordnung {good}");
+    Duration zero = Duration::ofNanos(0);
+    print($"negativ {Duration::ofNanos(-1) < zero} {zero < zero}");
+    return 0;
+}

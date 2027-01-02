@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.132, R-4.22
+// Aussage: R-13.132/n
+// Erwartet: Ausgabe "97 98\n99"; Exit-Code 0
+// Hinter dem Mixin-Typ und als Typargument eines Felds shared T darf ein FileReader geteilt sein: Beide Halter
+// lesen an derselben Stelle weiter (a, b), box hat einen eigenen Strom an der Stelle 2 (c).
+using cres.io.ByteReader;
+using cres.io.File;
+using cres.io.FileReader;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Box<T> {
+public:
+    shared T? v;
+}
+
+i32 main(string[] args) {
+    string path = "r132_shared_behind_another_type.txt";
+    Files::drop(path);
+    File::writeText(path, "abc");
+    {
+        shared ByteReader s = File::openReader(path);
+        shared ByteReader t = s;
+        string a = Show::text(s.readByte());
+        string b = Show::text(t.readByte());
+        print($"{a} {b}");
+
+        Box<FileReader> box = new Box<FileReader>();
+        FileReader r = File::openReader(path);
+        r.seek(2);
+        box.v = r;
+        print(Show::text(box.v?.readByte()));
+    }
+    File::delete(path);
+    return 0;
+}

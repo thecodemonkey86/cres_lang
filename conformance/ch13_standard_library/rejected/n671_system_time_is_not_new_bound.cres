@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.25, R-13.49
+// Aussage: R-13.49/p
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// SystemTime hat keinen parameterlosen Konstruktor und erfüllt deshalb die Schranke new() nicht; Item
+// daneben erfüllt sie.
+
+using cres.time.SystemTime;
+
+class Maker<T : new()> {
+public:
+    T made = new T();
+}
+
+class Item {
+public:
+    i64 n = 0;
+}
+
+class Items : Maker<Item> {
+}
+
+class Values : Maker<SystemTime> {  // FEHLER
+}
+
+i32 main(string[] args) {
+    Items items = new Items();
+    print($"{items.made.n}");
+    return 0;
+}

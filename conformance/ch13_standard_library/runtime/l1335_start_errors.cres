@@ -1,0 +1,125 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/aj, R-13.43/s
+// Erwartet: Ausgabe "name: IOException\npath: IOException\nempty: IOException\ndirectory: IOException\ntext file: IOException\nscript without #!: ok\ntoo long: IOException\nworkDir missing: IOException\nworkDir is a file: IOException\ncall: IOException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jeder misslungene Start ist eine IOException mit dem Text program als Pfad, auch wenn workDir die Ursache ist. Ein
+// Skript ohne #!-Zeile führte nur eine Shell aus, und es ist keine beteiligt.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.text.Text;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Tool {
+public:
+    // Legt ein Programm an: unter Windows eine Batchdatei, sonst ein Skript. Das Recht zum Ausführen
+    // kommt von /bin/sh: copyFile übernimmt es (R-13.31), und SaveFile lässt es der Datei (R-13.19).
+    static void make(string path, string win, string posix) {
+        if (Env::os() == Os::Windows) {
+            File::writeText(path, "@echo off\r\n" + win + "\r\n");
+            return;
+        }
+        discard File::copyFile("/bin/sh", path);
+        SaveFile file = SaveFile::open(path);
+        file.writeText(posix);
+        file.commit();
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Der Exit-Code als Text oder "IOException", wenn sie program als Pfad nennt.
+    static string attempt(string program, string[] a, string? dir) {
+        try {
+            ProcessResult r = Process::run(program, a, "", dir);
+            return r.exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static bool script() {
+        if (Shell::windows()) {
+            return true;
+        }
+        Tool::make("r43_errors_script", "", "exit 5\n");
+        string result = Probe::attempt("./r43_errors_script", [], null);
+        Files::clean("r43_errors_script");
+        return result == "IOException";
+    }
+
+    static string call(string program) {
+        try {
+            return Process::call(program, [], null).toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Files::cleanDir("r43_errors_dir");
+    Dir::create("r43_errors_dir");
+    File::writeText("r43_errors_text.txt", "kein Programm");
+    string[] quit = Shell::args("exit 0", "exit 0");
+
+    print("name: " + Probe::attempt("r43_errors_missing", [], null));
+    print("path: " + Probe::attempt("./r43_errors_missing", [], null));
+    print("empty: " + Probe::attempt("", [], null));
+    print("directory: " + Probe::attempt("./r43_errors_dir", [], null));
+    print("text file: " + Probe::attempt("./r43_errors_text.txt", [], null));
+    print("script without #!: " + Probe::ok(Probe::script()));
+    string[] big = Shell::args("exit 0", "exit 0");
+    big.push(Text::repeat(Text::repeat("x", 3000), 1000));
+    print("too long: " + Probe::attempt(Shell::program(), big, null));
+    print("workDir missing: " + Probe::attempt(Shell::program(), quit, "r43_errors_missing"));
+    print("workDir is a file: " + Probe::attempt(Shell::program(), quit, "r43_errors_text.txt"));
+    print("call: " + Probe::call("./r43_errors_missing"));
+
+    Files::clean("r43_errors_text.txt");
+    Files::cleanDir("r43_errors_dir");
+    return 0;
+}

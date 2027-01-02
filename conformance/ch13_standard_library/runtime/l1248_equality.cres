@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.50
+// Aussage: R-13.50/h, R-13.50/i
+// Erwartet: Ausgabe "true false\nfalse false false\ntrue\ntrue false"; Exit-Code 0
+// Gleich sind nur Werte mit gleichen Teilen und gleichem Versatz. Derselbe Zeitpunkt mit anderem Versatz
+// ist nicht gleich, seine SystemTime aber dieselbe Zahl. contains sucht mit equals.
+
+using cres.time.DateTime;
+
+i32 main(string[] args) {
+    DateTime a = DateTime::of(2026, 11, 28, 14, 5, 9, 0, 0);
+    DateTime b = DateTime::of(2026, 11, 28, 14, 5, 9, 0, 0);
+    DateTime shifted = DateTime::of(2026, 11, 28, 15, 5, 9, 0, 60);
+    DateTime nano = DateTime::of(2026, 11, 28, 14, 5, 9, 1, 0);
+    DateTime offset = DateTime::of(2026, 11, 28, 14, 5, 9, 0, 60);
+    bool ab = a == b;
+    bool notAb = a != b;
+    print($"{ab} {notAb}");
+    bool sameInstant = a == shifted;
+    bool an = a == nano;
+    bool ao = a == offset;
+    print($"{sameInstant} {an} {ao}");
+    bool instant = a.toSystemTime().epochNanos() == shifted.toSystemTime().epochNanos();
+    print($"{instant}");
+    DateTime[] all = [];
+    all.push(DateTime::of(2026, 11, 28, 15, 5, 9, 0, 60));
+    bool foundSame = all.contains(shifted);
+    bool foundOther = all.contains(a);
+    print($"{foundSame} {foundOther}");
+    return 0;
+}

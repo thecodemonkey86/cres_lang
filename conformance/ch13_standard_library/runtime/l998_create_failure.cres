@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/h, R-13.20/i
+// Erwartet: Ausgabe "Datei am Ziel: r20_create_failure/f/\nDatei auf dem Weg: r20_create_failure/f/b/c\nf bleibt: y\nzu langer Name: true\nangelegt: true true 0"; Exit-Code 0
+// Die IOException trägt immer den ganzen übergebenen Pfad, auch wenn schon f im Weg liegt.
+// An dem Namen mit 300 Zeichen scheitert create erst im dritten Schritt; neu und neu/tief gibt es dann.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.text.Text;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    // wirft act eine IOException mit genau diesem Pfad?
+    static bool fails(string path, Func<void> act) {
+        try {
+            act();
+        } catch (IOException e) {
+            return e.path == path;
+        }
+        return false;
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_create_failure";
+    Probe::fresh(dir);
+    File::writeText($"{dir}/f", "y");
+    Probe::io("Datei am Ziel", () => Dir::create($"{dir}/f/"));
+    Probe::io("Datei auf dem Weg", () => Dir::create($"{dir}/f/b/c"));
+    print($"f bleibt: {File::readText($"{dir}/f")}");
+    string deep = $"{dir}/neu/tief";
+    string name = Text::repeat("n", 300);
+    string path = $"{deep}/{name}";
+    print($"zu langer Name: {Probe::fails(path, () => Dir::create(path))}");
+    print($"angelegt: {Dir::exists($"{dir}/neu")} {Dir::exists(deep)} {Dir::list(deep).length}");
+    Dir::removeAll(dir);
+    return 0;
+}

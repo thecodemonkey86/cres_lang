@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.34
+// Aussage: R-13.34/f
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch die lesenden Methoden eines Knotens sind nodiscard.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json list = Json::newArray();
+    discard list.length();   // FEHLER
+    return 0;
+}

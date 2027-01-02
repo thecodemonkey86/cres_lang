@@ -1241,6 +1241,24 @@ impl Workspace {
         }
     }
 
+    /// Die Projekte, jedes hinter seinen Abhängigkeiten (R-13.97). In `projects` stehen die aus dem
+    /// Verzeichnis hinter allen lokalen, auch hinter denen, die sie brauchen.
+    pub fn dependency_order(&self) -> Vec<usize> {
+        fn visit(ws: &Workspace, p: usize, seen: &mut HashSet<usize>, out: &mut Vec<usize>) {
+            if p < ws.projects.len() && seen.insert(p) {
+                for &d in &ws.projects[p].deps {
+                    visit(ws, d, seen, out);
+                }
+                out.push(p);
+            }
+        }
+        let (mut seen, mut out) = (HashSet::new(), Vec::new());
+        for p in 0..self.projects.len() {
+            visit(self, p, &mut seen, &mut out);
+        }
+        out
+    }
+
     /// nativeLibraries (R-15.19 bis R-15.22)
     fn read_native_libs(&mut self, list: &Node, yaml_path: &Path, dir: &Path, native: bool) -> Vec<NativeLib> {
         let mut out: Vec<NativeLib> = Vec::new();

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.70
+// Aussage: R-13.70/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch als lokale Variable gibt es einen TcpStream nur als own-Wert.
+using cres.net.TcpStream;
+
+i32 main(string[] args) {
+    shared TcpStream c = TcpStream::connect("127.0.0.1", 80);    // FEHLER
+    return 0;
+}

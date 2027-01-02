@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49, R-13.47
+// Aussage: R-13.49/g
+// Erwartet (debug): Ausgabe "vorher"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "vorher\n-1"; Exit-Code 0
+// Zwischen dem spätesten und dem frühesten Zeitpunkt liegen 2 hoch 64 minus 1 ns. Das passt in keine
+// Duration: ein Überlauf nach R-13.47, im Releasemodus modulo 2 hoch 64, also −1.
+
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    print("vorher");
+    SystemTime last = SystemTime::ofEpochNanos(i64::MAX);
+    SystemTime first = SystemTime::ofEpochNanos(i64::MIN);
+    print($"{last.since(first).nanos()}");
+    return 0;
+}

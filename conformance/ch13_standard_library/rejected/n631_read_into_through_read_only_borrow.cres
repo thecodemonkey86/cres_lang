@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.130
+// Aussage: R-13.130/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Anforderung readInto verlangt mut, der Strom ist nur lesend geliehen.
+using cres.io.ByteReader;
+
+class Use {
+public:
+    static i64 some(ByteReader r, mut byte[] buf) {
+        return r.readInto(mut buf);     // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

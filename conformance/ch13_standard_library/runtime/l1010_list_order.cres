@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-4.20
+// Aussage: R-13.20/b
+// Erwartet: Ausgabe "10,9,B,Z,_,a,a b,a-b,a.b,ä,é,Ａ,😀\nentries gleich: true\nwie sort: true"; Exit-Code 0
+// Nach Skalarwerten stehen Ziffern vor B, Z und _, diese vor a, und ein Leerzeichen (U+0020) steht vor - und dem Punkt.
+// Ａ ist U+FF21 und steht vor U+1F600; nach den Einheiten von UTF-16 wäre es umgekehrt.
+
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_list_order";
+    Probe::fresh(dir);
+    string[] names = ["a.b", "é", "Z", "a", "😀", "_", "9", "a b", "B", "Ａ", "10", "ä", "a-b"];
+    for (string n : names) {
+        File::writeText($"{dir}/{n}", "");
+    }
+    string found = string::join(",", Dir::list(dir));
+    print(found);
+    string[] entries = [];
+    for (DirEntry e : Dir::entries(dir)) {
+        entries.push(e.name);
+    }
+    print($"entries gleich: {string::join(",", entries) == found}");
+    names.sort();
+    print($"wie sort: {string::join(",", names) == found}");
+    Dir::removeAll(dir);
+    return 0;
+}

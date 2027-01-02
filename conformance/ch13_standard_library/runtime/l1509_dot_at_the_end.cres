@@ -1,0 +1,174 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/p
+// Erwartet: Ausgabe "Servername: localhost.\nZertifikat für localhost: TlsException"; Exit-Code 0
+// Höchstdauer: 60 s
+// host bleibt, wie er ist: Der Punkt am Ende steht im Servernamen, und localhost im Zertifikat ist ein
+// anderer Name. Löst das System localhost. nicht auf, gibt es nichts zu prüfen.
+using cres.net.Dns;
+using cres.net.IpAddress;
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+// Zerlegt die erste Nachricht eines TLS-Clients (ClientHello, RFC 8446, Abschnitt 4.1.2).
+class Hello {
+public:
+    byte[] data;
+
+    constructor(own byte[] data) {
+        this.data = data;
+    }
+
+    i64 number(i64 at, i64 count) {
+        i64 value = 0;
+        for (i64 i = at; i < at + count; i++) {
+            value = value * 256 + cast<i64>(cast<ui8>(data[i]));
+        }
+        return value;
+    }
+
+    // Stelle der ersten Erweiterung: hinter Art und Länge (4), Fassung (2), Zufall (32),
+    // Sitzung, Verfahren, Kompression und der Länge aller Erweiterungen (2).
+    i64 extensions() {
+        i64 at = 38;
+        at += 1 + number(at, 1);
+        at += 2 + number(at, 2);
+        at += 1 + number(at, 1);
+        return at + 2;
+    }
+
+    // Stelle des Inhalts der Erweiterung kind, null, wenn es sie nicht gibt.
+    i64? extension(i64 kind) {
+        i64 at = extensions();
+        while (at + 4 <= data.length) {
+            if (number(at, 2) == kind) { return at + 4; }
+            at += 4 + number(at + 2, 2);
+        }
+        return null;
+    }
+
+    string serverName() {
+        i64? at = extension(0);
+        if (at == null) { return "keiner"; }
+        i64 start = at + 5;
+        return string::fromUtf8(data[start..start + number(at + 3, 2)]);
+    }
+
+    // Nimmt eine Verbindung an, liest den ersten Datensatz und schließt.
+    static string name(TcpListener listener) {
+        TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+        if (c == null) { return "niemand"; }
+        Hello head = new Hello(Hello::exactly(c, 5));
+        Hello hello = new Hello(Hello::exactly(c, head.number(3, 2)));
+        return hello.serverName();
+    }
+
+    static byte[] exactly(TcpStream source, i64 count) {
+        byte[] all = [];
+        while (all.length < count) {
+            byte[] part = source.read(count - all.length);
+            if (part.isEmpty()) { return all; }
+            all.append(part);
+        }
+        return all;
+    }
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+class Check {
+public:
+    // Ein Server mit diesem Zertifikat, ein Client, der der Wurzel vertraut. Der Server nimmt an,
+    // bis der Client fertig ist; good sagt, ob er eine Verbindung bekommen soll.
+    static string one(string host, string cert, string key, bool good) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        TlsListener listener = TlsListener::bind(host, 0, config);
+        i32 port = listener.localAddress().port();
+        AtomicBool stop = AtomicBool::open(false);
+        AtomicBool seen = stop.clone();
+        Task<i64> server = Thread::spawn(own () => Check::serve(listener, seen));
+        string result = Client::attempt(host, port, Client::trusting(Pem::ROOT));
+        stop.store(true);
+        i64 accepted = server.join();
+        i64 wanted = good ? 1 : 0;
+        return accepted == wanted ? result : $"{result}, angenommen {accepted}";
+    }
+
+    static i64 serve(TlsListener listener, AtomicBool stop) {
+        i64 accepted = 0;
+        while (!stop.load()) {
+            TcpStream? c = listener.acceptWithin(Duration::ofMillis(100));
+            if (c != null) {
+                accepted++;
+                discard c.writeLine("hallo");
+            }
+        }
+        return accepted;
+    }
+}
+
+class Dot {
+public:
+    static bool known(string host) {
+        try {
+            IpAddress[] all = Dns::resolve(host);
+            return !all.isEmpty();
+        } catch (NetException e) {
+            return false;
+        }
+    }
+
+    // Der Servername in der ersten Nachricht eines Clients, der sich mit host verbindet.
+    static string sent(string host) {
+        TcpListener listener = TcpListener::bind(host, 0);
+        i32 port = listener.localAddress().port();
+        Task<string> server = Thread::spawn(own () => Hello::name(listener));
+        discard Client::attempt(host, port, TlsConfig::client());
+        return server.join();
+    }
+}
+
+i32 main(string[] args) {
+    string host = "localhost.";
+    bool known = Dot::known(host);
+    print("Servername: " + (known ? Dot::sent(host) : host));
+    print("Zertifikat für localhost: " + (known ? Check::one(host, Pem::LEAF, Pem::LEAF_KEY, false) : "TlsException"));
+    return 0;
+}

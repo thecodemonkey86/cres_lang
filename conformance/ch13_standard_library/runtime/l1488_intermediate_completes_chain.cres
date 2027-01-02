@@ -1,0 +1,78 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.81
+// Aussage: R-13.81/i
+// Erwartet: Ausgabe "nur Wurzel: TlsException\nWurzel und Zwischenstelle: hallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Server schickt nur sein eigenes Zertifikat, das eine Zwischenstelle unterschrieben hat. Ohne sie
+// ist die Kette zur Wurzel nicht geschlossen; aus trust kommt sie dazu.
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Zwischenstelle unter ROOT
+    static const string INTER = "-----BEGIN CERTIFICATE-----\nMIIBljCCATygAwIBAgICEAIwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAh\nMR8wHQYDVQQDDBZDcmVzIHRlc3QgaW50ZXJtZWRpYXRlMFkwEwYHKoZIzj0CAQYI\nKoZIzj0DAQcDQgAE7jYBADEnWGZOkxOu8uscwd76BVJRWhkuwRjc23bj9ewiJdrK\nVJVDJWrAIRTWvdGJJxgjD3ypA0Rr2a+GRH2Oj6NmMGQwEgYDVR0TAQH/BAgwBgEB\n/wIBADAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFNWzzsD2n6/XCflyjqVdJ8vc\nIelIMB8GA1UdIwQYMBaAFOl2UcScs9sRXfeWld9cZpUUWvYJMAoGCCqGSM49BAMC\nA0gAMEUCIQDJ/BncMa69TlpfCuygDDhcDGdTEBkv68u3DV5MA+9pJgIgPjM6d9RH\n/ltC97hJ2Yc7toPFPy0D7KEfWINQN61fwgM=\n-----END CERTIFICATE-----\n";
+    // Server unter INTER
+    static const string DEEP = "-----BEGIN CERTIFICATE-----\nMIIB3zCCAYWgAwIBAgICEAowCgYIKoZIzj0EAwIwITEfMB0GA1UEAwwWQ3JlcyB0\nZXN0IGludGVybWVkaWF0ZTAgFw0wMDAxMDEwMDAwMDBaGA8yMTIwMDEwMTAwMDAw\nMFowJzElMCMGA1UEAwwcQ3JlcyB0ZXN0IGJlbG93IGludGVybWVkaWF0ZTBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABNST1fsxcjrJS+2QR57dPmNsU49Fl5kjfXgz\n/VkIhajs9X0uHUry7d0piU2kXDa1fbDgaORiUVe9Wy2+PJNAiemjgaQwgaEwDAYD\nVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEw\nHQYDVR0OBBYEFBIXEuyjpYlU3Q/TGL78Lom+wwfbMB8GA1UdIwQYMBaAFNWzzsD2\nn6/XCflyjqVdJ8vcIelIMCwGA1UdEQQlMCOCCWxvY2FsaG9zdIcEfwAAAYcQAAAA\nAAAAAAAAAAAAAAAAATAKBggqhkjOPQQDAgNIADBFAiAV+X75JULeM+NQqlazRF0r\nfeIpr/NmOHT53/hFi2uAxQIhAKkYHco9aYgqYKtCqvB7xPRLd5wUNpU7k7oM+CXf\n4rww\n-----END CERTIFICATE-----\n";
+    static const string DEEP_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgtt3klN2+vc7p8IZy\niRlqn8ci4soqc0nPFovz1XTP8E2hRANCAATUk9X7MXI6yUvtkEee3T5jbFOPRZeZ\nI314M/1ZCIWo7PV9Lh1K8u3dKYlNpFw2tX2w4GjkYlFXvVstvjyTQInp\n-----END PRIVATE KEY-----\n";
+}
+
+class Servant {
+public:
+    static own TlsListener listen(string host, string cert, string key) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        return TlsListener::bind(host, 0, config);
+    }
+
+    // Begrüßt die nächsten count Verbindungen, deren Handshake gelingt.
+    static i64 greet(TlsListener listener, i64 count) {
+        i64 done = 0;
+        while (done < count) {
+            TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+            if (c == null) { return done; }
+            discard c.writeLine("hallo");
+            done++;
+        }
+        return done;
+    }
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+i32 main(string[] args) {
+    TlsListener listener = Servant::listen("127.0.0.1", Pem::DEEP, Pem::DEEP_KEY);
+    i32 port = listener.localAddress().port();
+    Task<i64> server = Thread::spawn(own () => Servant::greet(listener, 1));
+    print("nur Wurzel: " + Client::attempt("127.0.0.1", port, Client::trusting(Pem::ROOT)));
+    print("Wurzel und Zwischenstelle: " + Client::attempt("127.0.0.1", port, Client::trusting(Pem::ROOT + Pem::INTER)));
+    discard server.join();
+    return 0;
+}

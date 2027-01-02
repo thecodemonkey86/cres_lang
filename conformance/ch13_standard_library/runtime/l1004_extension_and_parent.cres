@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/v, R-13.20/ab, R-13.20/ac, R-13.20/ae
+// Erwartet: Ausgabe "[gz]\n[txt]\n[]\n[]\n[]\n[b]\n[]\n[]\n[a]\n[]\n[txt]\n[]\n[]\n[a]\n[a/b]\n[]\n[]\n[/]\n[/]\n[C:/]\n[C:/]\n[//server/share/]\n[//server/share/]\n[a]\n[a/]\n[a/..]\n[]\n[C:a]"; Exit-Code 0
+// extension: kein Punkt, ein Punkt am Ende und nur einer am Anfang ergeben ""; ein Punkt in einem Verzeichnisnamen zählt nicht.
+// parent: ohne Trenner ""; eine Wurzel behält ihren Trenner und ist ihr eigener Elternpfad, auf jedem System.
+
+using cres.io.Path;
+
+i32 main(string[] args) {
+    string[] names = ["a.tar.gz", "dir/b.txt", "a", "a.", ".bashrc", ".a.b", "x.d/a", "..", "..a", "", "a\\b.txt", "x.d\\y", "a.txt/"];
+    for (string n : names) {
+        print($"[{Path::extension(n)}]");
+    }
+    string[] paths = ["a/b", "a/b/", "a", "", "/a", "/", "C:/Windows", "C:/", "//server/share/a", "//server/share/",
+                      "a\\b", "a//b", "a/../b", "C:a", "C:a/b"];
+    for (string p : paths) {
+        print($"[{Path::parent(p)}]");
+    }
+    return 0;
+}

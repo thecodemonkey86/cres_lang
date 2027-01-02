@@ -1,0 +1,83 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138, R-13.128
+// Aussage: R-13.138/g, R-13.138/h, R-13.138/i
+// Erwartet: Ausgabe "abcdefghijkl\ntrue\ntrue\n0 1\n0 1\n3 1 7\n3 1 9\n1 1 7\n0 1 7"; Exit-Code 0
+// Der innere Strom liefert höchstens drei Bytes je Aufruf. Ein Lesen ruft ihn höchstens einmal, auch wenn
+// out danach nicht voll ist, und eine Füllung, die den Puffer nicht ganz braucht, vergrößert ihn nicht.
+// Am Ende liefert jeder Aufruf 0 und fragt wieder. Ein out ab capacity geht direkt an den inneren Strom.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.ByteReader;
+
+class Tally {
+public:
+    i64 calls = 0;
+    i64 length = 0;
+}
+
+// höchstens drei Bytes je Aufruf
+class Drops {
+    shared Tally tally;
+    byte[] data;
+    i64 next = 0;
+    import ByteReader;
+public:
+    constructor(shared Tally tally, string text) {
+        this.tally = tally;
+        this.data = text.bytes();
+    }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        this.tally.calls++;
+        this.tally.length = buf.length;
+        i64 n = buf.length.min(3).min(this.data.length - this.next);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.data[this.next + i]; }
+        this.next += n;
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    shared Tally t = new Tally();
+    byte[] six = Hex::decode("000000000000");
+    byte[] seven = Hex::decode("00000000000000");
+    byte[] nine = Hex::decode("000000000000000000");
+
+    BufferedReader r = new BufferedReader(new Drops(t, "abcdefghijkl"), 1000);
+    string text = "";
+    bool once = true;
+    i64 first = 0;
+    i64 longest = 0;
+    while (text.length < 12) {
+        t.calls = 0;
+        i64 n = r.readInto(mut six);
+        if (n < 1 || t.calls > 1) { once = false; }
+        if (n == 0) { break; }
+        text += string::fromUtf8(six[0..n]);
+        if (first == 0) { first = t.length; }
+        longest = longest.max(t.length);
+    }
+    print(text);
+    print(once.toString());
+    print((first <= 3 || longest == first).toString());      // nur ein ganz gebrauchter Puffer wächst
+    for (i64 i = 0; i < 2; i++) {
+        t.calls = 0;
+        i64 n = r.readInto(mut six);
+        print($"{n} {t.calls}");
+    }
+
+    BufferedReader direct = new BufferedReader(new Drops(t, "tuvwxyz"), 7);
+    t.calls = 0;
+    i64 n = direct.readInto(mut seven);
+    print($"{n} {t.calls} {t.length}");
+    t.calls = 0;
+    n = direct.readInto(mut nine);
+    print($"{n} {t.calls} {t.length}");
+    for (i64 i = 0; i < 2; i++) {
+        t.calls = 0;
+        n = direct.readInto(mut seven);
+        print($"{n} {t.calls} {t.length}");
+    }
+    return 0;
+}

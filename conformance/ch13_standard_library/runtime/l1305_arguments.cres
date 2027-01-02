@@ -1,0 +1,92 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/k, R-13.43/n, R-13.43/o, R-13.43/p, R-13.43/r
+// Erwartet: Ausgabe "no arguments: 7\narguments: ok\nline end: ok\nNUL in an argument: IOException\nNUL in the program: IOException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ohne Argumente liest die Shell Befehle von der Eingabe. Unter Linux und macOS zeigt sh jedes Argument einzeln, unter
+// Windows eine Batchdatei: cmd.exe führt & nicht aus, ersetzt %OS% nicht, und ein " im Argument steht dort doppelt.
+// Ein Zeilenende ist nur bei der Batchdatei eine IOException.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Der Exit-Code als Text oder "IOException", wenn sie program als Pfad nennt.
+    static string attempt(string program, string[] a, string? dir) {
+        try {
+            ProcessResult r = Process::run(program, a, "", dir);
+            return r.exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static bool posix() {
+        ProcessResult r = Process::run("sh", ["-c", "printf '[%s]' \"$@\"", "sh", "", "a b", "sag \"hi\"", "ende\\",
+            "\\\"", "*", "$HOME", "`x`", "'", "\u{1D11E}e\u0301"], "", null);
+        return r.output == "[][a b][sag \"hi\"][ende\\][\\\"][*][$HOME][`x`]['][\u{1D11E}e\u0301]";
+    }
+
+    static bool batch() {
+        File::writeText("r43_arguments.cmd",
+            "@echo off\r\necho \"%~1\"\r\necho \"%~2\"\r\necho \"%~3\"\r\necho \"%~4\"\r\necho %5\r\n");
+        ProcessResult r = Process::run("./r43_arguments.cmd", ["a b", "x&echo nein", "%OS%", "^<>|()", "a \"b\" & c"], "", null);
+        return r.output.replace("\r\n", "\n")
+            == "\"a b\"\n\"x&echo nein\"\n\"%OS%\"\n\"^<>|()\"\n\"a \"\"b\"\" & c\"\n";
+    }
+
+    static bool lineEnd() {
+        if (!Shell::windows()) {
+            ProcessResult r = Process::run("sh", ["-c", "printf '[%s]' \"$1\"", "sh", "a\nb\r\nc"], "", null);
+            return r.output == "[a\nb\r\nc]";
+        }
+        return Probe::attempt("./r43_arguments.cmd", ["a\nb"], null) == "IOException"
+            && Probe::attempt("./r43_arguments.cmd", ["a", "b\r\n"], null) == "IOException";
+    }
+}
+
+i32 main(string[] args) {
+    print("no arguments: " + Process::run(Shell::program(), [], "exit 7\n", null).exitCode.toString());
+    print("arguments: " + Probe::ok(Shell::windows() ? Probe::batch() : Probe::posix()));
+    print("line end: " + Probe::ok(Probe::lineEnd()));
+    print("NUL in an argument: " + Probe::attempt(Shell::program(), Shell::args("exit 0\0", "exit 0\0"), null));
+    print("NUL in the program: " + Probe::attempt(Shell::program() + "\0x", [], null));
+    Files::clean("r43_arguments.cmd");
+    return 0;
+}

@@ -1,0 +1,119 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/aj
+// Erwartet: Ausgabe "run: IOException\ncall: IOException\nstart: IOException\nin PATH: IOException\nwith interpreter: 5"; Exit-Code 0
+// Höchstdauer: 60 s
+// Eine ausführbare Datei ohne #!-Zeile kann das System nicht starten, und keine Shell springt ein: run, call und start
+// werfen die IOException, auch wenn das Skript in PATH steht. Unter Windows steht an seiner Stelle eine Textdatei mit der
+// Endung .exe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.io.SaveFile;
+using cres.process.Child;
+using cres.process.Process;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Tool {
+public:
+    // Legt ein Programm an: unter Windows eine Batchdatei, sonst ein Skript. Das Recht zum Ausführen
+    // kommt von /bin/sh: copyFile übernimmt es (R-13.31), und SaveFile lässt es der Datei (R-13.19).
+    static void make(string path, string win, string posix) {
+        if (Env::os() == Os::Windows) {
+            File::writeText(path, "@echo off\r\n" + win + "\r\n");
+            return;
+        }
+        discard File::copyFile("/bin/sh", path);
+        SaveFile file = SaveFile::open(path);
+        file.writeText(posix);
+        file.commit();
+    }
+}
+
+class Probe {
+public:
+    // Ein Verzeichnis in der Schreibweise des Systems
+    static string entry(string dir) {
+        string path = Path::absolute(dir);
+        return Shell::windows() ? path.replace("/", "\\") : path;
+    }
+
+    static string run(string program, string[] a, string? dir) {
+        try {
+            return Process::run(program, a, "", dir).exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static string call(string program, string[] a, string? dir) {
+        try {
+            return Process::call(program, a, dir).toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static string start(string program, string[] a, string? dir) {
+        try {
+            Child c = Process::start(program, a, dir);
+            return c.wait().toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static void make(string path, string posix) {
+        if (Shell::windows()) {
+            File::writeText(path, posix);
+        } else {
+            Tool::make(path, "", posix);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Files::cleanDir("r43_script");
+    Dir::create("r43_script");
+    string file = "r43_script/r43_plain.exe";
+    Probe::make(file, "exit 5\n");
+    print("run: " + Probe::run(file, [], null));
+    print("call: " + Probe::call(file, [], null));
+    print("start: " + Probe::start(file, [], null));
+    Tool::make("r43_script/r43_right.cmd", "exit 5", "#!/bin/sh\nexit 5\n");
+    Env::set("PATH", Probe::entry("r43_script"));
+    print("in PATH: " + Probe::run("r43_plain.exe", [], null));
+    print("with interpreter: " + Probe::run("r43_right.cmd", [], null));
+    Files::cleanDir("r43_script");
+    return 0;
+}

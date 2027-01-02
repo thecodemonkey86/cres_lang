@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.75
+// Aussage: R-13.137/f, R-13.137/i
+// Erwartet: Ausgabe "open\nNetException\nfalse\nfalse"; Exit-Code 0
+// Höchstdauer: 60 s
+// Auch ohne ein einziges Byte liefert weiteres Schreiben false, und writeBytes wirft dort; solange die
+// Verbindung offen ist, kehrt writeBytes mit leeren Daten zurück.
+
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    TcpStream near = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    TcpStream far = listener.accept();
+    byte[] none = [];
+    near.writeBytes(none);
+    print("open");
+    near.shutdownWrite();
+    try {
+        near.writeBytes(none);
+        print("written");
+    } catch (NetException e) {
+        print("NetException");
+    }
+    print(near.write(none).toString());
+    print(near.writeText("").toString());
+    return 0;
+}

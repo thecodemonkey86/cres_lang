@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.5, R-13.70
+// Aussage: R-13.70/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// SocketAddress hat keinen Konstruktor, den ein Programm rufen kann; eine Adresse entsteht nur über die Bibliothek.
+using cres.net.SocketAddress;
+
+i32 main(string[] args) {
+    SocketAddress a = new SocketAddress();    // FEHLER
+    return 0;
+}

@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34, R-13.11
+// Aussage: R-13.34/s
+// Erwartet: Ausgabe "4 null null null\n4 null null null\n6 null null null\n4 null null null\nja ja ja"; Exit-Code 0
+// Ein Gleitkommaliteral braucht einen Punkt. Eine JSON-Zahl mit Exponent und ohne Punkt ist gültig,
+// tryParse nimmt ihren Text aber nicht an; mit Punkt gelingt es. Die erste Zahl jeder Zeile ist die
+// Zahl der Zeichen, es folgen f64, f32 und i64.
+
+using cres.json.Json;
+
+class Probe {
+public:
+    static string convert(string text) {
+        string r = text.length.toString();
+        f64? d = f64::tryParse(text);
+        r = r + (d == null ? " null" : " Wert");
+        f32? f = f32::tryParse(text);
+        r = r + (f == null ? " null" : " Wert");
+        i64? i = i64::tryParse(text);
+        return r + (i == null ? " null" : " Wert");
+    }
+
+    static string same(string text, f64 expected) {
+        f64? d = f64::tryParse(text);
+        if (d == null) {
+            return "null";
+        }
+        return d == expected ? "ja" : "nein";
+    }
+}
+
+i32 main(string[] args) {
+    Json list = Json::parse("[1e50,1E-5,1e+210,-3e8]");
+    for (i64 i = 0; i < list.length(); i++) {
+        print(Probe::convert(list.at(i).asNumberText()));
+    }
+    Json points = Json::parse("[1.0e5,1.5E-3,1.0e+21]");
+    print(Probe::same(points.at(0).asNumberText(), 100000.0) + " "
+          + Probe::same(points.at(1).asNumberText(), 0.0015) + " "
+          + Probe::same(points.at(2).asNumberText(), 1000000000000000000000.0));
+    return 0;
+}

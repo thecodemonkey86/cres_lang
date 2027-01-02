@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/h, R-13.21/i
+// Erwartet: Ausgabe "[]\n[abc]\n[äö]\ntrue false\ntrue false\n[€]\n[<LF>xyz]\n[]"; Exit-Code 0
+// Eingabe: "abcäöü€\nxyz"
+// count zählt Bytes: äö sind vier, € drei. Die zwei Hälften von ü ergeben je für sich nur U+FFFD; wie oft, ist offen.
+// Mehr als vorhanden liest read nur bis zum Ende, danach ist es "".
+
+using cres.io.Console;
+
+class Probe {
+public:
+    static string shown(string text) {
+        return "[" + text.replace("\n", "<LF>") + "]";
+    }
+}
+
+i32 main(string[] args) {
+    print(Probe::shown(Console::read(0)));
+    print(Probe::shown(Console::read(3)));
+    print(Probe::shown(Console::read(4)));
+    for (i64 i = 0; i < 2; i++) {
+        string half = Console::read(1);
+        print($"{half.contains("\uFFFD")} {half.contains("ü")}");
+    }
+    print(Probe::shown(Console::read(3)));
+    print(Probe::shown(Console::read(100)));
+    print(Probe::shown(Console::read(1)));
+    return 0;
+}

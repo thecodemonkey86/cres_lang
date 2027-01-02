@@ -1,0 +1,113 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/j
+// Erwartet: Ausgabe "directory by directory: ok\nthe name itself first: ok\nno extension in PATH: ok\nno extension by path: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Unter Windows gilt ein Name mit Punkt in jedem Verzeichnis von PATH zuerst selbst, dann mit .exe. Ohne Punkt zählt in
+// PATH nur die Datei mit .exe; bei einem Pfad mit Trenner gilt danach auch die ohne Endung. Die Programme sind Kopien von
+// cmd.exe, die mit 8 enden; eine Textdatei lässt sich nicht starten und zeigt so, dass sie gewählt wurde.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Der Exit-Code als Text oder "IOException", wenn sie program als Pfad nennt.
+    static string attempt(string program, string[] a, string? dir) {
+        try {
+            ProcessResult r = Process::run(program, a, "", dir);
+            return r.exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    // Eine Kopie von cmd.exe unter anderem Namen; mit /c exit N endet sie mit N.
+    static void copyShell(string path) {
+        string cmd = Env::get("ComSpec") ?? "C:/Windows/System32/cmd.exe";
+        discard File::copyFile(cmd, path);
+    }
+
+    // Ein Verzeichnis in der Schreibweise des Systems
+    static string entry(string dir) {
+        string path = Path::absolute(dir);
+        return Shell::windows() ? path.replace("/", "\\") : path;
+    }
+
+    static string search(string path, string name) {
+        Env::set("PATH", path);
+        return Probe::attempt(name, ["/c", "exit 8"], null);
+    }
+
+    static string file(string path) {
+        return Probe::attempt(path, ["/c", "exit 8"], null);
+    }
+}
+
+i32 main(string[] args) {
+    bool[] ok = [true, true, true, true];
+    if (Shell::windows()) {
+        Files::cleanDir("r43_names.d");
+        for (string dir : ["exe", "text", "both", "plain", "plain.both"]) {
+            Dir::create("r43_names.d/" + dir);
+        }
+        Probe::copyShell("r43_names.d/exe/r43_tool.v1.exe");
+        File::writeText("r43_names.d/text/r43_tool.v1", "kein Programm");
+        Probe::copyShell("r43_names.d/both/r43_tool.v1.exe");
+        File::writeText("r43_names.d/both/r43_tool.v1", "kein Programm");
+        Probe::copyShell("r43_names.d/plain/r43_tool");
+        Probe::copyShell("r43_names.d/plain.both/r43_tool.exe");
+        File::writeText("r43_names.d/plain.both/r43_tool", "kein Programm");
+
+        string exe = Probe::entry("r43_names.d/exe");
+        string text = Probe::entry("r43_names.d/text");
+        ok[0] = Probe::search(exe + ";" + text, "r43_tool.v1") == "8" && Probe::search(text + ";" + exe, "r43_tool.v1") == "IOException";
+        ok[1] = Probe::search(Probe::entry("r43_names.d/both"), "r43_tool.v1") == "IOException";
+        ok[2] = Probe::search(Probe::entry("r43_names.d/plain"), "r43_tool") == "IOException";
+        // Der Punkt im Namen des Verzeichnisses zählt nicht, nur der letzte Teil des Pfads.
+        ok[3] = Probe::file("./r43_names.d/plain/r43_tool") == "8" && Probe::file("./r43_names.d/plain.both/r43_tool") == "8";
+        Files::cleanDir("r43_names.d");
+    }
+    print("directory by directory: " + Probe::ok(ok[0]));
+    print("the name itself first: " + Probe::ok(ok[1]));
+    print("no extension in PATH: " + Probe::ok(ok[2]));
+    print("no extension by path: " + Probe::ok(ok[3]));
+    return 0;
+}

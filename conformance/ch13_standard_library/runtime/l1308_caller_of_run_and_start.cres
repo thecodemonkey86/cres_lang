@@ -1,0 +1,114 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-13.68
+// Aussage: R-13.43/ai
+// Erwartet: Ausgabe "run: still runs\nstart: still runs"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das übersetzte Programm startet sich selbst; die zweite Instanz wartet auf einen Prozess, den sie mit run oder start
+// gestartet hat, und wird von außen beendet. Anders als bei call läuft ihr Prozess weiter: Erst nach go legt er seine Datei
+// an. In einem Interpreter entfällt die Probe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+class Probe {
+public:
+    static i32 wait(string way) {
+        string[] loop = Shell::args(
+            "echo x>r43_caller_of_run_and_start_started.txt& for /l %i in (1,1,10000000) do @if exist r43_caller_of_run_and_start_go.txt (echo x>r43_caller_of_run_and_start_done.txt& exit)",
+            "echo x > r43_caller_of_run_and_start_started.txt; i=0; while [ ! -f r43_caller_of_run_and_start_go.txt ] && [ $i -lt 100000000 ]; do i=$((i+1)); done; if [ -f r43_caller_of_run_and_start_go.txt ]; then echo x > r43_caller_of_run_and_start_done.txt; exit 0; fi");
+        if (way == "run") {
+            return Process::run(Shell::program(), loop, "", null).exitCode;
+        }
+        Child c = Process::start(Shell::program(), loop, null);
+        return c.wait();
+    }
+
+    static void clean() {
+        Files::clean("r43_caller_of_run_and_start_started.txt");
+        Files::clean("r43_caller_of_run_and_start_go.txt");
+        Files::clean("r43_caller_of_run_and_start_done.txt");
+    }
+
+    static string outlives(string way) {
+        if (!Self::compiled()) {
+            return "still runs";
+        }
+        Probe::clean();
+        Env::set("R43_WAY", way);
+        Child caller = Process::start(Env::executablePath(), [], null);
+        ProcessWriter? input = caller.takeInput();
+        bool started = input != null && Files::appears("r43_caller_of_run_and_start_started.txt");
+        caller.kill();
+        discard caller.wait();
+        Thread::sleep(500);
+        File::writeText("r43_caller_of_run_and_start_go.txt", "x");
+        bool done = Files::appears("r43_caller_of_run_and_start_done.txt");
+        Thread::sleep(200);
+        Probe::clean();
+        return started && done ? "still runs" : "ended";
+    }
+}
+
+i32 main(string[] args) {
+    string? way = Env::get("R43_WAY");
+    if (way != null) {
+        return Probe::wait(way);
+    }
+    print("run: " + Probe::outlives("run"));
+    print("start: " + Probe::outlives("start"));
+    return 0;
+}

@@ -495,14 +495,14 @@ crescc:ownFieldsTransferable:+2:return-flip:0  # AG
 crescc:fieldsTransferable:+7:return-flip:0  # AG
 crescc:typesUnder:+10:logic:0  # AG: und für zwei verschiedene Klassen findet unify keine Belegung
 # AH: Abkürzung vor types_under. Für die Klasse selbst, für Enums und für jede Klasse, die nicht von ihr abgeleitet ist,
-#     findet types_under nichts, weil der geprüfte Typ nicht unter ihren Obertypen steht. transfer_reason fragt so auch
+#     findet types_under nichts, weil der geprüfte Typ nicht unter ihren Obertypen steht. outer_reason fragt so auch
 #     Mixins, die das geprüfte importieren; ein Mixin hat keine Felder und wird deshalb nie genannt.
 cresc:transferable_in:+35:logic:0  # AH
 cresc:transferable_in:+36:logic:0  # AH
-cresc:transfer_reason:+12:logic:0  # AH
+cresc:outer_reason:+7:logic:0  # AH
 crescc:transferableIn:+64:logic:0  # AH
 crescc:transferableIn:+64:logic:1  # AH
-crescc:transferReason:+15:logic:0  # AH
+crescc:outerReason:+8:logic:0  # AH
 # AI: Zu viele wachsende Typen: settled fragt nach der Prüfung noch einmal full() und verwirft dann ihr Ergebnis.
 cresc:transferable_in:+22:return-flip:0  # AI
 crescc:transferableIn:+41:return-flip:0  # AI
@@ -511,11 +511,22 @@ cresc:unify:+8:relop:0  # AJ
 crescc:unify:+12:relop:2  # AJ
 # AK: Ein Array ohne bekannte Länge gibt es nur nach der Meldung zu R-4.30. Daneben fehlt dann höchstens eine zweite.
 cresc:unify:+23:logic:1  # AK
+# CA: reason_in sucht die Klasse, die die Meldung nennt; Urteil und Regel stehen schon fest. An der Grenze (500 Teile, 10.000
+#     geprüfte Typen) sucht sie dann bei einem Typ mehr oder weniger.
+cresc:reason_in:+16:relop:1  # CA
+cresc:reason_in:+25:relop:0  # CA
+crescc:reasonIn:+24:relop:1  # CA
+crescc:reasonIn:+32:relop:0  # CA
+# CB: In einem kopierbaren Typ stehen Klassen nur hinter shared oder weak. Dort endet die Suche ohnehin ohne Namen.
+cresc:reason_in:+6:relop:0  # CB
+crescc:reasonIn:+9:relop:0  # CB
 # AL: Von zwei Klassen mit gleichem Namen steht derselbe Name in der Meldung.
-cresc:transfer_reason:+19:relop:0  # AL
+cresc:outer_reason:+14:relop:0  # AL
 crescc:fieldsTransferable:+10:relop:0  # P: Eine Basisklasse hat nie den Fehlertyp
 crescc:flows:+12:relop:0  # P: ebenso
-crescc:settled:+3:relop:0  # P: seen ist ein benannter Typ
+crescc:partTypes:+3:relop:1  # P: ebenso
+crescc:partTypes:+23:relop:0  # P: ebenso
+crescc:counted:+3:relop:0  # P: seen ist ein benannter Typ
 crescc:transferableIn:+32:relop:0  # P: cut behält mindestens eine Ebene, also den benannten Typ selbst
 # AM: Der Vektor hat am Ende einen Eintrag mehr, den niemand liest.
 crescc:grows:+9:relop:0  # AM
@@ -528,7 +539,8 @@ crescc:noFit:+5:relop:0  # setzt denselben Wert noch einmal
 crescc:room:+2:relop:0  # AO
 # AP: Jede Klasse in cres.collections außer Map und Set hat zu jedem ihrer Typ-Parameter ein Feld (Deque, Entry,
 #     PriorityQueue, SortedMap, SortedSet); er zählt also ohnehin. Pakete unter cres. gibt es nur dort (R-11.17).
-crescc:ownFieldsTransferable:+5:logic:0  # AP
+cresc:holds_arguments:+2:logic:0  # AP
+crescc:holdsArguments:+1:logic:0  # AP
 # AQ: Eine Schranke ohne Typargumente. T.arg(m, 0) liest dann das erste Typargument des nächsten Typs in der Tabelle; das
 #     ist nur in einem Programm mit einer anderen Meldung der Fehlertyp, und dann fehlt höchstens eine zweite.
 crescc:canSatisfy:+19:relop:0  # AQ
@@ -768,7 +780,8 @@ steps:lentAt:+4:relop:0  # T0
 steps:lentAt:+5:relop:0  # T0
 steps:maybeRef:+13:relop:1  # T0
 steps:maybeRef:+2:relop:1  # T0
-steps:maybeRef:+5:relop:1  # T0
+steps:maybeRef:+5:relop:0  # T0
+steps:maybeRef:+6:return-flip:0  # T1
 steps:operand:+13:relop:0  # T0
 steps:operand:+8:relop:0  # T0
 steps:ownsTy:+2:relop:1  # T0

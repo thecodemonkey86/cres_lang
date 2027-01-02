@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.70
+// Aussage: R-13.70/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Dns hat nur statische Member; Objekte davon gibt es nicht.
+using cres.net.Dns;
+
+i32 main(string[] args) {
+    Dns d = new Dns();    // FEHLER
+    return 0;
+}

@@ -1,0 +1,123 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/g
+// Erwartet: Ausgabe "directory: 6\nlink to a directory: 6\nfile that is no program: ok\nonly directories: IOException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Im ersten Verzeichnis von PATH steht unter dem Namen des Programms ein Verzeichnis oder ein Verweis auf eines: Die Suche
+// geht im nächsten weiter. Steht dort eine Datei ohne Ausführrecht, gilt unter Linux und macOS dasselbe; unter Windows
+// gilt diese Datei, und der Start scheitert.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.io.SaveFile;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+}
+
+class Files {
+public:
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Tool {
+public:
+    // Legt ein Programm an: unter Windows eine Batchdatei, sonst ein Skript. Das Recht zum Ausführen
+    // kommt von /bin/sh: copyFile übernimmt es (R-13.31), und SaveFile lässt es der Datei (R-13.19).
+    static void make(string path, string win, string posix) {
+        if (Env::os() == Os::Windows) {
+            File::writeText(path, "@echo off\r\n" + win + "\r\n");
+            return;
+        }
+        discard File::copyFile("/bin/sh", path);
+        SaveFile file = SaveFile::open(path);
+        file.writeText(posix);
+        file.commit();
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Der Exit-Code als Text oder "IOException", wenn sie program als Pfad nennt.
+    static string attempt(string program, string[] a, string? dir) {
+        try {
+            ProcessResult r = Process::run(program, a, "", dir);
+            return r.exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    // Eine Kopie von cmd.exe unter anderem Namen; mit /c exit N endet sie mit N.
+    static void copyShell(string path) {
+        string cmd = Env::get("ComSpec") ?? "C:/Windows/System32/cmd.exe";
+        discard File::copyFile(cmd, path);
+    }
+
+    // Ein Verzeichnis in der Schreibweise des Systems
+    static string entry(string dir) {
+        string path = Path::absolute(dir);
+        return Shell::windows() ? path.replace("/", "\\") : path;
+    }
+
+    static string search(string first, string second) {
+        Env::set("PATH", Probe::entry(first) + (Shell::windows() ? ";" : ":") + Probe::entry(second));
+        return Probe::attempt("r43_skip_tool", ["/c", "exit 6"], null);
+    }
+}
+
+i32 main(string[] args) {
+    string name = Shell::windows() ? "r43_skip_tool.exe" : "r43_skip_tool";
+    Files::cleanDir("r43_skip");
+    Dir::create("r43_skip/a/" + name);
+    Dir::create("r43_skip/b");
+    Dir::create("r43_skip/c");
+    Dir::create("r43_skip/d");
+    Dir::create("r43_skip/target");
+    discard Shell::run("mklink /J r43_skip\\b\\r43_skip_tool.exe r43_skip\\target", "ln -s ../target r43_skip/b/r43_skip_tool", "");
+    File::writeText("r43_skip/c/" + name, "kein Programm");
+    if (Shell::windows()) {
+        Probe::copyShell("r43_skip/d/" + name);
+    } else {
+        Tool::make("r43_skip/d/" + name, "", "#!/bin/sh\nexit 6\n");
+    }
+
+    print("directory: " + Probe::search("r43_skip/a", "r43_skip/d"));
+    print("link to a directory: " + (Dir::list("r43_skip/b").length == 1 ? Probe::search("r43_skip/b", "r43_skip/d") : "kein Verweis"));
+    print("file that is no program: " + Probe::ok(Probe::search("r43_skip/c", "r43_skip/d") == (Shell::windows() ? "IOException" : "6")));
+    print("only directories: " + Probe::search("r43_skip/a", "r43_skip/b"));
+    Files::cleanDir("r43_skip");
+    return 0;
+}

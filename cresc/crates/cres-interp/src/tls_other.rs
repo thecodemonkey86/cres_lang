@@ -4,7 +4,7 @@
 use super::pem_blocks;
 use openssl::error::ErrorStack;
 use openssl::pkey::PKey;
-use openssl::ssl::{ErrorCode, Ssl, SslContext, SslMethod, SslStream, SslVerifyMode, SslVersion};
+use openssl::ssl::{ErrorCode, Ssl, SslContext, SslMethod, SslOptions, SslStream, SslVerifyMode, SslVersion};
 use openssl::x509::{X509VerifyResult, X509};
 use std::io::{ErrorKind, Read, Write};
 use std::net::IpAddr;
@@ -58,7 +58,9 @@ impl Acceptor {
         let context = || {
             let mut c = SslContext::builder(SslMethod::tls_server())?;
             c.set_min_proto_version(Some(SslVersion::TLS1_2))?;
-            c.set_num_tickets(0)?; // keine Sitzungskarten (`Link::late`)
+            // R-13.82: keine neue Aushandlung in TLS 1.2 und keine Sitzungskarten (`Link::late`)
+            c.set_options(SslOptions::NO_RENEGOTIATION | SslOptions::NO_TICKET);
+            c.set_num_tickets(0)?;
             c.set_certificate(&own)?;
             for x in chain {
                 c.add_extra_chain_cert(x)?;
@@ -86,6 +88,7 @@ impl Link {
         let session = || {
             let mut c = SslContext::builder(SslMethod::tls_client())?;
             c.set_min_proto_version(Some(SslVersion::TLS1_2))?;
+            c.set_options(SslOptions::NO_RENEGOTIATION);
             c.set_verify(SslVerifyMode::PEER);
             c.set_default_verify_paths()?;
             for x in trusted {

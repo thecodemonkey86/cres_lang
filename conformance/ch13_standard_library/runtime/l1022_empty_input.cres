@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/f, R-13.21/h
+// Erwartet: Ausgabe "[]\n[]\nnull"; Exit-Code 0
+// Bei leerer Eingabe ist read(0) und read(5) "" und readLine null.
+
+using cres.io.Console;
+
+class Probe {
+public:
+    // null bleibt von "" unterscheidbar, CR wird sichtbar
+    static string show(string? line) {
+        if (line == null) {
+            return "null";
+        }
+        return "[" + line.replace("\r", "<CR>") + "]";
+    }
+}
+
+i32 main(string[] args) {
+    print($"[{Console::read(0)}]");
+    print($"[{Console::read(5)}]");
+    print(Probe::show(Console::readLine()));
+    return 0;
+}

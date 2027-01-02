@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.25
+// Aussage: R-13.25/b
+// Erwartet: Ausgabe "0 1 allein true\n3 true"; Exit-Code 0
+// Bei Länge 0 und 1 nimmt i keinen Wert an: Der Vektor bleibt, und der Generator hat nicht gezogen,
+// liefert danach also dieselbe Zahl wie ein frischer. Bei Länge 2 zieht er genau einmal.
+
+using cres.random.Random;
+
+i32 main(string[] args) {
+    Random fresh = new Random(5);
+    ui64 first = fresh.nextUi64();
+    ui64 second = fresh.nextUi64();
+
+    Random r = new Random(5);
+    i64[] none = [];
+    r.shuffle(mut none);
+    string[] one = ["allein"];
+    r.shuffle(mut one);
+    bool untouched = r.nextUi64() == first;
+    print($"{none.length} {one.length} {one[0]} {untouched}");
+
+    Random pair = new Random(5);
+    i64[] two = [1, 2];
+    pair.shuffle(mut two);
+    bool once = pair.nextUi64() == second;
+    print($"{two[0] + two[1]} {once}");
+    return 0;
+}

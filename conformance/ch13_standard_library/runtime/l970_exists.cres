@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/j
+// Erwartet: Ausgabe "Datei: true\nleere Datei: true\nVerzeichnis: false\nfehlt: false\nVerzeichnis darüber fehlt: false\nunter einer Datei: false\ngelöscht: false"; Exit-Code 0
+// true ist es nur für eine gewöhnliche Datei (V-13.8).
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_exists";
+    Probe::fresh(dir);
+    string file = $"{dir}/a.txt";
+    File::writeText(file, "x");
+    File::writeText($"{dir}/leer.txt", "");
+    print($"Datei: {File::exists(file)}");
+    print($"leere Datei: {File::exists($"{dir}/leer.txt")}");
+    print($"Verzeichnis: {File::exists(dir)}");
+    print($"fehlt: {File::exists($"{dir}/b.txt")}");
+    print($"Verzeichnis darüber fehlt: {File::exists($"{dir}/c/b.txt")}");
+    print($"unter einer Datei: {File::exists($"{dir}/a.txt/b.txt")}");
+    File::delete(file);
+    print($"gelöscht: {File::exists(file)}");
+    Dir::removeAll(dir);
+    return 0;
+}

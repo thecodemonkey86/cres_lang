@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.142, R-13.74
+// Erwartet: Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Höchstdauer: 60 s
+// Die Grenze gehört zum Leseende, und das ist herausgenommen: Der Aufruf am TcpStream ist ein
+// Programmfehler.
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    TcpReader? r = s.takeReader();
+    print(r == null ? "null" : "vorher");
+    s.setReadTimeout(null);
+    print("nachher");
+    return 0;
+}

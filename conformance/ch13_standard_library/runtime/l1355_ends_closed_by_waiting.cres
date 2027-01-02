@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.64
+// Aussage: R-13.64/c, R-13.64/d
+// Erwartet: Ausgabe "input closed by wait: 7\nafter wait: true true true\nlarge outputs: 4\nafter waitWithin: true true true true\ninput closed by waitWithin: 7\nafter kill: false\nexit code: 137"; Exit-Code 0
+// Höchstdauer: 60 s
+// wait und waitWithin schließen, was nicht herausgenommen ist: Ein Prozess, der auf Eingabe wartet, läuft weiter und endet
+// mit 7, und 154 KB Ausgabe halten ihn nicht auf. Danach liefert take… null, auch nach waitWithin mit einer Zeitgrenze
+// von null. kill() schließt nichts.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.time.Duration;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Probe {
+public:
+    // true für jedes Ende, das es nicht mehr gibt
+    static string gone(mut Child c) {
+        bool input = c.takeInput() == null;
+        bool output = c.takeOutput() == null;
+        bool error = c.takeErrorOutput() == null;
+        return $"{input} {output} {error}";
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("set /p x=& exit 7", "read x; exit 7");
+    print("input closed by wait: " + c.wait().toString());
+    print("after wait: " + Probe::gone(mut c));
+
+    Child big = Shell::start("(for /l %i in (1,1,7000) do @echo abcdefghij)>&2& (for /l %i in (1,1,7000) do @echo abcdefghij)& exit 4",
+        "i=0; while [ $i -lt 7000 ]; do echo abcdefghij >&2; i=$((i+1)); done; i=0; while [ $i -lt 7000 ]; do echo abcdefghij; i=$((i+1)); done; exit 4");
+    print("large outputs: " + big.wait().toString());
+
+    // Der Prozess zählt erst noch, wenn seine Eingabe zu Ende ist.
+    Child d = Shell::start("set /p x=& for /l %i in (1,1,50000) do @if %i==50000 exit 7",
+        "read x; i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done; exit 7");
+    bool pending = d.waitWithin(Duration::ofNanos(0)) == null;
+    print("after waitWithin: " + pending.toString() + " " + Probe::gone(mut d));
+    i32? code = d.waitWithin(Duration::ofMinutes(10));
+    print("input closed by waitWithin: " + (code ?? -1).toString());
+
+    Child e = Shell::start("set /p x=", "read x");
+    e.kill();
+    print("after kill: " + (e.takeOutput() == null).toString());
+    print("exit code: " + e.wait().toString());
+    return 0;
+}

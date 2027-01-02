@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.36, R-13.34, R-13.35
+// Aussage: R-13.36/a, R-13.36/b, R-13.36/e
+// Erwartet: Ausgabe "[3,1,2]\n{\"b\":1,\"a\":[],\"c\":{}}\n{\"b\":[1.0,1e5],\"a\":\"x/\"}\ntrue\ntrue"; Exit-Code 0
+// Elemente und Felder stehen in der Reihenfolge, in der sie eingefügt oder gelesen wurden. Ein Text
+// mit Anführungszeichen und Rückstrich übersteht Schreiben und Einlesen, also sind beide maskiert.
+
+using cres.json.Json;
+
+class Probe {
+public:
+    static string number(Json? v) {
+        if (v == null) {
+            return "fehlt";
+        }
+        return v.asNumberText();
+    }
+}
+
+i32 main(string[] args) {
+    Json list = Json::newArray();
+    list.append(Json::fromNumber("3"));
+    list.append(Json::fromNumber("1"));
+    list.append(Json::fromNumber("2"));
+    print(Json::stringify(list));
+
+    Json object = Json::newObject();
+    object.addMember("b", Json::fromNumber("1"));
+    object.addMember("a", Json::newArray());
+    object.addMember("c", Json::newObject());
+    print(Json::stringify(object));
+
+    // Text:  { "b" : [ 1.0 , 1e5 ] ,\n "\u0061" : "\u0078\/" }
+    print(Json::stringify(Json::parse(" { \"b\" : [ 1.0 , 1e5 ] ,\n \"\\u0061\" : \"\\u0078\\/\" } ")));
+
+    string hard = "a\"b\\c\\\"\n\\u0041";
+    print((Json::parse(Json::stringify(Json::fromString(hard))).asString() == hard).toString());
+
+    Json keyed = Json::newObject();
+    keyed.addMember(hard, Json::fromNumber("7"));
+    Json again = Json::parse(Json::stringify(keyed));
+    print((again.keyAt(0) == hard && Probe::number(again.get(hard)) == "7").toString());
+    return 0;
+}

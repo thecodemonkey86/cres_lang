@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.24
+// Aussage: R-13.24/d
+// Erwartet: Ausgabe "0"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Die Grenze 0 lässt keinen Wert zu; das ist in beiden Modi ein Programmfehler.
+// Die Zahl davor zeigt, dass der Generator selbst läuft (Grenze 1 ergibt immer 0).
+
+using cres.random.Random;
+
+i32 main(string[] args) {
+    Random r = new Random(1);
+    i64 fine = r.nextInt(1);
+    print($"{fine}");
+    i64 bound = 0;
+    i64 x = r.nextInt(bound);
+    print($"nicht erreicht {x}");
+    return 0;
+}

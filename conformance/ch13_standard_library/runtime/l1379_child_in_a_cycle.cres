@@ -1,0 +1,128 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.68, R-12.11
+// Aussage: R-13.68/e
+// Erwartet: Ausgabe "0\nprocess ended"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das übersetzte Programm startet sich selbst. In der zweiten Instanz liegt das Child in einem Zyklus aus
+// shared-Verweisen und wird nie freigegeben; sein Prozess wartet auf Eingabe, deren Ende im selben Objekt liegt. Das
+// Programm endet, ohne auf ihn zu warten, und beendet ihn vorher: Sonst läse er das Ende der Eingabe und legte die Datei
+// an. In einem Interpreter zeigt der Test nur, dass das Programm endet.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+class Trace {
+public:
+    static void clean() {
+        Files::clean("r68_child_in_a_cycle_started.txt");
+        Files::clean("r68_child_in_a_cycle_done.txt");
+    }
+
+    // Der Prozess lief, und nach dem Ende des Programms hat er nicht das Ende seiner Eingabe erlebt.
+    static string ended() {
+        Thread::sleep(1000);
+        bool started = File::exists("r68_child_in_a_cycle_started.txt");
+        bool done = File::exists("r68_child_in_a_cycle_done.txt");
+        Trace::clean();
+        return !started ? "process not started" : done ? "process still running" : "process ended";
+    }
+}
+
+class Node {
+public:
+    shared Node? next;
+    own Child? child;
+    own ProcessWriter? input;
+
+    constructor() {
+        this.next = null;
+        this.child = null;
+        this.input = null;
+    }
+
+    static void leave() {
+        shared Node node = new Node();
+        node.next = node;
+        Child c = Shell::start("echo x>r68_child_in_a_cycle_started.txt& set /p x=& echo x>r68_child_in_a_cycle_done.txt", "echo x > r68_child_in_a_cycle_started.txt; read x; echo x > r68_child_in_a_cycle_done.txt");
+        node.input = c.takeInput();
+        node.child = c;
+        discard Files::appears("r68_child_in_a_cycle_started.txt");
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::get("R68_CYCLE") != null) {
+        Node::leave();
+        return 0;
+    }
+    Trace::clean();
+    if (!Self::compiled()) {
+        print("0");
+        print("process ended");
+        Node::leave();
+        Trace::clean();
+        return 0;
+    }
+    Env::set("R68_CYCLE", "1");
+    print(Process::run(Env::executablePath(), [], "", null).exitCode.toString());
+    print(Trace::ended());
+    return 0;
+}

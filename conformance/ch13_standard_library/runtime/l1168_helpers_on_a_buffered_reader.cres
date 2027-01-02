@@ -1,0 +1,117 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.145, R-13.129, R-13.138
+// Aussage: R-13.145/e
+// Erwartet: Ausgabe "2 pause 2 6364\npause 61\npause 6364\npause 6364\n2 pause 6465\npause 6162 2 61626364\npause 6162 2 61626364"; Exit-Code 0
+// Nur readInto lässt einen BufferedReader nach einer Ausnahme im Zustand vor dem Aufruf. Für die Hilfen
+// des Mixins gilt an ihm dasselbe wie an jedem Strom: Was readToEnd und skip gelesen haben, auch aus dem
+// Puffer, ist verbraucht; readFully hat es in buf gelegt, copyTo geschrieben.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.ByteReader;
+using cres.io.BytesWriter;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Note {
+public:
+    static own BufferedReader open(own string[] parts, i64 capacity) {
+        return new BufferedReader(new Pieces(parts), capacity);
+    }
+
+    static string skip(mut BufferedReader r, i64 n) {
+        try {
+            return r.skip(n).toString();
+        } catch (Exception e) {
+            return e.message;
+        }
+    }
+
+    static string rest(mut BufferedReader r) {
+        try {
+            return Hex::encode(r.readToEnd());
+        } catch (Exception e) {
+            return e.message;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    BufferedReader direct = Note::open(["6162", "!", "6364"], 8);
+    byte[] buf = Hex::decode("00000000");
+    string text = direct.readInto(mut buf).toString();
+    try {
+        text += " " + direct.readInto(mut buf).toString();
+    } catch (Exception e) {
+        text += " " + e.message;
+    }
+    text += " " + direct.readInto(mut buf).toString();
+    print(text + " " + Hex::encode(buf[0..2]));
+
+    BufferedReader one = Note::open(["!", "61"], 8);
+    try {
+        text = (one.readByte() == null).toString();
+    } catch (Exception e) {
+        text = e.message;
+    }
+    print(text + " " + Hex::encode(one.readBytes(4)));
+
+    BufferedReader whole = Note::open(["6162", "!", "6364"], 8);
+    text = Note::rest(mut whole);
+    print(text + " " + Note::rest(mut whole));
+
+    BufferedReader skipped = Note::open(["6162", "!", "6364"], 2);
+    text = Note::skip(mut skipped, 3);
+    print(text + " " + Note::rest(mut skipped));
+
+    BufferedReader held = Note::open(["616263", "!", "6465"], 8);      // c liegt schon im Puffer
+    text = Note::skip(mut held, 2);
+    text += " " + Note::skip(mut held, 3);
+    print(text + " " + Note::rest(mut held));
+
+    BufferedReader full = Note::open(["6162", "!", "6364"], 8);
+    byte[] four = Hex::decode("00000000");
+    try {
+        text = full.readFully(mut four).toString();
+    } catch (Exception e) {
+        text = e.message + " " + Hex::encode(four[0..2]);
+    }
+    text += " " + full.readFully(mut four[2..4]).toString();
+    print(text + " " + Hex::encode(four));
+
+    BufferedReader source = Note::open(["6162", "!", "6364"], 8);
+    BytesWriter out = new BytesWriter();
+    try {
+        text = source.copyTo(mut out).toString();
+    } catch (Exception e) {
+        text = e.message + " " + Hex::encode(out.toBytes());
+    }
+    text += " " + source.copyTo(mut out).toString();
+    print(text + " " + Hex::encode(out.toBytes()));
+    return 0;
+}

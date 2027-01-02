@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.134
+// Aussage: R-13.134/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Konstruktor übernimmt den Vektor mit own; die Variable ist danach verschoben.
+using cres.io.BytesReader;
+
+i32 main(string[] args) {
+    byte[] data = "abc".bytes();
+    BytesReader r = new BytesReader(data);
+    print(data.length.toString());     // FEHLER
+    return 0;
+}

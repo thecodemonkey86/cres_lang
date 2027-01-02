@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.62, R-16.7
+// Aussage: R-13.62/c, R-13.62/d
+// Erwartet: Ausgabe "gelesen: fertig\nexit code: 5\ndiscarded"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jedes der drei Objekte wandert in einen eigenen Thread und wird dort benutzt: einer schreibt die Zeile, auf die der
+// Prozess wartet, einer liest seine Ausgabe, einer wartet. Ergebnisse ohne nodiscard darf discard verwerfen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("set /p x=& echo fertig& exit 5", "read x; echo fertig; exit 5");
+    ProcessWriter w = Ends::input(mut c);
+    ProcessReader r = Ends::output(mut c);
+    Task<string> reading = Thread::spawnWith(r, own (own ProcessReader x) => {
+        string all = x.readAll();
+        return all.trim();
+    });
+    Task<i32> waiting = Thread::spawnWith(c, own (own Child x) => {
+        return x.wait();
+    });
+    Thread writing = Thread::spawnWith(w, own (own ProcessWriter x) => {
+        discard x.writeLine("los");
+    });
+    writing.join();
+    print("gelesen: " + reading.join());
+    print("exit code: " + waiting.join().toString());
+
+    Child d = Shell::start("exit 0", "exit 0");
+    discard d.takeInput();
+    discard d.takeOutput();
+    discard d.takeErrorOutput();
+    discard d.wait();
+    print("discarded");
+    return 0;
+}

@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/d
+// Erwartet: Ausgabe "NetException\nZiel als Pfad: true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Port gehört dem Ende einer Verbindung, dort lauscht niemand und kann auch niemand anderes
+// anfangen. Gescheitert ist TCP, nicht TLS.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    TcpStream taken = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    i32 port = taken.localAddress().port();
+    TlsConfig config = TlsConfig::client();
+    try {
+        TcpStream s = Tls::connect("127.0.0.1", port, config);
+        print("verbunden");
+    } catch (TlsException e) {
+        print("TlsException");
+    } catch (NetException e) {
+        string target = $"127.0.0.1:{port}";
+        print("NetException");
+        print($"Ziel als Pfad: {e.path == target}");
+    }
+    return 0;
+}

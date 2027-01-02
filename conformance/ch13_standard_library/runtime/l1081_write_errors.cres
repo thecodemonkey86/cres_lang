@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.130, R-13.135
+// Aussage: R-13.130/d, R-13.135/b
+// Erwartet: Ausgabe "IOException\nIOException\nIOException\nIOException\nwritten\nNetException\nNetException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein SaveFile nach commit oder cancel nimmt nichts mehr an (R-13.19), eine Verbindung nach shutdownWrite auch nicht
+// (R-13.137): das eine ist eine IOException, das andere deren Unterklasse NetException.
+using cres.io.ByteWriter;
+using cres.io.File;
+using cres.io.SaveFile;
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Try {
+public:
+    static string nothing(mut ByteWriter w) {
+        byte[] none = [];
+        try {
+            w.writeBytes(none);
+        } catch (IOException e) {
+            return "IOException";
+        }
+        return "written";
+    }
+
+    static string bytes(mut ByteWriter w) {
+        try {
+            w.writeBytes("x".bytes());
+        } catch (NetException e) {
+            return "NetException";
+        } catch (IOException e) {
+            return "IOException";
+        }
+        return "written";
+    }
+
+    static string one(mut ByteWriter w) {
+        try {
+            w.writeByte(cast<byte>(cast<ui8>(120)));
+        } catch (NetException e) {
+            return "NetException";
+        } catch (IOException e) {
+            return "IOException";
+        }
+        return "written";
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r130_write_errors.txt";
+    {
+        SaveFile s = SaveFile::open(path);
+        s.commit();
+        print(Try::bytes(mut s));
+        print(Try::one(mut s));
+        print(Try::nothing(mut s));             // auch das ist ein Schreibversuch
+        s.flush();
+    }
+    {
+        SaveFile s = SaveFile::open(path);
+        s.cancel();
+        print(Try::bytes(mut s));
+        s.flush();                              // tut nichts
+    }
+    File::delete(path);
+
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    print(Try::bytes(mut c));
+    c.shutdownWrite();
+    print(Try::bytes(mut c));
+    print(Try::one(mut c));
+    return 0;
+}

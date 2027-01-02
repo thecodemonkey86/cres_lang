@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.70
+// Aussage: R-13.70/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von TcpReader lässt sich nicht ableiten.
+using cres.net.TcpReader;
+
+class Mine : TcpReader { }    // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

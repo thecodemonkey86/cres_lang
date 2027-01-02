@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.35
+// Aussage: R-13.35/a, R-13.35/b, R-13.35/c, R-13.35/d
+// Erwartet: Ausgabe "Null\nBoolean true\nBoolean false\nNumber 1\nString x\nArray 0\nObject 0\nObject 2\n2 20\nObject 0\n4 a b c d"; Exit-Code 0
+// An der Wurzel darf jede Art stehen, beide Container dürfen leer sein. Leerzeichen, Tabulator,
+// CR und LF dürfen vor und hinter jedem Teil stehen; die Felder behalten die Reihenfolge des Texts.
+
+using cres.json.Json;
+using cres.json.JsonKind;
+
+class Probe {
+public:
+    static string show(Json? v) {
+        if (v == null) {
+            return "fehlt";
+        }
+        string r = "";
+        switch (v.kind()) {
+            case JsonKind::Null:
+                r = "Null";
+            case JsonKind::Boolean:
+                r = "Boolean " + v.asBoolean().toString();
+            case JsonKind::Number:
+                r = "Number " + v.asNumberText();
+            case JsonKind::String:
+                r = "String " + v.asString();
+            case JsonKind::Array:
+                r = "Array " + v.length().toString();
+            case JsonKind::Object:
+                r = "Object " + v.length().toString();
+        }
+        return r;
+    }
+
+    static string list(Json? v) {
+        if (v == null) {
+            return "fehlt";
+        }
+        return v.length().toString() + " " + v.at(1).asNumberText();
+    }
+}
+
+i32 main(string[] args) {
+    print(Probe::show(Json::parse("null")));
+    print(Probe::show(Json::parse("true")));
+    print(Probe::show(Json::parse("false")));
+    print(Probe::show(Json::parse("1")));
+    print(Probe::show(Json::parse("\"x\"")));
+    print(Probe::show(Json::parse("[]")));
+    print(Probe::show(Json::parse("{}")));
+
+    Json spaced = Json::parse(" \t\r\n{ \"a\"\t:\r[\n10 ,\t20\r\n]\n, \"b\" : { \t } } \r\n\t ");
+    print(Probe::show(spaced));
+    print(Probe::list(spaced.get("a")));
+    print(Probe::show(spaced.get("b")));
+
+    Json fields = Json::parse("{\"a\":1,\"b\":{\"a\":1},\"c\":[{\"a\":1},{\"a\":2}],\"d\":null}");
+    print(fields.length().toString() + " " + fields.keyAt(0) + " " + fields.keyAt(1) + " "
+          + fields.keyAt(2) + " " + fields.keyAt(3));
+    return 0;
+}

@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.96
+// Aussage: R-13.96/e
+// Erwartet: Ausgabe "erhalten: 100\nangelegt: 100"; Exit-Code 0
+// Höchstdauer: 60 s
+// Vier Threads legen dieselben 100 Verzeichnisse an. Für jedes erhält genau einer true, zusammen also 100-mal.
+
+using cres.io.Dir;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r96_create_new_is_exclusive";
+    Probe::fresh(dir);
+    AtomicI64 won = AtomicI64::open(0);
+    Thread::scope((mut Scope scope) => {
+        for (i64 k = 0; k < 4; k++) {
+            scope.spawn(() => {
+                for (i64 i = 0; i < 100; i++) {
+                    if (Dir::createNew($"{dir}/n{i}")) {
+                        discard won.add(1);
+                    }
+                }
+            });
+        }
+    });
+    print($"erhalten: {won.load()}");
+    print($"angelegt: {Dir::list(dir).length}");
+    Dir::removeAll(dir);
+    return 0;
+}

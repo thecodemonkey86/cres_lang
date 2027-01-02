@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/j
+// Erwartet: Ausgabe "gelesen: 300\nnie etwas anderes: true\nam Ende: true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Thread ersetzt die Datei 300-mal mit moveFile, ein anderer liest sie dabei 300-mal.
+// Jedes Lesen findet die Datei und darin genau einen der beiden vollständigen Inhalte.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+using cres.text.Text;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_move_is_atomic";
+    Probe::fresh(dir);
+    string path = $"{dir}/ziel.txt";
+    string next = $"{dir}/neu.txt";
+    string first = Text::repeat("a", 20000);
+    string second = Text::repeat("b", 30000);
+    File::writeText(path, first);
+    AtomicI64 reads = AtomicI64::open(0);
+    AtomicI64 wrong = AtomicI64::open(0);
+    Thread::scope((mut Scope scope) => {
+        scope.spawn(() => {
+            for (i64 i = 0; i < 300; i++) {
+                string text = File::readText(path);
+                discard reads.add(1);
+                if (text != first && text != second) {
+                    discard wrong.add(1);
+                }
+            }
+        });
+        scope.spawn(() => {
+            for (i64 k = 0; k < 300; k++) {
+                File::writeText(next, k % 2 == 0 ? second : first);
+                File::moveFile(next, path);
+            }
+        });
+    });
+    print($"gelesen: {reads.load()}");
+    print($"nie etwas anderes: {wrong.load() == 0}");
+    print($"am Ende: {File::readText(path) == first}");
+    Dir::removeAll(dir);
+    return 0;
+}

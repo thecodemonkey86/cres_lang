@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71
+// Aussage: R-13.71/m, R-13.71/l
+// Erwartet: Ausgabe "1.2.3.4:0\n1.2.3.4:65535\n[::ffff:102:304]:80\n[abcd::]:7\nnull: 30"; Exit-Code 0
+// Erst die Ränder des Gültigen: Port 0 und 65535, die eingebettete IPv4-Adresse und Großbuchstaben. Dann 30
+// Texte, die keine der beiden Formen haben: Sie liefern null und werfen nicht.
+using cres.net.SocketAddress;
+
+i32 main(string[] args) {
+    string[] valid = ["1.2.3.4:0", "1.2.3.4:65535", "[::ffff:1.2.3.4]:80", "[ABCD::]:7"];
+    for (string text : valid) {
+        SocketAddress? a = SocketAddress::parse(text);
+        print(a == null ? "null" : a.toString());
+    }
+
+    string[] invalid = [
+        "", ":", ":80", "1.2.3.4", "1.2.3.4:", "[::1]", "[::1]:", "::1", "::1:80", "[1.2.3.4]:80",
+        "1.2.3.4:65536", "[::1]:65536", "1.2.3.4:99999999999999999999", "1.2.3.4:080", "1.2.3.4:00",
+        "1.2.3.4:+80", "1.2.3.4:-1", "1.2.3.4: 80", "1.2.3.4:80 ", " 1.2.3.4:80", "1.2.3.4:0x50",
+        "1.2.3.4:80\0", "1.2.3:80", "01.2.3.4:80", "[::1%1]:80", "[::1]80", "[::1:80", "::1]:80",
+        "localhost:80", "1.2.3.4:80:80"
+    ];
+    i32 rejected = 0;
+    for (string text : invalid) {
+        SocketAddress? a = SocketAddress::parse(text);
+        if (a == null) {
+            rejected++;
+        } else {
+            print("angenommen: <" + text + ">");
+        }
+    }
+    print("null: " + rejected.toString());
+    return 0;
+}

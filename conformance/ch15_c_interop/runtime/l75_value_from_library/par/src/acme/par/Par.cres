@@ -1,0 +1,18 @@
+package acme.par;
+
+using cres.native.Dyn;
+using cres.native.Parcel;
+
+export class Par {
+public:
+    static own Parcel<i32> parcel() {
+        return Parcel<i32>::wrap(7);
+    }
+
+    static own Dyn number(i64 n) {
+        Dyn d = new Dyn();
+        d.kind = Dyn::INT;
+        d.i = n;
+        return d;
+    }
+}

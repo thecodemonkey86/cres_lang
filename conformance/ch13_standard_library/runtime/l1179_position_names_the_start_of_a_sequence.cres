@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.143
+// Aussage: R-13.146/m
+// Erwartet: Ausgabe "0 0 0\n1 1 1\n1 1 1\n1 1 1\n1 1 1\n2 2 2\n2 2 2\n2 2 2\n4 4 4\n2 2 2\n1 1 1\n1 1 1"; Exit-Code 0
+// position ist die Stelle des ersten betroffenen Bytes, bei einer Folge ihr Anfang, auch wenn sie erst an
+// einem späteren Byte scheitert. Charsets::decode, readLine und readAll nennen für dieselben Bytes
+// dieselbe Stelle: abgebrochene, überlange und Surrogat-Folgen in UTF-8, einzelne Surrogate und ein
+// halbes Zeichen in UTF-16, ein Byte ohne Bedeutung in Ascii und Windows1252.
+
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.BytesReader;
+using cres.io.TextReader;
+
+class Place {
+    // Stelle des Fehlers in decode oder -1
+    static i64 decode(Charset charset, string hex) {
+        try {
+            return Charsets::decode(charset, Hex::decode(hex)).length - 1000;
+        } catch (EncodingException e) {
+            return e.position;
+        }
+    }
+
+    static i64 line(Charset charset, string hex) {
+        TextReader r = TextReader::of(new BytesReader(Hex::decode(hex)), charset);
+        try {
+            while (true) {
+                if (r.readLine() == null) { return -1; }
+            }
+        } catch (EncodingException e) {
+            return e.position;
+        }
+    }
+
+    static i64 all(Charset charset, string hex) {
+        TextReader r = TextReader::of(new BytesReader(Hex::decode(hex)), charset);
+        try {
+            return r.readAll().length - 1000;
+        } catch (EncodingException e) {
+            return e.position;
+        }
+    }
+
+public:
+    static void show(Charset charset, string hex) {
+        print($"{Place::decode(charset, hex)} {Place::line(charset, hex)} {Place::all(charset, hex)}");
+    }
+}
+
+i32 main(string[] args) {
+    Place::show(Charset::Utf8, "e28241ff0a");
+    Place::show(Charset::Utf8, "41e282");
+    Place::show(Charset::Utf8, "41f09f98");
+    Place::show(Charset::Utf8, "41eda080");
+    Place::show(Charset::Utf8, "41c0af");
+    Place::show(Charset::Utf8, "610ae282");
+    Place::show(Charset::Utf16Le, "41003dd80a00");
+    Place::show(Charset::Utf16Le, "410000de0a00");
+    Place::show(Charset::Utf16Le, "4100420043");
+    Place::show(Charset::Utf16Be, "0041d83d0041");
+    Place::show(Charset::Ascii, "4180");
+    Place::show(Charset::Windows1252, "4181");
+    return 0;
+}

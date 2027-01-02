@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138
+// Aussage: R-13.138/c, R-13.138/d
+// Erwartet: Ausgabe "65536\n2\n1000\n65535\n65536\n65536\n65536\n65536"; Exit-Code 0
+// Der Puffer eines BufferedReader beginnt mit capacity Bytes, höchstens mit 64 KiB: So lang ist buf, wenn
+// er den inneren Strom zum ersten Mal füllen lässt, ohne capacity und mit 2 bis i64::MAX.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.ByteReader;
+
+class Tally {
+public:
+    i64 length = 0;        // buf.length beim ersten Aufruf
+}
+
+// ein leerer Strom
+class Source {
+    shared Tally tally;
+    import ByteReader;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (this.tally.length == 0) { this.tally.length = buf.length; }
+        return 0;
+    }
+}
+
+class First {
+public:
+    static void fill(mut BufferedReader r, shared Tally t) {
+        byte[] one = Hex::decode("00");
+        i64 n = r.readInto(mut one);
+        print(n == 0 ? t.length.toString() : "Bytes");
+    }
+
+    static void capacity(i64 capacity) {
+        shared Tally t = new Tally();
+        BufferedReader r = new BufferedReader(new Source(t), capacity);
+        First::fill(mut r, t);
+    }
+}
+
+i32 main(string[] args) {
+    shared Tally t = new Tally();
+    BufferedReader r = new BufferedReader(new Source(t));
+    First::fill(mut r, t);
+    First::capacity(2);
+    First::capacity(1000);
+    First::capacity(65535);
+    First::capacity(65536);
+    First::capacity(65537);
+    First::capacity(1000000);
+    First::capacity(i64::MAX);
+    return 0;
+}

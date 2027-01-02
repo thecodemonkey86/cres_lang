@@ -1,0 +1,118 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.45
+// Aussage: R-13.45/h
+// Erwartet: Ausgabe "entries: false\npath itself: false\nhard link: false\noutside: unchanged\nprotected later: false"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das Attribut „schreibgeschützt“ hindert removeAll unter Windows nicht, weder an Einträgen noch an path. Ein harter Link
+// im Baum nennt dieselbe Datei wie ein Name außerhalb: Sie behält dort ihren Schreibschutz und ihren Inhalt. Linux und
+// macOS haben statt des Attributs Rechte; ohne Schreibrecht an der Datei selbst lässt auch sie sich dort entfernen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string gone(string path) {
+        Dir::removeAll(path);
+        return Dir::exists(path).toString();
+    }
+
+    static void protect(string file) {
+        discard Shell::run("attrib +r " + file, "chmod 444 " + file, "");
+    }
+
+    static void release(string file) {
+        discard Shell::run("attrib -r " + file, "chmod 644 " + file, "");
+    }
+
+    // Ist die Datei noch geschützt? Unter Windows scheitert dann das Schreiben, sonst stehen die Rechte in der Liste.
+    static bool isProtected(string file) {
+        if (Shell::windows()) {
+            return Shell::run("echo neu>" + file + "&&exit 4||exit 5", "", "").exitCode == 5;
+        }
+        return Shell::run("", "ls -l " + file, "").output.startsWith("-r--r--r--");
+    }
+}
+
+i32 main(string[] args) {
+    if (File::exists("r45_read_only_outside.txt")) {
+        Probe::release("r45_read_only_outside.txt");
+        Files::clean("r45_read_only_outside.txt");
+    }
+    Files::cleanDir("r45_read_only");
+
+    Dir::create("r45_read_only/unten");
+    File::writeText("r45_read_only/unten/datei.txt", "x");
+    Probe::protect("r45_read_only/unten/datei.txt".replace("/", Shell::windows() ? "\\" : "/"));
+    discard Shell::run("attrib +r r45_read_only\\unten", "exit 0", "");
+    print("entries: " + Probe::gone("r45_read_only"));
+
+    Dir::create("r45_read_only/leer");
+    discard Shell::run("attrib +r r45_read_only", "exit 0", "");
+    print("path itself: " + Probe::gone("r45_read_only"));
+
+    // zuerst geschützt, dann der zweite Name im Baum
+    File::writeText("r45_read_only_outside.txt", "inhalt");
+    Probe::protect("r45_read_only_outside.txt");
+    Dir::create("r45_read_only");
+    string link = "mklink /H r45_read_only\\link.txt r45_read_only_outside.txt";
+    string posix = "ln r45_read_only_outside.txt r45_read_only/link.txt";
+    discard Shell::run(link, posix, "");
+    assert(File::exists("r45_read_only/link.txt"), "kein harter Link");
+    print("hard link: " + Probe::gone("r45_read_only"));
+    print("outside: " + (Probe::isProtected("r45_read_only_outside.txt")
+        && File::readText("r45_read_only_outside.txt") == "inhalt" ? "unchanged" : "changed"));
+
+    // zuerst der zweite Name, dann über den äußeren geschützt
+    Probe::release("r45_read_only_outside.txt");
+    Dir::create("r45_read_only");
+    discard Shell::run(link, posix, "");
+    Probe::protect("r45_read_only_outside.txt");
+    print("protected later: " + Probe::gone("r45_read_only"));
+
+    Probe::release("r45_read_only_outside.txt");
+    Files::clean("r45_read_only_outside.txt");
+    return 0;
+}

@@ -1,0 +1,9 @@
+using cres.native.Parcel;
+
+i32 main(string[] args) {
+    Parcel<i64> p = new Parcel<i64>();
+    print("erzeugt");
+    i64 n = p.open();
+    print($"Inhalt {n}");
+    return 0;
+}

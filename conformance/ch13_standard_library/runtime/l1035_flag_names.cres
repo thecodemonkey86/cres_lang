@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
+// Aussage: R-13.22/e
+// Erwartet: Ausgabe "--name: erlaubt\n-n: erlaubt\n-5: erlaubt\n---: erlaubt\nname: ArgumentException\n: ArgumentException\n-: ArgumentException\n--: ArgumentException\n-h: ArgumentException\n--help: ArgumentException\n--name: ArgumentException\n-H: erlaubt"; Exit-Code 0
+// Ein Name beginnt mit - und hat danach noch ein Zeichen; --, -h, --help und ein schon deklarierter sind ausgeschlossen.
+
+using cres.env.CommandLineParser;
+
+i32 main(string[] args) {
+    CommandLineParser p = new CommandLineParser("probe", "");
+    string[] names = ["--name", "-n", "-5", "---", "name", "", "-", "--", "-h", "--help", "--name", "-H"];
+    for (string n : names) {
+        try {
+            p.addFlag(n, "Hilfe");
+            print($"{n}: erlaubt");
+        } catch (ArgumentException e) {
+            print($"{n}: ArgumentException");
+        }
+    }
+    return 0;
+}

@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.44
+// Aussage: R-13.44/a, R-13.44/b
+// Erwartet: Ausgabe "absolute: true\nbackslash: false\nfile: true\nsame again: true\nitself: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Pfad ist absolut, hat nur / als Trenner und nennt eine Datei. Heißt sie nicht wie ein Interpreter, ist sie das
+// übersetzte Programm selbst: Mit gesetzter Variable gestartet, endet sie mit 44.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Process;
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::get("R44_NESTED") != null) {
+        return 44;
+    }
+    string path = Env::executablePath();
+    print("absolute: " + Path::isAbsolute(path).toString());
+    print("backslash: " + (Env::os() == Os::Windows && path.contains("\\")).toString());
+    print("file: " + File::exists(path).toString());
+    print("same again: " + (Env::executablePath() == path).toString());
+    bool itself = true;
+    if (Self::compiled()) {
+        Env::set("R44_NESTED", "1");
+        itself = Process::run(path, [], "", null).exitCode == 44;
+    }
+    print(itself ? "itself: ok" : "itself: falsch");
+    return 0;
+}

@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.70, R-16.7
+// Aussage: R-13.70/o
+// Erwartet: Ausgabe "zwei\neins\ntrue\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jede der fünf Klassen geht mit spawnWith in einen eigenen Thread: Der Lauscher schreibt "eins" und
+// liest "zwei", das Schreibende sendet "zwei", das Leseende liest "eins".
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+using cres.net.UdpSocket;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    Task<string> listening = Thread::spawnWith(l, own (own TcpListener x) => {
+        TcpStream s = x.accept();
+        discard s.writeLine("eins");
+        return s.readLine() ?? "null";
+    });
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    TcpReader? r = c.takeReader();
+    TcpWriter? w = c.takeWriter();
+    if (r == null || w == null) {
+        fail("kein Ende");
+    }
+    Thread writing = Thread::spawnWith(w, own (own TcpWriter x) => {
+        discard x.writeLine("zwei");
+    });
+    Task<string> reading = Thread::spawnWith(r, own (own TcpReader x) => {
+        return x.readLine() ?? "null";
+    });
+    print(listening.join());
+    print(reading.join());
+    writing.join();
+
+    Task<bool> stream = Thread::spawnWith(c, own (own TcpStream x) => {
+        return x.peerAddress().port() == port;
+    });
+    print(stream.join().toString());
+
+    UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+    Task<bool> datagrams = Thread::spawnWith(u, own (own UdpSocket x) => {
+        return x.localAddress().port() > 0;
+    });
+    print(datagrams.join().toString());
+    return 0;
+}

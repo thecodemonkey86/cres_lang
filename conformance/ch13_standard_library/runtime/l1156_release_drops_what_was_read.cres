@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140
+// Aussage: R-13.140/q
+// Erwartet: Ausgabe "eins\ntrue\ntrue"; Exit-Code 0
+// Was ein TextReader seinem Strom entnommen und nicht geliefert hat, ist mit seiner Freigabe verloren: Ein
+// zweiter Leser über derselben Quelle beginnt hinter dem, was der erste entnommen hat. Wie viel das ist,
+// steht nicht fest, mindestens aber die gelieferte Zeile.
+
+using cres.io.ByteReader;
+using cres.io.TextReader;
+
+class Well {
+public:
+    byte[] data;
+    i64 next = 0;
+
+    constructor(own byte[] data) { this.data = data; }
+}
+
+// liest aus einer Quelle, die ihn überlebt
+class Tap {
+    shared Well well;
+    import ByteReader;
+public:
+    constructor(shared Well well) { this.well = well; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        i64 n = buf.length.min(this.well.data.length - this.well.next);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.well.data[this.well.next + i]; }
+        this.well.next += n;
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    byte[] data = "eins\nzwei\ndrei\n".bytes();
+    shared Well well = new Well("eins\nzwei\ndrei\n".bytes());
+    {
+        TextReader first = TextReader::of(new Tap(well));
+        print(first.readLine() ?? "null");
+    }
+    i64 taken = well.next;
+    print((taken >= 5).toString());
+    TextReader second = TextReader::of(new Tap(well));
+    print((second.readAll() == string::fromUtf8(data[taken..])).toString());
+    return 0;
+}

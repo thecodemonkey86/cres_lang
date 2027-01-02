@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/o
+// Erwartet: Ausgabe "ohne Einträge: hallo\nnur ein IP-Eintrag: hallo\nfremder DNS-Eintrag: TlsException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Alle drei Zertifikate heißen im Subjekt localhost. Dieser Name zählt nur, wenn das Zertifikat keinen
+// DNS-Eintrag hat.
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // unter ROOT, Subjekt localhost, keine alternativen Namen
+    static const string CN_NAME = "-----BEGIN CERTIFICATE-----\nMIIBrDCCAVKgAwIBAgICEBYwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAo\nMRIwEAYDVQQKDAlDcmVzIHRlc3QxEjAQBgNVBAMMCWxvY2FsaG9zdDBZMBMGByqG\nSM49AgEGCCqGSM49AwEHA0IABNJN1Wr11G0W770HenAAtaQ0YVVW4wPQvDTNUSiq\nCHpMy8L7CvUu6+YOkpZ0c2QEEzAOPwqtIyrIT7DDZmogmQOjdTBzMAwGA1UdEwEB\n/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB0GA1Ud\nDgQWBBQkDpmDiDqUoB+WPEgyr2oOnSsP+jAfBgNVHSMEGDAWgBTpdlHEnLPbEV33\nlpXfXGaVFFr2CTAKBggqhkjOPQQDAgNIADBFAiEAiVSFHR5XWP02qmSQpLWniBnQ\n7ws287EkO0gDSpVD4u8CIDS2fBXXAAt3aJHxf9QFpXK4lHeZxU/8bwNDARkzvArR\n-----END CERTIFICATE-----\n";
+    static const string CN_NAME_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgjYA44U5hCxU0XdRa\nkso70tRAWQgpyD2TJs68Fv1sAVKhRANCAATSTdVq9dRtFu+9B3pwALWkNGFVVuMD\n0Lw0zVEoqgh6TMvC+wr1LuvmDpKWdHNkBBMwDj8KrSMqyE+ww2ZqIJkD\n-----END PRIVATE KEY-----\n";
+    // unter ROOT, Subjekt localhost, DNS-Eintrag other.test
+    static const string CN_OTHER = "-----BEGIN CERTIFICATE-----\nMIIBxTCCAWugAwIBAgICEBcwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAo\nMRIwEAYDVQQKDAlDcmVzIHRlc3QxEjAQBgNVBAMMCWxvY2FsaG9zdDBZMBMGByqG\nSM49AgEGCCqGSM49AwEHA0IABHUObMbcsyr3PGQ5r/eUVi7vXH8BAj2d4n2Fz2Rs\nopMuRPTDljR7pkwPlvKrtyt+tNWp8wRxLxS3/82tkGQrnF2jgY0wgYowDAYDVR0T\nAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwHQYD\nVR0OBBYEFBN0VXRyP60GZvGn7h/uUZE0sGq+MB8GA1UdIwQYMBaAFOl2UcScs9sR\nXfeWld9cZpUUWvYJMBUGA1UdEQQOMAyCCm90aGVyLnRlc3QwCgYIKoZIzj0EAwID\nSAAwRQIgBVYL9GATEIzYvCjhvqb4zC821LBsWhbGbepw/oZ7HMoCIQCxUEH/sght\nx0nMfr9Bap7g8Zug94mnAmPhPa99WY5h4w==\n-----END CERTIFICATE-----\n";
+    static const string CN_OTHER_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgLJeeknZlFOSXZiNy\n7gkAnSarFVriJaI4dPzmqRWScdihRANCAAR1DmzG3LMq9zxkOa/3lFYu71x/AQI9\nneJ9hc9kbKKTLkT0w5Y0e6ZMD5byq7crfrTVqfMEcS8Ut//NrZBkK5xd\n-----END PRIVATE KEY-----\n";
+    // unter ROOT, Subjekt localhost, nur IP-Einträge: 127.0.0.1, ::1
+    static const string CN_IP = "-----BEGIN CERTIFICATE-----\nMIIB0jCCAXegAwIBAgICEBgwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAo\nMRIwEAYDVQQKDAlDcmVzIHRlc3QxEjAQBgNVBAMMCWxvY2FsaG9zdDBZMBMGByqG\nSM49AgEGCCqGSM49AwEHA0IABCtPTe8F5o6yazTZpZnwQ9EhzvJ/TcNfgSiYZo3X\nO1340elcd//q6aAljMc4bNKsNtdqtRWJ2hjvh46KXK6Kk0WjgZkwgZYwDAYDVR0T\nAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwHQYD\nVR0OBBYEFE500k3DJtx5y4AKEGIPUzrzue8RMB8GA1UdIwQYMBaAFOl2UcScs9sR\nXfeWld9cZpUUWvYJMCEGA1UdEQQaMBiHBH8AAAGHEAAAAAAAAAAAAAAAAAAAAAEw\nCgYIKoZIzj0EAwIDSQAwRgIhAKzygHjTs/2LtH4w+M3JmQXOaEeDcevn2aKNI3qJ\nsw63AiEA+7RquWU3As/aK/w7r/9tMQ8aYIPHW+0EKsOtwO5z9ec=\n-----END CERTIFICATE-----\n";
+    static const string CN_IP_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgx7EM2kmCaLhi5KpT\nocLtd7Odp0Cwx4NG9iiLnRshDtWhRANCAAQrT03vBeaOsms02aWZ8EPRIc7yf03D\nX4EomGaN1ztd+NHpXHf/6umgJYzHOGzSrDbXarUVidoY74eOilyuipNF\n-----END PRIVATE KEY-----\n";
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+class Check {
+public:
+    // Ein Server mit diesem Zertifikat, ein Client, der der Wurzel vertraut. Der Server nimmt an,
+    // bis der Client fertig ist; good sagt, ob er eine Verbindung bekommen soll.
+    static string one(string host, string cert, string key, bool good) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        TlsListener listener = TlsListener::bind(host, 0, config);
+        i32 port = listener.localAddress().port();
+        AtomicBool stop = AtomicBool::open(false);
+        AtomicBool seen = stop.clone();
+        Task<i64> server = Thread::spawn(own () => Check::serve(listener, seen));
+        string result = Client::attempt(host, port, Client::trusting(Pem::ROOT));
+        stop.store(true);
+        i64 accepted = server.join();
+        i64 wanted = good ? 1 : 0;
+        return accepted == wanted ? result : $"{result}, angenommen {accepted}";
+    }
+
+    static i64 serve(TlsListener listener, AtomicBool stop) {
+        i64 accepted = 0;
+        while (!stop.load()) {
+            TcpStream? c = listener.acceptWithin(Duration::ofMillis(100));
+            if (c != null) {
+                accepted++;
+                discard c.writeLine("hallo");
+            }
+        }
+        return accepted;
+    }
+}
+
+i32 main(string[] args) {
+    print("ohne Einträge: " + Check::one("localhost", Pem::CN_NAME, Pem::CN_NAME_KEY, true));
+    print("nur ein IP-Eintrag: " + Check::one("localhost", Pem::CN_IP, Pem::CN_IP_KEY, true));
+    print("fremder DNS-Eintrag: " + Check::one("localhost", Pem::CN_OTHER, Pem::CN_OTHER_KEY, false));
+    return 0;
+}

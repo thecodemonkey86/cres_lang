@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.83
+// Aussage: R-13.83/q
+// Erwartet: Ausgabe "hundertster: hallo\nschweigend und noch offen: 99"; Exit-Code 0
+// Höchstdauer: 60 s
+// 99 Clients sind verbunden und schweigen. Der hundertste wird bedient, während alle anderen noch offen
+// sind, also nicht erst, nachdem ihre zehn Sekunden um sind.
+using cres.net.TcpStream;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Many {
+public:
+    static void serve(TlsListener listener) {
+        TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+        if (c == null) { return; }
+        discard c.writeLine("hallo");
+        string? end = c.readLine();      // hält den Listener offen, bis der Client nachgesehen hat
+    }
+}
+
+i32 main(string[] args) {
+    TlsConfig serverConfig = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+    TlsListener listener = TlsListener::bind("127.0.0.1", 0, serverConfig);
+    i32 port = listener.localAddress().port();
+    Thread server = Thread::spawn(own () => { Many::serve(listener); });
+    TcpStream[] silent = [];
+    for (i64 i = 0; i < 99; i++) {
+        silent.push(TcpStream::connect("127.0.0.1", port));
+    }
+    TlsConfig config = TlsConfig::client();
+    config.trust(Pem::ROOT);
+    TcpStream last = Tls::connect("127.0.0.1", port, config);
+    print("hundertster: " + (last.readLine() ?? "leer"));
+    i64 open = 0;
+    for (TcpStream s : silent) {
+        if (s.readWithin(1, Duration::ofMillis(0)) == null) { open++; }
+    }
+    print($"schweigend und noch offen: {open}");
+    discard last.writeLine("fertig");
+    server.join();
+    return 0;
+}

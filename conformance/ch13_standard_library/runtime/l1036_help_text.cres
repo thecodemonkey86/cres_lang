@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
+// Aussage: R-13.22/g
+// Erwartet: Ausgabe "Befehl: true\nBeschreibung: true\nArgumente: true true\nSchalter: true true\nHilfetexte: true true\nohne Angaben: true true"; Exit-Code 0
+// Die Hilfe enthält alles, was der Parser erfahren hat. Wortlaut und Aufbau sind nicht festgelegt, der Test sucht nur die Teile.
+
+using cres.env.CommandLineParser;
+
+i32 main(string[] args) {
+    CommandLineParser p = new CommandLineParser("kopiere", "Kopiert eine Datei.");
+    p.addPositional("quelldatei");
+    p.addPositional("zieldatei");
+    p.addFlag("--force", "ersetzt das Ziel");
+    p.addFlag("-v", "nennt jeden Ordner");
+    string help = p.helpText();
+    print($"Befehl: {help.contains("kopiere")}");
+    print($"Beschreibung: {help.contains("Kopiert eine Datei.")}");
+    print($"Argumente: {help.contains("quelldatei")} {help.contains("zieldatei")}");
+    print($"Schalter: {help.contains("--force")} {help.contains("-v")}");
+    print($"Hilfetexte: {help.contains("ersetzt das Ziel")} {help.contains("nennt jeden Ordner")}");
+    CommandLineParser plain = new CommandLineParser("warte", "Wartet nur.");
+    string short1 = plain.helpText();
+    print($"ohne Angaben: {short1.contains("warte")} {short1.contains("Wartet nur.")}");
+    return 0;
+}

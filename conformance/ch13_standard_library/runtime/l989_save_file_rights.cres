@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/o
+// Erwartet: Ausgabe "neue Datei wie writeText: true\nvorhandene Datei: -rw-r-----"; Exit-Code 0
+// Höchstdauer: 60 s
+// Unter Linux und macOS zeigt ls die Rechte: Eine neue Zieldatei hat dieselben wie eine von File::writeText, eine vorhandene behält 640.
+// Unter Windows gibt es diese Rechte nicht; dort stehen nur dieselben Zeilen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static void sh(string command) {
+        i32 code = Process::call("sh", ["-c", command], null);
+        assert(code == 0, command);
+    }
+
+    static string mode(string path) {
+        ProcessResult r = Process::run("sh", ["-c", $"ls -l {path} | cut -c1-10"], "", null);
+        return r.output.trim();
+    }
+
+    static void save(string path) {
+        SaveFile s = SaveFile::open(path);
+        s.writeText("neu");
+        s.commit();
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_save_file_rights";
+    Probe::fresh(dir);
+    bool same = true;
+    string kept = "-rw-r-----";
+    if (Env::os() != Os::Windows) {
+        string plain = $"{dir}/plain.txt";
+        string saved = $"{dir}/saved.txt";
+        File::writeText(plain, "x");
+        Probe::save(saved);
+        same = Probe::mode(plain) == Probe::mode(saved);
+        Probe::sh($"chmod 640 {saved}");
+        Probe::save(saved);
+        kept = Probe::mode(saved);
+    }
+    print($"neue Datei wie writeText: {same}");
+    print($"vorhandene Datei: {kept}");
+    Dir::removeAll(dir);
+    return 0;
+}

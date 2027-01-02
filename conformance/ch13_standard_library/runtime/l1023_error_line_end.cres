@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/b, R-13.21/c
+// Erwartet: Ausgabe "fertig"; Exit-Code 0; Fehlerausgabe enthält "eins\n\nzwei\ndrei"
+// Jeder Aufruf von Console::error beendet seine Zeile mit genau einem LF, auch der mit leerem Text.
+
+using cres.io.Console;
+
+i32 main(string[] args) {
+    Console::error("eins");
+    Console::error("");
+    Console::error("zwei");
+    Console::error("drei");
+    print("fertig");
+    return 0;
+}

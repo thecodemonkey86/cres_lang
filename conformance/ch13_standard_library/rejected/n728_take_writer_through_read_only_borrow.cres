@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.70
+// Aussage: R-13.70/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Die Methode ist mut, der Parameter aber nur lesend geliehen.
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+
+class Take {
+public:
+    static void end(TcpStream s) {
+        TcpWriter? w = s.takeWriter();    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

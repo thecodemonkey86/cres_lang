@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.72
+// Aussage: R-13.72/c, R-13.72/g, R-13.72/h
+// Erwartet: Ausgabe "true\ntrue\ntrue\ntrue\ntrue\nnull\ntrue\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Beide Seiten nennen dieselben zwei Adressen, vertauscht. connectWithin verbindet auch mit der größten
+// Dauer. Nach dem Ende der Gegenseite (readLine liefert null) bleiben die Adressen dieselben.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.time.Duration;
+
+class End {
+public:
+    static void release(own TcpStream x) { }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    TcpStream s = l.accept();
+    print((c.peerAddress().toString() == "127.0.0.1:" + port.toString()).toString());
+    print((c.localAddress() == s.peerAddress()).toString());
+    print((c.peerAddress() == s.localAddress()).toString());
+
+    TcpStream? second = TcpStream::connectWithin("127.0.0.1", port, Duration::ofSeconds(10));
+    TcpStream secondPeer = l.accept();
+    print((second != null && second.localAddress() == secondPeer.peerAddress()).toString());
+    TcpStream? third = TcpStream::connectWithin("127.0.0.1", port, Duration::ofNanos(i64::MAX));
+    TcpStream thirdPeer = l.accept();
+    print((third != null && third.localAddress() == thirdPeer.peerAddress()).toString());
+
+    string near = c.localAddress().toString();
+    string far = c.peerAddress().toString();
+    End::release(s);
+    print(c.readLine() ?? "null");
+    print((c.localAddress().toString() == near).toString());
+    print((c.peerAddress().toString() == far).toString());
+    return 0;
+}

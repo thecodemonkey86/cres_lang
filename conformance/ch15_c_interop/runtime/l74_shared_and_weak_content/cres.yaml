@@ -1,0 +1,15 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.94, R-16.7
+# Aussage: R-13.94/c
+# Erwartet: Ausgabe "11\n11 weg"; Exit-Code 0
+# Höchstdauer: 60 s
+# Ein Parcel ist übertragbar, auch wenn sein Inhalt es nicht ist: Ein shared- und ein weak-Verweis
+# gelangen in einen anderen Thread. main wartet in join, also benutzen nie zwei Threads das Objekt
+# zugleich.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

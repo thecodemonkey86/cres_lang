@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/y
+// Erwartet: Ausgabe "run: ok\ncall: ok\nwait: ok\nwaitWithin: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Unter Windows hat ein Exit-Code 32 Bit und wird als i32 gelesen: 0xC0000005, der eines Absturzes, ist -1073741819, und
+// 0xFFFFFFFF ist -1. Unter Linux und macOS gibt es so große nicht.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.time.Duration;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+
+    static i32 call(string win, string posix) {
+        return Process::call(Shell::program(), Shell::args(win, posix), null);
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+}
+
+i32 main(string[] args) {
+    bool[] ok = [true, true, true, true];
+    if (Shell::windows()) {
+        ok[0] = Shell::run("exit -1073741819", "", "").exitCode == -1073741819;
+        ok[1] = Shell::call("exit -1073741819", "") == -1073741819;
+        Child c = Shell::start("exit -1073741819", "");
+        ok[2] = c.wait() == -1073741819;
+        Child d = Shell::start("exit -1", "");
+        ok[3] = (d.waitWithin(Duration::ofMinutes(10)) ?? 0) == -1;
+    }
+    print("run: " + Probe::ok(ok[0]));
+    print("call: " + Probe::ok(ok[1]));
+    print("wait: " + Probe::ok(ok[2]));
+    print("waitWithin: " + Probe::ok(ok[3]));
+    return 0;
+}

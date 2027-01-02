@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/d, R-13.20/f, R-13.20/g, R-13.20/u
+// Erwartet: Ausgabe "a: true\na/b: true\na/b/c: true\nInhalt bleibt: x\nmit Trenner: true\nDatei: false\nfehlt: false\nam Ziel: IOException r20_create_directory/f\nauf dem Weg: IOException\nDatei bleibt: y\nleerer Pfad: nichts\ndanach: a,f,n"; Exit-Code 0
+// Dir::create legt alle Eltern an, lässt ein vorhandenes Verzeichnis, wie es ist, und scheitert an einer Datei am Ziel oder auf dem Weg.
+// Welchen Pfad die IOException trägt, wenn das Hindernis auf dem Weg liegt, prüft der Test nicht.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_create_directory";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/a/b/c");
+    print($"a: {Dir::exists($"{dir}/a")}");
+    print($"a/b: {Dir::exists($"{dir}/a/b")}");
+    print($"a/b/c: {Dir::exists($"{dir}/a/b/c")}");
+    File::writeText($"{dir}/a/b/t.txt", "x");
+    Dir::create($"{dir}/a/b");
+    print($"Inhalt bleibt: {File::readText($"{dir}/a/b/t.txt")}");
+    Dir::create($"{dir}/n/");
+    print($"mit Trenner: {Dir::exists($"{dir}/n")}");
+
+    string file = $"{dir}/f";
+    File::writeText(file, "y");
+    print($"Datei: {Dir::exists(file)}");
+    print($"fehlt: {Dir::exists($"{dir}/fehlt")}");
+    try {
+        Dir::create(file);
+        print("am Ziel: kein Fehler");
+    } catch (IOException e) {
+        print($"am Ziel: IOException {e.path}");
+    }
+    try {
+        Dir::create($"{dir}/f/x/y");
+        print("auf dem Weg: kein Fehler");
+    } catch (IOException e) {
+        print("auf dem Weg: IOException");
+    }
+    print($"Datei bleibt: {File::readText(file)}");
+    Dir::create("");
+    print("leerer Pfad: nichts");
+    print("danach: " + string::join(",", Dir::list(dir)));
+    Dir::removeAll(dir);
+    return 0;
+}

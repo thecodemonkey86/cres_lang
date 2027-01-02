@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-15.18, R-13.95
+// Aussage: R-13.95/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ohne using steht der vollständige Name im Aufruf.
+// Ein einzelner Test hat kein native: true; in jedem solchen Projekt ist der qualifizierte Name der Fehler.
+
+i32 main(string[] args) {
+    cres.native.Native::callDepth(20000);   // FEHLER
+    return 0;
+}

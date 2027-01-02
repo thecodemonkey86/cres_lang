@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.136, R-13.21
+// Aussage: R-13.136/s
+// Erwartet: Ausgabe "195\nreplaced b\n195\nreplaced c"; Exit-Code 0
+// Eingabe: "äb\nöc"
+// Der ConsoleReader nimmt die erste Hälfte von ä und von ö (195). Was übrig ist, ist kein Zeichen: readLine und read
+// setzen dafür U+FFFD ein, dahinter folgt der Rest.
+using cres.io.Console;
+using cres.io.ConsoleReader;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Use {
+public:
+    static string seen(string text, string rest) {
+        if (text.startsWith("\uFFFD") && text.endsWith(rest)) { return $"replaced {rest}"; }
+        return $"[{text}]";
+    }
+}
+
+i32 main(string[] args) {
+    ConsoleReader r = Console::input();
+    print(Show::text(r.readByte()));
+    print(Use::seen(Console::readLine() ?? "end", "b"));
+    print(Show::text(r.readByte()));
+    print(Use::seen(Console::read(2), "c"));
+    return 0;
+}

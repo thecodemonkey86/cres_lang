@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.140
+// Aussage: R-13.31/y, R-13.31/ad
+// Erwartet: Ausgabe "fehlt: r31_text_reader_errors/fehlt.txt\ngut\nFormatException\ndanach\nFormatException\nnull"; Exit-Code 0
+// Erst das Lesen der Zeile mit ungültigem UTF-8 wirft; die Zeile ist danach verbraucht, und die nächste kommt an (R-13.140).
+// Auch ein am Dateiende abgeschnittenes Zeichen ist ungültig.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.TextReader;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    static byte b(ui8 n) {
+        return cast<byte>(n);
+    }
+
+    static void lines(string path) {
+        TextReader r = File::openTextReader(path);
+        for (i64 i = 0; i < 5; i++) {
+            try {
+                print(r.readLine() ?? "null");
+            } catch (FormatException e) {
+                print("FormatException");
+            }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_text_reader_errors";
+    Probe::fresh(dir);
+    Probe::io("fehlt", () => { TextReader r = File::openTextReader($"{dir}/fehlt.txt"); });
+    // gut LF, a FF b LF, danach LF, C3
+    byte[] data = "gut\na".bytes();
+    data.push(Probe::b(255));
+    for (byte x : "b\ndanach\n".bytes()) {
+        data.push(x);
+    }
+    data.push(Probe::b(195));
+    string path = $"{dir}/a.txt";
+    File::writeBytes(path, data);
+    Probe::lines(path);
+    Dir::removeAll(dir);
+    return 0;
+}

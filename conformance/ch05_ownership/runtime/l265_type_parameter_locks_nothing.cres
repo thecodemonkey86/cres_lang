@@ -1,0 +1,86 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Ob ein Verweis shared ist, entscheidet der statische Typ: Hinter einem Typ-Parameter R mit dem
+// Typargument shared Pos ist nichts gesperrt, gleich ob R r ein eigener Parameter ist, ein geliehener
+// Ort, ein ref oder eine Schleifenvariable. Zuletzt zum Vergleich nach dem Aufruf: Der Wert ist da.
+// Regel: V-1, R-5.17, R-7.26
+// Erwartet: Ausgabe "look 1\nmix 2\nlate look 3\nlate mix 4\nplace 5\nref 6\nref mut 7\neach 8\neach mut 9\nelement 10\nnullable 11\nlambda 12\nend 12"
+class Pos {
+    import Comparable<Pos>;
+public:
+    i64 at = 0;
+    bool equals(Pos o) { return at == o.at; }
+    i32 compareTo(Pos o) { return at < o.at ? -1 : at > o.at ? 1 : 0; }
+}
+
+class U {
+public:
+    // Schreibt über den zweiten Verweis: endete mit BorrowError, wäre das Objekt gesperrt
+    static i64 step(shared Pos p, string name) {
+        p.at = p.at + 1;
+        print(name + " " + p.at.toString());
+        return p.at;
+    }
+
+    static void mix<R : Comparable<R>>(mut Comparable<R> r, shared Pos p, string name) { discard U::step(p, name); }
+    static void look<R : Comparable<R>>(Comparable<R> r, shared Pos p, string name) { discard U::step(p, name); }
+    static void late<R : Comparable<R>>(Comparable<R> r, i64 n) { }
+    static void lateMut<R : Comparable<R>>(mut Comparable<R> r, i64 n) { }
+
+    static void run(Func<void> f) { f(); }
+
+    static void ownLook<R : Comparable<R>>(own R r, shared Pos p) { U::look(r, p, "look"); }
+    static void ownMix<R : Comparable<R>>(own R r, shared Pos p) { U::mix(mut r, p, "mix"); }
+    // Das spätere Argument ändert das Objekt hinter dem früheren
+    static void lateLook<R : Comparable<R>>(own R r, shared Pos p) { U::late(r, U::step(p, "late look")); }
+    static void lateMix<R : Comparable<R>>(own R r, shared Pos p) { U::lateMut(mut r, U::step(p, "late mix")); }
+    static void place<R : Comparable<R>>(mut R r, shared Pos p) { U::mix(mut r, p, "place"); }
+    static void bound<R : Comparable<R>>(own R r, shared Pos p) {
+        ref R x = r;
+        U::look(x, p, "ref");
+    }
+    static void boundMut<R : Comparable<R>>(own R r, shared Pos p) {
+        ref mut R x = mut r;
+        U::mix(mut x, p, "ref mut");
+    }
+    static void each<R : Comparable<R>>(R[] xs, shared Pos p) {
+        for (R x : xs) { U::look(x, p, "each"); }
+    }
+    static void eachMut<R : Comparable<R>>(mut R[] xs, shared Pos p) {
+        for (mut R x : mut xs) { U::mix(mut x, p, "each mut"); }
+    }
+    static void element<R : Comparable<R>>(mut R[] xs, shared Pos p) { U::mix(mut xs[0], p, "element"); }
+    static void nullable<R : Comparable<R>>(own R? r, shared Pos p) {
+        if (r != null) { U::mix(mut r, p, "nullable"); }
+    }
+    static void captured<R : Comparable<R>>(own R r, shared Pos p) {
+        U::run(() => { U::look(r, p, "lambda"); });
+    }
+}
+
+// Der Ort r hat hier auch im Aufrufer den Typ R
+class Hold<R : Comparable<R>> {
+    R r;
+public:
+    constructor(own R r) { this.r = r; }
+    void place(shared Pos p) mut { U::place(mut r, p); }
+}
+
+i32 main(string[] args) {
+    shared Pos z = new Pos();
+    shared Pos[] v = [z];
+    U::ownLook(z, z);
+    U::ownMix(z, z);
+    U::lateLook(z, z);
+    U::lateMix(z, z);
+    Hold<shared Pos> h = new Hold<shared Pos>(z);
+    h.place(z);
+    U::bound(z, z);
+    U::boundMut(z, z);
+    U::each(v, z);
+    U::eachMut(mut v, z);
+    U::element(mut v, z);
+    U::nullable(z, z);
+    U::captured(z, z);
+    print("end " + z.at.toString());
+    return 0;
+}

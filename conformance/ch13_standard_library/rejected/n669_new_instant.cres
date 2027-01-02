@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.5, R-13.48
+// Aussage: R-13.48/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Werte von Instant entstehen nur mit now() und plus;
+// einen Konstruktor hat die Klasse nicht.
+
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    Instant value = new Instant();  // FEHLER
+    print($"{value == value}");
+    return 0;
+}

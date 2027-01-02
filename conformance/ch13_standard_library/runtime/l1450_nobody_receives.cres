@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.77
+// Aussage: R-13.77/h
+// Erwartet: Ausgabe "null\nnull\nankunft"; Exit-Code 0
+// Höchstdauer: 60 s
+// Am Ziel empfängt niemand mehr. Weder die weiteren sendTo noch das spätere Empfangen melden das: receiveWithin
+// liefert null statt einer Ausnahme, und receive wartet auf das nächste Datagramm.
+using cres.net.Datagram;
+using cres.net.SocketAddress;
+using cres.net.UdpSocket;
+using cres.sync.AtomicBool;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class Mail {
+public:
+    static own SocketAddress released() {
+        UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+        return u.localAddress();
+    }
+
+    static string ask(UdpSocket u) {
+        Datagram? d = u.receiveWithin(Duration::ofMillis(300));
+        return d == null ? "null" : "Datagramm";
+    }
+
+    static void repeat(UdpSocket source, SocketAddress target, AtomicBool done) {
+        while (!done.load()) {
+            source.sendTo(target, "ankunft".bytes());
+            Thread::sleep(50);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+    SocketAddress nobody = Mail::released();
+    for (i32 i = 0; i < 5; i++) {
+        u.sendTo(nobody, "x".bytes());
+    }
+    print(Mail::ask(u));
+    u.sendTo(nobody, "x".bytes());
+    print(Mail::ask(u));
+
+    u.sendTo(nobody, "x".bytes());
+    Thread::sleep(200);
+    UdpSocket source = UdpSocket::bind("127.0.0.1", 0);
+    SocketAddress target = u.localAddress();
+    AtomicBool done = AtomicBool::open(false);
+    AtomicBool seen = done.clone();
+    Thread t = Thread::spawn(own () => Mail::repeat(source, target, seen));
+    Datagram d = u.receive();
+    done.store(true);
+    print(string::fromUtf8(d.data));
+    t.join();
+    return 0;
+}

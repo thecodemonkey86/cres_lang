@@ -1,0 +1,27 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-15.21, R-15.4, R-13.97
+# Aussage: R-13.97/l
+# Erwartet: Ausgabe "1\n1 true build"; Exit-Code 0
+# Mit files gilt die erste Datei, die sich laden lässt. Der erste Name steht im ersten Ordner für eine
+# unbrauchbare Datei und im zweiten für die Bibliothek; erst danach käme crestest2 (Ergebnis 2) an die
+# Reihe. Das gilt für eine gewöhnliche wie für eine optionale Bibliothek.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - broken
+  - ../../native/build
+nativeLibraries:
+  - name: fest
+    filesWindows: [crestest.dll, crestest2.dll]
+    filesLinux: [libcrestest.so, libcrestest2.so]
+    filesMacos: [libcrestest.dylib, libcrestest2.dylib]
+  - name: wahl
+    optional: true
+    filesWindows: [crestest.dll, crestest2.dll]
+    filesLinux: [libcrestest.so, libcrestest2.so]
+    filesMacos: [libcrestest.dylib, libcrestest2.dylib]

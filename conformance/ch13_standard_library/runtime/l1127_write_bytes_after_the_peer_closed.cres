@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.75, R-13.78
+// Aussage: R-13.137/g, R-13.137/i, R-13.137/j
+// Erwartet: Ausgabe "[a]\ntrue\nfalse\nflushed"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Gegenseite gibt ihre Verbindung frei. Beim Lesen ist das nur das Ende, und die ersten writeBytes
+// dürfen noch gelingen; sobald das System es gemeldet hat, wirft writeBytes eine NetException mit dem
+// Ziel als path, und write liefert false.
+
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Thread;
+
+class Attempt {
+public:
+    // der path der Ausnahme, null ohne Ausnahme
+    static string? bytes(mut TcpStream s, string text) {
+        try {
+            s.writeBytes(text.bytes());
+        } catch (NetException e) {
+            return e.path;
+        }
+        return null;
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    i32 port = listener.localAddress().port();
+    TcpStream near = TcpStream::connect("127.0.0.1", port);
+    {
+        TcpStream far = listener.accept();
+        far.writeBytes("a".bytes());
+    }
+    print("[" + near.readAll() + "]");
+    string? path = null;
+    for (i64 i = 0; i < 1000 && path == null; i++) {
+        path = Attempt::bytes(mut near, "x");
+        if (path == null) { Thread::sleep(20); }
+    }
+    print(((path ?? "none") == "127.0.0.1:" + port.toString()).toString());
+    print(near.write("x".bytes()).toString());
+    near.flush();
+    print("flushed");
+    return 0;
+}

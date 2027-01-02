@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128, R-13.142
+// Aussage: R-13.128/q
+// Erwartet: Ausgabe "TimeoutException\n......\nabc"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Gegenseite schickt zuerst nichts, deshalb läuft die Lesegrenze ab: buf bleibt, wie es war. Was sie danach
+// schickt, kommt ganz an, denn der gescheiterte Aufruf hat kein Byte verbraucht.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TimeoutException;
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    TcpStream s = l.accept();
+
+    byte[] buf = "......".bytes();
+    c.setReadTimeout(Duration::ofMillis(50));
+    try {
+        i64 n = c.readInto(mut buf);
+        print($"read {n}");
+    } catch (TimeoutException e) {
+        print("TimeoutException");
+    }
+    print(string::fromUtf8(buf));
+
+    c.setReadTimeout(null);
+    s.writeBytes("abc".bytes());
+    s.shutdownWrite();
+    print(string::fromUtf8(c.readToEnd()));
+    return 0;
+}

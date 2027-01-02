@@ -1,0 +1,21 @@
+using cres.native.Dyn;
+using cres.native.Native;
+
+i32 main(string[] args) {
+    Dyn[] values = [];
+    for (i64 i = 0; i < 25; i++) {
+        Dyn d = new Dyn();
+        d.kind = Dyn::INT;
+        d.i = i;
+        d.s = "i64";
+        values.push(d);
+    }
+    print("davor");
+    try {
+        Dyn r = Native::callC(0, "void", values);
+        print("gerufen");
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    return 0;
+}

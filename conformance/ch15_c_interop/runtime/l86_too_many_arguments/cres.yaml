@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95, R-15.29, R-9.14
+# Aussage: R-13.95/b, R-13.95/t
+# Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "NativeError"; Exit-Code 2
+# Ein interpretiertes Programm hat callC nicht, der Aufruf ist dort ein Programmfehler. In einem
+# übersetzten sind 25 Argumente einer zu viel; der Fehler kommt, bevor C gerufen wird, also bevor die
+# Adresse 0 zählt.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

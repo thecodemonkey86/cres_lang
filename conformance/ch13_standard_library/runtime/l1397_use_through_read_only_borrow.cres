@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.70, R-13.76
+// Aussage: R-13.70/d, R-13.70/e, R-13.70/f, R-13.76/f
+// Erwartet: Ausgabe "true\necho hallo\nxyzEnde\ntrue\n0\n0\nnull\ntrue\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Alle Aufrufe laufen über Parameter ohne mut. Die Gegenseite sendet "echo hallo", LF, "xyz" und
+// "Ende" und endet; danach liefert jedes Lesen das Ende: 0 Bytes und null.
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class Use {
+public:
+    static void serve(TcpListener l) {
+        TcpStream s = l.accept();
+        string line = s.readLine() ?? "null";
+        discard s.writeLine("echo " + line);
+        discard s.write("xyz".bytes());
+        discard s.writeText("Ende");
+    }
+
+    static void ask(TcpWriter w) {
+        discard w.write("hal".bytes());
+        discard w.writeText("l");
+        discard w.writeLine("o");
+    }
+
+    static void answer(TcpReader r) {
+        Duration? limit = r.readTimeout();
+        print((limit == null).toString());
+        print(r.readLine() ?? "null");
+        print(r.readAll());
+        print(r.atEnd().toString());
+        print(r.read(1).length.toString());
+        byte[]? more = r.readWithin(1, Duration::ofSeconds(10));
+        print(more == null ? "null" : more.length.toString());
+        print(r.readLineWithin(Duration::ofSeconds(10)) ?? "null");
+    }
+
+    static void addresses(TcpStream c, i32 port) {
+        print((c.peerAddress().port() == port).toString());
+        print((c.localAddress().port() > 0).toString());
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    Thread t = Thread::spawn(own () => Use::serve(l));
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    TcpReader? r = c.takeReader();
+    TcpWriter? w = c.takeWriter();
+    if (r == null || w == null) {
+        fail("kein Ende");
+    }
+    Use::ask(w);
+    Use::answer(r);
+    Use::addresses(c, port);
+    t.join();
+    return 0;
+}

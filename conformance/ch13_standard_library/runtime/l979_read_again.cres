@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/f
+// Erwartet: Ausgabe "xy\nxy\n2\nxyz\nFormatException\n97;255;\nFormatException\ngut"; Exit-Code 0
+// Jeder Aufruf beginnt am Anfang der Datei und reicht bis zu ihrem Ende in diesem Augenblick, auch nachdem sie gewachsen ist.
+// Nach einer FormatException liest das File ebenso weiter.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static byte b(ui8 n) {
+        return cast<byte>(n);
+    }
+
+    static string show(Slice<byte> data) {
+        string s = "";
+        for (byte x : data) {
+            s = $"{s}{x};";
+        }
+        return s;
+    }
+
+    static string text(File f) {
+        try {
+            return f.readAllText();
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+
+    static void run(string path) {
+        File::writeText(path, "xy");
+        File f = File::open(path);
+        print(Probe::text(f));
+        print(Probe::text(f));
+        print(f.readAllBytes().length.toString());
+        File::appendText(path, "z");
+        print(Probe::text(f));
+        byte[] bad = [Probe::b(97), Probe::b(255)];
+        File::writeBytes(path, bad);
+        print(Probe::text(f));
+        print(Probe::show(f.readAllBytes()));
+        print(Probe::text(f));
+        File::writeText(path, "gut");
+        print(Probe::text(f));
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_read_again";
+    Probe::fresh(dir);
+    Probe::run($"{dir}/a.txt");
+    Dir::removeAll(dir);
+    return 0;
+}

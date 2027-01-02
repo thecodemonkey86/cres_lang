@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.35
+// Aussage: R-13.35/j, R-13.35/k, R-13.35/l, R-13.35/m
+// Erwartet: Ausgabe "1:1 1:3 2:1\n1:2 1:4 1:5 1:6 1:7\n1:4 1:2 1:3 1:3\n1:5 1:3 1:6\n1:6 1:6\n2:1 2:1 2:1 3:1 3:1 3:3\n1:8 2:3 2:2 1:17\n1:14 1:15"; Exit-Code 0
+// Endet der Text zu früh, liegt die Stelle hinter dem letzten Zeichen; beim doppelten Schlüssel ist
+// es das Anführungszeichen vor dem zweiten. Gezählt werden Skalarwerte ab 1 (ein Emoji zählt eins,
+// e mit U+0301 zwei); CR, LF und CRLF sind je ein Zeilenumbruch, U+2028 ist keiner.
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+
+class Probe {
+public:
+    static string at(string text) {
+        try {
+            Json v = Json::parse(text);
+            return "angenommen";
+        } catch (JsonParseException e) {
+            return $"{e.line}:{e.column}";
+        }
+    }
+
+    static void line(string[] texts) {
+        string r = "";
+        for (string t : texts) {
+            if (r != "") {
+                r = r + " ";
+            }
+            r = r + Probe::at(t);
+        }
+        print(r);
+    }
+}
+
+i32 main(string[] args) {
+    // leer und nur Leerraum
+    string[] blank = ["", "  ", " \n"];
+    Probe::line(blank);
+    // offene Container
+    string[] open = ["[", "[1,", "{\"a\"", "{\"a\":", "{\"a\":1"];
+    Probe::line(open);
+    // angefangene Literale und Zahlen
+    string[] begun = ["nul", "-", "1.", "1e"];
+    Probe::line(begun);
+    // offene Strings: "abc, "\ und "\u00
+    string[] strings = ["\"abc", "\"\\", "\"\\u00"];
+    Probe::line(strings);
+    // ein Emoji und U+2028 zählen je ein Zeichen in Zeile 1
+    string[] scalars = ["[\"\u{1F600}\",", "[\"\u{2028}\","];
+    Probe::line(scalars);
+    // Zeilenumbrüche: LF, CR, CRLF, LF und CR, CR und CRLF, zwei LF mit zwei Leerzeichen
+    string[] breaks = ["[\n", "[\r", "[\r\n", "[\n\r", "[\r\r\n", "[\n\n  "];
+    Probe::line(breaks);
+    // doppelte Schlüssel, auch in einer zweiten Zeile, mit Escape und in einem inneren Objekt
+    string[] keys = ["{\"a\":1,\"a\":2}", "{\"a\":1,\n  \"a\":2}", "{\"a\":1,\r\n\t\"\\u0061\":2}",
+                     "[{\"a\":1},{\"a\":1,\"a\":2}]"];
+    Probe::line(keys);
+    // hinter einem Emoji und hinter einem kombinierenden Zeichen
+    string[] shifted = ["{\"\u{1F600}\":1,\"b\":2,\"b\":3}", "{\"e\u{301}\":1,\"b\":2,\"b\":3}"];
+    Probe::line(shifted);
+    return 0;
+}

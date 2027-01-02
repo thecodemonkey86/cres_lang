@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.136, R-7.11
+// Aussage: R-13.136/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// ConsoleReader hat kein copy, wie alle Klassen der Standardbibliothek.
+using cres.io.Console;
+using cres.io.ConsoleReader;
+
+i32 main(string[] args) {
+    ConsoleReader a = Console::input();
+    ConsoleReader b = copy(a);     // FEHLER
+    return 0;
+}

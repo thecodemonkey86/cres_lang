@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34, R-16.7
+// Aussage: R-13.34/u
+// Erwartet: Ausgabe "[1,{\"a\":\"b\"}]\n{\"n\":[2]}\n[3,4]"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Baum ist übertragbar: Ein own-Lambda darf ihn erfassen, ein Thread darf ihn als Ergebnis
+// zurückgeben, und spawnWith gibt ihn dem Thread als Parameter, der ihn ändern kann.
+
+using cres.json.Json;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    Json tree = Json::parse("[1,{\"a\":\"b\"}]");
+    Task<string> reader = Thread::spawn(own () => Json::stringify(tree));
+    print(reader.join());
+
+    Task<Json> maker = Thread::spawn(own () => {
+        Json list = Json::newArray();
+        list.append(Json::fromNumber("2"));
+        Json object = Json::newObject();
+        object.addMember("n", list);
+        return object;
+    });
+    print(Json::stringify(maker.join()));
+
+    Task<Json> writer = Thread::spawnWith(Json::parse("[3]"), own (own Json list) => {
+        list.append(Json::fromNumber("4"));
+        return list;
+    });
+    print(Json::stringify(writer.join()));
+    return 0;
+}

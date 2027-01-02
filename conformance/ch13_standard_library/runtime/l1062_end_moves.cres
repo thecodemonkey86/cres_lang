@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128
+// Aussage: R-13.128/l, R-13.128/n
+// Erwartet: Ausgabe "4\n4\none\nnull\nnull\nend\n5\n5\ntwo!\nnull\nnull\nend"; Exit-Code 0
+// Erst one und ein LF (4 Bytes), dann das Ende, dann hängt das Programm two! und ein LF an (5 Bytes):
+// Datei, BufferedReader und TextReader liefern die neuen Bytes und danach wieder das Ende.
+using cres.io.BufferedReader;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.TextReader;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r128_end_moves.txt";
+    Files::drop(path);
+    File::writeText(path, "one\n");
+    {
+        FileReader f = File::openReader(path);
+        BufferedReader b = new BufferedReader(File::openReader(path));
+        TextReader t = TextReader::of(File::openReader(path));
+        print(f.readToEnd().length.toString());
+        print(b.readToEnd().length.toString());
+        print(t.readLine() ?? "end");
+        print(Show::text(f.readByte()));
+        print(Show::text(b.readByte()));
+        print(t.readLine() ?? "end");
+
+        File::appendText(path, "two!\n");
+        print(f.readToEnd().length.toString());
+        print(b.readToEnd().length.toString());
+        print(t.readLine() ?? "end");
+        print(Show::text(f.readByte()));
+        print(Show::text(b.readByte()));
+        print(t.readLine() ?? "end");
+    }
+    File::delete(path);
+    return 0;
+}

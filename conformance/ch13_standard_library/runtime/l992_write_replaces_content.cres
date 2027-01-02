@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/i
+// Erwartet: Ausgabe "kürzerer Text: kurz\nleerer Text: 0\nBytes: 1;2;3;\nkürzere Bytes: 9;\nText nach Bytes: 195;164;\nkeine Bytes: 0"; Exit-Code 0
+// Nach jedem Schreiben steht nur das Neue in der Datei, auch wenn es kürzer oder leer ist.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static byte b(ui8 n) {
+        return cast<byte>(n);
+    }
+
+    static string show(Slice<byte> data) {
+        string s = "";
+        for (byte x : data) {
+            s = $"{s}{x};";
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_write_replaces_content";
+    Probe::fresh(dir);
+    string path = $"{dir}/a.txt";
+    File::writeText(path, "ein längerer Inhalt");
+    File::writeText(path, "kurz");
+    print($"kürzerer Text: {File::readText(path)}");
+    File::writeText(path, "");
+    print($"leerer Text: {File::size(path)}");
+    byte[] three = [Probe::b(1), Probe::b(2), Probe::b(3)];
+    byte[] one = [Probe::b(9)];
+    byte[] none = [];
+    File::writeBytes(path, three);
+    print($"Bytes: {Probe::show(File::readBytes(path))}");
+    File::writeBytes(path, one);
+    print($"kürzere Bytes: {Probe::show(File::readBytes(path))}");
+    File::writeText(path, "ä");
+    print($"Text nach Bytes: {Probe::show(File::readBytes(path))}");
+    File::writeBytes(path, none);
+    print($"keine Bytes: {File::size(path)}");
+    Dir::removeAll(dir);
+    return 0;
+}

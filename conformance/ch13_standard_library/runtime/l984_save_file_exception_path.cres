@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/u
+// Erwartet: Ausgabe "open: ./r19_save_file_exception_path/fehlt/a.txt\ncommit: ./r19_save_file_exception_path//d\nnach dem Fehler: ./r19_save_file_exception_path//d\nnach commit: ./r19_save_file_exception_path//ziel.txt\nnach cancel: ./r19_save_file_exception_path//ziel.txt"; Exit-Code 0
+// Die IOException trägt genau den Text, der an open ging, mit ./ und dem doppelten Trenner, und nie den Namen der temporären Datei.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_save_file_exception_path";
+    Probe::fresh(dir);
+    Probe::io("open", () => { SaveFile s = SaveFile::open($"./{dir}/fehlt/a.txt"); });
+    Dir::create($"{dir}/d");
+    File::writeText($"{dir}/d/innen.txt", "x");
+    SaveFile a = SaveFile::open($"./{dir}//d");
+    a.writeText("x");
+    Probe::io("commit", () => a.commit());
+    Probe::io("nach dem Fehler", () => a.writeText("y"));
+    SaveFile b = SaveFile::open($"./{dir}//ziel.txt");
+    b.commit();
+    Probe::io("nach commit", () => b.writeText("y"));
+    SaveFile c = SaveFile::open($"./{dir}//ziel.txt");
+    c.cancel();
+    Probe::io("nach cancel", () => c.commit());
+    Dir::removeAll(dir);
+    return 0;
+}

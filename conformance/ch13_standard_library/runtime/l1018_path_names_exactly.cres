@@ -1,0 +1,89 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/l, R-13.20/m, R-13.20/n, R-13.20/o
+// Erwartet: Ausgabe "mit /: 1\nDatei a/: false false\nopen: r20_path_names_exactly/a/\nreadText: r20_path_names_exactly/a/\nwriteText: r20_path_names_exactly/a/\nappendText: r20_path_names_exactly/a/\nsize: r20_path_names_exactly/a/\nopenTextReader: r20_path_names_exactly/a/\ndelete: r20_path_names_exactly/a/\ncopyFile von: r20_path_names_exactly/a/\ncopyFile nach: r20_path_names_exactly/neu/\nmoveFile von: r20_path_names_exactly/a/\nmoveFile nach: IOException\na bleibt: 2\nVerzeichnis d/: true 1\nLeerzeichen am Anfang: true false [ v]\nPunkt am Ende: ok\nNUL: false\nRückstrich im Unterverzeichnis: ok\nRückstrich im Namen: ok"; Exit-Code 0
+// a/ nennt nie die Datei a, d/ das Verzeichnis d. Ein Leerzeichen am Anfang gehört zum Namen.
+// Was vom System abhängt, gibt überall ok aus: Windows übergeht einen Punkt am Ende, und nur dort trennt ein Rückstrich.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.TextReader;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    static void check(string label, string found, string expected) {
+        if (found == expected) {
+            print($"{label}: ok");
+        } else {
+            print($"{label}: {found} statt {expected}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_path_names_exactly";
+    Probe::fresh(dir);
+    bool windows = Env::os() == Os::Windows;
+    Dir::create($"{dir}/d");
+    File::writeText($"{dir}/d/x.txt", "1");
+    print($"mit /: {File::readText($"{dir}/d/x.txt")}");
+
+    string file = $"{dir}/a";
+    string slash = $"{dir}/a/";
+    File::writeText(file, "2");
+    print($"Datei a/: {File::exists(slash)} {Dir::exists(slash)}");
+    Probe::io("open", () => { File f = File::open(slash); });
+    Probe::io("readText", () => print(File::readText(slash)));
+    Probe::io("writeText", () => File::writeText(slash, "3"));
+    Probe::io("appendText", () => File::appendText(slash, "3"));
+    Probe::io("size", () => print(File::size(slash).toString()));
+    Probe::io("openTextReader", () => { TextReader r = File::openTextReader(slash); });
+    Probe::io("delete", () => File::delete(slash));
+    Probe::io("copyFile von", () => print(File::copyFile(slash, $"{dir}/b").toString()));
+    Probe::io("copyFile nach", () => print(File::copyFile(file, $"{dir}/neu/").toString()));
+    Probe::io("moveFile von", () => File::moveFile(slash, $"{dir}/b"));
+    try {
+        File::moveFile(file, $"{dir}/neu/");
+        print("moveFile nach: kein Fehler");
+    } catch (IOException e) {
+        print("moveFile nach: IOException");
+    }
+    print($"a bleibt: {File::readText(file)}");
+    print($"Verzeichnis d/: {Dir::exists($"{dir}/d/")} {Dir::list($"{dir}/d/").length}");
+
+    Dir::create($"{dir}/s");
+    File::writeText($"{dir}/s/ v", "4");
+    string first = Dir::list($"{dir}/s")[0];
+    print($"Leerzeichen am Anfang: {File::exists($"{dir}/s/ v")} {File::exists($"{dir}/s/v")} [{first}]");
+    bool dot = File::exists($"{dir}/d/x.txt.");
+    Probe::check("Punkt am Ende", dot.toString(), windows.toString());
+    print($"NUL: {File::exists("NUL")}");
+
+    File::writeText($"{dir}/d\\y.txt", "5");
+    bool inside = File::exists($"{dir}/d/y.txt");
+    Probe::check("Rückstrich im Unterverzeichnis", inside.toString(), windows.toString());
+    bool asName = Dir::list(dir).contains("d\\y.txt");
+    Probe::check("Rückstrich im Namen", asName.toString(), (!windows).toString());
+    Dir::removeAll(dir);
+    return 0;
+}

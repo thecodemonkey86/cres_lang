@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.131
+// Aussage: R-13.131/h
+// Erwartet: Ausgabe "2 2 2 99\n2 2 2 99"; Exit-Code 0
+// Nach zwei gelesenen Bytes von abcd scheitert seek dreimal: Die Stelle bleibt 2, und das nächste Byte ist c (99),
+// im Speicher wie in der Datei.
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.Seekable;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Check {
+public:
+    static i64 after(mut Seekable s, i64 pos) { // die Stelle nach einem seek, das scheitern muss
+        try { s.seek(pos); } catch (ArgumentException e) { return s.position(); }
+        return -1;
+    }
+
+    static void run<R : ByteReader & Seekable>(mut R r) {
+        discard r.skip(2);
+        i64 a = Check::after(mut r, -1);
+        i64 b = Check::after(mut r, 5);
+        i64 c = Check::after(mut r, i64::MAX);
+        string next = Show::text(r.readByte());
+        print($"{a} {b} {c} {next}");
+    }
+}
+
+i32 main(string[] args) {
+    BytesReader m = new BytesReader("abcd".bytes());
+    Check::run(mut m);
+
+    string path = "r131_failed_seek.txt";
+    Files::drop(path);
+    File::writeText(path, "abcd");
+    {
+        FileReader f = File::openReader(path);
+        Check::run(mut f);
+    }
+    File::delete(path);
+    return 0;
+}

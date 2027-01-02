@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.139, R-13.133
+// Aussage: R-13.139/e
+// Erwartet: Ausgabe "abc\nabcdef\n100000 100000"; Exit-Code 0
+// Die Freigabe eines FileWriter übergibt dem System, was noch im Puffer der Laufzeit liegt, ebenso die
+// eines BufferedWriter über ihm.
+
+using cres.encoding.Hex;
+using cres.io.BufferedWriter;
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.text.Text;
+
+class Disk {
+public:
+    static string text(string path) {
+        File f = File::open(path);
+        return f.readAllText();
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r139_file_writer_release.tmp";
+    {
+        FileWriter w = File::openWriter(path);
+        w.writeBytes("ab".bytes());
+        w.writeBytes("c".bytes());
+    }
+    print(Disk::text(path));
+    {
+        BufferedWriter w = new BufferedWriter(File::openAppender(path), 2);
+        w.writeBytes("def".bytes());
+    }
+    print(Disk::text(path));
+    i64 written = 0;
+    {
+        FileWriter w = File::openWriter(path);
+        byte[] piece = Hex::decode(Text::repeat("61", 1000));
+        while (written < 100000) {
+            w.writeBytes(piece);
+            written += piece.length;
+        }
+    }
+    print($"{written} {File::size(path)}");
+    File::delete(path);
+    return 0;
+}

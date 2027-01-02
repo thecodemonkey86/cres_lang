@@ -35,10 +35,11 @@ public:
         own File f = open(path);
         return f.readAllBytes();
     }
-    destructor() { }
+    destructor() { close(); }
 private:
     // R-13.19: Ein File entsteht nur mit open.
     constructor() { }
+    void close() mut { fail("eingebaut"); }
     static i64 modifiedNanos(string path) { fail("eingebaut"); }
 }
 

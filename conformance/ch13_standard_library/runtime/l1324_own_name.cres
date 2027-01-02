@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/am
+// Erwartet: Ausgabe "by name: ok\nby path: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Als eigenen Namen erhält der Prozess unter Windows den vollen Pfad der gefundenen Datei: %CMDCMDLINE% in cmd.exe beginnt
+// damit, in Anführungszeichen. Unter Linux und macOS zeigt sh ihn als $0: Es ist der Text von program, vor einem
+// relativen Pfad mit dem Arbeitsverzeichnis.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Eine Kopie von cmd.exe unter anderem Namen; mit /c exit N endet sie mit N.
+    static void copyShell(string path) {
+        string cmd = Env::get("ComSpec") ?? "C:/Windows/System32/cmd.exe";
+        discard File::copyFile(cmd, path);
+    }
+
+    // Ein Verzeichnis in der Schreibweise des Systems
+    static string entry(string dir) {
+        string path = Path::absolute(dir);
+        return Shell::windows() ? path.replace("/", "\\") : path;
+    }
+
+    // Der Anfang der Kommandozeile von r43_own_name.exe
+    static bool full(string program) {
+        string output = Process::run(program, ["/d", "/c", "echo", "%CMDCMDLINE%"], "", null).output;
+        return output.startsWith("\"" + Probe::entry("r43_own_name.exe") + "\" ");
+    }
+
+    static string name(string program) {
+        return Process::run(program, ["-c", "echo \"$0\""], "", null).output.trim();
+    }
+}
+
+i32 main(string[] args) {
+    bool byName = true;
+    bool byPath = true;
+    if (Shell::windows()) {
+        Probe::copyShell("r43_own_name.exe");
+        byPath = Probe::full("./r43_own_name.exe") && Probe::full("./r43_own_name");
+        Env::set("PATH", Probe::entry("."));
+        byName = Probe::full("r43_own_name");
+    } else {
+        discard Shell::run("", "rm -f r43_own_name.exe; ln -s /bin/sh r43_own_name.exe", "");
+        string relative = Probe::name("./r43_own_name.exe");
+        byPath = Probe::name("/bin/sh") == "/bin/sh" && relative.startsWith(Env::currentDir() + "/")
+            && relative.endsWith("/r43_own_name.exe");
+        byName = Probe::name("sh") == "sh";
+    }
+    print("by name: " + Probe::ok(byName));
+    print("by path: " + Probe::ok(byPath));
+    Files::clean("r43_own_name.exe");
+    return 0;
+}

@@ -541,6 +541,12 @@ static int std_write(int err, const char* p, int64_t n) {
     } else
 #endif
     ok = n <= 0 || fwrite(p, 1, (size_t)n, f) == (size_t)n;
+    /* Die C-Laufzeit von Windows puffert die Fehlerausgabe für die Dauer eines Aufrufs und zählt die
+     * Bytes als geschrieben, auch wenn das Leeren scheitert. */
+    if (err && ferror(f)) {
+        ok = 0;
+        clearerr(f);
+    }
 #ifndef _WIN32
     if (ok && !err && out_tty && fflush(stdout) != 0) ok = 0;
 #endif
@@ -6181,8 +6187,9 @@ static int path_info(const char* path, PathInfo* st) {
         }
         if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
     }
-    if (e == ERROR_SHARING_VIOLATION || e == ERROR_ACCESS_DENIED) {
-        /* Eine Datei, die das System ganz sperrt (pagefile.sys), kennt noch ihr Verzeichnis. */
+    if (e == ERROR_SHARING_VIOLATION || e == ERROR_ACCESS_DENIED || e == ERROR_CANT_ACCESS_FILE) {
+        /* Eine Datei, die das System ganz sperrt (pagefile.sys) oder die auf eine App des Stores zeigt
+         * (python.exe in WindowsApps), kennt noch ihr Verzeichnis. */
         WIN32_FIND_DATAW fd;
         HANDLE h = FindFirstFileW(w, &fd);
         if (h != INVALID_HANDLE_VALUE) {
@@ -6352,6 +6359,36 @@ static int read_rest(FILE* f, Buf* b) {
     return ferror(f) ? -1 : 0;
 }
 
+/* Der ganze Inhalt, von Anfang an (R-13.19). Mit eigener Stelle je Lesen: Mehrere Threads dürfen
+ * dieselbe Datei lesen. */
+static int read_whole(FILE* f, Buf* b) {
+    char tmp[65536];
+    int64_t at = 0;
+    buf_str(b, "");
+    for (;;) {
+#ifdef _WIN32
+        OVERLAPPED o;
+        memset(&o, 0, sizeof o);
+        o.Offset = (DWORD)at;
+        o.OffsetHigh = (DWORD)(at >> 32);
+        DWORD k = 0;
+        if (!ReadFile((HANDLE)_get_osfhandle(_fileno(f)), tmp, sizeof tmp, &k, &o)) {
+            DWORD e = GetLastError();
+            if (e == ERROR_HANDLE_EOF) return 0;
+            errno = win_errno(e);
+            return -1;
+        }
+#else
+        ssize_t k = pread(fileno(f), tmp, sizeof tmp, (off_t)at);
+        if (k < 0 && errno == EINTR) continue;
+        if (k < 0) return -1;
+#endif
+        if (k == 0) return 0;
+        buf_add(b, tmp, (int64_t)k);
+        at += (int64_t)k;
+    }
+}
+
 /* Ein Schritt von make_dirs: Unter p liegt danach ein Verzeichnis, oder das Ergebnis ist der Fehler.
  * *again: Jemand hat es gerade entfernt (AGAIN_NOW), oder Windows löscht es oder eines darüber noch
  * (AGAIN_LATER); sonst AGAIN_NEVER. */
@@ -6408,6 +6445,7 @@ static int make_dirs(const char* path, int* again) {
 static char* in_buf = NULL;
 static int64_t in_len = 0, in_cap = 0, in_pos = 0;
 static int in_eof = 0;
+static int in_err = 0;      /* errno, wenn das letzte in_fill an einem Fehler scheiterte, nicht am Ende */
 
 static void utf8_lossy(Buf* b, const unsigned char* s, int64_t n);
 
@@ -6438,9 +6476,11 @@ static int64_t con_read(char* p, int64_t cap) {
 }
 #endif
 
-/* Liest weitere Bytes an den Puffer an; 0 am Ende der Eingabe. Vorher wird die Standardausgabe
-   geschrieben, damit eine Frage vor dem Warten auf die Antwort sichtbar ist (R-13.21). */
+/* Liest weitere Bytes an den Puffer an; 0 am Ende der Eingabe und bei einem Fehler, dann mit in_err.
+   Vorher wird die Standardausgabe geschrieben, damit eine Frage vor dem Warten auf die Antwort
+   sichtbar ist (R-13.21). */
 static int in_fill(void) {
+    in_err = 0;
     if (in_eof) return 0;
     out_flush();
     if (in_pos > 0) {
@@ -6460,6 +6500,11 @@ static int in_fill(void) {
 #else
     do { n = (int64_t)read(0, in_buf + in_len, (size_t)(in_cap - in_len)); } while (n < 0 && errno == EINTR);
 #endif
+    if (n < 0 && errno != EBADF) {
+        in_err = errno ? errno : EIO;
+        return 0;
+    }
+    /* Ein Programm ohne Standardeingabe steht an ihrem Ende. */
     if (n <= 0) { in_eof = 1; return 0; }
     in_len += n;
     return 1;
@@ -6569,21 +6614,12 @@ typedef struct {
 
 static int part_up(PathPart x) { return x.n == 2 && x.p[0] == '.' && x.p[1] == '.'; }
 
-static void lex_path(const char* s, int64_t n, LexPath* lp) {
-    memset(lp, 0, sizeof *lp);
-    int64_t i = 0;
-#ifdef _WIN32
-    i = path_prefix(s, n);
-    lp->prefix.p = s;
-    lp->prefix.n = i;
-    /* eine Freigabe hat immer eine Wurzel */
-    if (i > 2) lp->rooted = 1;
-#endif
-    if (i < n && is_sep(s[i])) lp->rooted = 1;
+/* Hängt die Teile von s ab der Stelle i an; sep sagt, was sie trennt. */
+static void lex_add(LexPath* lp, const char* s, int64_t i, int64_t n, int (*sep)(char)) {
     while (i < n) {
-        while (i < n && is_sep(s[i])) i++;
+        while (i < n && sep(s[i])) i++;
         PathPart x = { s + i, 0 };
-        while (i < n && !is_sep(s[i])) i++;
+        while (i < n && !sep(s[i])) i++;
         x.n = s + i - x.p;
         if (x.n == 0 || (x.n == 1 && x.p[0] == '.')) continue;
         if (part_up(x)) {
@@ -6599,6 +6635,20 @@ static void lex_path(const char* s, int64_t n, LexPath* lp) {
         }
         lp->parts[lp->n++] = x;
     }
+}
+
+static void lex_path(const char* s, int64_t n, LexPath* lp) {
+    memset(lp, 0, sizeof *lp);
+    int64_t i = 0;
+#ifdef _WIN32
+    i = path_prefix(s, n);
+    lp->prefix.p = s;
+    lp->prefix.n = i;
+    /* eine Freigabe hat immer eine Wurzel */
+    if (i > 2) lp->rooted = 1;
+#endif
+    if (i < n && is_sep(s[i])) lp->rooted = 1;
+    lex_add(lp, s, i, n, is_sep);
 }
 
 /* der ganze Pfad mit / als Trenner; ohne Teile "." */
@@ -6662,13 +6712,18 @@ static void current_dir(Buf* out) {
 }
 
 /* Absoluter Pfad mit / als Trenner, . und .. rein textuell aufgelöst (V-13.8); ein leerer Pfad
- * ist das Arbeitsverzeichnis */
+ * ist das Arbeitsverzeichnis. Vom System kommt nur dieses: Den Text selbst kürzte Windows (Punkte und
+ * Leerzeichen am Ende) oder deutete ihn um (NUL). */
 static void normalize_path(const char* s, int64_t n, Buf* out) {
+    LexPath lp;
+    Buf cwd = { 0 };
+    buf_str(&cwd, "");
+#ifdef _WIN32
+    int64_t prefix = path_prefix(s, n);
     Buf full = { 0 };
     buf_str(&full, "");
-#ifdef _WIN32
-    if (n > 0 && !memchr(s, 0, (size_t)n)) {
-        /* kennt das Arbeitsverzeichnis jedes Laufwerks */
+    if (n > 3 && is_sep(s[0]) && is_sep(s[1]) && (s[2] == '?' || s[2] == '.') && is_sep(s[3]) && !memchr(s, 0, (size_t)n)) {
+        /* "//?/C:/a" und "//./C:" liest nur das System */
         wchar_t* w = wfull(s, 0x7fffffff);
         char* u = w2u8(w);
         const char* p = u;
@@ -6683,31 +6738,42 @@ static void normalize_path(const char* s, int64_t n, Buf* out) {
         if (full.n == 2) buf_str(&full, "/");
         xfree(u);
         xfree(w);
-    } else
-#endif
-    {
-        LexPath in;
-        lex_path(s, n, &in);
-        xfree(in.parts);
-        if (!in.prefix.n) {
-            Buf cwd = { 0 };
-            buf_str(&cwd, "");
+    } else if (prefix == 2 && (n == 2 || !is_sep(s[2]))) {
+        /* "C:a": jedes Laufwerk hat sein Arbeitsverzeichnis */
+        char drive[3] = { s[0], ':', 0 };
+        wchar_t* w = wfull(drive, 0x7fff);
+        char* u = w2u8(w);
+        buf_str(&full, u);
+        buf_str(&full, "/");
+        buf_add(&full, s + 2, n - 2);
+        xfree(u);
+        xfree(w);
+    } else {
+        if (!prefix && !(n > 1 && is_sep(s[0]) && is_sep(s[1]))) {
             current_dir(&cwd);
-            LexPath c;
-            lex_path(cwd.p, cwd.n, &c);
-            xfree(c.parts);
-            if (in.rooted) buf_add(&full, c.prefix.n ? c.prefix.p : "", c.prefix.n);
-            else buf_add(&full, cwd.p, cwd.n);
-            buf_str(&full, "/");
-            xfree(cwd.p);
+            if (n > 0 && is_sep(s[0])) {
+                buf_add(&full, cwd.p, path_prefix(cwd.p, cwd.n));
+            } else {
+                buf_add(&full, cwd.p, cwd.n);
+                buf_str(&full, "/");
+            }
         }
         buf_add(&full, s, n);
     }
-    LexPath lp;
     lex_path(full.p, full.n, &lp);
     lex_text(&lp, out);
-    xfree(lp.parts);
     xfree(full.p);
+#else
+    memset(&lp, 0, sizeof lp);
+    lp.rooted = 1;
+    /* Im Namen des Arbeitsverzeichnisses ist \ ein Zeichen wie jedes andere. */
+    if (n == 0 || !is_sep(s[0])) current_dir(&cwd);
+    lex_add(&lp, cwd.p, 0, cwd.n, sys_sep);
+    lex_add(&lp, s, 0, n, is_sep);
+    lex_text(&lp, out);
+#endif
+    xfree(lp.parts);
+    xfree(cwd.p);
 }
 
 /* ---------------------------------------------------------------- Prozesse und Programmpfad (R-13.43 bis R-13.45) */
@@ -6746,6 +6812,8 @@ typedef struct {
 #ifdef _WIN32
     wchar_t* app;           /* Datei, die CreateProcessW startet */
     wchar_t* line;          /* die ganze Kommandozeile */
+#else
+    Buf tries;              /* die Pfade, unter denen das Programm liegen kann, jeder mit NUL am Ende */
 #endif
 } ProcCmd;
 
@@ -6755,6 +6823,8 @@ static void cmd_free(ProcCmd* c) {
 #ifdef _WIN32
     xfree(c->app);
     xfree(c->line);
+#else
+    xfree(c->tries.p);
 #endif
 }
 
@@ -6787,18 +6857,21 @@ static void win_fault(const ProcCmd* c, Buf* err, const char* what, DWORD code) 
     xfree(u);
 }
 
-/* Argument nach den Regeln der C-Laufzeit von Windows (CommandLineToArgvW) */
+/* Argument nach den Regeln der C-Laufzeit von Windows (CommandLineToArgvW). Sie trennt nur an Leerzeichen und
+ * Tabulator; nur deshalb steht ein Argument in Anführungszeichen. */
 static void win_quote(Buf* b, const char* a) {
-    if (*a && !strpbrk(a, " \t\n\v\"")) { buf_str(b, a); return; }
-    buf_str(b, "\"");
+    int quote = !*a || strpbrk(a, " \t");
+    if (quote) buf_str(b, "\"");
     for (const char* p = a;; p++) {
         int64_t bs = 0;
         while (*p == '\\') { p++; bs++; }
-        if (!*p) { for (int64_t i = 0; i < bs * 2; i++) buf_str(b, "\\"); break; }
-        if (*p == '"') { for (int64_t i = 0; i < bs * 2 + 1; i++) buf_str(b, "\\"); buf_str(b, "\""); }
-        else { for (int64_t i = 0; i < bs; i++) buf_str(b, "\\"); buf_add(b, p, 1); }
+        /* Rückstriche zählen nur vor einem Anführungszeichen doppelt */
+        int64_t n = *p == '"' ? bs * 2 + 1 : !*p && quote ? bs * 2 : bs;
+        for (int64_t i = 0; i < n; i++) buf_str(b, "\\");
+        if (!*p) break;
+        buf_add(b, p, 1);
     }
-    buf_str(b, "\"");
+    if (quote) buf_str(b, "\"");
 }
 
 /* Text innerhalb der Kommandozeile von cmd.exe: Ein % ersetzt sonst Variablen, auch zwischen
@@ -6839,7 +6912,8 @@ static void bat_quote(Buf* b, const char* a) {
 
 /* der volle Pfad, wenn dort eine Datei liegt, sonst NULL */
 static wchar_t* win_program_at(const char* path) {
-    wchar_t* w = wfull(path, WPATH_SHORT);
+    /* Bis MAX_PATH ohne den Vorsatz für lange Pfade: cmd.exe versteht ihn nicht (Batchdateien) */
+    wchar_t* w = wfull(path, MAX_PATH - 1);
     DWORD a = GetFileAttributesW(w);
     if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) return w;
     xfree(w);
@@ -7054,14 +7128,43 @@ static int cmd_resolve(ProcCmd* c, Buf* err) {
     (void)err;
     const char* p = c->program->data;
     buf_str(&c->exe, "");
-    /* Ein Pfad gilt ab dem Arbeitsverzeichnis des Aufrufers, auch mit workDir; einen Namen ohne
-     * Trenner sucht execvp in PATH. */
+    /* Ein Pfad gilt ab dem Arbeitsverzeichnis des Aufrufers, auch mit workDir */
     if (p[0] != '/' && strchr(p, '/')) {
         current_dir(&c->exe);
         if (c->exe.n) buf_str(&c->exe, "/");
     }
     buf_add(&c->exe, p, c->program->len);
+    if (strchr(p, '/')) {
+        buf_add(&c->tries, c->exe.p, c->exe.n + 1);
+        return 0;
+    }
+    /* Ein Name ohne Trenner liegt in einem der Verzeichnisse von PATH; ein leerer Eintrag ist das
+     * Arbeitsverzeichnis des Prozesses. execvp sucht ebenso, nimmt aber ohne PATH die Verzeichnisse
+     * des Systems und gibt eine Datei ohne #! an eine Shell weiter (R-13.43). */
+    mu_lock(&env_mu);
+    const char* dir = getenv("PATH");
+    while (dir) {
+        const char* end = strchr(dir, ':');
+        size_t n = end ? (size_t)(end - dir) : strlen(dir);
+        buf_add(&c->tries, dir, (int64_t)n);
+        if (n && dir[n - 1] != '/') buf_str(&c->tries, "/");
+        buf_add(&c->tries, p, c->program->len + 1);
+        dir = end ? end + 1 : NULL;
+    }
+    mu_unlock(&env_mu);
     return 0;
+}
+
+/* Ersetzt den Prozess durch das erste der Programme in tries; liefert sonst den Fehler. Läuft nach
+ * fork und ruft deshalb nur execv. */
+static int posix_exec(const Buf* tries, char** av) {
+    int denied = 0;
+    for (const char* p = tries->p; p && p < tries->p + tries->n; p += strlen(p) + 1) {
+        execv(p, av);
+        if (errno == EACCES) denied = 1;
+        else if (errno != ENOENT && errno != ENOTDIR && errno != ESTALE && errno != ENODEV && errno != ETIMEDOUT) return errno;
+    }
+    return denied ? EACCES : ENOENT;
 }
 
 /* Startet den Prozess mit den drei Strömen fd (-1: der des Aufrufers); mit bind endet er mit dem
@@ -7100,10 +7203,7 @@ static pid_t posix_spawn_child(const ProcCmd* c, const int fd[3], int bind, Buf*
             int high = fcntl(fd[i], F_DUPFD_CLOEXEC, 3);
             if (high < 0 || dup2(high, i) < 0) e = errno;
         }
-        if (!e) {
-            execvp(c->exe.p, av);
-            e = errno;
-        }
+        if (!e) e = posix_exec(&c->tries, av);
         ssize_t w = write(report[1], &e, sizeof e);
         (void)w;
         _exit(127);
@@ -7333,7 +7433,23 @@ static int process_run(const ProcCmd* c, const char* input, int64_t input_len, i
 
 /* Verzeichnis samt Inhalt entfernen; Verweise werden entfernt, nicht verfolgt (R-13.45) */
 #ifdef _WIN32
-static DWORD win_remove_tree(const wchar_t* dir) {
+/* Entfernt eine Datei, einen Verweis oder ein leeres Verzeichnis mit den Attributen a. Ein Schreibschutz
+ * hindert nicht und bleibt, wie er ist: An einem harten Link gehört er auch der Datei außerhalb des Baums.
+ * Aufbau und Nummer stehen hier, weil ältere Kopfdateien sie nicht kennen. */
+static DWORD win_unlink(const wchar_t* path, DWORD a) {
+    HANDLE h = CreateFileW(path, DELETE, WIN_SHARE_ALL, NULL, OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE) return GetLastError();
+    DWORD flags = 0x1 | 0x2 | 0x10; /* FILE_DISPOSITION_FLAG_DELETE, _POSIX_SEMANTICS, _IGNORE_READONLY_ATTRIBUTE */
+    DWORD e = SetFileInformationByHandle(h, (FILE_INFO_BY_HANDLE_CLASS)21 /* FileDispositionInfoEx */, &flags, sizeof flags) ? 0 : GetLastError();
+    CloseHandle(h);
+    if (e != ERROR_INVALID_PARAMETER && e != ERROR_NOT_SUPPORTED && e != ERROR_INVALID_FUNCTION) return e;
+    /* Ein Dateisystem oder Windows ohne diesen Weg */
+    if (a & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(path, a & ~FILE_ATTRIBUTE_READONLY);
+    return (a & FILE_ATTRIBUTE_DIRECTORY ? RemoveDirectoryW(path) : DeleteFileW(path)) ? 0 : GetLastError();
+}
+
+static DWORD win_remove_tree(const wchar_t* dir, DWORD attributes) {
     size_t n = wcslen(dir);
     wchar_t* p = (wchar_t*)xmalloc(sizeof(wchar_t) * (n + 2 + MAX_PATH + 1));
     memcpy(p, dir, sizeof(wchar_t) * n);
@@ -7346,10 +7462,7 @@ static DWORD win_remove_tree(const wchar_t* dir) {
         if (wcscmp(fd.cFileName, L".") && wcscmp(fd.cFileName, L"..")) {
             DWORD a = fd.dwFileAttributes;
             wcscpy(p + n, fd.cFileName);
-            if (a & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(p, a & ~FILE_ATTRIBUTE_READONLY);
-            if ((a & FILE_ATTRIBUTE_DIRECTORY) && !is_link(&fd)) e = win_remove_tree(p);
-            else if (a & FILE_ATTRIBUTE_DIRECTORY) e = RemoveDirectoryW(p) ? 0 : GetLastError();
-            else e = DeleteFileW(p) ? 0 : GetLastError();
+            e = (a & FILE_ATTRIBUTE_DIRECTORY) && !is_link(&fd) ? win_remove_tree(p, a) : win_unlink(p, a);
         }
         if (!e && !FindNextFileW(h, &fd)) e = GetLastError();
     }
@@ -7357,12 +7470,13 @@ static DWORD win_remove_tree(const wchar_t* dir) {
     xfree(p);
     /* ERROR_FILE_NOT_FOUND: ein Verzeichnis ohne Einträge, auch ohne . und .. */
     if (e != ERROR_NO_MORE_FILES && e != ERROR_FILE_NOT_FOUND) return e;
-    return RemoveDirectoryW(dir) ? 0 : GetLastError();
+    return win_unlink(dir, attributes);
 }
 
 static int remove_tree(const char* path) {
     wchar_t* w = wfull(path, 0);
-    DWORD e = win_remove_tree(w);
+    DWORD a = GetFileAttributesW(w);
+    DWORD e = a == INVALID_FILE_ATTRIBUTES ? GetLastError() : win_remove_tree(w, a);
     xfree(w);
     if (e) errno = win_errno(e);
     return e ? -1 : 0;
@@ -8366,6 +8480,7 @@ static void native_cb_foreign(const char* what, int other) {
     fprintf(stderr, "NativeError: C %s a callback on a thread that %s\n", what,
             other ? "did not pass it" : "is not inside a call of an extern method");
     fflush(stderr);
+    proc_kill_all();
     _Exit(2);
 }
 
@@ -8605,7 +8720,10 @@ static void turn_enter(TurnWait* w) {
         return;
     }
     turn_enqueue(w);
+    /* Auf die Reihe wartet ein Thread wie auf die Eingabe: Das Ende des Programms hält er nicht auf (R-16.6). */
+    if (rt_mt) sync_input(1);
     while (!w->go) cv_wait(w->cv, &turn_mu, -1);
+    if (rt_mt) sync_input(0);
 }
 
 static void turn_sleep(TurnWait* w, int64_t nanos) {
@@ -8613,6 +8731,7 @@ static void turn_sleep(TurnWait* w, int64_t nanos) {
     w->next = turn_asleep;
     turn_asleep = w;
     turn_next();
+    if (rt_mt) sync_input(1);
     while (!w->go) {
         int64_t ms = -1;
         if (nanos >= 0 && !w->queued) {
@@ -8622,12 +8741,13 @@ static void turn_sleep(TurnWait* w, int64_t nanos) {
                 while (*p != w) p = &(*p)->next;
                 *p = w->next;
                 turn_enter(w);
-                return;
+                break;
             }
             ms = rest / 1000000 + 1;
         }
         cv_wait(w->cv, &turn_mu, ms);
     }
+    if (rt_mt) sync_input(0);
 }
 
 static void turn_wake(int64_t key) {
@@ -8778,29 +8898,45 @@ static void dyn_set_error(char* msg) {
 
 static int native_lib_query(rv* out, rv* args, int what);
 
-/* Native::libOpen(lib, file, dirs): wie rt_native_open, aber mit Meldung statt Programmfehler */
+/* Native::libOpen(lib, file, dirs): die erste Datei, die sich laden lässt, in den Ordnern und dann über
+ * die Suche des Systems (R-15.21); sonst 0 mit der Meldung */
 static int dyn_lib_open(rv* out, rv* args) {
     const char* lib = rt_s(args[0])->data;
     const char* file = rt_s(args[1])->data;
     RObj* dirs = rv_o(args[2]);
     void* h = NULL;
     char* err = NULL;
+    char* first = NULL;
     Buf used = { 0 };
-    for (int64_t i = 0; i < dirs->len && !h && !err; i++) {
+    for (int64_t i = 0; i < dirs->len && !h; i++) {
         Buf p = { 0 };
         buf_str(&p, rt_s(dirs->slots[i])->data);
         buf_str(&p, "/");
         buf_str(&p, file);
         if (native_exists(p.p)) {
+            if (err) { xfree(err); err = NULL; }
             h = native_open_path(p.p, &err);
-            buf_str(&used, p.p);
+            /* Ohne Erfolg gilt die Meldung der ersten Datei, die es gibt, denn sie sagt, was nicht stimmt. */
+            if (!h && !first) {
+                first = err;
+                err = NULL;
+                buf_str(&used, p.p);
+            }
         }
         xfree(p.p);
     }
-    if (!h && !err) {
+    if (!h) {
+        if (err) { xfree(err); err = NULL; }
         h = native_open_path(file, &err);
-        buf_str(&used, file);
+        if (first) {
+            xfree(err);
+            err = first;
+            first = NULL;
+        } else {
+            buf_str(&used, file);
+        }
     }
+    if (first) xfree(first);
     if (!h) {
         Buf m = { 0 };
         buf_fmt(&m, "Cannot load C library \"%s\" (%s): %s", lib, used.p ? used.p : file, err ? err : "unknown error");
@@ -8844,6 +8980,9 @@ typedef struct DcCb {
     uint8_t ret;
     uint8_t kinds[DC_MAX];
 } DcCb;
+
+/* Verlässt eine Exception Cres-Code, den C gerufen hat, wird sie zum Programmfehler (R-15.28) */
+static int native_cb_error(int st);
 
 /* der laufende Aufruf Native::callCb dieses Threads */
 static RT_TLS rv dc_cb_state;
@@ -8966,7 +9105,7 @@ static void dc_cb_run(DcCb* cb, const DcBits* v, DcBits* res) {
         }
         if (st == ST_OK) st = rt_drop(r);
     }
-    st = rt_combine(st, rt_drop(lv));
+    st = native_cb_error(rt_combine(st, rt_drop(lv)));
     if (st != ST_OK) {
         dc_cb_st = st;
         res->u = 0;
@@ -8996,7 +9135,7 @@ static void dc_cb_release(void* ctx) {
     hargs[2] = rv_view(lv);
     int st = rt_call_value(&r, dc_cb_handler, hargs);
     if (st == ST_OK) st = rt_drop(r);
-    st = rt_combine(st, rt_drop(lv));
+    st = native_cb_error(rt_combine(st, rt_drop(lv)));
     if (st != ST_OK) dc_cb_st = st;
     out_flush();
     fflush(stderr);
@@ -9525,13 +9664,17 @@ static int native_streams(rv* out, const char* m, rv* args) {
         RObj* v = bytes_arg(args[0], &a, &e);
         int64_t k = 0;
         if (v && e > a) {
-            int mt = in_begin();
-            if (in_pos >= in_len) in_fill();
+            int mt = in_begin(), why = 0;
+            if (in_pos >= in_len && !in_fill()) why = in_err;
             k = in_len - in_pos < e - a ? in_len - in_pos : e - a;
             bytes_put(v, a, in_buf + in_pos, k);
             in_pos += k;
             int st = in_end(mt, ST_OK, NULL);
             if (st) return st;
+            if (why) {
+                errno = why;
+                return path_io_error("stdin");
+            }
         }
         *out = rv_i64(k);
         return ST_OK;
@@ -9702,6 +9845,9 @@ static int move_file(const char* from, const char* to) {
     } else if (x && y && (x == 1 || y == 1) && !same_file(a.p, b.p)) {
         e = y == 1 ? EISDIR : EEXIST;
         bad = to;
+    } else if (x && !*to) {
+        e = ENOENT;
+        bad = to;
     } else if (u_rename(a.p, b.p) != 0) {
         e = errno;
         bad = from;
@@ -9725,14 +9871,16 @@ static int native_file(rv* out, const char* m, RObj* o, rv* args) {
         *out = rv_bool(!path_fault(rt_s(args[0])) && is_file(rt_s(args[0])->data));
         return ST_OK;
     }
+    if (NF("close")) {
+        if (o && o->native) fclose((FILE*)o->native);
+        if (o) o->native = NULL;
+        return ST_OK;
+    }
     if (NF("readAllText") || NF("readAllBytes")) {
-        if (!o || o->len < 1) return rt_internal("File without a path");
+        if (!o || !o->native) return rt_internal("File without a file");
         const char* p = rt_s(o->slots[0])->data;
-        FILE* f = open_file(p, FM_READ);
-        if (!f) return path_io_error(p);
         Buf b = { 0 };
-        int r = read_rest(f, &b), e = errno;
-        fclose(f);
+        int r = read_whole((FILE*)o->native, &b), e = errno;
         if (r) {
             xfree(b.p);
             errno = e;
@@ -9756,8 +9904,8 @@ static int native_file(rv* out, const char* m, RObj* o, rv* args) {
         /* R-13.19: Ob sich die Datei zum Lesen öffnen lässt, zeigt sich schon bei open. */
         f = open_file(p, FM_READ);
         if (!f) return path_io_error(p);
-        fclose(f);
         RObj* file = rt_obj_new(rt_cls_file, NULL, 0);
+        file->native = f;
         rt_vec_push(file, rt_promote(rv_view(args[0])));
         *out = rv_obj(file, F_OWN);
         return ST_OK;
@@ -9813,6 +9961,20 @@ static int native_file(rv* out, const char* m, RObj* o, rv* args) {
     return rt_internal("File: unknown method");
 }
 
+/* Zustand eines FileLines: back hält ab der Stelle at, was readAll gelesen und nicht verbraucht hat;
+ * eine Pipe liefert es kein zweites Mal. */
+typedef struct {
+    FILE* f;
+    Buf back;
+    int64_t at;
+} LineFile;
+
+static void line_file_unread(LineFile* l, Buf b) {
+    xfree(l->back.p);
+    l->back = b;
+    l->at = 0;
+}
+
 /* Zeilen einer Datei (R-13.31); der Pfad steht im ersten Fach */
 static int native_file_lines(rv* out, const char* m, RObj* o, rv* args) {
     if (NF("open")) {
@@ -9821,26 +9983,32 @@ static int native_file_lines(rv* out, const char* m, RObj* o, rv* args) {
         if (!st) st = file_for(&f, rt_s(args[0])->data, FM_READ);
         if (st) return st;
         RObj* reader = rt_obj_new(rt_cls_text_reader, NULL, 0);
-        reader->native = f;
+        LineFile* l = (LineFile*)xmalloc(sizeof(LineFile));
+        memset(l, 0, sizeof *l);
+        l->f = f;
+        reader->native = l;
         rt_vec_push(reader, rt_promote(rv_view(args[0])));
         *out = rv_obj(reader, F_OWN);
         return ST_OK;
     }
-    FILE* file = o ? (FILE*)o->native : NULL;
+    LineFile* l = o ? (LineFile*)o->native : NULL;
     if (NF("close")) {
-        if (file) fclose(file);
+        if (l) {
+            fclose(l->f);
+            xfree(l->back.p);
+            xfree(l);
+        }
         if (o) o->native = NULL;
         return ST_OK;
     }
-    if (!file) return rt_internal("FileLines without a file");
+    if (!l) return rt_internal("FileLines without a file");
+    FILE* file = l->f;
     const char* path = rt_s(o->slots[0])->data;
+    int64_t left = l->back.n - l->at;
     if (NF("readRest")) {
-        Buf b = { 0 };
-#ifdef _WIN32
-        int64_t start = _ftelli64(file);
-#else
-        off_t start = ftello(file);
-#endif
+        Buf b = { 0 }, none = { 0 };
+        if (left > 0) buf_add(&b, l->back.p + l->at, left);
+        line_file_unread(l, none);
         if (read_rest(file, &b)) {
             int e = errno;
             xfree(b.p);
@@ -9851,26 +10019,31 @@ static int native_file_lines(rv* out, const char* m, RObj* o, rv* args) {
            Bytes (R-13.128; die glibc merkt sich das Ende sonst). */
         clearerr(file);
         /* R-13.140: readAll verbraucht dann nichts, readLine liefert danach Zeile für Zeile */
-        if (start >= 0 && !utf8_valid((const unsigned char*)b.p, b.n)) {
-#ifdef _WIN32
-            _fseeki64(file, start, SEEK_SET);
-#else
-            fseeko(file, start, SEEK_SET);
-#endif
+        if (!utf8_valid((const unsigned char*)b.p, b.n)) {
+            line_file_unread(l, b);
+            return rt_throw_std("cres.core.FormatException", "Invalid UTF-8");
         }
         return text_result(out, &b, NULL);
     }
     if (NF("readLine")) {
         Buf line = { 0 };
-        int c;
+        int c = 0;
+        if (left > 0) {
+            const char* p = l->back.p + l->at;
+            const char* lf = (const char*)memchr(p, '\n', (size_t)left);
+            int64_t n = lf ? lf - p : left;
+            buf_add(&line, p, n);
+            l->at += lf ? n + 1 : n;
+            if (lf) c = '\n';
+        }
         /* Ohne die Sperre der C-Bibliothek je Byte: Ein FileLines gehört einem Besitzer, zwei
            Threads lesen nie zugleich aus ihm (M61; mit fgetc kostete eine Zeile das Fünffache). */
         char piece[512];
         int k = 0;
 #ifdef _WIN32
-        while ((c = _getc_nolock(file)) != EOF && c != '\n') {
+        while (c != '\n' && (c = _getc_nolock(file)) != EOF && c != '\n') {
 #else
-        while ((c = getc_unlocked(file)) != EOF && c != '\n') {
+        while (c != '\n' && (c = getc_unlocked(file)) != EOF && c != '\n') {
 #endif
             piece[k++] = (char)c;
             if (k == (int)sizeof piece) {
@@ -13982,10 +14155,11 @@ static int native_net(rv* out, const char* name, rv* args) {
         return rt_std_new(out, "cres.net.TcpReader", 1, a);
     }
     if (NN("writer")) {
-        rv a[2];
+        rv a[3];
         a[0] = rv_i64(id);
         a[1] = rv_bool(args[1].v.i != 0);
-        return rt_std_new(out, "cres.net.TcpWriter", 2, a);
+        a[2] = rt_str_from(rt_s(args[2])->data, rt_s(args[2])->len);
+        return rt_std_new(out, "cres.net.TcpWriter", 3, a);
     }
     if (NN("read")) return net_read(out, id, NET_BYTES, args[1].v.i, args[2].v.i);
     if (NN("readLine")) return net_read(out, id, NET_LINE, 0, args[1].v.i);
@@ -14716,7 +14890,7 @@ void rt_native_cpp_fail(const char* fn, const char* text) {
                 st = rt_call_value(&r, dc_cb_handler, hargs);
                 if (st == ST_OK) st = rt_drop(r);
             }
-            dc_cb_st = rt_combine(st, rt_drop(lv));
+            dc_cb_st = native_cb_error(rt_combine(st, rt_drop(lv)));
             if (rt_mt) sync_input(1);
         }
     } else if (!native_cb_failed) {
@@ -14737,8 +14911,7 @@ int rt_native_cb_enter(RtCb* cb) {
     return 0;
 }
 
-/* Cres-Code, den C gerufen hat, ist zu Ende: Was ihn verlassen will, wird zum Programmfehler */
-static int native_cb_result(int st) {
+static int native_cb_error(int st) {
     if (st == ST_THROW) {
         rv ex = rt_take_exc();
         rv msg;
@@ -14749,6 +14922,12 @@ static int native_cb_result(int st) {
         rt_drop(ex);
         st = ST_FATAL;
     }
+    return st;
+}
+
+/* Cres-Code, den C gerufen hat, ist zu Ende: Was ihn verlassen will, wird zum Programmfehler */
+static int native_cb_result(int st) {
+    st = native_cb_error(st);
     if (st != ST_OK) native_cb_failed = 1;
     return st;
 }

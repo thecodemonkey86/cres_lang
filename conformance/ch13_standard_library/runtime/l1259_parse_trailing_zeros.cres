@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.51
+// Aussage: R-13.51/f
+// Erwartet: Ausgabe ".0: 0 2026-01-01T00:00:00+01:00 true\n.00: 0 2026-01-01T00:00:00+01:00 true\n.000000000: 0 2026-01-01T00:00:00+01:00 true\n.500: 500000000 2026-01-01T00:00:00.5+01:00 true\n.50: 500000000 2026-01-01T00:00:00.5+01:00 true\n.500000000: 500000000 2026-01-01T00:00:00.5+01:00 true\n.120000000: 120000000 2026-01-01T00:00:00.12+01:00 true\n.010: 10000000 2026-01-01T00:00:00.01+01:00 true\n.000000010: 10 2026-01-01T00:00:00.00000001+01:00 true\n2026-01-01T00:00:00.5Z\n2026-01-01T00:00:00Z"; Exit-Code 0
+// Anders als in toString() darf der Bruchteil beim Lesen auf Nullen enden und auch nur aus Nullen
+// bestehen. Der Wert ist gleich dem aus dem kürzesten Text; toString() lässt die Nullen weg.
+
+using cres.time.DateTime;
+
+i32 main(string[] args) {
+    string[] fractions = [".0", ".00", ".000000000", ".500", ".50",
+        ".500000000", ".120000000", ".010", ".000000010"];
+    for (string fraction : fractions) {
+        DateTime d = DateTime::parse("2026-01-01T00:00:00" + fraction + "+01:00");
+        bool same = d == DateTime::parse(d.toString());
+        print($"{fraction}: {d.nano()} {d} {same}");
+    }
+    print(DateTime::parse("2026-01-01T00:00:00.500Z").toString());
+    print(DateTime::parse("2026-01-01T00:00:00.0Z").toString());
+    return 0;
+}

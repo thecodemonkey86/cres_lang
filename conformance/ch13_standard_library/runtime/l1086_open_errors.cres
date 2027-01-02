@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.132
+// Aussage: R-13.132/e
+// Erwartet: Ausgabe "[r132_open_errors_missing.txt]\n[r132_open_errors_dir]\n[r132_open_errors_none/a.txt]\n[]\n[r132_open_errors_file.txt/]\nsame path\nsame path"; Exit-Code 0
+// Fehlende Datei, Verzeichnis, fehlendes Verzeichnis darüber, leerer Pfad, eine Datei mit Trenner am Ende, ein
+// NUL-Zeichen und unter Windows ein Doppelpunkt (R-13.20): path der IOException ist der übergebene Pfad.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.FileReader;
+
+class Try {
+public:
+    static string open(string path) {
+        try {
+            FileReader r = File::openReader(path);
+            return $"opened, {r.size()} bytes";
+        } catch (IOException e) {
+            return $"[{e.path}]";
+        }
+    }
+
+    static string same(string path) {           // für Pfade, die sich schlecht ausgeben lassen
+        try {
+            FileReader r = File::openReader(path);
+            return $"opened, {r.size()} bytes";
+        } catch (IOException e) {
+            return e.path == path ? "same path" : "other path";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r132_open_errors_dir";
+    Dir::create(dir);
+    print(Try::open("r132_open_errors_missing.txt"));
+    print(Try::open(dir));
+    print(Try::open("r132_open_errors_none/a.txt"));
+    print(Try::open(""));
+
+    string file = "r132_open_errors_file.txt";
+    File::writeText(file, "x");
+    print(Try::open(file + "/"));               // mit Trenner am Ende nur ein Verzeichnis
+    File::delete(file);
+    print(Try::same("r132_open_errors\0.txt"));
+    if (Env::os() == Os::Windows) {             // sonst gehört der Doppelpunkt zum Namen
+        print(Try::same("r132_open_errors_a:b"));
+    } else {
+        print("same path");
+    }
+    Dir::remove(dir);
+    return 0;
+}

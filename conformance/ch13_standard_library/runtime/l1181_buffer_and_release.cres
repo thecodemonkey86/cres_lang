@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.147, R-13.141, R-13.138, R-13.139
+// Aussage: R-13.147/b
+// Erwartet: Ausgabe "collected\nwrite 65536\nnext\nwrite 2\nflush\nthrow\ncaught full\nflush\nwrite 4\nrelease\n-\nthrow\nrelease\nend"; Exit-Code 0
+// Auch mit Zeichensatz fasst der Puffer 64 KiB, gezählt in den geschriebenen Bytes: 32.768 Zeichen in
+// UTF-16 füllen ihn genau. Nach einem gescheiterten flush() ist er leer, und die Freigabe schreibt den
+// Rest ohne flush() aus und behält einen Fehler für sich.
+
+using cres.encoding.Charset;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+using cres.text.Text;
+
+// wirft beim Schreiben Nummer fails (0: nie)
+class Sink {
+    i64 fails;
+    i64 writes = 0;
+    import ByteWriter;
+public:
+    constructor(i64 fails) { this.fails = fails; }
+
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length == 0) { return; }
+        this.writes++;
+        if (this.writes == this.fails) {
+            print("throw");
+            throw new Exception("full");
+        }
+        print($"write {data.length}");
+    }
+
+    override void flush() mut { print("flush"); }
+
+    destructor() { print("release"); }
+}
+
+i32 main(string[] args) {
+    {
+        TextWriter w = TextWriter::of(new Sink(3), Charset::Utf16Le);
+        w.write(Text::repeat("a", 32768));
+        print("collected");
+        w.write("b");
+        print("next");
+        w.flush();
+        w.write("lost");
+        try {
+            w.flush();
+        } catch (Exception e) {
+            print("caught " + e.message);
+        }
+        w.flush();
+        w.write("\u{1f600}");
+    }
+    print("-");
+    {
+        TextWriter w = TextWriter::of(new Sink(1), Charset::Utf16Be);
+        w.write("lost");
+    }
+    print("end");
+    return 0;
+}

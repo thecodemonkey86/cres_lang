@@ -565,6 +565,17 @@ public:
         return ws;
     }
 
+    // Die Projekte, jedes hinter seinen Abhängigkeiten (R-13.97). In projects stehen die aus dem
+    // Verzeichnis hinter allen lokalen, auch hinter denen, die sie brauchen.
+    i64[] dependencyOrder() {
+        i64[] out = [];
+        Set<i64> seen = new Set<i64>();
+        for (i64 p = 0; p < projects.length; p++) {
+            orderFrom(p, mut seen, mut out);
+        }
+        return out;
+    }
+
     // Liest die Datei f erneut mit den Rückmeldungen der Prüfung zu ihren Ketten (M41); der neue
     // Baum wird ab nodeCount nummeriert
     void reread(i64 f, Set<string> fb) mut {
@@ -1914,6 +1925,17 @@ private:
             }
         }
         state.put(p, 2);
+    }
+
+    void orderFrom(i64 p, mut Set<i64> seen, mut i64[] out) {
+        if (p < 0 || p >= projects.length || seen.contains(p)) {
+            return;
+        }
+        seen.add(p);
+        for (i64 d : projects[p].deps) {
+            orderFrom(d, mut seen, mut out);
+        }
+        out.push(p);
     }
 
     void dropPending() mut {

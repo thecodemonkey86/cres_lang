@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/g
+// Erwartet: Ausgabe "gleicher Pfad: r31_copy_same_file/a\nandere Schreibweise: ./r31_copy_same_file/a\nsymbolischer Link: r31_copy_same_file/a\naus dem Link: r31_copy_same_file/l1\nharter Link: r31_copy_same_file/a\nInhalt: eins"; Exit-Code 0
+// Höchstdauer: 60 s
+// Nennen beide Pfade dieselbe Datei, trägt die IOException from, und der Inhalt bleibt.
+// Die Links legt sh unter Linux und macOS an; unter Windows stehen nur dieselben Zeilen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    static void sh(string command) {
+        i32 code = Process::call("sh", ["-c", command], null);
+        assert(code == 0, command);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_copy_same_file";
+    Probe::fresh(dir);
+    string a = $"{dir}/a";
+    string soft = $"{dir}/l1";
+    string hard = $"{dir}/l2";
+    File::writeText(a, "eins");
+    Probe::io("gleicher Pfad", () => print(File::copyFile(a, a).toString()));
+    Probe::io("andere Schreibweise", () => print(File::copyFile($"./{a}", a).toString()));
+    if (Env::os() == Os::Windows) {
+        print($"symbolischer Link: {a}");
+        print($"aus dem Link: {soft}");
+        print($"harter Link: {a}");
+    } else {
+        Probe::sh($"ln -s a {soft} && ln {a} {hard}");
+        Probe::io("symbolischer Link", () => print(File::copyFile(a, soft).toString()));
+        Probe::io("aus dem Link", () => print(File::copyFile(soft, a).toString()));
+        Probe::io("harter Link", () => print(File::copyFile(a, hard).toString()));
+    }
+    print($"Inhalt: {File::readText(a)}");
+    Dir::removeAll(dir);
+    return 0;
+}

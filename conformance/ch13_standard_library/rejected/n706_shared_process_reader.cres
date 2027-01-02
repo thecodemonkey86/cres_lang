@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.62
+// Aussage: R-13.62/b
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// ProcessReader gibt es nur als own-Wert, nicht hinter shared.
+
+using cres.process.ProcessReader;
+
+class Use {
+public:
+    static void keep(own ProcessReader r) {
+        shared ProcessReader second = r;    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -1,0 +1,96 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/af, R-13.20/ai
+// Erwartet: Ausgabe "a.txt File\nb Directory\nleer Directory\nInhalt: x\nleer: 0\nwie list: true\nLinks: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jeder Eintrag hat Namen, Pfad und Typ; der Pfad öffnet die Datei vom Arbeitsverzeichnis aus. Die Reihenfolge ist die von Dir::list, auch bei gemischten Namen.
+// Unter Linux und macOS haben Links auf eine Datei, auf ein Verzeichnis und ins Leere den Typ Symlink, eine Pipe Other.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.FileType;
+using cres.process.Process;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static void sh(string command) {
+        i32 code = Process::call("sh", ["-c", command], null);
+        assert(code == 0, command);
+    }
+
+    static string kind(FileType k) {
+        string name = "";
+        switch (k) {
+            case FileType::File:
+                name = "File";
+            case FileType::Directory:
+                name = "Directory";
+            case FileType::Symlink:
+                name = "Symlink";
+            case FileType::Other:
+                name = "Other";
+        }
+        return name;
+    }
+
+    static string names(string path) {
+        string s = "";
+        for (DirEntry e : Dir::entries(path)) {
+            s = s == "" ? $"{e.name}" : $"{s},{e.name}";
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_directory_entries";
+    Probe::fresh(dir);
+    string top = $"{dir}/oben";
+    Dir::create($"{top}/b");
+    Dir::create($"{top}/leer");
+    File::writeText($"{top}/a.txt", "x");
+    File::writeText($"{top}/b/innen.txt", "y");
+    string content = "";
+    for (DirEntry e : Dir::entries(top)) {
+        print($"{e.name} {Probe::kind(e.kind)}");
+        if (Probe::kind(e.kind) == "File") {
+            content = content + File::readText($"{e.path}");
+        }
+    }
+    print($"Inhalt: {content}");
+    print($"leer: {Dir::entries($"{top}/leer").length}");
+
+    string mixed = $"{dir}/gemischt";
+    Dir::create(mixed);
+    string[] names = ["b1", "B2", "a10", "a9", "_x", "ä", "z", "Z3"];
+    for (string n : names) {
+        File::writeText($"{mixed}/{n}", "");
+    }
+    print($"wie list: {Probe::names(mixed) == string::join(",", Dir::list(mixed))}");
+
+    bool ok = true;
+    if (Env::os() != Os::Windows) {
+        string links = $"{dir}/links";
+        Dir::create(links);
+        Probe::sh($"cd {links} && ln -s ../oben/a.txt l1 && ln -s ../oben/b l2 && ln -s fehlt l3 && mkfifo p");
+        for (DirEntry e : Dir::entries(links)) {
+            string expected = e.name == "p" ? "Other" : "Symlink";
+            ok = ok && Probe::kind(e.kind) == expected;
+        }
+        ok = ok && Probe::names(links) == "l1,l2,l3,p";
+    }
+    print("Links: " + (ok ? "ok" : "falsch"));
+    Dir::removeAll(dir);
+    return 0;
+}

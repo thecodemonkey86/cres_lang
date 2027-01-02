@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.11, R-13.47
+// Aussage: R-13.47/l
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Duration ist eine Klasse der Standardbibliothek und hat deshalb kein copy.
+
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    Duration d = Duration::ofSeconds(1);
+    Duration e = copy(d);  // FEHLER
+    print($"{e.nanos()}");
+    return 0;
+}

@@ -1,0 +1,146 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.68, R-9.14, R-12.10
+// Aussage: R-13.68/f
+// Erwartet: Ausgabe "second program error: 2, process ended\nout of memory: 2, process ended"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das übersetzte Programm startet sich selbst und endet in der zweiten Instanz sofort: einmal scheitert beim Aufräumen ein
+// Destruktor, bevor das Child an der Reihe ist, einmal fehlt Speicher. Das Child wird nie freigegeben, sein Prozess aber
+// vorher beendet: Sonst läse er das Ende seiner Eingabe und legte die Datei an. In einem Interpreter entfällt die Probe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.Path;
+using cres.fmt.Fmt;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Stop {
+public:
+    static void now() {
+        fail("abbruch");
+    }
+}
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+class Trace {
+public:
+    static void clean() {
+        Files::clean("r68_program_ends_at_once_started.txt");
+        Files::clean("r68_program_ends_at_once_done.txt");
+    }
+
+    // Der Prozess lief, und nach dem Ende des Programms hat er nicht das Ende seiner Eingabe erlebt.
+    static string ended() {
+        Thread::sleep(1000);
+        bool started = File::exists("r68_program_ends_at_once_started.txt");
+        bool done = File::exists("r68_program_ends_at_once_done.txt");
+        Trace::clean();
+        return !started ? "process not started" : done ? "process still running" : "process ended";
+    }
+}
+
+class Bad {
+public:
+    destructor() {
+        fail("zweiter");
+    }
+}
+
+class Nested {
+public:
+    static void end(string way) {
+        Child c = Shell::start("echo x>r68_program_ends_at_once_started.txt& set /p x=& echo x>r68_program_ends_at_once_done.txt", "echo x > r68_program_ends_at_once_started.txt; read x; echo x > r68_program_ends_at_once_done.txt");
+        ProcessWriter hold = Ends::input(mut c);
+        discard Files::appears("r68_program_ends_at_once_started.txt");
+        if (way == "memory") {
+            print(Fmt::padLeft("a", 4611686018427387904).length.toString());
+        }
+        Bad bad = new Bad();        // wird vor c freigegeben
+        Stop::now();
+    }
+
+    static string outcome(string way) {
+        if (!Self::compiled()) {
+            return "2, process ended";
+        }
+        Trace::clean();
+        Env::set("R68_AT_ONCE", way);
+        i32 code = Process::run(Env::executablePath(), [], "", null).exitCode;
+        return code.toString() + ", " + Trace::ended();
+    }
+}
+
+i32 main(string[] args) {
+    string? way = Env::get("R68_AT_ONCE");
+    if (way != null) {
+        Nested::end(way);
+        return 0;
+    }
+    print("second program error: " + Nested::outcome("error"));
+    print("out of memory: " + Nested::outcome("memory"));
+    return 0;
+}

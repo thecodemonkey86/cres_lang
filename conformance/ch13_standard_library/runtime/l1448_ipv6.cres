@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.77
+// Aussage: R-13.77/a, R-13.77/c
+// Erwartet: Ausgabe "true\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Gebunden an ::1: Die eigene Adresse und der Absender stehen in Klammern vor dem Port. Ein Rechner, der localhost
+// nicht als ::1 kennt, nimmt 127.0.0.1.
+using cres.net.Datagram;
+using cres.net.Dns;
+using cres.net.IpAddress;
+using cres.net.UdpSocket;
+using cres.time.Duration;
+
+class Loopback {
+public:
+    // ::1, wenn dieser Rechner localhost auch so auflöst, sonst 127.0.0.1
+    static string host() {
+        for (IpAddress a : Dns::resolve("localhost")) {
+            if (a.toString() == "::1") {
+                return "::1";
+            }
+        }
+        return "127.0.0.1";
+    }
+
+    // die Schreibweise vor einem Port
+    static string shown(string host) {
+        return host == "::1" ? "[::1]:" : host + ":";
+    }
+}
+
+class Mail {
+public:
+    // Ein Datagramm darf verloren gehen: senden, bis dieser Inhalt ankommt, und den Absender liefern.
+    static string deliver(UdpSocket source, UdpSocket target, string text) {
+        for (i32 i = 0; i < 40; i++) {
+            source.sendTo(target.localAddress(), text.bytes());
+            Datagram? d = target.receiveWithin(Duration::ofMillis(250));
+            if (d != null && string::fromUtf8(d.data) == text) {
+                return d.sender.toString();
+            }
+        }
+        return "nichts";
+    }
+}
+
+i32 main(string[] args) {
+    string host = Loopback::host();
+    UdpSocket a = UdpSocket::bind(host, 0);
+    UdpSocket b = UdpSocket::bind(host, 0);
+    string from = Loopback::shown(host) + a.localAddress().port().toString();
+    print((a.localAddress().toString() == from).toString());
+    print((Mail::deliver(a, b, "eins") == from).toString());
+    return 0;
+}

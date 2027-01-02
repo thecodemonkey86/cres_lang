@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.133
+// Aussage: R-13.133/k
+// Erwartet: Ausgabe "one two"; Exit-Code 0
+// Ein FileWriter darf geteilt sein. Beide Halter schreiben in denselben Puffer, und die Freigabe des letzten
+// übergibt ihn.
+using cres.io.File;
+using cres.io.FileWriter;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r133_shared_writer.txt";
+    Files::drop(path);
+    {
+        shared FileWriter a = File::openWriter(path);
+        shared FileWriter b = a;
+        a.writeBytes("one".bytes());
+        b.writeBytes(" two".bytes());
+    }
+    print(File::readText(path));
+    File::delete(path);
+    return 0;
+}

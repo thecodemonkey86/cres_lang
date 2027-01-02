@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.80
+// Aussage: R-13.80/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein TlsListener entsteht nur mit bind.
+using cres.tls.TlsListener;
+
+i32 main(string[] args) {
+    TlsListener listener = new TlsListener(); // FEHLER
+    return 0;
+}

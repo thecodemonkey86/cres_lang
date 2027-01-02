@@ -1,0 +1,38 @@
+using cres.native.Dyn;
+
+class Probe {
+public:
+    static own Dyn text(string s) {
+        Dyn d = new Dyn();
+        d.kind = Dyn::STR;
+        d.s = s;
+        return d;
+    }
+
+    static own Dyn number(f64 x) {
+        Dyn d = new Dyn();
+        d.kind = Dyn::FLOAT;
+        d.f = x;
+        return d;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] kinds = [Dyn::NULL, Dyn::VOID, Dyn::BOOL, Dyn::INT, Dyn::FLOAT, Dyn::STR, Dyn::VEC, Dyn::OBJ,
+                   Dyn::TUPLE, Dyn::ENUM, Dyn::CHAR, Dyn::BYTE, Dyn::CALLBACK, Dyn::STOPPED];
+    string line = "";
+    for (i64 k : kinds) {
+        line = line + (line == "" ? "" : " ") + k.toString();
+    }
+    print(line);
+
+    Dyn d = new Dyn();
+    print(d.kind.toString() + " " + d.i.toString() + " " + (d.f == 0.0).toString() + " " + d.s.length.toString()
+          + " " + d.items.length.toString());
+
+    d.kind = Dyn::VEC;
+    d.items.push(Probe::text("a"));
+    d.items.push(Probe::number(1.5));
+    print(d.kind.toString() + " " + d.items.length.toString() + " " + d.items[0].s + " " + d.items[1].f.toString());
+    return 0;
+}

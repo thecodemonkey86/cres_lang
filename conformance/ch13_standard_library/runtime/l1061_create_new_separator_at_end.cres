@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.96, R-13.20
+// Aussage: R-13.96/c
+// Erwartet: Ausgabe "frei: true true\nVerzeichnis: false\nDatei: false\nDatei bleibt: y\nangelegt: d,f"; Exit-Code 0
+// Ein Trenner am Ende ändert nichts daran, was unter dem Namen liegt: d/ gibt es nach dem ersten Aufruf, und neben der Datei f ist f/ vergeben.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r96_create_new_separator_at_end";
+    Probe::fresh(dir);
+    bool made = Dir::createNew($"{dir}/d/");
+    print($"frei: {made} {Dir::exists($"{dir}/d")}");
+    bool again = Dir::createNew($"{dir}/d/");
+    print($"Verzeichnis: {again}");
+    File::writeText($"{dir}/f", "y");
+    bool file = Dir::createNew($"{dir}/f/");
+    print($"Datei: {file}");
+    print($"Datei bleibt: {File::readText($"{dir}/f")}");
+    print("angelegt: " + string::join(",", Dir::list(dir)));
+    Dir::removeAll(dir);
+    return 0;
+}

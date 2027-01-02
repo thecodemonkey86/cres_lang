@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19, R-13.135
+// Aussage: R-13.19/u
+// Erwartet: Ausgabe "[./r135_path_of_the_error.txt]\n[./r135_path_of_the_error.txt]\n[./r135_path_of_the_error.txt]\n[r135_path_of_the_error_none/a.txt]\n[r135_path_of_the_error_dir]"; Exit-Code 0
+// Nach commit werfen writeBytes und commit, nach cancel writeByte; dann ein fehlendes Verzeichnis und ein Ziel, das
+// ein Verzeichnis ist. path ist jedes Mal der Text, der an SaveFile::open ging.
+using cres.io.ByteWriter;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Try {
+public:
+    static string write(mut ByteWriter w) {
+        try { w.writeByte("x".byteAt(0)); } catch (IOException e) { return $"[{e.path}]"; }
+        return "written";
+    }
+
+    static string again(mut SaveFile s) {
+        try { s.commit(); } catch (IOException e) { return $"[{e.path}]"; }
+        return "committed";
+    }
+
+    static string all(string path) {
+        try {
+            SaveFile s = SaveFile::open(path);
+            s.writeBytes("x".bytes());
+            s.commit();
+        } catch (IOException e) {
+            return $"[{e.path}]";
+        }
+        return "saved";
+    }
+}
+
+i32 main(string[] args) {
+    string path = "./r135_path_of_the_error.txt";
+    {
+        SaveFile s = SaveFile::open(path);
+        s.commit();
+        print(Try::write(mut s));
+        print(Try::again(mut s));
+        SaveFile t = SaveFile::open(path);
+        t.cancel();
+        print(Try::write(mut t));
+    }
+    File::delete(path);
+
+    print(Try::all("r135_path_of_the_error_none/a.txt"));
+    string dir = "r135_path_of_the_error_dir";
+    Dir::create(dir);
+    print(Try::all(dir));
+    Dir::remove(dir);
+    return 0;
+}

@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.134
+// Aussage: R-13.134/b, R-13.134/c, R-13.134/d
+// Erwartet: Ausgabe "0 0\n0\n4\nbbcd!\nabcd\nabcde\n5\nabcde\n0 0\nz\nz"; Exit-Code 0
+// size zählt bis zum ersten take die geschriebenen Bytes, toBytes ist eine eigene Kopie in beiden Richtungen.
+// take gibt alles heraus; danach ist der Strom leer und beginnt neu.
+using cres.io.BytesWriter;
+
+i32 main(string[] args) {
+    BytesWriter w = new BytesWriter();
+    i64 before = w.size();
+    i64 none = w.toBytes().length;
+    print($"{before} {none}");
+    print(w.take().length.toString());
+
+    w.writeBytes("abc".bytes());
+    w.writeByte("d".byteAt(0));
+    print(w.size().toString());
+    byte[] copied = w.toBytes();
+    copied[0] = copied[1];                      // ändert nur die Kopie
+    copied.push("!".byteAt(0));
+    print(string::fromUtf8(copied));
+    print(string::fromUtf8(w.toBytes()));
+    w.writeBytes("e".bytes());                  // ändert nur den Strom
+    print(string::fromUtf8(w.toBytes()));
+    print(copied.length.toString());
+
+    byte[] taken = w.take();
+    print(string::fromUtf8(taken));
+    i64 left = w.toBytes().length;
+    i64 again = w.take().length;
+    print($"{left} {again}");
+    w.writeBytes("z".bytes());
+    print(string::fromUtf8(w.toBytes()));
+    print(string::fromUtf8(w.take()));
+    return 0;
+}

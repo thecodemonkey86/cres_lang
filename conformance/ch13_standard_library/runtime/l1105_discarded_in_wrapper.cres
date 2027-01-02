@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.135
+// Aussage: R-13.135/c
+// Erwartet: Ausgabe "missing\nold"; Exit-Code 0
+// Der SaveFile steckt in einem BufferedWriter und wird mit ihm freigegeben, ohne commit: Eine neue Datei
+// entsteht nicht, eine vorhandene behält ihren Inhalt, auch nach flush.
+using cres.io.BufferedWriter;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Use {
+public:
+    static void write(string path) {
+        BufferedWriter b = new BufferedWriter(SaveFile::open(path));
+        b.writeBytes("lost".bytes());
+        b.flush();
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r135_discarded_in_wrapper.txt";
+    Files::drop(path);
+    Use::write(path);
+    print(File::exists(path) ? "visible" : "missing");
+
+    File::writeText(path, "old");
+    Use::write(path);
+    print(File::readText(path));
+    File::delete(path);
+    return 0;
+}

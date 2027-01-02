@@ -3,13 +3,17 @@
 Run:  python -X utf8 fr-model/library/test_model.py
 
   (a) the examples in the text of the rules
-  (b) the model against other implementations of the same standards: the numbers of Python, its base64 and its codecs
+  (b) the model against other implementations of the same standards: the numbers of Python, its base64, its codecs, its
+      json, its calendar and its addresses
   (c) laws: reading what was written gives the value back, a part found is at its position, the padding has its width
   (d) every row of the table has a defined rule, and its arguments can be drawn without leaving the scope of the model
   (e) every function of the classes of the library that compute is in the table or has a reason why it is not
 """
 
 import base64
+import datetime
+import ipaddress
+import json
 import math
 import os
 import re
@@ -19,13 +23,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.dirname(HERE))
 
+from library import data as d  # noqa: E402
 from library import model as m  # noqa: E402
 from library import table  # noqa: E402
 
 DRAWS = 300
 CHAPTERS = ["Cres Standard Library", "Cres Types", "Cres Statements and Expressions"]
 STD = os.path.join(ROOT, "cresc", "std", "cres")
-CLASSES = {"math/Math": ["Math"], "text/Text": ["Text"], "fmt/Fmt": ["Fmt"],
+CLASSES = {"math/Math": ["Math"], "text/Text": ["Text"], "fmt/Fmt": ["Fmt"], "hash/Sha256": ["Sha256"],
            "encoding/Encoding": ["Base64", "Hex", "Utf16", "Charsets"]}
 LEFT_OUT = {
     "Math::pow": "transcendental: the last bits depend on the platform (R-13.37)",
@@ -103,6 +108,38 @@ EXAMPLES = [
     ("Charsets::decode", ["Windows1252", b"\x80"], "\u20ac"), ("Charsets::decode", ["Windows1252", b"\x81"], "EncodingException"),
     ("Charsets::encode", ["Latin1", "\u20ac"], "EncodingException"), ("Charsets::detect", [b"\xff\xfeA"], "Utf16Le"),
     ("Charsets::detect", [b"\xef\xbb"], None), ("Charsets::bom", ["Ascii"], b""),
+    ("Path::join", ["a", "/b"], "a//b"), ("Path::join", ["a", ""], "a/"), ("Path::join", ["", ""], ""),
+    ("Path::extension", ["a.tar.gz"], "gz"), ("Path::extension", [".bashrc"], ""), ("Path::extension", ["a."], ""),
+    ("Path::parent", ["a/b"], "a"), ("Path::parent", ["a/b/"], "a/b"), ("Path::parent", ["a"], ""), ("Path::parent", ["/a"], "/"),
+    ("Path::parent", ["C:/Windows"], "C:/"), ("Path::parent", ["//server/share/a"], "//server/share/"),
+    ("Path.toString", [""], "."), ("Path.toString", ["../a/./b//../c"], "../a/c"), ("Path.toString", ["/../a"], "/a"),
+    ("Path.relativeTo", ["app", "app/src/main.cres"], "src/main.cres"), ("Path.relativeTo", ["app", "app"], "."),
+    ("Path.relativeTo", ["app", "b"], None), ("Path.relativeTo", ["app", "App/a"], None),
+    ("CommandLineParser.parse", [["a", "-5"]], ["error"]), ("CommandLineParser.parse", [["a", "-"]], ["ok", "a", "-"]),
+    ("CommandLineParser.parse", [["a", "--", "-h"]], ["ok", "a", "-h"]), ("CommandLineParser.parse", [["--x", "-h"]], ["help"]),
+    ("CommandLineParser.addFlag", ["-"], "ArgumentException"),
+    ("Json::parse", [' {"a" : [1.0, null]} '], '{"a":[1.0,null]}'), ("Json::parse", ["[1,]"], "JsonParseException"),
+    ("Json::parse", ['{"a":1,"\\u0061":2}'], "JsonParseException"), ("Json::parse", ['"\\ud83d\\ude00"'], '"\U0001f600"'),
+    ("Json::parse", ["[" * 128 + "]" * 128], "[" * 128 + "]" * 128), ("Json::parse", ["[" * 129 + "]" * 129], "JsonParseException"),
+    ("Json::fromNumber", [" 1"], "JsonParseException"), ("Json::fromNumber", ["1E400"], "1E400"),
+    ("Json::fromString", ['"\\/\n\x7f'], '"\\"\\\\/\\u000a\x7f"'),
+    ("Sha256::hexText", ["abc"], "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+    ("Duration.toString", [0], "PT0S"), ("Duration.toString", [-90 * 10**9], "-PT1M30S"), ("Duration.toString", [90000 * 10**9], "PT25H"),
+    ("Duration.toString", [1500 * 10**6], "PT1.5S"), ("Duration.millis", [-1999999], -1), ("SystemTime.epochMillis", [-1], -1),
+    ("SystemTime.toString", [0], "1970-01-01T00:00:00Z"), ("SystemTime.toString", [-2**63], "1677-09-21T00:12:43.145224192Z"),
+    ("SystemTime.toString", [2**63 - 1], "2262-04-11T23:47:16.854775807Z"),
+    ("DateTime::of", [2024, 2, 29, 0, 0, 0, 0, 0], ["2024-02-29T00:00:00Z", "4", "60", "1709164800000000000"]),
+    ("DateTime::of", [1900, 2, 29, 0, 0, 0, 0, 0], "ArgumentException"),
+    ("SystemTime::parse", ["1970-01-01T00:00:00-00:00"], 0), ("SystemTime::parse", ["1970-01-01t00:00:00Z"], "FormatException"),
+    ("SystemTime::parse", ["1970-01-01T00:00Z"], "FormatException"), ("SystemTime::parse", ["1970-01-01T00:00:00.1234567890Z"], "FormatException"),
+    ("TextReader::of", [b"a\r\nb\r", 0], ["=a\r\nb\r", "=", "null"]), ("TextReader::of", [b"a\r\nb\r", 2], ["=a", "=b\r", "=", "=", "null"]),
+    ("TextReader::of", [b"\xff\nb", 0], ["!FormatException", "!FormatException", "!FormatException", "=b", "null"]),
+    ("TextReader::of(charset)", ["Utf16Be", b"\x00a\x0a\x0d\x00\n\x00", 2], ["=a\u0a0d", "!EncodingException 6", "=", "=", "null"]),
+    ("TextReader::detect", [b"\xfe\xff\x00a", 1], ["=a", "=", "=", "null"]),
+    ("BufferedWriter", [4, [4, 1, 9, -1]], ["4", "1", "9", "flush"]), ("BufferedReader", [4, 9, [1, 5, 5, 4]], ["1", "3", "5", "0"]),
+    ("IpAddress::parse", ["2001:DB8:0:0:1:0:0:1"], ["2001:db8::1:0:0:1", "v6", "-"]), ("IpAddress::parse", ["01.2.3.4"], None),
+    ("IpAddress::parse", ["::ffff:1.2.3.4"], ["::ffff:102:304", "v6", "-"]), ("IpAddress::parse", ["::1%1"], None),
+    ("SocketAddress::parse", ["[::1]:80"], "[::1]:80"), ("SocketAddress::parse", ["::1:80"], None), ("SocketAddress::of", [65536], "ArgumentException"),
 ]
 
 
@@ -117,6 +154,8 @@ def position(f, *args):
 POSITIONS = [                             # R-13.59, R-13.60
     (m.hex_decode, ["00g"], 2), (m.hex_decode, ["abc"], 3), (m.from_units, [[0x41, 0xDC00]], 1),
     (m.utf16_decode, [b"\x00A\xdc\x00", True], 2), (m.utf16_decode, [b"\x00A\xdc", True], 2),
+    (d.json_parse, ["1\r\n\r\n x"], "3:2"), (d.json_parse, ["[1"], "1:3"), (d.json_parse, ['{"a":1, "a":2}'], "1:9"),
+    (d.json_parse, ["[" * 129], "1:129"), (d.json_parse, ["\U0001f600"], "1:1"), (d.json_parse, ['"\U0001f600'], "1:3"),
 ]
 
 
@@ -156,6 +195,49 @@ def standards(draw):
         except UnicodeDecodeError:
             want = "EncodingException"
         check("b", f"{charset} {byte.hex()}", result(m.charset_decode, charset, byte), want)
+    json_standard(draw.json())
+    t = draw.moment()
+    at = datetime.datetime(1970, 1, 1) + datetime.timedelta(seconds=t // d.SECOND)
+    check("b", f"calendar {t}", d.date_time_text(t, 0)[:19], at.isoformat())
+    check("b", f"day of {t}", d.date_time_of(*at.timetuple()[:6], 0, 0)[1:3] if t - t % d.SECOND >= d.LO else None,
+          [str(at.isoweekday()), str(at.timetuple().tm_yday)] if t - t % d.SECOND >= d.LO else None)
+    a = draw.address()
+    try:
+        want = ipaddress.ip_address(a) if "%" not in a else None
+    except ValueError:
+        want = None
+    got = d.ip_bytes(a)
+    check("b", f"address {a!r}", got, want and want.packed)
+    if got and not (len(got) == 16 and want.ipv4_mapped):      # newer versions of Python write these with an IPv4 part
+        check("b", f"text of {a!r}", d.ip_text(got), str(want))
+
+
+def members(pairs):
+    if len(dict(pairs)) < len(pairs):
+        raise ValueError("a key occurs twice")
+    return dict(pairs)
+
+
+def no_constant(c):
+    raise ValueError(c)
+
+
+def json_standard(text):
+    """the json of Python: it takes a BOM, single surrogates and any depth, which the rule does not"""
+    try:
+        want = json.loads(text, object_pairs_hook=members, parse_constant=no_constant, parse_int=lambda s: ("number", s),
+                          parse_float=lambda s: ("number", s))
+        if re.search("[\ud800-\udfff]", str(want).encode("utf-16", "surrogatepass").decode("utf-16", "replace")) \
+                or "\\ud" in ascii(want):
+            return
+    except ValueError:
+        want = "JsonParseException"
+    got = result(d.json_parse, text)
+    if got == "JsonParseException" and (text.count("[") > 99 or text.count("{") > 99):
+        return
+    check("b", f"json {text!r}", got, want)
+    if want != "JsonParseException":
+        check("c", f"json {text!r} written and read", d.json_parse(d.json_write(got)), got)
 
 
 def laws(draw):
@@ -175,6 +257,15 @@ def laws(draw):
         i = f(s, p)
         check("c", f"{f.__name__} {s!r} {p!r}", p in s if i is None else s[i:i + len(p)] == p, i is not None)
     check("c", f"split {s!r} {p!r}", p.join(m.split(s, p)), s)
+    t, z = draw.moment(), draw.r.randint(-1439, 1439)
+    check("c", f"time {t} at {z}", d.date_time_parse(d.date_time_text(t, z))[1], str(t))
+    p = draw.path()
+    for windows in (False, True):
+        q = d.path_text(p, windows)
+        check("c", f"normalised path {p!r}", d.path_text(q, windows), q)
+        below = d.path_join(p, "x/y")
+        if d.split_root(below, windows)[0] == d.split_root(p, windows)[0]:      # `//a` and `x/y` give a share
+            check("c", f"path below {p!r}", d.path_relative(below, p, windows), "x/y")
     w = draw.small()
     check("c", f"pad {s!r} {w}", [len(f(s, w)) for f in (m.pad_left, m.pad_right, m.pad_zero)], [max(len(s), w)] * 3)
 

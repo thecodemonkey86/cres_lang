@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/b
+// Erwartet: Ausgabe "-7 [] [x]\n0 [a] []"; Exit-Code 0
+// ProcessResult ist eine gewöhnliche Klasse: Der Konstruktor nimmt jeden Exit-Code und leere Texte an und prüft nichts.
+
+using cres.process.ProcessResult;
+
+i32 main(string[] args) {
+    ProcessResult r = new ProcessResult(-7, "", "x");
+    print($"{r.exitCode} [{r.output}] [{r.errorOutput}]");
+    ProcessResult s = new ProcessResult(0, "a", "");
+    print($"{s.exitCode} [{s.output}] [{s.errorOutput}]");
+    return 0;
+}

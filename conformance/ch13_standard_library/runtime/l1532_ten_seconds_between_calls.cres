@@ -1,0 +1,166 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.83
+// Aussage: R-13.83/k
+// Erwartet: Ausgabe "beim Warten auf accept: hallo\nvorher angekommen: hallo\nschweigt: geschlossen"; Exit-Code 0
+// Höchstdauer: 60 s
+// Drei Listener, um die sich elf Sekunden lang niemand kümmert. Am ersten hat noch kein Aufruf die
+// Verbindung angenommen. Am zweiten steht der Handshake in der Mitte, und die letzte Nachricht des
+// Clients kommt in der Pause an. Am dritten ist ein Client angenommen und schweigt.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Servant {
+public:
+    static own TlsListener listen() {
+        TlsConfig config = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+        return TlsListener::bind("127.0.0.1", 0, config);
+    }
+
+    static own TcpStream next(TlsListener listener) {
+        TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+        if (c == null) { fail("niemand hat sich verbunden"); }
+        return c;
+    }
+}
+
+class Client {
+public:
+    static own TcpStream connect(i32 port) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(Pem::ROOT);
+        return Tls::connect("127.0.0.1", port, config);
+    }
+}
+
+// Steht zwischen Client und Server und gibt weiter, was er bekommt.
+class Relay {
+public:
+    static own TcpReader reader(mut TcpStream s) {
+        TcpReader? r = s.takeReader();
+        if (r == null) { fail("kein Leseende"); }
+        return r;
+    }
+
+    static own TcpWriter writer(mut TcpStream s) {
+        TcpWriter? w = s.takeWriter();
+        if (w == null) { fail("kein Schreibende"); }
+        return w;
+    }
+
+    static void pump(TcpReader source, TcpWriter target) {
+        while (true) {
+            byte[] part = source.read(16384);
+            if (part.isEmpty() || !target.write(part)) { return; }
+        }
+    }
+
+    // Gibt das erste Stück des Clients weiter. Das zweite kommt erst, wenn der Server geantwortet
+    // hat, also mitten im Handshake; es geht erst nach go weiter.
+    static void up(TcpReader source, TcpWriter target, Sender<bool> ready, Receiver<bool> go) {
+        discard target.write(source.read(16384));
+        byte[] second = source.read(16384);
+        discard ready.send(true);
+        discard go.receive();
+        discard target.write(second);
+        Relay::pump(source, target);
+    }
+
+    static void run(TcpListener front, i32 back, own Sender<bool> ready, own Receiver<bool> go) {
+        TcpStream client = front.accept();
+        TcpStream server = TcpStream::connect("127.0.0.1", back);
+        TcpReader fromServer = Relay::reader(mut server);
+        TcpWriter toClient = Relay::writer(mut client);
+        Thread down = Thread::spawn(own () => { Relay::pump(fromServer, toClient); });
+        TcpReader fromClient = Relay::reader(mut client);
+        TcpWriter toServer = Relay::writer(mut server);
+        Thread up = Thread::spawn(own () => { Relay::up(fromClient, toServer, ready, go); });
+        down.join();
+        up.join();
+    }
+}
+
+class Probe {
+public:
+    static string attempt(i32 port) {
+        try {
+            TcpStream s = Client::connect(port);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    // Ruft acceptWithin auf, bis der Handshake in der Mitte steht.
+    static void untilHalf(TlsListener listener, Receiver<bool> ready) {
+        while (ready.tryReceive() == null) {
+            TcpStream? early = listener.acceptWithin(Duration::ofMillis(100));
+            if (early != null) { print("vorzeitig fertig"); }
+        }
+    }
+
+    static void greet(TlsListener listener) {
+        TcpStream c = Servant::next(listener);
+        discard c.writeLine("hallo");
+    }
+}
+
+i32 main(string[] args) {
+    TlsListener first = Servant::listen();
+    i32 firstPort = first.localAddress().port();
+    Task<string> early = Thread::spawn(own () => Probe::attempt(firstPort));
+
+    TlsListener second = Servant::listen();
+    i32 secondPort = second.localAddress().port();
+    TcpListener front = TcpListener::bind("127.0.0.1", 0);
+    i32 frontPort = front.localAddress().port();
+    (Sender<bool> ready, Receiver<bool> half) = Channel<bool>::open(1);
+    (Sender<bool> go, Receiver<bool> gate) = Channel<bool>::open(1);
+    Thread relay = Thread::spawnWith((ready, gate), own (own (Sender<bool> r, Receiver<bool> g)) => {
+        Relay::run(front, secondPort, r, g);
+    });
+    Task<string> middle = Thread::spawn(own () => Probe::attempt(frontPort));
+    Probe::untilHalf(second, half);
+    discard go.send(true);
+
+    TlsListener third = Servant::listen();
+    TcpStream silent = TcpStream::connect("127.0.0.1", third.localAddress().port());
+    TcpStream? nobody = third.acceptWithin(Duration::ofMillis(200));
+    if (nobody != null) { print("dritter vorzeitig fertig"); }
+
+    Thread::sleep(11000);
+    Probe::greet(first);
+    print("beim Warten auf accept: " + early.join());
+    Probe::greet(second);
+    print("vorher angekommen: " + middle.join());
+    TcpStream? still = third.acceptWithin(Duration::ofMillis(200));
+    if (still != null) { print("dritter fertig"); }
+    byte[]? rest = silent.readWithin(1, Duration::ofSeconds(5));      // viel kürzer als weitere zehn Sekunden
+    print("schweigt: " + (rest == null ? "noch offen" : "geschlossen"));
+    relay.join();
+    return 0;
+}

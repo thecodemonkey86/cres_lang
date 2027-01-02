@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71
+// Aussage: R-13.71/d, R-13.71/e
+// Erwartet: Ausgabe "2001:db8::8:800:200c:417a\n1:0:0:2::3\n1::2:3:0:0:4\n1:0:2:3:4:5:6:7\n0:1:0:1:0:1:0:1\n::\n1::\n::1\n::1:2:3:4:5:6\n::ffff:102:304\n10.20.30.40\nja ja ja nein nein nein ja nein nein nein"; Exit-Code 0
+// RFC 5952: Die längste Folge von Nullgruppen wird "::", bei Gleichstand die erste, eine einzelne
+// Nullgruppe bleibt. Loopback sind nur 127.0.0.0/8 und ::1, nicht die eingebettete Adresse.
+using cres.net.IpAddress;
+
+class Make {
+public:
+    static own IpAddress ip(string text) {
+        IpAddress? a = IpAddress::parse(text);
+        if (a == null) {
+            fail("keine Adresse: " + text);
+        }
+        return a;
+    }
+}
+
+i32 main(string[] args) {
+    string[] texts = [
+        "2001:0DB8:0000:0000:0008:0800:200C:417A", "1:0:0:2:0:0:0:3", "1:0:0:2:3:0:0:4",
+        "1:0:2:3:4:5:6:7", "0:1:0:1:0:1:0:1", "0:0:0:0:0:0:0:0", "1:0:0:0:0:0:0:0",
+        "0:0:0:0:0:0:0:1", "0:0:1:2:3:4:5:6", "::ffff:1.2.3.4", "10.20.30.40"
+    ];
+    for (string text : texts) {
+        print(Make::ip(text).toString());
+    }
+
+    string[] hosts = [
+        "127.0.0.0", "127.0.0.1", "127.255.255.255", "126.255.255.255", "128.0.0.1", "0.0.0.0",
+        "::1", "::", "::2", "::ffff:127.0.0.1"
+    ];
+    string line = "";
+    for (string text : hosts) {
+        if (line.length > 0) {
+            line += " ";
+        }
+        line += Make::ip(text).isLoopback() ? "ja" : "nein";
+    }
+    print(line);
+    return 0;
+}

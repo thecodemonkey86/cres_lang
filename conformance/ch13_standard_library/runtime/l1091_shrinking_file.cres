@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.132, R-13.131
+// Aussage: R-13.132/l
+// Erwartet: Ausgabe "10\n10 5 0\nArgumentException\n10 10 0\n10\nfg\n12"; Exit-Code 0
+// Nach zehn Bytes hat die Datei nur noch fünf: Die Stelle bleibt 10, readInto liefert 0, und seek dorthin wirft.
+// Mit zehn Bytes geht seek wieder, mit zwölf kommen die zwei hinter der Stelle (fg).
+using cres.io.File;
+using cres.io.FileReader;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Use {
+public:
+    static void state(mut FileReader r) {
+        byte[] buf = "....".bytes();
+        i64 n = r.readInto(mut buf);
+        print($"{r.position()} {r.size()} {n}");
+    }
+
+    static void stay(mut FileReader r) {
+        try {
+            i64 place = r.position();
+            r.seek(place);
+            print(r.position().toString());
+        } catch (ArgumentException e) {
+            print("ArgumentException");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r132_shrinking_file.txt";
+    Files::drop(path);
+    File::writeText(path, "0123456789");
+    {
+        FileReader r = File::openReader(path);
+        print(r.readToEnd().length.toString());
+
+        File::writeText(path, "abcde");
+        Use::state(mut r);
+        Use::stay(mut r);
+
+        File::appendText(path, "-----");
+        Use::state(mut r);
+        Use::stay(mut r);
+
+        File::appendText(path, "fg");
+        print(string::fromUtf8(r.readToEnd()));
+        print(r.position().toString());
+    }
+    File::delete(path);
+    return 0;
+}

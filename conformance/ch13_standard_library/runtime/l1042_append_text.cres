@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/a, R-13.31/b
+// Erwartet: Ausgabe "angelegt: eins\nangehängt: einszwei€\nBytes: 11\nleerer Text: true 0\nVerzeichnis fehlt: r31_append_text/fehlt/a.txt\nist Verzeichnis: r31_append_text\nangelegt: false"; Exit-Code 0
+// Der Text steht unmittelbar hinter dem alten Inhalt; € sind drei Bytes. Eine fehlende Datei entsteht, ein fehlendes Verzeichnis nicht.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_append_text";
+    Probe::fresh(dir);
+    string path = $"{dir}/a.txt";
+    File::appendText(path, "eins");
+    print($"angelegt: {File::readText(path)}");
+    File::appendText(path, "zwei");
+    File::appendText(path, "");
+    File::appendText(path, "€");
+    print($"angehängt: {File::readText(path)}");
+    print($"Bytes: {File::size(path)}");
+    string empty = $"{dir}/leer.txt";
+    File::appendText(empty, "");
+    print($"leerer Text: {File::exists(empty)} {File::size(empty)}");
+    Probe::io("Verzeichnis fehlt", () => File::appendText($"{dir}/fehlt/a.txt", "x"));
+    Probe::io("ist Verzeichnis", () => File::appendText(dir, "x"));
+    print($"angelegt: {Dir::exists($"{dir}/fehlt")}");
+    Dir::removeAll(dir);
+    return 0;
+}

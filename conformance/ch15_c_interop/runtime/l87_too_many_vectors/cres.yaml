@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95, R-15.29
+# Aussage: R-13.95/t
+# Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "NativeError"; Exit-Code 2
+# Ein Vektor zählt in C zwei Parameter: 13 Vektoren sind 26, also mehr als 24. Der Fehler kommt, bevor C
+# gerufen wird; ein interpretiertes Programm endet am selben Aufruf mit demselben Fehler.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

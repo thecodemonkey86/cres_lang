@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49
+// Aussage: R-13.49/a, R-13.49/b, R-13.49/d
+// Erwartet: Ausgabe "0: 0 ms, 0 s\n1: 0 ms, 0 s\n-1: -1 ms, -1 s\n999999: 0 ms, 0 s\n1000000: 1 ms, 0 s\n-999999: -1 ms, -1 s\n-1000000: -1 ms, -1 s\n-1000001: -2 ms, -1 s\n999999999: 999 ms, 0 s\n1000000000: 1000 ms, 1 s\n-999999999: -1000 ms, -1 s\n-1000000000: -1000 ms, -1 s\n-1000000001: -1001 ms, -2 s\n9223372036854775807: 9223372036854 ms, 9223372036 s\n-9223372036854775808: -9223372036855 ms, -9223372037 s\n1500000000 -1500000000 3000000000 -3000000000"; Exit-Code 0
+// epochMillis() und epochSeconds() runden nach unten, anders als millis() und seconds() einer Duration:
+// −1 ns ist beide Male −1. Jeder Wert von i64 ist ein Zeitpunkt, auch die beiden Ränder.
+
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    i64[] values = [0, 1, -1, 999999, 1000000, -999999, -1000000, -1000001, 999999999, 1000000000,
+        -999999999, -1000000000, -1000000001, i64::MAX, i64::MIN];
+    for (i64 nanos : values) {
+        SystemTime t = SystemTime::ofEpochNanos(nanos);
+        print($"{t.epochNanos()}: {t.epochMillis()} ms, {t.epochSeconds()} s");
+    }
+    i64 a = SystemTime::ofEpochMillis(1500).epochNanos();
+    i64 b = SystemTime::ofEpochMillis(-1500).epochNanos();
+    i64 c = SystemTime::ofEpochSeconds(3).epochNanos();
+    i64 d = SystemTime::ofEpochSeconds(-3).epochNanos();
+    print($"{a} {b} {c} {d}");
+    return 0;
+}

@@ -1,0 +1,15 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-16.6, R-13.95, R-9.14
+# Aussage: R-13.95/k
+# Erwartet: Ausgabe "davor"; Exit-Code 2
+# Höchstdauer: 60 s
+# main wartet ohne Grenze in turnWait, und ein anderer Thread endet mit einem Programmfehler: Das
+# Programm endet trotzdem. In einem interpretierten Programm ist schon turnStart ein Programmfehler
+# (NativeError), deshalb nennt der Test nur den Exit-Code.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

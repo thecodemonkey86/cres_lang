@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.133, R-13.139
+// Aussage: R-13.133/f, R-13.133/n
+// Erwartet: Ausgabe "[/dev/full]\nreleased"; Exit-Code 0
+// /dev/full nimmt unter Linux kein Byte an: flush meldet es mit dem Pfad, bei der Freigabe geht der Fehler
+// verloren. Andere Systeme haben so ein Gerät nicht; dort gibt das Programm dieselben Zeilen aus.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.FileWriter;
+
+class Full {
+public:
+    static string flushed(string path) {
+        try {
+            FileWriter w = File::openWriter(path);
+            w.writeBytes("x".bytes());
+            w.flush();
+            return "written";
+        } catch (IOException e) {
+            return $"[{e.path}]";
+        }
+    }
+
+    static string released(string path) {
+        {
+            FileWriter w = File::openWriter(path);
+            w.writeBytes("x".bytes());
+        }
+        return "released";
+    }
+}
+
+i32 main(string[] args) {
+    string path = "/dev/full";
+    if (Env::os() == Os::Linux) {
+        print(Full::flushed(path));
+        print(Full::released(path));
+    } else {
+        print($"[{path}]");
+        print("released");
+    }
+    return 0;
+}

@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.76
+// Aussage: R-13.76/m
+// Erwartet: Ausgabe "eins\nABC\ndrei\n114\nest\nfuenf"; Exit-Code 0
+// Höchstdauer: 60 s
+// Zeile, drei Bytes, Zeile, ein Byte, drei Bytes, Rest: Jede Methode setzt genau dort fort, wo die vorige
+// aufgehört hat. 114 ist das Byte von "r".
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Exact {
+public:
+    static string bytes(TcpStream s, i64 count) {
+        string text = "";
+        while (text.length < count) {
+            byte[] part = s.read(count - text.length);
+            if (part.length == 0) {
+                return text + "?";
+            }
+            text += string::fromUtf8(part);
+        }
+        return text;
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    discard c.writeText("eins\nABCdrei\nrestfuenf");
+    c.shutdownWrite();
+    print(s.readLine() ?? "null");
+    print(Exact::bytes(s, 3));
+    print(s.readLine() ?? "null");
+    byte? one = s.readByte();
+    print(one == null ? "null" : one.toString());
+    print(Exact::bytes(s, 3));
+    print(s.readAll());
+    return 0;
+}

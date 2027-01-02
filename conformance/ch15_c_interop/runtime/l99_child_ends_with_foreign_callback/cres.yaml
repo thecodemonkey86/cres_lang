@@ -1,0 +1,17 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-13.68, R-9.14, R-15.27
+# Aussage: R-13.68/f
+# Erwartet: Ausgabe "2\nNativeError: true\nprocess ended"; Exit-Code 0
+# Höchstdauer: 60 s
+# Das übersetzte Programm startet sich selbst. Die zweite Instanz startet einen Prozess, der auf Eingabe wartet, und
+# lässt C den Rückruf auf einem fremden Thread rufen: Sie endet sofort, ohne ein Child freizugeben, beendet den Prozess
+# aber vorher. Sonst läse er das Ende seiner Eingabe und legte die Datei an. In einem Interpreter entfällt die Probe.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

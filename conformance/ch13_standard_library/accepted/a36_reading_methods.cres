@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.22, R-5.10
+// Aussage: R-13.22/x
+// Erwartet: keine Fehler
+// Keine dieser Methoden verlangt mut; ein lesender Borrow genügt.
+
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
+using cres.env.ElapsedTimer;
+
+class Reader {
+public:
+    static string parser(CommandLineParser p, Slice<string> args) {
+        CommandLineResult r = p.parse(args);
+        return Reader::result(r) + p.helpText();
+    }
+
+    static string result(CommandLineResult r) {
+        return r.isSet("-v") ? "gesetzt" : "nicht gesetzt";
+    }
+
+    static i64 timer(ElapsedTimer t) {
+        return t.elapsed();
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

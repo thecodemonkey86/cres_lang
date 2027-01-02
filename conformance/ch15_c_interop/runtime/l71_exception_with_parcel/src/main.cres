@@ -1,0 +1,48 @@
+using cres.native.Parcel;
+using cres.sync.Thread;
+
+class Box {
+public:
+    i64 value;
+    constructor(i64 value) {
+        this.value = value;
+    }
+}
+
+class LoadedException : Exception {
+public:
+    Parcel<shared Box>? load;
+    constructor(string message, own Parcel<shared Box>? load) : base(message) {
+        this.load = load;
+    }
+}
+
+class Probe {
+public:
+    static string content(own Parcel<shared Box>? p) {
+        if (p == null) {
+            return "leer";
+        }
+        shared Box b = p.open();
+        return b.value.toString();
+    }
+}
+
+i32 main(string[] args) {
+    Thread t = Thread::spawn(own () => {
+        shared Box b = new Box(7);
+        throw new LoadedException("aus dem Thread", Parcel<shared Box>::wrap(b));
+    });
+    try {
+        t.join();
+        print("keine Exception");
+    } catch (LoadedException e) {
+        print(e.message + " " + Probe::content(take(mut e.load)));
+    }
+    try {
+        throw new LoadedException("ohne Inhalt", null);
+    } catch (LoadedException e) {
+        print(Probe::content(take(mut e.load)));
+    }
+    return 0;
+}

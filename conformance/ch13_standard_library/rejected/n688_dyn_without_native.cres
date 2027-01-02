@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-15.18, R-13.95
+// Aussage: R-13.95/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch Dyn gehört zu cres.native.
+// Ein einzelner Test hat kein native: true; in jedem solchen Projekt ist das using der Fehler.
+
+using cres.native.Dyn;   // FEHLER
+
+i32 main(string[] args) {
+    print("nie");
+    return 0;
+}

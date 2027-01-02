@@ -1,0 +1,49 @@
+using cres.native.NativeLibrary;
+
+extern("ganz") class Whole {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+extern("halb") class Half {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+    static i32 tl_not_there(i32 a);
+}
+
+extern("fehlt") class Missing {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+extern("gerufen") class Called {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+class Probe {
+public:
+    static string state(string name) {
+        string? problem = NativeLibrary::problem(name);
+        string? file = NativeLibrary::file(name);
+        return name + " " + NativeLibrary::isAvailable(name).toString() + (problem == null ? " null" : " Meldung")
+               + (file == null ? " null" : " Datei");
+    }
+}
+
+i32 main(string[] args) {
+    // jeweils die erste Frage nach dieser Bibliothek
+    print(NativeLibrary::isAvailable("ganz").toString());
+    print((NativeLibrary::problem("halb") == null).toString());
+    print(NativeLibrary::file("fehlt") ?? "null");
+    print(Called::tl_add_i32(2, 3).toString() + " " + NativeLibrary::isAvailable("gerufen").toString());
+
+    print(Probe::state("ganz"));
+    print(Probe::state("halb"));
+    print(Probe::state("fehlt"));
+
+    string half = NativeLibrary::problem("halb") ?? "";
+    print(half.contains("halb").toString() + " " + half.contains("tl_not_there").toString());
+    print((NativeLibrary::problem("fehlt") ?? "").contains("fehlt").toString());
+    return 0;
+}

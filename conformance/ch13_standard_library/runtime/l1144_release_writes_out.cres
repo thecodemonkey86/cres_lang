@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.139, R-13.141, R-9.11
+// Aussage: R-13.139/a, R-13.139/b, R-13.139/d, R-13.141/e
+// Erwartet: Ausgabe "1\nwrite ab\nrelease\n2\nwrite cd\nrelease\n3\nwrite ef\nrelease\n4\nwrite gh\nrelease\n5\nwrite ij\nrelease\ncaught stop\n6\nrelease\nend"; Exit-Code 0
+// Die Freigabe schreibt aus, was im Puffer liegt, ruft flush() des inneren Stroms nicht und gibt ihn
+// direkt danach frei: bei BufferedWriter, TextWriter mit und ohne Zeichensatz, zwei Puffern übereinander
+// und während eine Ausnahme abwickelt.
+
+using cres.encoding.Charset;
+using cres.io.BufferedWriter;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print("write " + string::fromUtf8(data)); }
+    }
+
+    override void flush() mut { print("flush"); }
+
+    destructor() { print("release"); }
+}
+
+class Steps {
+public:
+    static void fails() {
+        BufferedWriter w = new BufferedWriter(new Sink());
+        w.writeBytes("ij".bytes());
+        print("5");
+        throw new Exception("stop");
+    }
+}
+
+i32 main(string[] args) {
+    {
+        BufferedWriter w = new BufferedWriter(new Sink());
+        w.writeBytes("a".bytes());
+        w.writeBytes("b".bytes());
+        print("1");
+    }
+    {
+        TextWriter w = TextWriter::of(new Sink());
+        w.write("cd");
+        print("2");
+    }
+    {
+        TextWriter w = TextWriter::of(new Sink(), Charset::Latin1);
+        w.write("ef");
+        print("3");
+    }
+    {
+        BufferedWriter w = new BufferedWriter(new BufferedWriter(new Sink(), 8), 4);
+        w.writeBytes("gh".bytes());
+        print("4");
+    }
+    try {
+        Steps::fails();
+    } catch (Exception e) {
+        print("caught " + e.message);
+    }
+    {
+        BufferedWriter w = new BufferedWriter(new Sink());
+        print("6");
+    }
+    print("end");
+    return 0;
+}

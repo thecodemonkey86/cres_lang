@@ -1,0 +1,14 @@
+using cres.native.Native;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    print("davor");
+    Native::turnStart();
+    Thread t = Thread::spawn(own () => {
+        Native::turnTake();
+        print("an der Reihe");
+    });
+    Thread::sleep(Duration::ofMillis(300));
+    fail("x");
+}

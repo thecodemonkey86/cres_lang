@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/av
+// Erwartet: Ausgabe "Punkt am Ende: ok\ndrei Punkte am Ende: ok\nLeerzeichen am Ende: ok\nPunkt vor dem Trenner: ok\nNUL: ok\nNUL in einem Verzeichnis: ok\ncon: ok\nfileName: a."; Exit-Code 0
+// Path::absolute arbeitet nur mit dem Text: Was Windows beim Zugriff übergeht oder für ein Gerät hält, bleibt im Ergebnis stehen, wie es dasteht.
+
+using cres.env.Env;
+using cres.io.Path;
+
+class Probe {
+public:
+    static void check(string label, string found, string expected) {
+        if (found == expected) {
+            print($"{label}: ok");
+        } else {
+            print($"{label}: {found} statt {expected}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string here = Env::currentDir();
+    Probe::check("Punkt am Ende", Path::absolute("a."), Path::join(here, "a."));
+    Probe::check("drei Punkte am Ende", Path::absolute("a..."), Path::join(here, "a..."));
+    Probe::check("Leerzeichen am Ende", Path::absolute("a "), Path::join(here, "a "));
+    Probe::check("Punkt vor dem Trenner", Path::absolute("a./b"), Path::join(here, "a./b"));
+    Probe::check("NUL", Path::absolute("NUL"), Path::join(here, "NUL"));
+    Probe::check("NUL in einem Verzeichnis", Path::absolute("a/NUL"), Path::join(here, "a/NUL"));
+    Probe::check("con", Path::absolute("con"), Path::join(here, "con"));
+    print("fileName: " + Path::fileName(Path::absolute("a.")));
+    return 0;
+}

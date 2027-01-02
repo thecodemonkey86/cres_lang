@@ -1,0 +1,130 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.68, R-16.6
+// Aussage: R-13.68/d
+// Erwartet: Ausgabe "2\nprocess ended"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das übersetzte Programm startet sich selbst. In der zweiten Instanz liest ein Thread an der Ausgabe eines Prozesses, der
+// auf Eingabe wartet, und main scheitert: Der Thread bleibt stehen, sein Child wird nie freigegeben. Endete der Prozess
+// nicht vorher, läse er mit dem Ende der Instanz das seiner Eingabe und schriebe die Datei. In einem Interpreter entfällt
+// die Probe; r69_blocked_reader prüft dort das Ende.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Stop {
+public:
+    static void now() {
+        fail("abbruch");
+    }
+}
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+class Blocked {
+public:
+    static void run() {
+        Thread reading = Thread::spawn(own () => {
+            Child c = Shell::start("set /p x=& echo x>r68_blocked_thread_done.txt", "read x; echo x > r68_blocked_thread_done.txt");
+            ProcessWriter hold = Ends::input(mut c);
+            ProcessReader r = Ends::output(mut c);
+            File::writeText("r68_blocked_thread_ready.txt", "x");
+            discard hold.write(r.readLine() ?? "");         // wartet für immer
+        });
+        discard Files::appears("r68_blocked_thread_ready.txt");
+        Thread::sleep(1000);
+        Stop::now();
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::get("R68_BLOCKED") != null) {
+        Blocked::run();
+        return 0;
+    }
+    Files::clean("r68_blocked_thread_ready.txt");
+    Files::clean("r68_blocked_thread_done.txt");
+    i32 code = 2;
+    if (Self::compiled()) {
+        Env::set("R68_BLOCKED", "1");
+        code = Process::run(Env::executablePath(), [], "", null).exitCode;
+        Thread::sleep(1000);
+    }
+    print(code.toString());
+    print(File::exists("r68_blocked_thread_done.txt") ? "process still running" : "process ended");
+    Files::clean("r68_blocked_thread_ready.txt");
+    Files::clean("r68_blocked_thread_done.txt");
+    return 0;
+}

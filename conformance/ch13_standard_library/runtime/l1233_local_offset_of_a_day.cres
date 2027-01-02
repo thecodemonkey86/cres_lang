@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49, R-13.103
+// Aussage: R-13.49/q
+// Erwartet: Ausgabe "2001-09-09T01:46:40Z 0\ntrue"; Exit-Code 0
+// Einen Versatz von 24 Stunden stellt DateTime nicht dar; er gilt als nicht genannt, der Versatz ist 0.
+
+using cres.env.Env;
+using cres.time.DateTime;
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    Env::set("TZ", "ABC-24");
+    SystemTime t = SystemTime::ofEpochSeconds(1000000000);
+    DateTime local = t.toLocal();
+    print($"{local} {local.offsetMinutes()}");
+    print($"{local.toSystemTime() == t}");
+    return 0;
+}

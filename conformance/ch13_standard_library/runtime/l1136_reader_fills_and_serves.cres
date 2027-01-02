@@ -1,0 +1,78 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138, R-13.128
+// Aussage: R-13.138/c, R-13.138/e, R-13.138/f, R-13.138/g, R-13.138/h, R-13.138/i
+// Erwartet: Ausgabe "1\ntrue\ntrue\ntrue\n1 2\ntrue\n0 2\ntrue\n2\n100000 3 100000\ntrue\n4\ntrue\nreleased true"; Exit-Code 0
+// Der innere Strom füllt jeden Puffer ganz und zählt seine Aufrufe. Solange der Puffer Bytes hält, fragt
+// readInto ihn nicht, auch nicht mit einem out von capacity Bytes; eine volle Füllung verdoppelt den
+// Puffer bis capacity; ein out von capacity Bytes geht am leeren Puffer vorbei, eins weniger nicht.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.ByteReader;
+using cres.text.Text;
+
+class Tally {
+public:
+    i64 calls = 0;         // Aufrufe des inneren Stroms
+    i64 length = 0;        // buf.length beim letzten
+    bool released = false;
+}
+
+// liefert die Werte 0, 1, …, 250, 0, … so weit, wie der Puffer reicht
+class Source {
+    shared Tally tally;
+    i64 next = 0;
+    import ByteReader;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    static byte valueAt(i64 i) { return cast<byte>(cast<ui8>(i % 251)); }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        this.tally.calls++;
+        this.tally.length = buf.length;
+        for (i64 i = 0; i < buf.length; i++) { buf[i] = Source::valueAt(this.next + i); }
+        this.next += buf.length;
+        return buf.length;
+    }
+
+    destructor() { this.tally.released = true; }
+}
+
+i32 main(string[] args) {
+    shared Tally t = new Tally();
+    {
+        BufferedReader r = new BufferedReader(new Source(t), 100000);
+        byte[] one = Hex::decode("00");
+        byte[] big = Hex::decode(Text::repeat("00", 100000));
+        print(r.readInto(mut one).toString());
+        i64 first = t.length;
+        print((first >= 1 && first <= 65536).toString());      // höchstens 64 KiB am Anfang
+        bool quiet = true;
+        bool inOrder = one[0] == Source::valueAt(0);
+        for (i64 i = 1; i < first; i++) {
+            if (r.readInto(mut one) != 1 || one[0] != Source::valueAt(i)) { inOrder = false; }
+            if (t.calls != 1) { quiet = false; }
+        }
+        print(quiet.toString());
+        print(inOrder.toString());
+        i64 n = r.readInto(mut one);
+        print($"{n} {t.calls}");                               // jetzt füllt ein zweiter Aufruf
+        i64 second = t.length;
+        print((second == (2 * first).min(100000)).toString());
+        byte[] none = [];
+        n = r.readInto(mut none);
+        print($"{n} {t.calls}");
+        n = r.readInto(mut big);                               // der Rest des Puffers, nicht mehr
+        print((n == second - 1).toString());
+        print(t.calls.toString());
+        n = r.readInto(mut big);                               // leer: direkt in out
+        print($"{n} {t.calls} {t.length}");
+        print((big[0] == Source::valueAt(first + second)).toString());
+        n = r.readInto(mut big[0..99999]);                     // ein Byte weniger: über den Puffer
+        print(t.calls.toString());
+        print((t.length == (2 * second).min(100000)).toString());
+    }
+    print($"released {t.released}");
+    return 0;
+}

@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.144, R-13.140
+// Erwartet: Ausgabe "[efbbbf61] null\n[efbbbf61] null\n[efbbbf61] null\n[efbbbf61] null\n[efbbbf61]\n-\n[61] at 5 [62] null\n[61] at 6 null\n[61] null\n[c3a9] at 3 null\n[efbbbf61] null\n[0061] null\nat 0 null\nat 0 null\nat 0 null\nerror null\n[61] null\n[61] null\n[41] null\nnull"; Exit-Code 0
+// of lässt die BOM des eigenen Zeichensatzes als U+FEFF stehen, auch ohne Zeichensatz und bei
+// File::openTextReader. detect lässt sie weg und zählt sie bei position mit; ohne BOM liest es UTF-8 mit
+// EncodingException. Eine zweite BOM bleibt, FF FE 00 00 ist UTF-16, FF, FE und EF allein sind UTF-8.
+
+using cres.encoding.Charset;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.File;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Lines {
+public:
+    static string all(mut TextReader r, bool places) {
+        string text = "";
+        while (true) {
+            try {
+                string? line = r.readLine();
+                if (line == null) { return text + "null"; }
+                text += "[" + Hex::encode(line.bytes()) + "] ";
+            } catch (EncodingException e) {
+                text += places ? $"at {e.position} " : "error ";
+            }
+        }
+    }
+
+    static void of(Charset charset, string hex) {
+        TextReader r = TextReader::of(new Pieces([hex]), charset);
+        print(Lines::all(mut r, true));
+    }
+
+    static void detect(own string[] parts, bool places) {
+        TextReader r = TextReader::detect(new Pieces(parts));
+        print(Lines::all(mut r, places));
+    }
+}
+
+i32 main(string[] args) {
+    Lines::of(Charset::Utf8, "efbbbf61");
+    Lines::of(Charset::Utf16Le, "fffe6100");
+    Lines::of(Charset::Utf16Be, "feff0061");
+    TextReader plain = TextReader::of(new Pieces(["efbbbf61"]));
+    print(Lines::all(mut plain, true));
+    string path = "r146_byte_order_mark.tmp";
+    File::writeBytes(path, Hex::decode("efbbbf61"));
+    {
+        TextReader file = File::openTextReader(path);
+        print("[" + Hex::encode(file.readAll().bytes()) + "]");
+    }
+    File::delete(path);
+    print("-");
+    Lines::detect(["efbbbf610aff0a62"], true);
+    Lines::detect(["fffe61000a0062"], true);
+    Lines::detect(["feff0061"], true);
+    Lines::detect(["c3a90aff"], true);
+    Lines::detect(["efbbbfefbbbf61"], true);
+    Lines::detect(["fffe00006100"], true);
+    Lines::detect(["ff"], true);
+    Lines::detect(["fe"], true);
+    Lines::detect(["ef"], true);
+    Lines::detect(["efbb"], false);
+    Lines::detect(["ef", "bbbf61"], true);          // die BOM kommt in zwei Stücken
+    Lines::detect(["fe", "ff0061"], true);
+    Lines::detect(["41"], true);
+    Lines::detect([], true);
+    return 0;
+}

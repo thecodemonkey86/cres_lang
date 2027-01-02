@@ -1,0 +1,94 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.81
+// Aussage: R-13.81/v
+// Erwartet: Ausgabe "RSA 2048: hallo\nRSA 3072: hallo\nP-256: hallo\nP-384: hallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Vier Server mit je einer Art von Schlüssel; die Zertifikate hat dieselbe Stelle unterschrieben.
+using cres.net.NetException;
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+    // wie LEAF, mit RSA 2048
+    static const string RSA = "-----BEGIN CERTIFICATE-----\nMIICnTCCAkSgAwIBAgICEAwwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAf\nMR0wGwYDVQQDDBRDcmVzIHRlc3Qgc2VydmVyIFJTQTCCASIwDQYJKoZIhvcNAQEB\nBQADggEPADCCAQoCggEBAL/IkBscp23oBAL54Gfhzx5sP8sgRN/IvJHMRvvA2GNO\n2Q5m4iTeLrAWcvhE+YB69EZmMUZ21sP/Q3Nqdp2NfNtDrnzHGBXKwVkVMtw+5zFH\nRjC9o3JkIvCutyWSnBhcy3kW9j7oAGKpcCJoYeK1MrgmR47IBrMuYaiMbqnFNIFO\nlD7yofK8ZnMri4MEm4iTPw9TUfLkK7e1dl6vvIHNAxoJ2dEJlkjX96PE4qqbOobS\nUwNgkJZuwlEpIbNmRAdC0eq8NrtMqLpFZq6PxGqCjmLBhQ85+FXARH57jTd/kQy7\nTugpvVksktlF9y4WgfMKquUefYV7bVpJ9wY8SpfmhcECAwEAAaOBpDCBoTAMBgNV\nHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAd\nBgNVHQ4EFgQUSD6tIOlbP2qh2ha7NXl9HWjQsf4wHwYDVR0jBBgwFoAU6XZRxJyz\n2xFd95aV31xmlRRa9gkwLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAA\nAAAAAAAAAAAAAAABMAoGCCqGSM49BAMCA0cAMEQCIFWebehAMf35RGvfc3w8/5gk\n8GrgInBuX3O0ypfE+DtTAiAt5Zl/lAK9r8ut01BWA9VcTnsmGnctaO+r44Lvka4t\nFQ==\n-----END CERTIFICATE-----\n";
+    static const string RSA_KEY = "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC/yJAbHKdt6AQC\n+eBn4c8ebD/LIETfyLyRzEb7wNhjTtkOZuIk3i6wFnL4RPmAevRGZjFGdtbD/0Nz\nanadjXzbQ658xxgVysFZFTLcPucxR0YwvaNyZCLwrrclkpwYXMt5FvY+6ABiqXAi\naGHitTK4JkeOyAazLmGojG6pxTSBTpQ+8qHyvGZzK4uDBJuIkz8PU1Hy5Cu3tXZe\nr7yBzQMaCdnRCZZI1/ejxOKqmzqG0lMDYJCWbsJRKSGzZkQHQtHqvDa7TKi6RWau\nj8Rqgo5iwYUPOfhVwER+e403f5EMu07oKb1ZLJLZRfcuFoHzCqrlHn2Fe21aSfcG\nPEqX5oXBAgMBAAECggEAL8Yg67gMFytMUId5eLc99oilrY54ybxCCRm3dwA3hyl9\nlYJYhDGatL+q3SClfHVkg2LylGiHIGTmowoayS2VNDOcdDXOUKNk3bGTrVy4D8T+\n/aZH4HeEYqtLMT9fxgvbnerz5YC6k9k8dz3EYIqdu1TBz5YRYTJFHoz5Bi57YVhI\nie5UNP2IZA9eZf2I7iS7eRlU97BvBvJm8+2QpFO/0ePTXl2SmJBn5oengClCkYFk\n/9xw1ISBqDnH6wbkIrAdrMEG9QyJfwbkpqaefi+bTLWrnP3shLsqKw5n+/veVnA6\nK/uffdTgueSz89CD4PqXCLl01fDQ305HlgIRTyZJ1wKBgQDvVTaEkr3MuAMS/9zA\nhORQQ7EvHAFWYFOWCZeOVu5DMhx/ZdJ59YB7jKvQWpRKJ/BT5nWQYSXR6cay1OpO\nJNIDHRQ6Y2jZlA+eKzXjoVlYNIBpQHgDj5G3XjA/FbyVrgGvekPyQiDfheZQQ26d\n2d9UUgyAm8fPQ6SUHGVRAQXAzwKBgQDNI6WUOVpSC0Kmm9qyzjdpFBUjsZUhc23L\noNladcmqC2MvFtg5v7CDnDqKyOJeBgzyWjtI09SDSLalRPpo0S4GTulTOP+YXeEc\nZ9uq2KL1heNUzDN4ffXNqGVp1YXiPIYZ5P96q7gesm7TZz/oRwNd/JZ5xj6Z4E8c\nfFA/K5xUbwKBgB4r+fGApljWodyVUPkcR8QupHmx6CFBh4gUsXyKTQM/oAQXjA8/\n+fCZbVeY87TdkBijpxKKjMAH3rrQyLENR0SJN/Gccq1rUwS3odWOk7rg84dRT0/z\nm4UoZKCvVtTv2NqMaWBzIb3MHZrkxV81BkiVB2p3ORtSBb9+TO+HV3hVAoGBAJrd\nwm74LVuq7JJjLuO2EtbdNmhP9Engno8Py4cjTS92kVZHZM2UDWoOU5PavCpHXxbH\nT+JXKSRDjL+QJ4th/+D7SeJuMWeR2BRdw9Ri4AODJHAsCN96GEs+SfFwJTb6gjKi\nUs0FPmbORiSK2hA9LCmUOvWL2E7KrG7Q2rQV9Fs5AoGBAMsgQufwWehMUAf07sH7\nUUiUB3diaiLGdOk/i0/TR6MYryurSn8lF+nfjYyp5l7ax4zSou6uk6/ZOntDCrZ2\nteJOJDTTZjM3Ej709Z2mXbtCkhrmdEsWB2ezR8YZjx8jzXTMzOBxbZ8ZgUfYs72O\nB9nOAW+fpNMcaTo82fD6zeQ0\n-----END PRIVATE KEY-----\n";
+    // wie LEAF, mit RSA 3072
+    static const string RSA3072 = "-----BEGIN CERTIFICATE-----\nMIIDIzCCAsmgAwIBAgICEBAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAk\nMSIwIAYDVQQDDBlDcmVzIHRlc3Qgc2VydmVyIFJTQSAzMDcyMIIBojANBgkqhkiG\n9w0BAQEFAAOCAY8AMIIBigKCAYEAyTERD9nLnrRqI776ejaFUZDvtwk2E6DZ/lTz\nRIGjacswlR1ymGuGQNnXOEhC/uXTmLTArQoe7muzYNAJFbK0gHDvPK9lwvB2A+Hm\n/bRsrKzSIbPLkkX/qQl7RR/9SRRHtZ1RDJfj1ud3u6vrBvxLyO9Tbef8nND7k1yy\nHNy5AizLLNZG9yd/z0X/OrPt/sDCFnN3qEzPre90I+Nopa+Oh7K46WI7A50lz7+8\n2vTA1tKOUOl9/OqVknRoIMH3R4qqSb3dj2laKtJXkU2tbyZ9P/jeIv/bGVf/MT65\nL0v7CJ1T+C1WL2jPTk1QQVbJFwNAiM1/B6sZ0YOtYFqqKDaGui9VI1cgQQ14xtZP\nLS+NaRXEoBbvV5jQTtzFvA1afRePpr2xOYNbgbPdIMnEJ4uYPcZdA5mA/ftGHGKw\nM5VBoe5oLSSyoAdIIh5cC5tU5MG86hSa1mnhBBynxmu4IRQU2MKfmoo+iuawRi2l\nsjoUrT9ov5XXCU3ZK6uC4sI4bkB7AgMBAAGjgaQwgaEwDAYDVR0TAQH/BAIwADAO\nBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwHQYDVR0OBBYEFDJ4\ncEqVQOHVDQrr0GgRuXt3xaCsMB8GA1UdIwQYMBaAFOl2UcScs9sRXfeWld9cZpUU\nWvYJMCwGA1UdEQQlMCOCCWxvY2FsaG9zdIcEfwAAAYcQAAAAAAAAAAAAAAAAAAAA\nATAKBggqhkjOPQQDAgNIADBFAiEA1GC4NyLQMCp8SwA9VleSvZORXDYsl69u/ZJb\nFoilcrsCIE2S6mv4s0wJ6Wsg5QQxJv5bHQQgHIQY47thBkScXfAO\n-----END CERTIFICATE-----\n";
+    static const string RSA3072_KEY = "-----BEGIN PRIVATE KEY-----\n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\nFfBdbWj0bAj1I4i7wlL9vlRH\n-----END PRIVATE KEY-----\n";
+    // wie LEAF, mit ECDSA über P-384
+    static const string P384 = "-----BEGIN CERTIFICATE-----\nMIIB8jCCAZigAwIBAgICEA8wCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAh\nMR8wHQYDVQQDDBZDcmVzIHRlc3Qgc2VydmVyIFAtMzg0MHYwEAYHKoZIzj0CAQYF\nK4EEACIDYgAE5i/OJ1vhRFnw2RkqB2n1pQxpFYWsa+U3MBmpt7JGJwTcLhSWjvTR\nShR4Yx7a/A3LyZ2ig2GOe1wssqHm8RilMXHPAtstKKNOTPhAP7c+DqPPBcPo89LH\no8iGS5157Z+Wo4GkMIGhMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBMG\nA1UdJQQMMAoGCCsGAQUFBwMBMB0GA1UdDgQWBBRmyuGrDg1uX/OSA9Qlxk2FG8O3\ntDAfBgNVHSMEGDAWgBTpdlHEnLPbEV33lpXfXGaVFFr2CTAsBgNVHREEJTAjggls\nb2NhbGhvc3SHBH8AAAGHEAAAAAAAAAAAAAAAAAAAAAEwCgYIKoZIzj0EAwIDSAAw\nRQIhALsLyfKqciaKh4nZ+SvJRMdx6g6Wwn4YiJqkAWNILcBAAiBXrnlGmLHrOQ0W\n/dJ4fAZMte3SgAsyWdeBdkD3nUwyUg==\n-----END CERTIFICATE-----\n";
+    static const string P384_KEY = "-----BEGIN PRIVATE KEY-----\nMIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDA2sIqRqYjvAS900X/1\nTP+4RKIIx15CpotyukUr66GmIUIWnaDd27DiPWYG5szEU56hZANiAATmL84nW+FE\nWfDZGSoHafWlDGkVhaxr5TcwGam3skYnBNwuFJaO9NFKFHhjHtr8DcvJnaKDYY57\nXCyyoebxGKUxcc8C2y0oo05M+EA/tz4Oo88Fw+jz0sejyIZLnXntn5Y=\n-----END PRIVATE KEY-----\n";
+}
+
+class Client {
+public:
+    static string attempt(string host, i32 port, TlsConfig config) {
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return s.readLine() ?? "leer";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static own TlsConfig trusting(string pem) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(pem);
+        return config;
+    }
+}
+
+class Check {
+public:
+    // Ein Server mit diesem Zertifikat, ein Client, der der Wurzel vertraut. Der Server nimmt an,
+    // bis der Client fertig ist; good sagt, ob er eine Verbindung bekommen soll.
+    static string one(string host, string cert, string key, bool good) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        TlsListener listener = TlsListener::bind(host, 0, config);
+        i32 port = listener.localAddress().port();
+        AtomicBool stop = AtomicBool::open(false);
+        AtomicBool seen = stop.clone();
+        Task<i64> server = Thread::spawn(own () => Check::serve(listener, seen));
+        string result = Client::attempt(host, port, Client::trusting(Pem::ROOT));
+        stop.store(true);
+        i64 accepted = server.join();
+        i64 wanted = good ? 1 : 0;
+        return accepted == wanted ? result : $"{result}, angenommen {accepted}";
+    }
+
+    static i64 serve(TlsListener listener, AtomicBool stop) {
+        i64 accepted = 0;
+        while (!stop.load()) {
+            TcpStream? c = listener.acceptWithin(Duration::ofMillis(100));
+            if (c != null) {
+                accepted++;
+                discard c.writeLine("hallo");
+            }
+        }
+        return accepted;
+    }
+}
+
+i32 main(string[] args) {
+    print("RSA 2048: " + Check::one("127.0.0.1", Pem::RSA, Pem::RSA_KEY, true));
+    print("RSA 3072: " + Check::one("127.0.0.1", Pem::RSA3072, Pem::RSA3072_KEY, true));
+    print("P-256: " + Check::one("127.0.0.1", Pem::LEAF, Pem::LEAF_KEY, true));
+    print("P-384: " + Check::one("127.0.0.1", Pem::P384, Pem::P384_KEY, true));
+    return 0;
+}

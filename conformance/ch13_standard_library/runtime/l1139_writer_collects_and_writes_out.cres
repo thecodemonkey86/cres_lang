@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138
+// Aussage: R-13.138/e, R-13.138/l, R-13.138/m, R-13.138/o
+// Erwartet: Ausgabe "1\nwrite abcd\n2\n3\nwrite efgh\nwrite ijkl\n4\nwrite m\nwrite nopqr\n5\nflush\nwrite s\nflush\n6\nwrite tuv\n7\nwrite wx\nrelease\n8\nwrite a\nwrite b\n9\nwrite cd\nrelease\nend"; Exit-Code 0
+// Mit capacity 4: Genau voll bleibt im Puffer; ein Byte mehr schreibt zuerst den Puffer in einem Stück
+// aus, dann geht die Eingabe ab vier Bytes ohne Umweg weiter, sonst in den leeren Puffer. Leere Daten
+// schreiben nichts aus. Danach dasselbe mit capacity 1.
+
+using cres.io.BufferedWriter;
+using cres.io.ByteWriter;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print("write " + string::fromUtf8(data)); }
+    }
+
+    override void flush() mut { print("flush"); }
+
+    destructor() { print("release"); }
+}
+
+class Put {
+public:
+    static void text(mut ByteWriter w, string s) { w.writeBytes(s.bytes()); }
+}
+
+i32 main(string[] args) {
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(), 4);
+        Put::text(mut w, "ab");
+        Put::text(mut w, "");
+        Put::text(mut w, "cd");            // genau voll
+        Put::text(mut w, "");
+        print("1");
+        Put::text(mut w, "e");
+        print("2");
+        Put::text(mut w, "fgh");           // wieder genau voll
+        print("3");
+        Put::text(mut w, "ijkl");          // so groß wie capacity
+        print("4");
+        Put::text(mut w, "m");
+        Put::text(mut w, "nopqr");         // größer
+        print("5");
+        w.flush();                         // leer: nur flush des inneren Stroms
+        Put::text(mut w, "s");
+        w.flush();
+        print("6");
+        Put::text(mut w, "tuv");
+        Put::text(mut w, "wx");            // passt nicht mehr dazu, aber in den leeren Puffer
+        print("7");
+    }
+    print("8");
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(), 1);
+        Put::text(mut w, "a");             // füllt den Puffer genau
+        Put::text(mut w, "b");
+        print("9");
+        Put::text(mut w, "cd");
+    }
+    print("end");
+    return 0;
+}

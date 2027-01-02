@@ -1,0 +1,88 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-13.20
+// Aussage: R-13.43/ao
+// Erwartet: Ausgabe "258: 3\n258, relative: 3\n259: ok\n259, relative: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Als Arbeitsverzeichnis nimmt Windows höchstens 258 Zeichen an, als voller Pfad gezählt, auch wenn workDir kürzer ist,
+// weil es relativ ist; darüber misslingt der Start. Linux und macOS kennen diese Grenze nicht.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.Path;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.text.Text;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Der Exit-Code als Text oder "IOException", wenn sie program als Pfad nennt.
+    static string attempt(string program, string[] a, string? dir) {
+        try {
+            ProcessResult r = Process::run(program, a, "", dir);
+            return r.exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    // Ein Pfad in root mit genau length Zeichen, als voller Pfad gezählt; root ist viel kürzer.
+    static string exact(string root, i64 length) {
+        string path = Path::absolute(root);
+        while (length - path.length > 60) {
+            path = Path::join(path, Text::repeat("d", 40));
+        }
+        return Path::join(path, Text::repeat("e", length - path.length - 1));
+    }
+
+    static string runIn(string dir) {
+        Dir::create(dir);
+        return Probe::attempt(Shell::program(), Shell::args("exit 3", "exit 3"), dir);
+    }
+}
+
+i32 main(string[] args) {
+    string beyond = Shell::windows() ? "IOException" : "3";
+    i64 before = Env::currentDir().length + 1;      // der Teil, der im relativen Pfad fehlt
+    Files::cleanDir("r43_work_dir_length");
+    string fits = Probe::exact("r43_work_dir_length", 258);
+    string longer = Probe::exact("r43_work_dir_length", 259);
+    print(fits.length.toString() + ": " + Probe::runIn(fits));
+    print("258, relative: " + Probe::runIn(fits.substring(before, fits.length)));
+    print(longer.length.toString() + ": " + Probe::ok(Probe::runIn(longer) == beyond));
+    print("259, relative: " + Probe::ok(Probe::runIn(longer.substring(before, longer.length)) == beyond));
+    Files::cleanDir("r43_work_dir_length");
+    return 0;
+}

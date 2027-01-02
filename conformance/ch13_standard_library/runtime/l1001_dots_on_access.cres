@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/j
+// Erwartet: Ausgabe "d/../a.txt: x\n././a.txt: x\nfehlt/../a.txt: ok\nl/../b.txt: ok\ncreate p/../q: true ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Windows streicht einen Namen mit dem folgenden .. im Text, Linux und macOS gehen den Weg: Dort muss es fehlt geben, und l/.. ist das Verzeichnis über dem Ziel von l.
+// ok heißt, dass das Ergebnis zum System passt.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // ein Link dir/name auf das Verzeichnis dir/target, unter Windows ein Verzeichnisverweis
+    static void dirLink(string dir, string name, string target) {
+        if (Env::os() == Os::Windows) {
+            string link = $"{dir}\\{name}";
+            string goal = $"{dir}\\" + target.replace("/", "\\");
+            ProcessResult r = Process::run("cmd.exe", ["/c", "mklink", "/J", link, goal], "", null);
+            assert(r.exitCode == 0, r.errorOutput);
+        } else {
+            i32 code = Process::call("sh", ["-c", $"ln -s {target} {dir}/{name}"], null);
+            assert(code == 0, name);
+        }
+    }
+
+    static void check(string label, string found, string expected) {
+        string space = label.contains("create") ? " " : ": ";
+        print(label + space + (found == expected ? "ok" : $"{found} statt {expected}"));
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_dots_on_access";
+    Probe::fresh(dir);
+    bool windows = Env::os() == Os::Windows;
+    Dir::create($"{dir}/d/tief");
+    File::writeText($"{dir}/a.txt", "x");
+    File::writeText($"{dir}/d/b.txt", "y");
+    Probe::dirLink(dir, "l", "d/tief");
+    print($"d/../a.txt: {File::readText($"{dir}/d/../a.txt")}");
+    print($"././a.txt: {File::readText($"{dir}/././a.txt")}");
+    Probe::check("fehlt/../a.txt", File::exists($"{dir}/fehlt/../a.txt").toString(), windows.toString());
+    Probe::check("l/../b.txt", File::exists($"{dir}/l/../b.txt").toString(), (!windows).toString());
+    Dir::create($"{dir}/p/../q");
+    bool made = Dir::exists($"{dir}/q");
+    Probe::check($"create p/../q: {made}", Dir::exists($"{dir}/p").toString(), (!windows).toString());
+    Dir::removeAll(dir);
+    return 0;
+}

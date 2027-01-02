@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.143
+// Erwartet: Ausgabe "[c3a9][780d79]end\n[c3a9][e0a881c880][0d61]end\n[c3a9][c480e0a882][0d61]end\n[c3a9][c285][c280]end\n[e282ac][e280a6c5b8][41]end\n[41][0d7f]end\n[f09f9880]end\n[f09f9880]end"; Exit-Code 0
+// LF trennt in der Einheit des Zeichensatzes, und ein CR derselben Einheit davor entfällt. In UTF-16
+// trennen die Bytes 0A 00 (LE) und 00 0A (BE) nicht, wenn sie zu zwei Einheiten gehören. Byte für Byte
+// geliefert ist das Ergebnis dasselbe. Die Zeilen stehen als UTF-8 in Hex da.
+
+using cres.encoding.Charset;
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Lines {
+public:
+    static string all(mut TextReader r) {
+        string text = "";
+        string? line = r.readLine();
+        while (line != null) {
+            text += "[" + Hex::encode(line.bytes()) + "]";
+            line = r.readLine();
+        }
+        return text + "end";
+    }
+
+    static void show(Charset charset, string hex) {
+        TextReader whole = TextReader::of(new Pieces([hex]), charset);
+        string text = Lines::all(mut whole);
+        print(text);
+        string[] single = [];
+        for (i64 i = 0; i < hex.length; i += 2) { single.push(hex.substring(i, i + 2)); }
+        TextReader drops = TextReader::of(new Pieces(single), charset);
+        if (Lines::all(mut drops) != text) { print("different"); }
+    }
+}
+
+i32 main(string[] args) {
+    Lines::show(Charset::Utf8, "c3a90d0a780d79");
+    Lines::show(Charset::Utf16Le, "e9000d000a00010a00020a000d006100");
+    Lines::show(Charset::Utf16Be, "00e9000d000a01000a02000a000d0061");
+    Lines::show(Charset::Latin1, "e90d0a850a80");
+    Lines::show(Charset::Windows1252, "800d0a859f0a41");
+    Lines::show(Charset::Ascii, "410d0a0d7f0a");
+    Lines::show(Charset::Utf16Le, "3dd800de0a00");
+    Lines::show(Charset::Utf16Be, "d83dde00000a");
+    return 0;
+}

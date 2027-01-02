@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.83
+// Aussage: R-13.83/g, R-13.83/l
+// Erwartet: Ausgabe "niemand nimmt an: null\nniemand verbindet sich: null\nnicht zu früh: true\nmit accept: hallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ohne Aufruf von accept antwortet niemand auf den Handshake, obwohl der Listener lauscht. Auf dem
+// zweiten Listener kommt niemand, und acceptWithin wartet die ganze Zeit.
+using cres.env.ElapsedTimer;
+using cres.net.TcpStream;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Servant {
+public:
+    static own TlsListener listen(string host, string cert, string key) {
+        TlsConfig config = TlsConfig::server(cert, key);
+        return TlsListener::bind(host, 0, config);
+    }
+
+    // Begrüßt die nächsten count Verbindungen, deren Handshake gelingt.
+    static i64 greet(TlsListener listener, i64 count) {
+        i64 done = 0;
+        while (done < count) {
+            TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+            if (c == null) { return done; }
+            discard c.writeLine("hallo");
+            done++;
+        }
+        return done;
+    }
+}
+
+class Client {
+public:
+    static string within(i32 port, Duration timeout) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(Pem::ROOT);
+        TcpStream? s = Tls::connectWithin("127.0.0.1", port, config, timeout);
+        if (s == null) { return "null"; }
+        return s.readLine() ?? "leer";
+    }
+}
+
+i32 main(string[] args) {
+    TlsListener listener = Servant::listen("127.0.0.1", Pem::LEAF, Pem::LEAF_KEY);
+    i32 port = listener.localAddress().port();
+    print("niemand nimmt an: " + Client::within(port, Duration::ofMillis(500)));
+
+    TlsListener lonely = Servant::listen("127.0.0.1", Pem::LEAF, Pem::LEAF_KEY);
+    ElapsedTimer timer = new ElapsedTimer();
+    TcpStream? nobody = lonely.acceptWithin(Duration::ofMillis(200));
+    bool late = timer.elapsed() >= 200;
+    print("niemand verbindet sich: " + (nobody == null ? "null" : "jemand"));
+    print($"nicht zu früh: {late}");
+
+    // Die aufgegebene erste Verbindung wird übergangen.
+    Task<i64> server = Thread::spawn(own () => Servant::greet(listener, 1));
+    print("mit accept: " + Client::within(port, Duration::ofSeconds(20)));
+    discard server.join();
+    return 0;
+}

@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/p
+// Erwartet: Ausgabe "Link auf ein Verzeichnis: neu File\nVerzeichnis: i.txt\nLink auf eine Datei: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// commit benennt am Zielpfad um: An die Stelle des Links tritt die neue Datei, und weder das Verzeichnis noch die Datei dahinter ändert sich.
+// Einen Link auf eine Datei gibt es hier nur unter Linux und macOS; unter Windows steht nur dieselbe Zeile.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.FileType;
+using cres.io.SaveFile;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // ein Link dir/name auf das Verzeichnis dir/target, unter Windows ein Verzeichnisverweis
+    static void dirLink(string dir, string name, string target) {
+        if (Env::os() == Os::Windows) {
+            string link = $"{dir}\\{name}";
+            string goal = $"{dir}\\" + target.replace("/", "\\");
+            ProcessResult r = Process::run("cmd.exe", ["/c", "mklink", "/J", link, goal], "", null);
+            assert(r.exitCode == 0, r.errorOutput);
+        } else {
+            i32 code = Process::call("sh", ["-c", $"ln -s {target} {dir}/{name}"], null);
+            assert(code == 0, name);
+        }
+    }
+
+    static string kind(string dir, string name) {
+        for (DirEntry e : Dir::entries(dir)) {
+            if (e.name == name) {
+                return e.kind == FileType::File ? "File" : e.kind == FileType::Directory ? "Directory" : e.kind == FileType::Symlink ? "Symlink" : "Other";
+            }
+        }
+        return "fehlt";
+    }
+
+    static string names(string path) {
+        return string::join(",", Dir::list(path));
+    }
+
+    static void save(string path) {
+        SaveFile s = SaveFile::open(path);
+        s.writeText("neu");
+        s.commit();
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_save_file_replaces_link";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/d");
+    File::writeText($"{dir}/d/i.txt", "x");
+    Probe::dirLink(dir, "l", "d");
+    Probe::save($"{dir}/l");
+    print($"Link auf ein Verzeichnis: {File::readText($"{dir}/l")} {Probe::kind(dir, "l")}");
+    print($"Verzeichnis: {Probe::names($"{dir}/d")}");
+    bool ok = true;
+    if (Env::os() != Os::Windows) {
+        File::writeText($"{dir}/a", "alt");
+        i32 code = Process::call("sh", ["-c", $"ln -s a {dir}/lf"], null);
+        assert(code == 0, "ln");
+        Probe::save($"{dir}/lf");
+        ok = File::readText($"{dir}/lf") == "neu" && Probe::kind(dir, "lf") == "File" && File::readText($"{dir}/a") == "alt";
+    }
+    print("Link auf eine Datei: " + (ok ? "ok" : "falsch"));
+    Dir::removeAll(dir);
+    return 0;
+}

@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.62
+// Aussage: R-13.62/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// waitWithin ist nodiscard: Das Ergebnis muss verwendet werden, discard genügt nicht.
+
+using cres.process.Child;
+using cres.time.Duration;
+
+class Use {
+public:
+    static void once(Child c) {
+        discard c.waitWithin(Duration::ofMillis(0));    // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

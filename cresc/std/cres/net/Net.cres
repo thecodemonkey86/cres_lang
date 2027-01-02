@@ -35,7 +35,7 @@ public:
     static own TcpListener listen(string host, i32 port) { fail("eingebaut"); }
     static own TcpStream? accept(i64 id, i64 nanos) { fail("eingebaut"); }
     static own TcpReader reader(i64 id) { fail("eingebaut"); }
-    static own TcpWriter writer(i64 id, bool closed) { fail("eingebaut"); }
+    static own TcpWriter writer(i64 id, bool closed, string goal) { fail("eingebaut"); }
     static string address(i64 id, bool peer) { fail("eingebaut"); }
     // Ziel der Verbindung wie im Pfad einer NetException (R-13.78); "" ohne Verbindung
     static string target(i64 id) { fail("eingebaut"); }
@@ -407,12 +407,27 @@ private:
     bool readerTaken;
     bool writerTaken;
     bool writeClosed;
+    // R-13.72, R-13.78: Adressen und Ziel, sobald die Verbindung enden kann, bevor es dieses Objekt tut: Dann sind
+    // beide Enden vergeben oder geschlossen, und sind sie frei, gibt es id nicht mehr
+    string here;
+    string there;
+    string goal;
     constructor(i64 id) {
         this.id = id;
         this.readerTaken = false;
         this.writerTaken = false;
         this.writeClosed = false;
+        this.here = "";
+        this.there = "";
+        this.goal = "";
     }
+    void keep() mut {
+        if (goal != "") { return; }
+        here = Sockets::address(id, false);
+        there = Sockets::address(id, true);
+        goal = Sockets::target(id);
+    }
+    string target() { return goal != "" ? goal : Sockets::target(id); }
     void requireReader() {
         if (readerTaken) { fail("The reading end of this TcpStream has been taken"); }
     }
@@ -435,18 +450,20 @@ public:
     // R-13.74: beim ersten Aufruf das Ende, danach null
     own TcpReader? takeReader() mut {
         if (readerTaken) { return null; }
+        if (writerTaken || writeClosed) { keep(); }
         readerTaken = true;
         return Sockets::reader(id);
     }
 
     own TcpWriter? takeWriter() mut {
         if (writerTaken) { return null; }
+        if (readerTaken) { keep(); }
         writerTaken = true;
-        return Sockets::writer(id, writeClosed);
+        return Sockets::writer(id, writeClosed, target());
     }
 
-    nodiscard own SocketAddress localAddress() { return NetText::address(Sockets::address(id, false)); }
-    nodiscard own SocketAddress peerAddress() { return NetText::address(Sockets::address(id, true)); }
+    nodiscard own SocketAddress localAddress() { return NetText::address(here != "" ? here : Sockets::address(id, false)); }
+    nodiscard own SocketAddress peerAddress() { return NetText::address(there != "" ? there : Sockets::address(id, true)); }
 
     nodiscard byte[] read(i64 max) {
         requireReader();
@@ -504,7 +521,7 @@ public:
     void writeBytes(Slice<byte> data) mut {
         requireWriter();
         if (writeClosed || !Sockets::write(id, data)) {
-            throw new NetException(NetText::CLOSED, Sockets::target(id));
+            throw new NetException(NetText::CLOSED, target());
         }
     }
 
@@ -512,6 +529,7 @@ public:
     void shutdownWrite() mut {
         requireWriter();
         if (!writeClosed) {
+            if (readerTaken) { keep(); }
             writeClosed = true;
             Sockets::closeEnd(id, true);
         }
@@ -548,9 +566,11 @@ export class TcpWriter {
 private:
     i64 id;
     bool closed;
-    constructor(i64 id, bool closed) {
+    string goal;
+    constructor(i64 id, bool closed, string goal) {
         this.id = id;
         this.closed = closed;
+        this.goal = goal;
     }
 public:
     bool write(Slice<byte> data) {
@@ -565,7 +585,7 @@ public:
     // R-13.137: wirft eine NetException, wo write false liefert
     void writeBytes(Slice<byte> data) mut {
         if (closed || !Sockets::write(id, data)) {
-            throw new NetException(NetText::CLOSED, Sockets::target(id));
+            throw new NetException(NetText::CLOSED, goal);
         }
     }
     destructor() {

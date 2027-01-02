@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.27, R-13.22
+// Aussage: R-13.22/c
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Env hat keine Methode exit; den Exit-Code liefert main (V-13.3).
+
+using cres.env.Env;
+
+i32 main(string[] args) {
+    Env::exit(3); // FEHLER
+    return 0;
+}

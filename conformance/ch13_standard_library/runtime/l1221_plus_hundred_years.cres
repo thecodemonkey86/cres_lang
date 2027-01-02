@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.48
+// Aussage: R-13.48/m
+// Erwartet: Ausgabe "3153600000000000000\n31536000000000000\ntrue true true"; Exit-Code 0
+// Eine Dauer von 100 Jahren (876.000 Stunden) lässt sich zu now() immer addieren, ohne Überlauf; der
+// Abstand ist genau sie, und der Punkt liegt in der Zukunft.
+
+using cres.time.Duration;
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    Instant a = Instant::now();
+    Instant b = a.plus(Duration::ofHours(876000));
+    Instant c = a.plus(Duration::ofHours(8760));
+    print($"{b.since(a).nanos()}");
+    print($"{c.since(a).nanos()}");
+    bool future = b > Instant::now();
+    print($"{future} {b.elapsed().isNegative()} {b > c}");
+    return 0;
+}

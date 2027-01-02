@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.36
+// Aussage: R-13.36/a, R-13.36/f
+// Erwartet: Ausgabe "[1,{\"a\":[],\"b\":{}},null,[[true]],\"x y\"]\n\"\\\"\\\\\"\n{\"k\\\"\\\\\":\"\\\"\"}"; Exit-Code 0
+// Zwischen den Teilen steht kein Leerraum, auch wenn der gelesene Text welchen hatte; im String
+// bleibt er. Ein Anführungszeichen erscheint als \" und ein Rückstrich als \\, in Strings wie in
+// Schlüsseln.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json v = Json::parse(" [ 1 , { \"a\" : [ ] ,\r\n\t\"b\" : { } } , null , [ [ true ] ] , \"x y\" ] \n");
+    print(Json::stringify(v));
+
+    print(Json::stringify(Json::fromString("\"\\")));
+
+    Json object = Json::newObject();
+    object.addMember("k\"\\", Json::fromString("\""));
+    print(Json::stringify(object));
+    return 0;
+}

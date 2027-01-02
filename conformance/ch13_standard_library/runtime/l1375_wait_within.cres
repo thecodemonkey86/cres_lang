@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.67, R-16.32
+// Aussage: R-13.67/c, R-13.67/b
+// Erwartet: Ausgabe "expired: null\nnot early: true\nzero: null\nnegative: null\nended: 4\nzero: 4\nnegative: 4\nwait: 4"; Exit-Code 0
+// Höchstdauer: 60 s
+// Solange der Prozess auf Eingabe wartet, liefert waitWithin null, nicht vor Ablauf der Zeit und bei null oder negativer
+// Zeitgrenze nach einer bloßen Prüfung. Hat er geendet, liefert es auch dann den Exit-Code.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.time.Duration;
+using cres.time.Instant;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+}
+
+class Probe {
+public:
+    static string within(Child c, Duration timeout) {
+        i32? code = c.waitWithin(timeout);
+        return code == null ? "null" : code.toString();
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("set /p x=& exit 4", "read x; exit 4");
+    ProcessWriter w = Ends::input(mut c);
+    Instant begin = Instant::now();
+    print("expired: " + Probe::within(c, Duration::ofMillis(200)));
+    print("not early: " + (begin.elapsed() >= Duration::ofMillis(200)).toString());
+    print("zero: " + Probe::within(c, Duration::ofMillis(0)));
+    print("negative: " + Probe::within(c, Duration::ofMillis(-5)));
+
+    discard w.writeLine("los");
+    print("ended: " + Probe::within(c, Duration::ofMinutes(10)));
+    print("zero: " + Probe::within(c, Duration::ofMillis(0)));
+    print("negative: " + Probe::within(c, Duration::ofMillis(-5)));
+    print("wait: " + c.wait().toString());
+    return 0;
+}

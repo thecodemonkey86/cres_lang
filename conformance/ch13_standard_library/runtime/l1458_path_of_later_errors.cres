@@ -1,0 +1,93 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.78, R-13.142, R-13.137
+// Aussage: R-13.78/g, R-13.78/f
+// Erwartet: Ausgabe "connect: true true true\nLeseende: true\nSchreibende: true\nnach dem Leseende: true\naccept: true true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jeder spätere Fehler nennt das Ziel aus connect, hier localhost:port und nicht die Adresse: der Ablauf der
+// Lesegrenze, auch am herausgenommenen Ende, und writeBytes nach shutdownWrite, auch wenn das Leseende schon
+// freigegeben ist. Die angenommene Seite nennt die Adresse der Gegenseite.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+using cres.net.TimeoutException;
+using cres.time.Duration;
+
+class Fault {
+public:
+    static string expire(mut TcpStream s) {
+        s.setReadTimeout(Duration::ofMillis(50));
+        try {
+            string? line = s.readLine();
+            return "gelesen";
+        } catch (TimeoutException e) {
+            return e.path;
+        }
+    }
+
+    static string expireEnd(mut TcpReader r) {
+        r.setReadTimeout(Duration::ofMillis(50));
+        try {
+            string? line = r.readLine();
+            return "gelesen";
+        } catch (TimeoutException e) {
+            return e.path;
+        }
+    }
+
+    static string send(mut TcpStream s) {
+        try {
+            s.writeBytes("x".bytes());
+            return "gesendet";
+        } catch (NetException e) {
+            return e.path;
+        }
+    }
+
+    static string sendEnd(mut TcpWriter w) {
+        try {
+            w.writeBytes("x".bytes());
+            return "gesendet";
+        } catch (NetException e) {
+            return e.path;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("localhost", 0);
+    i32 port = l.localAddress().port();
+    string target = "localhost:" + port.toString();
+    TcpStream c = TcpStream::connect("localhost", port);
+    TcpStream s = l.accept();
+    string line = (Fault::expire(mut c) == target).toString();
+    line += " " + (Fault::expire(mut c) == target).toString();
+    c.shutdownWrite();
+    print("connect: " + line + " " + (Fault::send(mut c) == target).toString());
+
+    TcpReader? r = c.takeReader();
+    if (r == null) {
+        fail("kein Leseende");
+    }
+    print("Leseende: " + (Fault::expireEnd(mut r) == target).toString());
+    TcpWriter? w = c.takeWriter();
+    if (w == null) {
+        fail("kein Schreibende");
+    }
+    print("Schreibende: " + (Fault::sendEnd(mut w) == target).toString());
+
+    TcpStream d = TcpStream::connect("localhost", port);
+    TcpStream t = l.accept();
+    discard d.takeReader();
+    d.shutdownWrite();
+    print("nach dem Leseende: " + (Fault::send(mut d) == target).toString());
+
+    TcpStream e = TcpStream::connect("localhost", port);
+    TcpStream u = l.accept();
+    string peer = e.localAddress().toString();
+    line = (Fault::expire(mut u) == peer).toString();
+    u.shutdownWrite();
+    print("accept: " + line + " " + (Fault::send(mut u) == peer).toString());
+    return 0;
+}

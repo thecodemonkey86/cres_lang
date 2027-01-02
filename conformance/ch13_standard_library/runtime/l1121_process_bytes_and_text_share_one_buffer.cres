@@ -1,0 +1,76 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.66, R-13.128
+// Aussage: R-13.137/a, R-13.137/c, R-13.137/d
+// Erwartet: Ausgabe "6162\n[cd]\n78ff\n[]\ntrue\ntrue\n0\ntrue\n0\n0\n0"; Exit-Code 0
+// Höchstdauer: 60 s
+// readInto liefert die Bytes eines Prozesses unverändert, auch FF; erst readLine und readAll machen Text daraus
+// und ersetzen die ungültigen Bytes 80 und 81 durch U+FFFD (wie viele Ersatzzeichen entstehen, ist nicht festgelegt).
+// Bytes und Text kommen abwechselnd aus einem Puffer.
+
+using cres.encoding.Hex;
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.ByteReader;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.text.Text;
+
+class Wire {
+public:
+    // genau n Bytes über den Mixin-Typ, weniger nur am Ende
+    static string take(mut ByteReader r, i64 n) {
+        byte[] buf = Hex::decode(Text::repeat("00", n));
+        i64 got = 0;
+        while (got < n) {
+            i64 k = r.readInto(mut buf[got..n]);
+            if (k == 0) { break; }
+            got += k;
+        }
+        return Hex::encode(buf[0..got]);
+    }
+
+    static string show(string? s) {
+        if (s == null) { return "null"; }
+        return "[" + s.replace("\r", "<CR>").replace("\n", "<LF>") + "]";
+    }
+
+    // ein Prozess, der die Bytes 61 62 63 64 0D 0A 78 FF 0D 0A 7A 80 0A 72 0D 0A 65 81 ausgibt
+    static own Child start(string path) {
+        if (Env::os() == Os::Windows) {
+            File::writeBytes(path, Hex::decode("616263640d0a78ff0d0a7a800a720d0a6581"));
+            return Process::start("cmd.exe", ["/d", "/c", "type", path], null);
+        }
+        string script = "printf 'abcd\\r\\nx\\377\\r\\nz\\200\\nr\\r\\ne\\201'";
+        return Process::start("sh", ["-c", script], null);
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r137_process_bytes_and_text_share_one_buffer.tmp";
+    Child child = Wire::start(path);
+    ProcessReader? out = child.takeOutput();
+    if (out != null) {
+        print(Wire::take(mut out, 2));
+        print(Wire::show(out.readLine()));
+        print(Wire::take(mut out, 2));             // x und das Byte FF
+        print(Wire::show(out.readLine()));
+        string line = out.readLine() ?? "";
+        print(line.startsWith("z").toString());
+        bool replaced = line.length > 1;
+        for (i64 i = 1; i < line.length; i++) {
+            if (line[i] != '\uFFFD') { replaced = false; }
+        }
+        print(replaced.toString());
+        byte[] none = [];
+        print(out.readInto(mut none).toString());
+        print(out.readAll().startsWith("r\r\ne\u{FFFD}").toString());
+        byte[] one = Hex::decode("00");
+        print(out.readInto(mut one).toString());
+        print(out.readInto(mut one).toString());
+    }
+    print(child.wait().toString());
+    if (File::exists(path)) { File::delete(path); }
+    return 0;
+}

@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.132
+// Aussage: R-13.132/m
+// Erwartet: Ausgabe "0\n3: 0 0 0\ntext"; Exit-Code 0
+// Das leere Gerät ist sofort zu Ende. /dev/zero und /proc/version haben beim System keine Länge und liefern
+// trotzdem Bytes; wo es sie nicht gibt, gibt das Programm dieselben Zeilen aus.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.FileReader;
+
+i32 main(string[] args) {
+    bool windows = Env::os() == Os::Windows;
+    if (windows) {
+        print("0");
+        print("3: 0 0 0");
+    } else {
+        FileReader empty = File::openReader("/dev/null");
+        print(empty.readToEnd().length.toString());
+
+        FileReader zero = File::openReader("/dev/zero");
+        byte[] buf = "...".bytes();
+        i64 n = zero.readFully(mut buf);
+        print($"{n}: {buf[0]} {buf[1]} {buf[2]}");
+    }
+
+    if (Env::os() == Os::Linux) {
+        FileReader version = File::openReader("/proc/version");
+        print(version.readToEnd().length > 0 ? "text" : "nothing");
+    } else {
+        print("text");
+    }
+    return 0;
+}

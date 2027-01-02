@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.96, R-13.20
+// Aussage: R-13.96/a, R-13.96/b, R-13.96/d
+// Erwartet: Ausgabe "neu: true true\nVerzeichnis: false\nInhalt: x\nDatei: false\nDatei bleibt: y\nPunkt: false\nWurzel: false\nLink: ok\nfehlt: r96_create_new/a/b\na angelegt: false\nunter einer Datei: r96_create_new/f/b"; Exit-Code 0
+// Höchstdauer: 60 s
+// true gibt es nur für ein Verzeichnis, das dieser Aufruf angelegt hat. Was schon da ist, bleibt, auch ein Link ins Leere (Linux und macOS).
+// Fehlende Eltern legt createNew nicht an.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    static void sh(string command) {
+        i32 code = Process::call("sh", ["-c", command], null);
+        assert(code == 0, command);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r96_create_new";
+    Probe::fresh(dir);
+    string made = $"{dir}/neu";
+    bool first = Dir::createNew(made);
+    print($"neu: {first} {Dir::exists(made)}");
+    File::writeText($"{made}/t.txt", "x");
+    print($"Verzeichnis: {Dir::createNew(made)}");
+    print($"Inhalt: {File::readText($"{made}/t.txt")}");
+    string file = $"{dir}/f";
+    File::writeText(file, "y");
+    print($"Datei: {Dir::createNew(file)}");
+    print($"Datei bleibt: {File::readText(file)}");
+    print($"Punkt: {Dir::createNew(".")}");
+    print($"Wurzel: {Dir::createNew("/")}");
+    bool ok = true;
+    if (Env::os() != Os::Windows) {
+        Probe::sh($"ln -s fehlt {dir}/l1 && ln -s neu {dir}/l2");
+        ok = !Dir::createNew($"{dir}/l1") && !Dir::createNew($"{dir}/l2") && !Dir::exists($"{dir}/fehlt");
+    }
+    print("Link: " + (ok ? "ok" : "falsch"));
+    Probe::io("fehlt", () => print(Dir::createNew($"{dir}/a/b").toString()));
+    print($"a angelegt: {Dir::exists($"{dir}/a")}");
+    Probe::io("unter einer Datei", () => print(Dir::createNew($"{file}/b").toString()));
+    Dir::removeAll(dir);
+    return 0;
+}

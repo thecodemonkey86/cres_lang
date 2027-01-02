@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.141, R-16.7
+// Aussage: R-13.141/k
+// Erwartet: Ausgabe "0 1\nwrite 6162\nwrite 63640a"; Exit-Code 0
+// Höchstdauer: 60 s
+// Counted importiert nur ByteReader und hat ein Feld mit shared. BufferedWriter und TextWriter halten
+// einen ByteWriter und bleiben übertragbar.
+
+using cres.encoding.Hex;
+using cres.io.BufferedWriter;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+using cres.sync.Thread;
+
+class Tally {
+public:
+    i64 calls = 0;
+}
+
+class Counted {
+    shared Tally tally;
+    import ByteReader;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        this.tally.calls++;
+        return 0;
+    }
+}
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print("write " + Hex::encode(data)); }
+    }
+}
+
+i32 main(string[] args) {
+    shared Tally tally = new Tally();
+    Counted counted = new Counted(tally);
+    i64 n = counted.skip(1);
+    print($"{n} {tally.calls}");
+    BufferedWriter bytes = new BufferedWriter(new Sink());
+    Thread t1 = Thread::spawnWith(bytes, own (own BufferedWriter w) => { w.writeBytes("ab".bytes()); });
+    t1.join();
+    TextWriter lines = TextWriter::of(new Sink());
+    Thread t2 = Thread::spawnWith(lines, own (own TextWriter w) => { w.writeLine("cd"); });
+    t2.join();
+    return 0;
+}

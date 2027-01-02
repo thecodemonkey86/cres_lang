@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.64
+// Aussage: R-13.64/a
+// Erwartet: Ausgabe "output: true false\nerror output: true false\ninput: true false"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jedes Ende gibt es einmal, danach liefert dieselbe Methode null; die beiden anderen sind davon nicht betroffen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("exit 0", "exit 0");
+    bool first = c.takeOutput() != null;
+    bool second = c.takeOutput() != null;
+    print($"output: {first} {second}");
+    first = c.takeErrorOutput() != null;
+    second = c.takeErrorOutput() != null;
+    print($"error output: {first} {second}");
+    first = c.takeInput() != null;
+    second = c.takeInput() != null;
+    print($"input: {first} {second}");
+    discard c.wait();
+    return 0;
+}

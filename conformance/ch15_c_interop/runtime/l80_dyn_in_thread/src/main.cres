@@ -1,0 +1,21 @@
+using cres.native.Dyn;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    Dyn inner = new Dyn();
+    inner.s = "zwei";
+    Dyn d = new Dyn();
+    d.i = 3;
+    d.items.push(inner);
+    Task<string> reader = Thread::spawn(own () => d.i.toString() + " " + d.items[0].s);
+    print(reader.join());
+
+    Task<Dyn> maker = Thread::spawn(own () => {
+        Dyn made = new Dyn();
+        made.i = 4;
+        return made;
+    });
+    print(maker.join().i.toString());
+    return 0;
+}

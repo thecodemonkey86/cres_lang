@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49, R-13.103
+// Aussage: R-13.49/r
+// Erwartet: Ausgabe "2001-09-09T06:46:40+05:00\n2023-11-15T03:13:20+05:00\n2001-09-09T06:46:40+05:00 2001-09-09T01:46:40Z 2001-09-09T00:46:40-01:00"; Exit-Code 0
+// Eine Änderung von TZ vor dem ersten toLocal() wirkt, und es gilt der letzte Wert davor: fünf Stunden
+// vor UTC. Ohne weitere Änderung bleibt es dabei. UTC und atOffset betrifft die Zeitzone nicht.
+
+using cres.env.Env;
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    Env::set("TZ", "UTC-3");
+    Env::set("TZ", "UTC-5");
+    SystemTime t = SystemTime::ofEpochSeconds(1000000000);
+    print($"{t.toLocal()}");
+    print($"{SystemTime::ofEpochSeconds(1700000000).toLocal()}");
+    print($"{t.toLocal()} {t.toUtc()} {t.atOffset(-60)}");
+    return 0;
+}

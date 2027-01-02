@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.11, R-13.80
+// Aussage: R-13.80/d
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// copy verlangt eine Klasse mit copy; TlsConfig hat keines.
+using cres.tls.TlsConfig;
+
+i32 main(string[] args) {
+    TlsConfig config = TlsConfig::client();
+    TlsConfig other = copy(config); // FEHLER
+    return 0;
+}

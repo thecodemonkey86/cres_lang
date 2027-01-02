@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.78, R-13.71
+// Aussage: R-13.78/e, R-13.78/d
+// Erwartet: Ausgabe "connect: true true\nconnectWithin: true true\nTcpListener: :0 [[::1]]:0\nUdpSocket: :0 [[::1]]:0\nresolve: <> <[::1]>"; Exit-Code 0
+// Höchstdauer: 60 s
+// Den leeren Namen und den in eckigen Klammern gibt es nicht. Beim Verbinden und Binden bleibt path host:port, mit
+// Klammern um einen host mit einem ":"; nur Dns::resolve nennt host allein.
+using cres.net.Dns;
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+using cres.time.Duration;
+
+class Attempt {
+public:
+    static string path(i32 kind, string host, i32 port) {
+        try {
+            if (kind == 0) {
+                discard TcpStream::connect(host, port);
+            } else if (kind == 1) {
+                discard TcpStream::connectWithin(host, port, Duration::ofSeconds(30));
+            } else if (kind == 2) {
+                discard TcpListener::bind(host, port);
+            } else if (kind == 3) {
+                discard UdpSocket::bind(host, port);
+            } else {
+                discard Dns::resolve(host);
+            }
+            return "gelungen";
+        } catch (NetException e) {
+            return e.path;
+        }
+    }
+
+    static string matches(i32 kind, i32 port) {
+        bool empty = Attempt::path(kind, "", port) == ":" + port.toString();
+        bool brackets = Attempt::path(kind, "[::1]", port) == "[[::1]]:" + port.toString();
+        return empty.toString() + " " + brackets.toString();
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    print("connect: " + Attempt::matches(0, port));
+    print("connectWithin: " + Attempt::matches(1, port));
+    print("TcpListener: " + Attempt::path(2, "", 0) + " " + Attempt::path(2, "[::1]", 0));
+    print("UdpSocket: " + Attempt::path(3, "", 0) + " " + Attempt::path(3, "[::1]", 0));
+    print("resolve: <" + Attempt::path(4, "", 0) + "> <" + Attempt::path(4, "[::1]", 0) + ">");
+    return 0;
+}

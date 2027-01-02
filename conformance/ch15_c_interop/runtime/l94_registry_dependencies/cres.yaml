@@ -1,0 +1,36 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.97, R-15.19, R-11.19
+# Aussage: R-13.97/f, R-13.97/g
+# Erwartet: Ausgabe "1 2 2\ntrue crestest2\nfalse null tl_missing_a\ntrue crestest2"; Exit-Code 0
+# Die Bibliotheken kommen mit version aus dem Verzeichnis, acme.a braucht acme.c. Die Reihenfolge ist
+# dieselbe wie bei lokalen Abhängigkeiten: acme.c vor acme.a, das Programm zuletzt.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+registry: registry
+dependencies:
+  - name: acme.a
+    version: "1.0"
+    allowNative: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: util
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]
+  - name: gone
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]
+  - name: deep
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]

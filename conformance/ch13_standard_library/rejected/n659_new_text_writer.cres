@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.17, R-13.141
+// Aussage: R-13.141/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein TextWriter entsteht nur über TextWriter::of: Einen Konstruktor, der den Strom nimmt, hat er nicht.
+
+using cres.io.BytesWriter;
+using cres.io.TextWriter;
+
+i32 main(string[] args) {
+    TextWriter w = new TextWriter(new BytesWriter());   // FEHLER
+    w.write("a");
+    return 0;
+}

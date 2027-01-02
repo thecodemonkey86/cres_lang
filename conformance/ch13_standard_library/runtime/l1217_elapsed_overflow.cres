@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.48, R-4.14
+// Aussage: R-13.48/i
+// Erwartet (debug): Ausgabe "vorher"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "vorher\nnegativ true"; Exit-Code 0
+// Von einem Punkt 2 hoch 63 ns vor now() bis jetzt ist mehr verstrichen, als in eine Duration passt.
+// Liegt der Ursprung der Uhr so, dass schon plus überläuft, ist es derselbe Fehler. Der Releasemodus
+// rechnet modulo 2 hoch 64, und das Ergebnis ist negativ.
+
+using cres.time.Duration;
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    print("vorher");
+    Instant early = Instant::now().plus(Duration::ofNanos(i64::MIN));
+    Duration passed = early.elapsed();
+    print($"negativ {passed.isNegative()}");
+    return 0;
+}

@@ -11,6 +11,16 @@
  * Diese Datei wird nur von cres_rt.c eingebunden.
  */
 
+/* PEM-Text als C-Zeichenkette. Ein NUL-Zeichen beendete sie vorher; hier steht dafür eines, das in
+ * keinem Block gilt. *tmp ist danach freizugeben */
+static const char* pem_text(rv v, Buf* tmp) {
+    const RStr* s = rt_s(v);
+    if (!memchr(s->data, 0, (size_t)s->len)) return s->data;
+    buf_add(tmp, s->data, s->len);
+    for (int64_t i = 0; i < s->len; i++) if (!tmp->p[i]) tmp->p[i] = '!';
+    return tmp->p;
+}
+
 /* nächster PEM-Block mit der Marke label ab *pos; gibt Anfang und Länge des ganzen Blocks */
 static int pem_next(const char** pos, const char* label, const char** start, size_t* len) {
     char begin[64], end[64];
@@ -214,6 +224,23 @@ static RtTls* tls_server_new(RtTlsSrv* srv, Buf* err) {
     return t;
 }
 
+/* Hat das Zertifikat einen IP-Eintrag für diese Adresse? Windows genügte auch ein DNS-Eintrag mit
+ * demselben Text (R-13.82). */
+static int tls_names_address(PCCERT_CONTEXT pc, const BYTE* ip, DWORD n) {
+    PCERT_EXTENSION ext = CertFindExtension(szOID_SUBJECT_ALT_NAME2, pc->pCertInfo->cExtension, pc->pCertInfo->rgExtension);
+    CERT_ALT_NAME_INFO* names = NULL;
+    DWORD size = 0;
+    int found = 0;
+    if (!ext || !CryptDecodeObjectEx(X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, X509_ALTERNATE_NAME, ext->Value.pbData, ext->Value.cbData,
+                                     CRYPT_DECODE_ALLOC_FLAG, NULL, &names, &size)) return 0;
+    for (DWORD i = 0; i < names->cAltEntry; i++) {
+        CERT_ALT_NAME_ENTRY* e = &names->rgAltEntry[i];
+        if (e->dwAltNameChoice == CERT_ALT_NAME_IP_ADDRESS && e->IPAddress.cbData == n && !memcmp(e->IPAddress.pbData, ip, n)) found = 1;
+    }
+    LocalFree(names);
+    return found;
+}
+
 static int tls_chain_ok(PCCERT_CONTEXT pc, const wchar_t* host, HCERTCHAINENGINE engine, HCERTSTORE more, DWORD* code) {
     CERT_CHAIN_PARA cp;
     memset(&cp, 0, sizeof cp);
@@ -242,7 +269,10 @@ static int tls_chain_ok(PCCERT_CONTEXT pc, const wchar_t* host, HCERTCHAINENGINE
     BOOL ok = CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &pp, &ps);
     CertFreeCertificateChain(chain);
     *code = ok ? ps.dwError : GetLastError();
-    return ok && ps.dwError == 0;
+    BYTE ip[16];
+    DWORD size = InetPtonW(AF_INET, host, ip) == 1 ? 4 : InetPtonW(AF_INET6, host, ip) == 1 ? 16 : 0;
+    if (*code == 0 && size && !tls_names_address(pc, ip, size)) *code = (DWORD)CERT_E_CN_NO_MATCH;
+    return ok && *code == 0;
 }
 
 /* Endet die Kette, soweit sie sich mit more schließen lässt, an einem Anker aus roots? Das sagen hier
@@ -614,6 +644,7 @@ typedef struct X509_VERIFY_PARAM_st X509_VERIFY_PARAM;
     F(int, SSL_CTX_use_PrivateKey, (SSL_CTX*, EVP_PKEY*)) \
     F(int, SSL_CTX_check_private_key, (const SSL_CTX*)) \
     F(int, SSL_CTX_set_num_tickets, (SSL_CTX*, size_t)) \
+    F(uint64_t, SSL_CTX_set_options, (SSL_CTX*, uint64_t)) \
     F(SSL*, SSL_new, (SSL_CTX*)) \
     F(void, SSL_free, (SSL*)) \
     F(void, SSL_set_bio, (SSL*, BIO*, BIO*)) \
@@ -717,16 +748,16 @@ static void ossl_drain(RtTls* t, TBuf* out) {
     }
 }
 
+/* Was nur wie eine Adresse aussieht (::1%1, 127.0.0.0377), ist ein Rechnername: OpenSSL nähme es nicht als
+ * Adresse an, und das Zertifikat bliebe ungeprüft. */
 static int ossl_is_ip(const char* host) {
-    for (const char* p = host; *p; p++)
-        if (*p == ':') return 1;
-    int dots = 0;
-    for (const char* p = host; *p; p++) {
-        if (*p == '.') dots++;
-        else if (*p < '0' || *p > '9') return 0;
-    }
-    return dots == 3;
+    unsigned char ip[16];
+    return inet_pton(AF_INET, host, ip) == 1 || inet_pton(AF_INET6, host, ip) == 1;
 }
+
+/* R-13.82: keine neue Aushandlung in TLS 1.2, als Server auch dort keine Sitzungskarten */
+#define OSSL_NO_TICKET ((uint64_t)1 << 14)        /* SSL_OP_NO_TICKET */
+#define OSSL_NO_RENEGOTIATION ((uint64_t)1 << 30) /* SSL_OP_NO_RENEGOTIATION */
 
 static RtTls* ossl_session(SSL_CTX* ctx, int server, Buf* err) {
     RtTls* t = (RtTls*)calloc(1, sizeof(RtTls));
@@ -754,6 +785,7 @@ static RtTls* tls_client_new(const char* host, const char* trusted, Buf* err) {
         return NULL;
     }
     o_SSL_CTX_ctrl(ctx, 123 /* SSL_CTRL_SET_MIN_PROTO_VERSION */, 0x0303 /* TLS1_2_VERSION */, NULL);
+    o_SSL_CTX_set_options(ctx, OSSL_NO_RENEGOTIATION);
     o_SSL_CTX_set_verify(ctx, 1 /* SSL_VERIFY_PEER */, NULL);
     o_SSL_CTX_set_default_verify_paths(ctx);
     X509_STORE* store = o_SSL_CTX_get_cert_store(ctx);
@@ -779,11 +811,18 @@ static RtTls* tls_client_new(const char* host, const char* trusted, Buf* err) {
         return NULL;
     }
     t->ctx = ctx;
+    int named;
     if (ossl_is_ip(host)) {
-        o_X509_VERIFY_PARAM_set1_ip_asc(o_SSL_get0_param(t->ssl), host);
+        named = o_X509_VERIFY_PARAM_set1_ip_asc(o_SSL_get0_param(t->ssl), host) == 1;
     } else {
-        o_SSL_ctrl(t->ssl, 55 /* SSL_CTRL_SET_TLSEXT_HOSTNAME */, 0, (void*)host);
-        o_SSL_set1_host(t->ssl, host);
+        named = o_SSL_ctrl(t->ssl, 55 /* SSL_CTRL_SET_TLSEXT_HOSTNAME */, 0, (void*)host) == 1;
+        named = o_SSL_set1_host(t->ssl, host) == 1 && named;
+    }
+    if (!named) {
+        /* ohne Namen prüfte OpenSSL nur die Kette */
+        ossl_error(err, "invalid host name");
+        tls_free(t);
+        return NULL;
     }
     return t;
 }
@@ -796,7 +835,8 @@ static RtTlsSrv* tls_srv_new(const char* cert, const char* key, Buf* err) {
         return NULL;
     }
     o_SSL_CTX_ctrl(ctx, 123, 0x0303, NULL);
-    o_SSL_CTX_set_num_tickets(ctx, 0);      /* keine Sitzungskarten (tls_late) */
+    o_SSL_CTX_set_options(ctx, OSSL_NO_RENEGOTIATION | OSSL_NO_TICKET);
+    o_SSL_CTX_set_num_tickets(ctx, 0);      /* auch in TLS 1.3 keine Sitzungskarten (tls_late) */
     const char* pos = cert;
     const char* blk;
     size_t len;
@@ -1284,7 +1324,17 @@ static int native_tls(rv* out, const char* name, rv* args) {
     int st = net_host_check(args[0], args[1].v.i);
     if (st) return st;
     const char* host = rt_s(args[0])->data;
-    if (!strcmp(name, "connect")) return tls_connect(out, host, args[1].v.i, args[2].v.i, rt_s(args[3])->data);
-    if (!strcmp(name, "listen")) return tls_listen(out, host, args[1].v.i, rt_s(args[2])->data, rt_s(args[3])->data);
+    Buf a = { 0 }, b = { 0 };
+    if (!strcmp(name, "connect")) {
+        st = tls_connect(out, host, args[1].v.i, args[2].v.i, pem_text(args[3], &a));
+        xfree(a.p);
+        return st;
+    }
+    if (!strcmp(name, "listen")) {
+        st = tls_listen(out, host, args[1].v.i, pem_text(args[2], &a), pem_text(args[3], &b));
+        xfree(a.p);
+        xfree(b.p);
+        return st;
+    }
     return rt_internal("cres.tls");
 }

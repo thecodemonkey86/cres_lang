@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49
+// Aussage: R-13.49/n
+// Erwartet: Ausgabe "2023-11-14T22:13:20Z\n1700000000000000000\n-500000000\n1699996400000000000\nFormatException\nFormatException\nFormatException\ngleich true"; Exit-Code 0
+// toString() schreibt in UTC mit Z. parse liest jeden Text, den DateTime::parse liest, rechnet den
+// Versatz ab und wirft für jeden anderen eine FormatException.
+
+using cres.time.DateTime;
+using cres.time.SystemTime;
+
+class Parse {
+public:
+    static string nanos(string text) {
+        try {
+            i64 n = SystemTime::parse(text).epochNanos();
+            return $"{n}";
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(SystemTime::ofEpochSeconds(1700000000).toString());
+    print(Parse::nanos("2023-11-14T22:13:20Z"));
+    print(Parse::nanos("1969-12-31T23:59:59.5Z"));
+    print(Parse::nanos("2023-11-14T22:13:20+01:00"));
+    print(Parse::nanos("2023-11-14T22:13:20"));
+    print(Parse::nanos("2023-11-31T22:13:20Z"));
+    print(Parse::nanos(""));
+    string text = "2026-11-28T15:05:09.25-03:30";
+    bool equal = SystemTime::parse(text).epochNanos()
+        == DateTime::parse(text).toSystemTime().epochNanos();
+    print($"gleich {equal}");
+    return 0;
+}

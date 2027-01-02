@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/b, R-13.82/c
+// Erwartet: Ausgabe "leer: NetException\nNUL: NetException\nIPv4 in Klammern: NetException\nIPv6 in Klammern: NetException\nPort -1: ArgumentException\nPort 65536: ArgumentException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Keiner dieser Aufrufe kommt bis zu einer Verbindung: Solche Rechnernamen und Ports gibt es nicht
+// (R-13.71). Mit TLS hat das nichts zu tun, also ist es keine TlsException.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+
+class Probe {
+public:
+    static string connect(string host, i32 port) {
+        TlsConfig config = TlsConfig::client();
+        try {
+            TcpStream s = Tls::connect(host, port, config);
+            return "verbunden";
+        } catch (TlsException e) {
+            return "TlsException";
+        } catch (NetException e) {
+            return "NetException";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener silent = TcpListener::bind("127.0.0.1", 0);
+    i32 port = silent.localAddress().port();
+    print("leer: " + Probe::connect("", port));
+    print("NUL: " + Probe::connect("127.0.0.1\0", port));
+    print("IPv4 in Klammern: " + Probe::connect("[127.0.0.1]", port));
+    print("IPv6 in Klammern: " + Probe::connect("[::1]", port));
+    print("Port -1: " + Probe::connect("127.0.0.1", -1));
+    print("Port 65536: " + Probe::connect("127.0.0.1", 65536));
+    return 0;
+}

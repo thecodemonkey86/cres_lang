@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.48, R-4.14
+// Aussage: R-13.48/i
+// Erwartet (debug): Ausgabe "vorher"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "vorher\n9223372036854775805"; Exit-Code 0
+// Der Ursprung der Uhr ist offen, und so auch, der wievielte Schritt von i64::MAX ns aus dem Bereich
+// führt; spätestens der dritte tut es. Im Debugmodus endet das Programm dort. Der Releasemodus
+// rechnet modulo 2 hoch 64, und der Abstand ist dann 3 mal (2 hoch 63 minus 1), also 2 hoch 63 minus 3.
+
+using cres.time.Duration;
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    print("vorher");
+    Instant a = Instant::now();
+    Duration step = Duration::ofNanos(i64::MAX);
+    Instant b = a.plus(step).plus(step).plus(step);
+    print($"{b.since(a).nanos()}");
+    return 0;
+}

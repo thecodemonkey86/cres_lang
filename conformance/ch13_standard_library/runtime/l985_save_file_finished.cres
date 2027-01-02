@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/r, R-13.19/t
+// Erwartet: Ausgabe "commit, writeText: IOException\ncommit, leerer Text: IOException\ncommit, writeBytes: IOException\ncommit, commit: IOException\nInhalt: eins\ncancel, writeText: IOException\ncancel, commit: IOException\nZiel: false\nVerzeichnis im Weg: IOException\nFehler, writeText: IOException\nFehler, commit: IOException\nim Verzeichnis: innen.txt"; Exit-Code 0
+// Nach commit, cancel und einem gescheiterten commit wirft jeder weitere Versuch. Gescheitert ist commit, weil inzwischen ein Verzeichnis mit Inhalt am Ziel liegt.
+// cancel nach commit verwirft nichts mehr; der Pfad der IOException wird hier nicht geprüft.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static byte b(ui8 n) {
+        return cast<byte>(n);
+    }
+
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: IOException");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_save_file_finished";
+    Probe::fresh(dir);
+    byte[] data = [Probe::b(65)];
+    string one = $"{dir}/eins.txt";
+    SaveFile a = SaveFile::open(one);
+    a.writeText("eins");
+    a.commit();
+    Probe::io("commit, writeText", () => a.writeText("zwei"));
+    Probe::io("commit, leerer Text", () => a.writeText(""));
+    Probe::io("commit, writeBytes", () => a.writeBytes(data));
+    Probe::io("commit, commit", () => a.commit());
+    a.cancel();
+    print($"Inhalt: {File::readText(one)}");
+
+    string two = $"{dir}/zwei.txt";
+    SaveFile b = SaveFile::open(two);
+    b.cancel();
+    Probe::io("cancel, writeText", () => b.writeText("x"));
+    Probe::io("cancel, commit", () => b.commit());
+    print($"Ziel: {File::exists(two)}");
+
+    string three = $"{dir}/drei";
+    SaveFile c = SaveFile::open(three);
+    c.writeText("x");
+    Dir::create(three);
+    File::writeText($"{three}/innen.txt", "x");
+    Probe::io("Verzeichnis im Weg", () => c.commit());
+    Probe::io("Fehler, writeText", () => c.writeText("y"));
+    Probe::io("Fehler, commit", () => c.commit());
+    string[] names = Dir::list(three);
+    print("im Verzeichnis: " + string::join(",", names));
+    Dir::removeAll(dir);
+    return 0;
+}

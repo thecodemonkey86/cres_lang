@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.73
+// Aussage: R-13.73/d
+// Erwartet: Ausgabe "100\ntrue\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// 100 Verbindungen stehen, bevor jemand accept ruft. Danach nimmt accept sie in der Reihenfolge ihres Kommens;
+// geprüft an den ersten beiden.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    TcpStream[] held = [];
+    for (i32 i = 0; i < 100; i++) {
+        TcpStream? c = TcpStream::connectWithin("127.0.0.1", port, Duration::ofSeconds(20));
+        if (c == null) {
+            break;
+        }
+        held.push(c);
+    }
+    print(held.length.toString());
+    for (i64 i = 0; i < 2; i++) {
+        TcpStream s = l.accept();
+        print((s.peerAddress() == held[i].localAddress()).toString());
+    }
+    return 0;
+}

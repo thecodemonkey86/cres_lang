@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49, R-13.103
+// Aussage: R-13.49/l, R-13.49/t
+// Erwartet: Ausgabe "true\ntrue\ntrue\n1970-01-01T05:00:00+05:00\n1970-01-01T05:00:00.000000001+05:00"; Exit-Code 0
+// Die Zeitzone liegt immer fünf Stunden vor UTC. Windows nennt den Versatz für keinen Zeitpunkt vor 1970;
+// dort ist er 0, auf den anderen Systemen +05:00. Ab 1970 gilt er überall. Gedruckt wird der lokale
+// Text, wenn er nicht der erwartete ist, sonst true.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.time.SystemTime;
+
+class Local {
+public:
+    static void check(string utc, string shifted) {
+        string expected = Env::os() == Os::Windows ? utc : shifted;
+        string local = SystemTime::parse(utc).toLocal().toString();
+        if (local == expected) {
+            print("true");
+        } else {
+            print($"{utc}: {local}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Env::set("TZ", "UTC-5");
+    Local::check("1969-12-31T23:59:59Z", "1970-01-01T04:59:59+05:00");
+    Local::check("1969-07-01T12:00:00Z", "1969-07-01T17:00:00+05:00");
+    Local::check("1850-01-01T00:00:00Z", "1850-01-01T05:00:00+05:00");
+    print(SystemTime::ofEpochSeconds(0).toLocal().toString());
+    print(SystemTime::ofEpochNanos(1).toLocal().toString());
+    return 0;
+}

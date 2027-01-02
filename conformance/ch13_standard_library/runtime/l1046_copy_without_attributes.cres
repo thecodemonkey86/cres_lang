@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/e
+// Erwartet: Ausgabe "Quelle schreibgeschützt: ok\nKopie beschreibbar: neu\nKopie gelöscht: false"; Exit-Code 0
+// Höchstdauer: 60 s
+// Unter Windows ist die Quelle schreibgeschützt (attrib +R) und die Kopie nicht. Unter Linux und macOS gehen die Rechte über, dort bleibt die Quelle deshalb beschreibbar.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // wirft act eine IOException mit genau diesem Pfad?
+    static bool fails(string path, Func<void> act) {
+        try {
+            act();
+        } catch (IOException e) {
+            return e.path == path;
+        }
+        return false;
+    }
+
+    static void attrib(string flag, string path) {
+        ProcessResult r = Process::run("attrib.exe", [flag, path], "", null);
+        assert(r.exitCode == 0, path);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_copy_without_attributes";
+    Probe::fresh(dir);
+    string from = $"{dir}/a.txt";
+    string to = $"{dir}/b.txt";
+    File::writeText(from, "alt");
+    bool ok = true;
+    if (Env::os() == Os::Windows) {
+        Probe::attrib("+R", $"{dir}\\a.txt");
+        ok = Probe::fails(from, () => File::writeText(from, "x"));
+    }
+    i64 size = File::copyFile(from, to);
+    print("Quelle schreibgeschützt: " + (ok && size == 3 ? "ok" : "falsch"));
+    File::writeText(to, "neu");
+    print($"Kopie beschreibbar: {File::readText(to)}");
+    File::delete(to);
+    print($"Kopie gelöscht: {File::exists(to)}");
+    if (Env::os() == Os::Windows) {
+        Probe::attrib("-R", $"{dir}\\a.txt");
+    }
+    Dir::removeAll(dir);
+    return 0;
+}

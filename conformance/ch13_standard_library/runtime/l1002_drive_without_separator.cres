@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/ap
+// Erwartet: Ausgabe "nur das Laufwerk: ok\nmit Namen: ok\nTrenner am Ende: ok\nführende ..: ok\nabsolute mit Namen: ok\nabsolute ohne Namen: ok"; Exit-Code 0
+// C:a zählt unter Windows ab dem Arbeitsverzeichnis des Laufwerks C:; hier ist es das Laufwerk, auf dem das Programm läuft.
+// Unter Linux und macOS ist C: ein gewöhnlicher Name, den .. aufhebt.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Path;
+
+class Probe {
+public:
+    static void check(string label, string found, string expected) {
+        if (found == expected) {
+            print($"{label}: ok");
+        } else {
+            print($"{label}: {found} statt {expected}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string here = Env::currentDir();
+    bool windows = Env::os() == Os::Windows;
+    Probe::check("nur das Laufwerk", new Path("C:").toString(), "C:");
+    Probe::check("mit Namen", new Path("C:a").toString(), "C:a");
+    Probe::check("Trenner am Ende", new Path("C:a/").toString(), "C:a");
+    Probe::check("führende ..", new Path("C:a/../..").toString(), windows ? "C:.." : "..");
+    if (windows && here.startsWith("//")) {
+        print("absolute mit Namen: ok");
+        print("absolute ohne Namen: ok");
+    } else {
+        string c = windows ? here.substring(0, 2) : "C:";
+        string before = windows ? here : Path::join(here, "C:");
+        Probe::check("absolute mit Namen", Path::absolute(c + "a"), windows ? Path::join(here, "a") : Path::join(here, "C:a"));
+        Probe::check("absolute ohne Namen", Path::absolute(c), before);
+    }
+    return 0;
+}

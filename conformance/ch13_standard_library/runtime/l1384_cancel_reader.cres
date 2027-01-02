@@ -1,0 +1,85 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.69, R-16.6
+// Aussage: R-13.69/c, R-13.68/c
+// Erwartet: Ausgabe "reader unwound\nmain unwound"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Höchstdauer: 60 s
+// Ein Thread liest an der Ausgabe eines stummen Prozesses, main scheitert. Die Abwicklung von main gibt zuerst das Child
+// frei und beendet so den Prozess; damit kehrt readLine zurück, und der Thread wird an dieser Stelle abgewickelt. Auf ihn
+// wartet main bei der Freigabe seines Handles, erst danach kommt die Notiz von main.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Stop {
+public:
+    static void now() {
+        fail("abbruch");
+    }
+}
+
+class Note {
+    string text;
+public:
+    constructor(string text) {
+        this.text = text;
+    }
+
+    destructor() {
+        print(this.text);
+    }
+}
+
+i32 main(string[] args) {
+    Note note = new Note("main unwound");
+    ProcessWriter? hold = null;
+    Thread? reading = null;
+    Child c = Shell::start("set /p x=", "read x");
+    hold = c.takeInput();
+    ProcessReader r = Ends::output(mut c);
+    reading = Thread::spawnWith(r, own (own ProcessReader x) => {
+        Note inner = new Note("reader unwound");
+        string? line = x.readLine();
+        print(line ?? "nicht erreicht");
+    });
+    Thread::sleep(500);
+    Stop::now();
+    return 0;
+}

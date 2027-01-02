@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.140
+// Aussage: R-13.146/k
+// Erwartet: Ausgabe "all at 0, all at 0, at 0 null\nall at 0, all [efbbbf41], null\nat 0 at 1 null"; Exit-Code 0
+// Endet der Strom nach mindestens einem Byte mitten in einer BOM, liest detect UTF-8, und dabei bleibt es,
+// auch wenn das Lesen scheitert und die Datei danach um den Rest der BOM wächst: FF FE ist dann ungültig,
+// und EF BB BF ist das Zeichen U+FEFF.
+
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.io.TextReader;
+
+class Lines {
+public:
+    static string line(mut TextReader r) {
+        try {
+            string? s = r.readLine();
+            if (s == null) { return "null"; }
+            return "[" + Hex::encode(s.bytes()) + "]";
+        } catch (EncodingException e) {
+            return $"at {e.position}";
+        }
+    }
+
+    static string all(mut TextReader r) {
+        try {
+            return "all [" + Hex::encode(r.readAll().bytes()) + "]";
+        } catch (EncodingException e) {
+            return $"all at {e.position}";
+        }
+    }
+
+    // hängt die Bytes an die Datei an
+    static void append(string path, string hex) {
+        FileWriter w = File::openAppender(path);
+        w.writeBytes(Hex::decode(hex));
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r146_detect_stays_with_utf8.tmp";
+    File::writeBytes(path, Hex::decode("ff"));
+    {
+        TextReader r = TextReader::detect(File::openReader(path));
+        string text = Lines::all(mut r) + ", ";
+        Lines::append(path, "fe4100");
+        text += Lines::all(mut r) + ", " + Lines::line(mut r);
+        print(text + " " + Lines::line(mut r));
+    }
+    File::writeBytes(path, Hex::decode("ef"));
+    {
+        TextReader r = TextReader::detect(File::openReader(path));
+        string text = Lines::all(mut r) + ", ";
+        Lines::append(path, "bbbf41");
+        text += Lines::all(mut r) + ", ";
+        print(text + Lines::line(mut r));
+    }
+    File::writeBytes(path, Hex::decode("ef"));
+    {
+        TextReader r = TextReader::detect(File::openReader(path));
+        string text = Lines::line(mut r);                  // verbraucht EF
+        Lines::append(path, "bbbf410a");
+        text += " " + Lines::line(mut r);
+        print(text + " " + Lines::line(mut r));
+    }
+    File::delete(path);
+    return 0;
+}

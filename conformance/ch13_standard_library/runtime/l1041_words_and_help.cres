@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
+// Aussage: R-13.22/j, R-13.22/k, R-13.22/l, R-13.22/o
+// Erwartet: Ausgabe "nach --: ok --force|-h\nzweites --: ok --|x\nSchalter vor --: ok a|b --force\n-5: Fehler\n-5 nach --: ok -5|x\nunbekannt: Fehler\nzu wenig: Fehler\nnichts: Fehler\n-h: Hilfe\n--help am Ende: Hilfe\n-h neben Falschem: Hilfe\n-h hinter --: ok -h|x"; Exit-Code 0
+// Nach -- ist jedes Wort ein Wert; davor ist -5 ein nicht deklarierter Schalter. Hilfe geht jedem Argumentfehler vor, aber nur vor --.
+// parse gibt selbst nichts aus und beendet nichts.
+
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
+
+class Probe {
+public:
+    static CommandLineParser parser() {
+        CommandLineParser p = new CommandLineParser("kopiere", "Kopiert eine Datei.");
+        p.addPositional("von");
+        p.addPositional("nach");
+        p.addFlag("--force", "ersetzt das Ziel");
+        p.addFlag("-v", "nennt jede Datei");
+        return p;
+    }
+
+    static void run(string label, string[] words) {
+        CommandLineParser p = Probe::parser();
+        CommandLineResult r = p.parse(words);
+        if (r.helpRequested) {
+            print($"{label}: " + (r.error == null ? "Hilfe" : "Hilfe mit Fehler"));
+        } else if (r.error != null) {
+            print($"{label}: Fehler");
+        } else {
+            string force = r.isSet("--force") ? " --force" : "";
+            print($"{label}: ok {string::join("|", r.positional)}{force}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Probe::run("nach --", ["--", "--force", "-h"]);
+    Probe::run("zweites --", ["--", "--", "x"]);
+    Probe::run("Schalter vor --", ["a", "--force", "--", "b"]);
+    Probe::run("-5", ["-5", "x"]);
+    Probe::run("-5 nach --", ["--", "-5", "x"]);
+    Probe::run("unbekannt", ["a", "b", "--quiet"]);
+    Probe::run("zu wenig", ["a"]);
+    Probe::run("nichts", []);
+    Probe::run("-h", ["-h"]);
+    Probe::run("--help am Ende", ["a", "b", "--help"]);
+    Probe::run("-h neben Falschem", ["--quiet", "-h"]);
+    Probe::run("-h hinter --", ["--", "-h", "x"]);
+    return 0;
+}

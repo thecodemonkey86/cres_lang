@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.46
+// Aussage: R-13.46/a, R-13.46/b, R-13.46/c, R-13.46/d, R-13.46/g
+// Erwartet: Ausgabe "80 Zeichen, 89 Bytes\nba2797f7fcd4227fc17f459d2465fd289f99e9176fa7d4616394e99f6907fff6\nganz true\nleere Teile true\ngemischt true\nZeichen zerteilt true\nByte für Byte true\n4c4ca19a6f9e412a430157f69887ca07e6c628de85a22827218293348f0e35de\n0944f8492ad13ae5266aded7bda5b1248f29f3af84c0511f70f6a73fdc14e0a5\nBytes 0 bis 255 40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880\nAusschnitt true"; Exit-Code 0
+// Ein Text mit Zeichen aus zwei bis vier Bytes und einem NUL-Zeichen, auf verschiedene Weise auf update
+// und updateText verteilt, auch mitten in einem Zeichen und mit leeren Teilen: Es zählen nur die
+// Bytes. Zwei Objekte nebeneinander stören sich nicht; hex und hexText rechnen dasselbe.
+
+using cres.hash.Sha256;
+
+i32 main(string[] args) {
+    string text = "Gr\u{FC}\u{DF}e\0\u{65E5}\u{672C}\u{1F600} xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+    byte[] data = text.bytes();
+    print($"{text.length} Zeichen, {data.length} Bytes");
+    string expected = Sha256::hexText(text);
+    print(expected);
+    bool whole = Sha256::hex(data) == expected;
+    print($"ganz {whole}");
+
+    byte[] nothing = [];
+    Sha256 padded = new Sha256();
+    padded.update(nothing);
+    padded.updateText("");
+    padded.updateText(text);
+    padded.update(data[3..3]);
+    padded.updateText("");
+    bool same1 = padded.finishHex() == expected;
+    print($"leere Teile {same1}");
+
+    Sha256 mixed = new Sha256();
+    mixed.updateText(text.substring(0, 5));
+    mixed.update(text.substring(5, 9).bytes());
+    mixed.updateText(text.substring(9, 20));
+    mixed.updateText(text.substring(20, text.length));
+    bool same2 = mixed.finishHex() == expected;
+    print($"gemischt {same2}");
+
+    // Byte 2 und 3 sind zusammen das Zeichen U+00FC.
+    Sha256 split = new Sha256();
+    split.updateText("Gr");
+    split.update(data[2..3]);
+    split.update(data[3..]);
+    bool same3 = split.finishHex() == expected;
+    print($"Zeichen zerteilt {same3}");
+
+    Sha256 single = new Sha256();
+    for (i64 i = 0; i < data.length; i++) {
+        single.update(data[i..i + 1]);
+    }
+    bool same4 = single.finishHex() == expected;
+    print($"Byte für Byte {same4}");
+
+    Sha256 left = new Sha256();
+    Sha256 right = new Sha256();
+    left.updateText("eins ");
+    right.updateText("drei ");
+    left.updateText("zwei");
+    right.updateText("vier");
+    print(left.finishHex());
+    print(right.finishHex());
+
+    byte[] every = [];
+    for (i32 i = 0; i < 256; i++) {
+        every.push(cast<byte>(cast<ui8>(i)));
+    }
+    print($"Bytes 0 bis 255 {Sha256::hex(every)}");
+    bool part = Sha256::hex(every[97..100]) == Sha256::hexText("abc");
+    print($"Ausschnitt {part}");
+    return 0;
+}

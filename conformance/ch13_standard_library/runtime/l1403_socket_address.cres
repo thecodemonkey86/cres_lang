@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71
+// Aussage: R-13.71/j, R-13.71/k, R-13.71/l
+// Erwartet: Ausgabe "1.2.3.4:0 1.2.3.4 0\n[::1]:65535 ::1 65535\nungueltig\nungueltig\n1.2.3.4:80 1.2.3.4 80\n[::1]:80 ::1 80\n[2001:db8::1]:443 2001:db8::1 443"; Exit-Code 0
+// 0 und 65535 sind die Ränder des gültigen Bereichs, -1 und 65536 werfen eine ArgumentException. Bei
+// parse und toString steht eine IPv6-Adresse in Klammern vor dem Port.
+using cres.net.IpAddress;
+using cres.net.SocketAddress;
+
+class Make {
+public:
+    static own IpAddress ip(string text) {
+        IpAddress? a = IpAddress::parse(text);
+        if (a == null) {
+            fail("keine Adresse");
+        }
+        return a;
+    }
+
+    static void show(SocketAddress a) {
+        print(a.toString() + " " + a.address().toString() + " " + a.port().toString());
+    }
+
+    static void of(string text, i32 port) {
+        try {
+            SocketAddress a = SocketAddress::of(Make::ip(text), port);
+            Make::show(a);
+        } catch (ArgumentException e) {
+            print("ungueltig");
+        }
+    }
+
+    static void parse(string text) {
+        SocketAddress? a = SocketAddress::parse(text);
+        if (a == null) {
+            print("null");
+        } else {
+            Make::show(a);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Make::of("1.2.3.4", 0);
+    Make::of("::1", 65535);
+    Make::of("1.2.3.4", -1);
+    Make::of("::1", 65536);
+    Make::parse("1.2.3.4:80");
+    Make::parse("[::1]:80");
+    Make::parse("[2001:db8::1]:443");
+    return 0;
+}

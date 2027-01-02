@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 13 – muss abgelehnt werden.
+# Regel: R-7.26, R-13.95, R-16.7
+# Aussage: R-13.95/ab
+# Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+# Eine Unterklasse mit einem shared-Feld kann hinter jedem Dyn stecken; in diesem Programm ist Dyn
+# deshalb nicht übertragbar.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

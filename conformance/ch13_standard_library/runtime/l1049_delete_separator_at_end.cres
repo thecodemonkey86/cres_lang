@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.20
+// Aussage: R-13.31/v
+// Erwartet: Ausgabe "Datei: r31_delete_separator_at_end/a/\nVerzeichnis: r31_delete_separator_at_end/d/\nLink: r31_delete_separator_at_end/l/\nnichts: r31_delete_separator_at_end/fehlt/\nalles bleibt: a,d,l i.txt"; Exit-Code 0
+// Höchstdauer: 60 s
+// Mit einem Trenner am Ende nennt ein Pfad ein Verzeichnis, und die entfernt delete nicht, auch nicht den Link auf eines.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    // ein Link dir/name auf das Verzeichnis dir/target, unter Windows ein Verzeichnisverweis
+    static void dirLink(string dir, string name, string target) {
+        if (Env::os() == Os::Windows) {
+            string link = $"{dir}\\{name}";
+            string goal = $"{dir}\\" + target.replace("/", "\\");
+            ProcessResult r = Process::run("cmd.exe", ["/c", "mklink", "/J", link, goal], "", null);
+            assert(r.exitCode == 0, r.errorOutput);
+        } else {
+            i32 code = Process::call("sh", ["-c", $"ln -s {target} {dir}/{name}"], null);
+            assert(code == 0, name);
+        }
+    }
+
+    static string names(string path) {
+        return string::join(",", Dir::list(path));
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_delete_separator_at_end";
+    Probe::fresh(dir);
+    File::writeText($"{dir}/a", "x");
+    Dir::create($"{dir}/d");
+    File::writeText($"{dir}/d/i.txt", "y");
+    Probe::dirLink(dir, "l", "d");
+    Probe::io("Datei", () => File::delete($"{dir}/a/"));
+    Probe::io("Verzeichnis", () => File::delete($"{dir}/d/"));
+    Probe::io("Link", () => File::delete($"{dir}/l/"));
+    Probe::io("nichts", () => File::delete($"{dir}/fehlt/"));
+    print($"alles bleibt: {Probe::names(dir)} {Probe::names($"{dir}/l")}");
+    Dir::removeAll(dir);
+    return 0;
+}

@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.6, R-13.34
+// Aussage: R-13.34/t
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von Json lässt sich nicht ableiten: Json hat keinen parameterlosen Konstruktor und keinen anderen,
+// den die Unterklasse mit : base(…) nennen könnte.
+
+using cres.json.Json;
+
+class Tree : Json {   // FEHLER
+public:
+    i64 extra = 0;
+}
+
+i32 main(string[] args) {
+    print("nie");
+    return 0;
+}

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.72
+// Aussage: R-13.72/a
+// Erwartet: Ausgabe "true\nhallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Lauscher hängt nur an 127.0.0.1. Nennt das System für localhost zuerst ::1, lehnt diese Adresse ab, und
+// connect nimmt die nächste. Lauscht dort zufällig ein anderes Programm am selben Port, versucht es der Test mit
+// einem neuen.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+i32 main(string[] args) {
+    for (i32 i = 0; i < 10; i++) {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        i32 port = l.localAddress().port();
+        TcpStream c = TcpStream::connect("localhost", port);
+        if (c.peerAddress().toString() != "127.0.0.1:" + port.toString()) {
+            continue;
+        }
+        TcpStream s = l.accept();
+        print((c.localAddress() == s.peerAddress()).toString());
+        discard c.writeLine("hallo");
+        print(s.readLine() ?? "null");
+        return 0;
+    }
+    print("nie an 127.0.0.1");
+    return 0;
+}

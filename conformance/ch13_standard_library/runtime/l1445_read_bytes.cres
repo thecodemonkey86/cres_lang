@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.76
+// Aussage: R-13.76/a, R-13.76/b, R-13.76/c, R-13.76/h
+// Erwartet: Ausgabe "ArgumentException ArgumentException ArgumentException ArgumentException\nabcdefg true\n0 0 0"; Exit-Code 0
+// Höchstdauer: 60 s
+// max 0 und -1 werfen, auch in readWithin, bevor gewartet wird. Jedes read(3) liefert 1 bis 3 Bytes; am Ende
+// liefern read, auch wiederholt, und readWithin einen leeren Vektor und nicht null.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.time.Duration;
+
+class Attempt {
+public:
+    static string read(TcpStream s, i64 max, bool within) {
+        try {
+            if (within) {
+                byte[]? data = s.readWithin(max, Duration::ofSeconds(10));
+                return "gelesen";
+            }
+            byte[] data = s.read(max);
+            return "gelesen";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    string line = Attempt::read(s, 0, false) + " " + Attempt::read(s, -1, false);
+    line += " " + Attempt::read(s, 0, true) + " " + Attempt::read(s, -1, true);
+    print(line);
+
+    discard c.writeText("abcdefg");
+    c.shutdownWrite();
+    string text = "";
+    bool fits = true;
+    while (text.length < 7) {
+        byte[] part = s.read(3);
+        if (part.length < 1 || part.length > 3) {
+            fits = false;
+            break;
+        }
+        text += string::fromUtf8(part);
+    }
+    print(text + " " + fits.toString());
+
+    i64 first = s.read(3).length;
+    i64 second = s.read(3).length;
+    byte[]? third = s.readWithin(3, Duration::ofSeconds(10));
+    print(first.toString() + " " + second.toString() + " " + (third == null ? "null" : third.length.toString()));
+    return 0;
+}

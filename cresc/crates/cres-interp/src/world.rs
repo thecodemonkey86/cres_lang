@@ -112,7 +112,8 @@ pub(crate) struct FirstFatal {
 pub(crate) struct State {
     pub console: Console,
     pub save_files: HashMap<*const Obj, SaveFile>,
-    pub text_readers: HashMap<*const Obj, std::io::BufReader<std::fs::File>>,
+    pub files: HashMap<*const Obj, std::fs::File>,
+    pub text_readers: HashMap<*const Obj, crate::files::LineFile>,
     /// offene Dateien als Ströme (Standardbibliothek, Abschnitt 33)
     pub file_readers: HashMap<*const Obj, std::fs::File>,
     pub file_writers: HashMap<*const Obj, std::io::BufWriter<std::fs::File>>,
@@ -182,7 +183,7 @@ impl World {
             active: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
             st: UnsafeCell::new(State {
-                console: Console, save_files: HashMap::new(), text_readers: HashMap::new(), file_readers: HashMap::new(), file_writers: HashMap::new(), natives: None, literals,
+                console: Console, save_files: HashMap::new(), files: HashMap::new(), text_readers: HashMap::new(), file_readers: HashMap::new(), file_writers: HashMap::new(), natives: None, literals,
                 threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), selects: HashMap::new(), locks: HashMap::new(), atomics: HashMap::new(), procs: Default::default(), net: Default::default(), next_id: 1, alive: 1,
                 waiting: HashMap::new(), external: HashSet::new(), halted: HashSet::new(), watching: false, outcome, first_fatal: None, output_lost: false, sync_used: false,
             }),

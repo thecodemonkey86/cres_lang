@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/aq
+// Erwartet: Ausgabe "Zugriff mit //?/: ok\nZugriff mit //./: ok\nnew Path: ok\nparent: //?/C:/ //?/C:/"; Exit-Code 0
+// Das Präfix steht unter Windows vor dem vollständigen Pfad mit Laufwerk, und .. führt in new Path nicht über das Laufwerk dahinter hinaus.
+// parent arbeitet nur mit dem Text, auf jedem System gleich. Unter Linux und macOS sind es gewöhnliche Namen; dort stehen sonst nur dieselben Zeilen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static bool works(string dir) {
+        string file = $"{dir}/a.txt";
+        return Dir::exists(dir) && File::exists(file) && File::readText(file) == "x" && Dir::list(dir).length == 1;
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_long_form_prefix";
+    Probe::fresh(dir);
+    File::writeText($"{dir}/a.txt", "x");
+    string here = Env::currentDir();
+    bool question = true;
+    bool dot = true;
+    bool root = true;
+    if (Env::os() == Os::Windows) {
+        root = new Path("//?/C:/a/../..").toString() == "//?/C:/";
+        if (!here.startsWith("//")) {
+            string full = Path::join(here, dir);
+            question = Probe::works($"//?/{full}");
+            dot = Probe::works($"//./{full}");
+        }
+    }
+    print("Zugriff mit //?/: " + (question ? "ok" : "falsch"));
+    print("Zugriff mit //./: " + (dot ? "ok" : "falsch"));
+    print("new Path: " + (root ? "ok" : "falsch"));
+    print("parent: " + Path::parent("//?/C:/a") + " " + Path::parent("//?/C:/"));
+    Dir::removeAll(dir);
+    return 0;
+}

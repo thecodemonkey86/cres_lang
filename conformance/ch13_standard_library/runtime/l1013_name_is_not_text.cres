@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/ak
+// Erwartet: Ausgabe "ein Eintrag: true\nErsatzzeichen: true\nexists: false\nopen: IOException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Unter Linux legt sh eine Datei an, deren Name das Byte FF enthält. Im gelieferten Namen steht dort U+FFFD, und damit lässt sie sich nicht öffnen.
+// Lässt das System keinen solchen Namen zu (Windows, macOS, manche Dateisysteme), stehen nur dieselben Zeilen da.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.process.Process;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // \377 ist das Byte FF
+    static bool make(string dir) {
+        string command = $"cd {dir} && : > \"$(printf 'a\\377b')\"";
+        return Process::call("sh", ["-c", command], null) == 0;
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_name_is_not_text";
+    Probe::fresh(dir);
+    bool single = true;
+    bool replaced = true;
+    bool found = false;
+    string opened = "IOException";
+    if (Env::os() == Os::Linux && Probe::make(dir)) {
+        string[] names = Dir::list(dir);
+        DirEntry[] entries = Dir::entries(dir);
+        single = names.length == 1 && entries.length == 1;
+        if (single) {
+            string name = names[0];
+            replaced = name.startsWith("a") && name.endsWith("b") && name.contains("\uFFFD") && $"{entries[0].name}" == name;
+            string path = $"{dir}/{name}";
+            found = File::exists(path);
+            try {
+                File f = File::open(path);
+                opened = "offen";
+            } catch (IOException e) {
+                opened = "IOException";
+            }
+        }
+    }
+    print($"ein Eintrag: {single}");
+    print($"Ersatzzeichen: {replaced}");
+    print($"exists: {found}");
+    print($"open: {opened}");
+    Dir::removeAll(dir);
+    return 0;
+}

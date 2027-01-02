@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.133
+// Aussage: R-13.133/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von FileWriter lässt sich nicht ableiten.
+using cres.io.FileWriter;
+
+class Mine : FileWriter { }     // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

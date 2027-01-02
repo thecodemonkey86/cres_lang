@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.141, R-13.138
+// Aussage: R-13.141/c, R-13.141/d
+// Erwartet: Ausgabe "collected\nwrite 65536\nnext\nwrite 1\nflush\nwrite 65537\ndirect\nwrite 3\nwrite 65536\nboth\nthrow\ncaught full\nflush\nwrite 2\nflush"; Exit-Code 0
+// Der Puffer ist der eines BufferedWriter mit 64 KiB: 65.536 Bytes bleiben darin, das nächste Zeichen
+// schreibt sie aus; ein Text, der nicht hineinpasst, geht ohne Umweg weiter, nachdem der Puffer
+// ausgeschrieben ist. Gezählt werden Bytes, nicht Zeichen. Nach einem gescheiterten flush() ist er leer.
+
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+using cres.text.Text;
+
+// wirft beim Schreiben Nummer fails (0: nie)
+class Sink {
+    i64 fails;
+    i64 writes = 0;
+    import ByteWriter;
+public:
+    constructor(i64 fails) { this.fails = fails; }
+
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length == 0) { return; }
+        this.writes++;
+        if (this.writes == this.fails) {
+            print("throw");
+            throw new Exception("full");
+        }
+        print($"write {data.length}");
+    }
+
+    override void flush() mut { print("flush"); }
+}
+
+i32 main(string[] args) {
+    TextWriter w = TextWriter::of(new Sink(0));
+    w.write(Text::repeat("a", 30000));
+    w.write(Text::repeat("\u{e9}", 17768));          // 35.536 Bytes, zusammen 65.536
+    print("collected");
+    w.write("b");
+    print("next");
+    w.flush();
+    w.write(Text::repeat("a", 65537));
+    print("direct");
+    w.write("abc");
+    w.write(Text::repeat("\u{e9}", 32768));          // so viele Bytes, wie der Puffer fasst
+    print("both");
+    TextWriter broken = TextWriter::of(new Sink(1));
+    broken.write("lost");
+    try {
+        broken.flush();
+    } catch (Exception e) {
+        print("caught " + e.message);
+    }
+    broken.flush();
+    broken.write("ok");
+    broken.flush();
+    return 0;
+}

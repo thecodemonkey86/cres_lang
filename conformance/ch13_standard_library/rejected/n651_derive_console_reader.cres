@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.136
+// Aussage: R-13.136/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von ConsoleReader lässt sich nicht ableiten.
+using cres.io.ConsoleReader;
+
+class Mine : ConsoleReader { }     // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

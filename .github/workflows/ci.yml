@@ -21,20 +21,24 @@ permissions:
 jobs:
   tests:
     if: github.event_name != 'schedule'
-    name: Rust implementation cresc and cross-checks (${{ matrix.os }})
+    name: Rust implementation cresc and cross-checks (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
+        # M70: the suite has become half as large again; together both parts would exceed the time limit
+        part: [conformance, compare]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Test the Rust workspace
+        if: matrix.part == 'conformance'
         run: cargo test --locked --workspace --manifest-path cresc/Cargo.toml
       - name: Check the specification (references, German and English versions, named tests) and the reference model for places
+        if: matrix.part == 'conformance'
         run: |
           python -X utf8 cres-grammar/tools/spec_check.py
           python -X utf8 fr-model/places/test_model.py
@@ -44,8 +48,10 @@ jobs:
       - name: Build cresc
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Run syntax tests with cresc
+        if: matrix.part == 'conformance'
         run: cargo run --locked --manifest-path cresc/Cargo.toml -- syntaxtest .
       - name: Run the conformance tests with cresc
+        if: matrix.part == 'conformance'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -54,6 +60,7 @@ jobs:
           cargo run --locked --manifest-path cresc/Cargo.toml -- test .
           exit $LASTEXITCODE
       - name: Run the conformance tests with grouping parentheses around subexpressions with cresc
+        if: matrix.part == 'conformance'
         shell: pwsh
         run: |
           python -m pip install antlr4-python3-runtime==4.13.2
@@ -65,17 +72,20 @@ jobs:
           cargo run --locked --manifest-path cresc/Cargo.toml -- test cres-compiler/build/variants/parens
           exit $LASTEXITCODE
       - name: Bootstrap crescc from the C seed
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && matrix.part == 'compare'
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Bootstrap crescc from the C seed
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.part == 'compare'
         shell: cmd
         run: cres-compiler\bootstrap\bootstrap.cmd
       - name: Compare CLI output and diagnostics of cresc and crescc
+        if: matrix.part == 'compare'
         run: python .github/scripts/check.py cli
       - name: Compare tokens, syntax trees, projects, lock files and diagnostics of cresc and crescc
+        if: matrix.part == 'compare'
         run: python -X utf8 cres-compiler/compare.py --cresc --fr 100
       - name: Compare cresc run with crescc run --interp (runtime tests and 50 FCres programs)
+        if: matrix.part == 'compare'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -84,9 +94,11 @@ jobs:
           python -X utf8 cres-compiler/compare_c.py --interp --fr 50
           exit $LASTEXITCODE
       - name: Compare the FCres model with cresc
+        if: matrix.part == 'compare'
         working-directory: fr-model
         run: python -X utf8 compare.py 100 --run --impl cresc
       - name: Check the registries with crescc and cresc as clients
+        if: matrix.part == 'compare'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -262,7 +274,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [tests-1, tests-2, tests-3, tests-4, interp-1, interp-2, interp-3, interp-4, threads, compare-1, compare-2, compare-3, compare-4, fuzz-1, fuzz-2, compiler, tsan, profiles]
+        part: [tests-1, tests-2, tests-3, tests-4, interp-1, interp-2, interp-3, interp-4, threads, compare-1, compare-2, compare-3, compare-4, compare-5, compare-6, fuzz-1, fuzz-2, compiler, tsan, profiles]
     env:
       CRES_BUILD_CACHE: off
     steps:
@@ -291,11 +303,11 @@ jobs:
       - name: Run chapter 16 and the tests of processes and network under ThreadSanitizer
         if: matrix.part == 'threads'
         run: sh .github/scripts/sanitized-compiler.sh threads
-      - name: Compare native programs under the sanitizers with the interpreter (runtime tests up to chapter 12, one half of chapter 13, or of 15 and 16 and 50 FCres programs)
+      - name: Compare native programs under the sanitizers with the interpreter (runtime tests up to chapter 12, a quarter of chapter 13, or of 15 and 16 and 50 FCres programs)
         # three parts since 25.12.2026: chapters 13 to 16 together took between 18 and more than 40 minutes;
-        # four since M70, which more than doubled the runtime tests of chapter 13
+        # six since M70, which quadrupled the runtime tests of chapter 13
         if: startsWith(matrix.part, 'compare-')
-        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined ${{ matrix.part == 'compare-1' && '--skip ch13 --skip ch15 --skip ch16' || matrix.part == 'compare-2' && '--part 1/2 ch13' || matrix.part == 'compare-3' && '--part 2/2 ch13' || '--fr 50 ch15 ch16' }}
+        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined ${{ matrix.part == 'compare-1' && '--skip ch13 --skip ch15 --skip ch16' || matrix.part == 'compare-2' && '--part 1/4 ch13' || matrix.part == 'compare-3' && '--part 2/4 ch13' || matrix.part == 'compare-4' && '--part 3/4 ch13' || matrix.part == 'compare-5' && '--part 4/4 ch13' || '--fr 50 ch15 ch16' }}
       # The fuzzer checks as many seeds as fit into 25 minutes (--max-time); with the build cache
       # the runtime is compiled once per mode instead of twice per seed
       - name: Fuzz the collections (seeds from 0, native under the sanitizers against cresi)
@@ -444,7 +456,7 @@ jobs:
         run: ./cresc/target/debug/cresc test "cres-compiler/build/variants/${PART#variants-cresc-}"
       - name: Values for another thread, decision table against the reference model (R-16.7; cresc, crescc)
         # how a class belongs to the checked type x type argument in its head x constraint x field x checked
-        # type x use: verdict, rule and named class (M68). At night all 165480 cases in a part of their own,
+        # type x use: verdict, rule and named class (M68). At night all 193060 cases in a part of their own,
         # with a push every case of the four inner dimensions and every pair with the others
         if: matrix.part == ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'transfer' || 'combos')
         run: python3 -X utf8 cres-compiler/combos.py --transfer --jobs 4 --part "$PART"
@@ -466,7 +478,8 @@ jobs:
         env:
           PART: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'push' }}
       - name: Pure functions of the standard library with random arguments against the reference model (Chapter 13)
-        # numbers, char, string, Math, Text, Fmt and the encodings: cresc, cresi and natively in both modes (M70)
+        # numbers, char, string, Math, Text, Fmt, the encodings, paths, JSON, Random, hash, time, streams in memory and
+        # addresses: cresc, cresi and natively in both modes (M70)
         if: matrix.part == ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'transfer' || 'world')
         run: python3 -X utf8 fr-model/library/compare.py --count "$COUNT" --first "$FUZZ_SEED"
         env:

@@ -1,0 +1,108 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.68, R-13.69, R-16.6
+// Aussage: R-13.68/g
+// Erwartet: Ausgabe "Job\nprocess ended"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Höchstdauer: 60 s
+// Das Child ist ein Feld von Job. Nach dessen Destruktor wartet die Freigabe des Felds auf den Prozess; dann scheitert ein
+// anderer Thread. Auch hier wird der Prozess beendet; spätestens join() bricht den Hauptthread danach ab.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Stop {
+public:
+    static void now() {
+        fail("abbruch");
+    }
+}
+
+class Watch {
+public:
+    destructor() {
+        // Liefe der Prozess noch, läse er jetzt das Ende seiner Eingabe und schriebe die Datei.
+        Thread::sleep(1000);
+        print(File::exists("r68_another_thread_fails_field_done.txt") ? "process still running" : "process ended");
+        Files::clean("r68_another_thread_fails_field_started.txt");
+        Files::clean("r68_another_thread_fails_field_done.txt");
+    }
+}
+
+class Job {
+    own Child child;
+public:
+    constructor(own Child child) {
+        this.child = child;
+    }
+
+    destructor() {
+        print("Job");
+    }
+}
+
+i32 main(string[] args) {
+    Files::clean("r68_another_thread_fails_field_started.txt");
+    Files::clean("r68_another_thread_fails_field_done.txt");
+    Watch watch = new Watch();
+    ProcessWriter? hold = null;
+    Thread other = Thread::spawn(own () => {
+        discard Files::appears("r68_another_thread_fails_field_started.txt");
+        Thread::sleep(500);
+        Stop::now();
+    });
+    {
+        Child c = Shell::start("echo x>r68_another_thread_fails_field_started.txt& set /p x=& echo x>r68_another_thread_fails_field_done.txt", "echo x > r68_another_thread_fails_field_started.txt; read x; echo x > r68_another_thread_fails_field_done.txt");
+        hold = c.takeInput();
+        Job job = new Job(c);
+    }
+    other.join();
+    print("nicht erreicht");
+    return 0;
+}

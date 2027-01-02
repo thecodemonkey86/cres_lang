@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/p
+// Erwartet: Ausgabe "länger als 260: true\ngelesen: lang\nsize: 4\nexists: true\nlist: a.txt\nangehängt: lang!\nkopiert: 5\nverschoben: true false\nZeile: lang!\nSaveFile: neu\nneu angelegt: true\ngelöscht: false\nübrig: 1\nentfernt: false"; Exit-Code 0
+// Zwölf Verzeichnisse mit je 50 Zeichen ergeben einen Pfad von über 600 Zeichen, mehr als die 260, die Windows sonst zulässt.
+// Alle Zugriffe gehen wie bei einem kurzen Pfad.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+using cres.io.TextReader;
+using cres.text.Text;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static string firstLine(string path) {
+        TextReader r = File::openTextReader(path);
+        return r.readLine() ?? "null";
+    }
+}
+
+i32 main(string[] args) {
+    string root = "r20_long_path";
+    Probe::fresh(root);
+    string deep = root;
+    for (i64 i = 0; i < 12; i++) {
+        deep = deep + "/" + Text::repeat("n", 50);
+    }
+    Dir::create(deep);
+    string a = $"{deep}/a.txt";
+    print($"länger als 260: {a.length > 260}");
+    File::writeText(a, "lang");
+    print($"gelesen: {File::readText(a)}");
+    print($"size: {File::size(a)}");
+    print($"exists: {File::exists(a)}");
+    print("list: " + string::join(",", Dir::list(deep)));
+    File::appendText(a, "!");
+    print($"angehängt: {File::readText(a)}");
+    string b = $"{deep}/b.txt";
+    string c = $"{deep}/c.txt";
+    print($"kopiert: {File::copyFile(a, b)}");
+    File::moveFile(b, c);
+    print($"verschoben: {File::exists(c)} {File::exists(b)}");
+    print($"Zeile: {Probe::firstLine(c)}");
+    SaveFile s = SaveFile::open(c);
+    s.writeText("neu");
+    s.commit();
+    print($"SaveFile: {File::readText(c)}");
+    print($"neu angelegt: {Dir::createNew($"{deep}/d")}");
+    File::delete(a);
+    File::delete(c);
+    print($"gelöscht: {File::exists(a)}");
+    print($"übrig: {Dir::entries(deep).length}");
+    Dir::removeAll(root);
+    print($"entfernt: {Dir::exists(root)}");
+    return 0;
+}

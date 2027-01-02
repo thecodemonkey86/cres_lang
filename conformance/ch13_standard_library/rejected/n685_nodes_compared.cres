@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.24, R-13.34
+// Aussage: R-13.34/v
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Json importiert kein Mixin, also auch nicht Equatable: == ist nicht erlaubt.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json a = Json::newNull();
+    Json b = Json::newNull();
+    bool equal = a == b;   // FEHLER
+    print(equal.toString());
+    return 0;
+}

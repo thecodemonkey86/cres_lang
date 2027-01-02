@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.130
+// Aussage: R-13.130/e
+// Erwartet: Ausgabe "1: 65\n1: 0\n2: 66 67"; Exit-Code 0
+// Das Ziel meldet jeden Aufruf von writeBytes: writeByte ruft es einmal, mit genau diesem Byte.
+using cres.io.ByteWriter;
+
+class Target {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        string line = $"{data.length}:";
+        for (i64 i = 0; i < data.length; i++) { line += $" {data[i]}"; }
+        print(line);
+    }
+}
+
+class Use {
+public:
+    static void put(mut ByteWriter w, i32 n) { w.writeByte(cast<byte>(cast<ui8>(n))); }
+}
+
+i32 main(string[] args) {
+    Target t = new Target();
+    Use::put(mut t, 65);
+    Use::put(mut t, 0);
+    t.writeBytes("BC".bytes());
+    return 0;
+}

@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95, R-15.25
+# Aussage: R-13.95/ac
+# Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "NativeError"; Exit-Code 2
+# Nur callCb nimmt Rückrufe an: Ein Argument der Art CALLBACK in callC ist ein Programmfehler, bevor C
+# gerufen wird. Ein interpretiertes Programm endet am selben Aufruf mit demselben Fehler.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

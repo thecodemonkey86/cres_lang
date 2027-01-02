@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.13, R-13.128
+// Aussage: R-13.128/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// skip liefert eine Zahl; als Anweisung braucht der Aufruf discard.
+using cres.io.BytesReader;
+
+i32 main(string[] args) {
+    BytesReader r = new BytesReader("abc".bytes());
+    r.skip(1);     // FEHLER
+    return 0;
+}

@@ -1,0 +1,101 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-16.6
+// Aussage: R-13.43/ac
+// Erwartet: Ausgabe "try\nexit code 4"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Höchstdauer: 60 s
+// Während run in einem finally-Block wartet, scheitert ein anderer Thread. Dort liegt keine Abbruchstelle: Der Prozess läuft
+// weiter, bis die Abwicklung des anderen Threads go anlegt, und endet mit 4. Erst join() bricht den Hauptthread ab.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Stop {
+public:
+    static void now() {
+        fail("abbruch");
+    }
+}
+
+// Gibt den Prozess erst frei, wenn der Programmfehler schon läuft.
+class Release {
+public:
+    destructor() {
+        Thread::sleep(500);
+        File::writeText("r43_run_in_finally_go.txt", "x");
+    }
+}
+
+class Remove {
+public:
+    destructor() {
+        Files::clean("r43_run_in_finally_started.txt");
+        Files::clean("r43_run_in_finally_go.txt");
+        Files::clean("r43_run_in_finally_done.txt");
+    }
+}
+
+i32 main(string[] args) {
+    Files::clean("r43_run_in_finally_started.txt");
+    Files::clean("r43_run_in_finally_go.txt");
+    Files::clean("r43_run_in_finally_done.txt");
+    Remove remove = new Remove();
+    Thread other = Thread::spawn(own () => {
+        Release later = new Release();
+        discard Files::appears("r43_run_in_finally_started.txt");
+        Stop::now();
+    });
+    try {
+        print("try");
+    } finally {
+        ProcessResult r = Process::run(Shell::program(), Shell::args(
+            "echo x>r43_run_in_finally_started.txt& for /l %i in (1,1,3000000) do @if exist r43_run_in_finally_go.txt (echo x>r43_run_in_finally_done.txt& exit 4)",
+            "echo x > r43_run_in_finally_started.txt; i=0; while [ ! -f r43_run_in_finally_go.txt ] && [ $i -lt 30000000 ]; do i=$((i+1)); done; if [ -f r43_run_in_finally_go.txt ]; then echo x > r43_run_in_finally_done.txt; exit 4; fi"), "", null);
+        print("exit code " + r.exitCode.toString());
+    }
+    other.join();
+    print("nicht erreicht");
+    return 0;
+}

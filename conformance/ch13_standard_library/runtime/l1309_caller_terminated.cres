@@ -1,0 +1,93 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/ag
+// Erwartet: Ausgabe "process ended"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das übersetzte Programm startet sich selbst; die zweite Instanz wartet in call und wird mit kill() von außen beendet.
+// Unter Windows und Linux beendet das System dann auch ihren Prozess: Liefe er noch, schriebe er nach go die Datei done.
+// In einem Interpreter und unter macOS entfällt die Probe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::get("R43_CALLER") != null) {
+        return Process::call(Shell::program(), Shell::args(
+            "echo x>r43_caller_terminated_started.txt& for /l %i in (1,1,10000000) do @if exist r43_caller_terminated_go.txt (echo x>r43_caller_terminated_done.txt& exit)",
+            "echo x > r43_caller_terminated_started.txt; i=0; while [ ! -f r43_caller_terminated_go.txt ] && [ $i -lt 100000000 ]; do i=$((i+1)); done; if [ -f r43_caller_terminated_go.txt ]; then echo x > r43_caller_terminated_done.txt; exit 0; fi"), null);
+    }
+    if (!Self::compiled() || Env::os() == Os::MacOS) {
+        print("process ended");
+        return 0;
+    }
+    Files::clean("r43_caller_terminated_started.txt");
+    Files::clean("r43_caller_terminated_go.txt");
+    Files::clean("r43_caller_terminated_done.txt");
+    Env::set("R43_CALLER", "1");
+    Child caller = Process::start(Env::executablePath(), [], null);
+    ProcessWriter? input = caller.takeInput();
+    bool started = input != null && Files::appears("r43_caller_terminated_started.txt");
+    caller.kill();
+    discard caller.wait();
+    File::writeText("r43_caller_terminated_go.txt", "x");
+    Thread::sleep(1000);
+    print(started && !File::exists("r43_caller_terminated_done.txt") ? "process ended" : "process still running");
+    Files::clean("r43_caller_terminated_started.txt");
+    Files::clean("r43_caller_terminated_go.txt");
+    Files::clean("r43_caller_terminated_done.txt");
+    return 0;
+}

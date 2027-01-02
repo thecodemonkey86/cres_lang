@@ -1,0 +1,78 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.66, R-13.31
+// Aussage: R-13.66/a, R-13.66/b
+// Erwartet: Ausgabe "[eins]\n[]\n[zwei]\n[d<CR>ei]\n[letzte<CR>]\nnull\nnull\n[a]\nnull\nnull\n[]"; Exit-Code 0
+// Höchstdauer: 60 s
+// LF trennt die Zeilen; ein CR fällt nur unmittelbar davor weg, nicht in der Zeile und nicht am Ende der Ausgabe. Ein
+// abschließendes LF erzeugt keine weitere Zeile, eine leere Ausgabe keine einzige. Die Enden lassen sich mehrmals lesen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Probe {
+public:
+    // Die Zeile in Klammern, jedes CR sichtbar
+    static string show(string? line) {
+        return line == null ? "null" : "[" + line.replace("\r", "<CR>") + "]";
+    }
+}
+
+i32 main(string[] args) {
+    File::writeText("r66_lines.txt", "eins\n\nzwei\r\nd\rei\nletzte\r");
+    Child c = Shell::start("type r66_lines.txt", "printf 'eins\\n\\nzwei\\r\\nd\\rei\\nletzte\\r'");
+    ProcessReader r = Ends::output(mut c);
+    for (i64 i = 0; i < 7; i++) {
+        print(Probe::show(r.readLine()));
+    }
+
+    Child one = Shell::start("echo a", "echo a");
+    ProcessReader single = Ends::output(mut one);
+    print(Probe::show(single.readLine()));
+    print(Probe::show(single.readLine()));
+
+    Child silent = Shell::start("exit 0", "exit 0");
+    ProcessReader empty = Ends::output(mut silent);
+    print(Probe::show(empty.readLine()));
+    print("[" + empty.readAll() + "]");
+
+    discard c.wait();
+    File::delete("r66_lines.txt");
+    return 0;
+}

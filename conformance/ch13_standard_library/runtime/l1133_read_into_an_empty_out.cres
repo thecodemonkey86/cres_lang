@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138, R-13.128
+// Aussage: R-13.138/j
+// Erwartet: Ausgabe "0\n-\nasked 2\n1\n0\n1\n0\nasked 2\n1\n0\nasked 2\n0\n0"; Exit-Code 0
+// Mit leerem out liefert BufferedReader.readInto 0, ohne den inneren Strom zu fragen: am Anfang, mit
+// Bytes im Puffer, mit leerem Puffer und am Ende.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.ByteReader;
+
+class Source {
+    byte[] data;
+    i64 next = 0;
+    import ByteReader;
+public:
+    constructor(own byte[] data) { this.data = data; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        print($"asked {buf.length}");
+        i64 n = buf.length.min(this.data.length - this.next);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.data[this.next + i]; }
+        this.next += n;
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    BufferedReader r = new BufferedReader(new Source("abc".bytes()), 2);
+    byte[] none = [];
+    byte[] one = Hex::decode("00");
+    print(r.readInto(mut none).toString());
+    print("-");
+    for (i64 i = 0; i < 4; i++) {
+        print(r.readInto(mut one).toString());
+        print(r.readInto(mut none).toString());
+    }
+    return 0;
+}

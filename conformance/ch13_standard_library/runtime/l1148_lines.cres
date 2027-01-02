@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140, R-13.31
+// Aussage: R-13.140/a, R-13.140/b, R-13.140/c
+// Erwartet: Ausgabe "end\n[a]end\n[a]end\n[][]end\n[a][b<CR>c<CR>][d<CR>]end\n[a][b][c]end\n[a<CR>b]end\n[<NUL>]end\n[c3a9e282acf09f9880][x]end"; Exit-Code 0
+// LF trennt die Zeilen, ein CR direkt davor entfällt, jedes andere bleibt, auch am Ende; ein
+// abschließendes LF erzeugt keine Zeile, und danach liefert jeder Aufruf null. Wie der Strom seine Bytes
+// auf die Aufrufe verteilt, ändert nichts, auch nicht zwischen CR und LF und mitten in einem Zeichen.
+
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Lines {
+public:
+    static string show(string s) {
+        for (char c : s) {
+            if (c > '\u{7F}') { return "[" + Hex::encode(s.bytes()) + "]"; }
+        }
+        return "[" + s.replace("\r", "<CR>").replace("\0", "<NUL>") + "]";
+    }
+
+    static string all(own string[] parts) {
+        TextReader r = TextReader::of(new Pieces(parts));
+        string text = "";
+        string? line = r.readLine();
+        while (line != null) {
+            text += Lines::show(line);
+            line = r.readLine();
+        }
+        for (i64 i = 0; i < 3; i++) {
+            if (r.readLine() != null) { text += "more"; }
+        }
+        return text + "end";
+    }
+}
+
+i32 main(string[] args) {
+    print(Lines::all([]));
+    print(Lines::all(["61"]));
+    print(Lines::all(["610a"]));
+    print(Lines::all(["0a0a"]));
+    print(Lines::all(["610d0a620d630d0d0a640d"]));
+    print(Lines::all(["610d", "0a62", "0d", "0a", "63"]));
+    print(Lines::all(["610d", "62"]));
+    print(Lines::all(["000a"]));
+    print(Lines::all(["c3", "a9e2", "82", "acf09f", "98", "80", "0d", "0a78"]));
+    return 0;
+}

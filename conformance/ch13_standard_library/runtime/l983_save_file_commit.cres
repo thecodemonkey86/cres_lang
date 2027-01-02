@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/l
+// Erwartet: Ausgabe "vor commit: false\nnach commit: grün €!\nvor dem zweiten: grün €!\nnach dem zweiten: neu\nohne Inhalt: []\nim Verzeichnis: ziel.txt"; Exit-Code 0
+// Text und Bytes werden angehängt; sichtbar wird der Inhalt erst mit commit, auch ein kürzerer und ein leerer.
+// Nach dem Umbenennen liegt nur das Ziel im Verzeichnis.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static byte b(ui8 n) {
+        return cast<byte>(n);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_save_file_commit";
+    Probe::fresh(dir);
+    string path = $"{dir}/ziel.txt";
+    SaveFile a = SaveFile::open(path);
+    a.writeText("grün ");
+    byte[] euro = [Probe::b(226), Probe::b(130), Probe::b(172)];
+    a.writeBytes(euro);
+    a.writeText("!");
+    print($"vor commit: {File::exists(path)}");
+    a.commit();
+    print($"nach commit: {File::readText(path)}");
+
+    SaveFile b = SaveFile::open(path);
+    b.writeText("neu");
+    print($"vor dem zweiten: {File::readText(path)}");
+    b.commit();
+    print($"nach dem zweiten: {File::readText(path)}");
+
+    SaveFile c = SaveFile::open(path);
+    c.commit();
+    print($"ohne Inhalt: [{File::readText(path)}]");
+    string[] names = Dir::list(dir);
+    print("im Verzeichnis: " + string::join(",", names));
+    Dir::removeAll(dir);
+    return 0;
+}

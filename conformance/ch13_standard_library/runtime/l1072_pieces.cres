@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.129
+// Aussage: R-13.129/c, R-13.129/h
+// Erwartet: Ausgabe "150000\npieces ok\nsame\none call\none call\nrest complete"; Exit-Code 0
+// 150.000 Bytes: copyTo schreibt sie in Stücken von höchstens 65.536 Bytes, readBytes liefert auch mit einem
+// größeren max höchstens 65.536 Bytes aus einem Aufruf.
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+
+class Steps {                                   // eigener Strom: höchstens step Bytes je Aufruf
+    import ByteReader;
+    byte[] data;
+    i64 step;
+public:
+    i64 at = 0;                                 // Stelle des nächsten Bytes
+    i64 calls = 0;
+    i64 largest = 0;                            // größter Puffer, der ankam
+
+    constructor(own byte[] data, i64 step) {
+        this.data = data;
+        this.step = step;
+    }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        calls++;
+        if (buf.length > largest) { largest = buf.length; }
+        i64 n = 0;
+        while (n < step && n < buf.length && at < data.length) {
+            buf[n] = data[at];
+            n++;
+            at++;
+        }
+        return n;
+    }
+}
+
+class Sink {
+    import ByteWriter;
+public:
+    byte[] all = [];
+    i64 largest = 0;
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > largest) { largest = data.length; }
+        all.addAll(data);
+    }
+}
+
+class Data {
+public:
+    static byte at(i64 i) { return cast<byte>(cast<ui8>(i % 251)); }
+
+    static byte[] make(i64 n) {
+        byte[] v = [];
+        for (i64 i = 0; i < n; i++) { v.push(Data::at(i)); }
+        return v;
+    }
+
+    static bool same(Slice<byte> v, i64 n) {
+        if (v.length != n) { return false; }
+        for (i64 i = 0; i < n; i++) {
+            if (v[i] != Data::at(i)) { return false; }
+        }
+        return true;
+    }
+}
+
+i32 main(string[] args) {
+    Steps s = new Steps(Data::make(150000), 200000);
+    Sink k = new Sink();
+    print(s.copyTo(mut k).toString());
+    print(k.largest <= 65536 ? "pieces ok" : $"piece of {k.largest}");
+    print(Data::same(k.all, 150000) ? "same" : "different");
+
+    Steps t = new Steps(Data::make(150000), 200000);
+    i64 a = t.readBytes(100000).length;
+    print(t.calls == 1 && a >= 1 && a <= 65536 && t.largest <= 65536 ? "one call" : $"{t.calls} calls, {a} bytes");
+    i64 b = t.readBytes(i64::MAX).length;
+    print(t.calls == 2 && b >= 1 && b <= 65536 && t.largest <= 65536 ? "one call" : $"{t.calls} calls, {b} bytes");
+    i64 rest = t.readToEnd().length;
+    print(a + b + rest == 150000 ? "rest complete" : $"{a} {b} {rest}");
+    return 0;
+}

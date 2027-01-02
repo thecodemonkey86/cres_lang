@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/q
+// Erwartet: Ausgabe "4 10\naä€😀\naä€😀 Жλ漢"; Exit-Code 0
+// Eingabe: "aä€😀\n"
+// Die Zeile hat vier Zeichen in zehn Bytes UTF-8 und kommt unverändert wieder heraus, über print und über Console::write.
+
+using cres.io.Console;
+
+i32 main(string[] args) {
+    string line = Console::readLine() ?? "null";
+    print($"{line.length} {line.byteLength}");
+    print(line);
+    Console::write(line + " ");
+    Console::write("Жλ漢");
+    return 0;
+}

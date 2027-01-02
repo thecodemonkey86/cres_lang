@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79
+// Aussage: R-13.79/f
+// Erwartet: Ausgabe "true\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Zwei Threads empfangen an demselben Socket, main sendet 20 Datagramme. Jedes bekommt höchstens einer, also
+// kommen zusammen nicht mehr als 20 an, alle mit dem richtigen Absender; Verlust ändert die Ausgabe nicht.
+// Verdoppeln dürfte das Netz ein Datagramm (V-13.63); auf 127.0.0.1 tut das niemand.
+using cres.net.Datagram;
+using cres.net.UdpSocket;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class Work {
+public:
+    static void receive(UdpSocket u, string sender, AtomicI64 count, AtomicI64 wrong) {
+        Datagram? d = u.receiveWithin(Duration::ofMillis(1000));
+        while (d != null) {
+            discard count.add(1);
+            if (d.sender.toString() != sender || d.data.length != 3) {
+                discard wrong.add(1);
+            }
+            d = u.receiveWithin(Duration::ofMillis(1000));
+        }
+    }
+}
+
+i32 main(string[] args) {
+    UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+    UdpSocket source = UdpSocket::bind("127.0.0.1", 0);
+    string sender = source.localAddress().toString();
+    AtomicI64 count = AtomicI64::open(0);
+    AtomicI64 wrong = AtomicI64::open(0);
+    Thread::scope((mut Scope threads) => {
+        threads.spawn(() => Work::receive(u, sender, count, wrong));
+        threads.spawn(() => Work::receive(u, sender, count, wrong));
+        for (i32 i = 0; i < 20; i++) {
+            source.sendTo(u.localAddress(), "abc".bytes());
+        }
+    });
+    print((count.load() <= 20).toString());
+    print((wrong.load() == 0).toString());
+    return 0;
+}

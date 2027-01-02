@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49, R-13.7, R-13.8
+// Aussage: R-13.49/o
+// Erwartet: Ausgabe "gleich true false true\nHashwert true\nOrdnung 49"; Exit-Code 0
+// Es zählt epochNanos() mit Vorzeichen: Zeitpunkte vor 1970 sind kleiner als 1970. Derselbe Zeitpunkt
+// aus einem Text mit anderem Versatz ist gleich und hat denselben Hashwert (R-13.8).
+
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    SystemTime utc = SystemTime::parse("2026-11-28T14:05:09Z");
+    SystemTime berlin = SystemTime::parse("2026-11-28T15:05:09+01:00");
+    SystemTime more = SystemTime::parse("2026-11-28T14:05:09.000000001Z");
+    print($"gleich {utc == berlin} {utc == more} {utc != more}");
+    print($"Hashwert {utc.hash() == berlin.hash()}");
+
+    // aufsteigend
+    i64[] nanos = [i64::MIN, -1000000000, -1, 0, 1, 1700000000000000000, i64::MAX];
+    i64 good = 0;
+    for (i64 i = 0; i < nanos.length; i++) {
+        for (i64 k = 0; k < nanos.length; k++) {
+            SystemTime a = SystemTime::ofEpochNanos(nanos[i]);
+            SystemTime b = SystemTime::ofEpochNanos(nanos[k]);
+            bool less = (a < b) == (i < k) && (a <= b) == (i <= k);
+            bool greater = (a > b) == (i > k) && (a >= b) == (i >= k);
+            bool equal = (a == b) == (i == k);
+            if (less && greater && equal) {
+                good++;
+            }
+        }
+    }
+    print($"Ordnung {good}");
+    return 0;
+}

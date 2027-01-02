@@ -1,0 +1,74 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.66, R-13.67
+// Aussage: R-13.66/b
+// Erwartet: Ausgabe "bereit\n137\neins\nzwei\nnull\n[]"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Prozess schreibt zwei Zeilen und meldet das auf der Fehlerausgabe; dann beendet ihn kill(). Was er geschrieben hat,
+// kommt trotzdem an, danach das Ende.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+
+    static own ProcessReader error(mut Child c) {
+        ProcessReader? r = c.takeErrorOutput();
+        assert(r != null, "Fehlerausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("echo eins& echo zwei& echo bereit>&2& set /p x=", "echo eins; echo zwei; echo bereit >&2; read x");
+    ProcessWriter w = Ends::input(mut c);
+    ProcessReader output = Ends::output(mut c);
+    ProcessReader error = Ends::error(mut c);
+    print(error.readLine() ?? "null");
+    c.kill();
+    print(c.wait().toString());
+    print(output.readLine() ?? "null");
+    print(output.readLine() ?? "null");
+    print(output.readLine() ?? "null");
+    print("[" + output.readAll() + "]");
+    return 0;
+}

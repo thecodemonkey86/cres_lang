@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-16.12, R-13.62
+// Aussage: R-13.62/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// readLine ist eine mut-Methode; ein Thread eines Bereichs leiht den ProcessReader aber nur lesend.
+
+using cres.process.ProcessReader;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+class Use {
+public:
+    static void together(own ProcessReader r) {
+        Thread::scope((mut Scope s) => {
+            s.spawn(() => { string? line = r.readLine(); });    // FEHLER
+        });
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

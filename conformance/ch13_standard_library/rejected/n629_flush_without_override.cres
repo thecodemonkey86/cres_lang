@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.21, R-7.13, R-13.130
+// Aussage: R-13.130/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// flush hat im Mixin einen Rumpf; eine eigene Fassung trägt override.
+using cres.io.ByteWriter;
+
+class Loud {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut { }
+    void flush() mut { print("flush"); }     // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

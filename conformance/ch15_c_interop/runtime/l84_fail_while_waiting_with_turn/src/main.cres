@@ -1,0 +1,15 @@
+using cres.native.Native;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    print("davor");
+    Native::turnStart();
+    Thread t = Thread::spawn(own () => {
+        Thread::sleep(Duration::ofMillis(300));
+        fail("x");
+    });
+    Native::turnWait(1, -1);
+    print("geweckt");
+    return 0;
+}

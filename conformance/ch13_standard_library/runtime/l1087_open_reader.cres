@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.132
+// Aussage: R-13.132/a, R-13.132/b
+// Erwartet: Ausgabe "0/5 0/5\n100\n97\n4/5 1/5\ne\nbcde\ngone"; Exit-Code 0
+// Zwei Leser auf derselben Datei abcde haben je eine eigene Stelle; d ist 100, a ist 97. Nach dem Löschen
+// lesen beide den Rest, denn die Datei bleibt bis zur Freigabe offen (R-13.19).
+using cres.io.ByteReader;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.Seekable;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Use {
+public:
+    static string place(Seekable s) { return $"{s.position()}/{s.size()}"; }
+    static string rest(mut ByteReader r) { return string::fromUtf8(r.readToEnd()); }
+}
+
+i32 main(string[] args) {
+    string path = "r132_open_reader.txt";
+    Files::drop(path);
+    File::writeText(path, "abcde");
+    {
+        FileReader a = File::openReader(path);
+        FileReader b = File::openReader(path);
+        string pa = Use::place(a);
+        string pb = Use::place(b);
+        print($"{pa} {pb}");
+        discard a.skip(3);
+        print(Show::text(a.readByte()));
+        print(Show::text(b.readByte()));
+        pa = Use::place(a);
+        pb = Use::place(b);
+        print($"{pa} {pb}");
+
+        File::delete(path);
+        print(Use::rest(mut a));
+        print(Use::rest(mut b));
+    }
+    print(File::exists(path) ? "still there" : "gone");
+    return 0;
+}

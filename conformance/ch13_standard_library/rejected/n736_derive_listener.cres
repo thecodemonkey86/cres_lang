@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.80
+// Aussage: R-13.80/i
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von TlsListener lässt sich nicht ableiten.
+using cres.tls.TlsListener;
+
+class MyListener : TlsListener { } // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

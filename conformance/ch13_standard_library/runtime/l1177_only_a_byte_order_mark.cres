@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.140
+// Aussage: R-13.146/o
+// Erwartet: Ausgabe "null null [], []\nnull null [], []\nnull null [], []\n[] null [], [0a]\n[] null [], [0a]\n[] null [], [0a]"; Exit-Code 0
+// Ein Strom, der nur aus einer BOM besteht, ist für detect leer: readLine liefert null und readAll "".
+// Ein LF dahinter macht eine leere Zeile.
+
+using cres.encoding.Hex;
+using cres.io.BytesReader;
+using cres.io.TextReader;
+
+class Lines {
+    static string show(string? s) {
+        if (s == null) { return "null"; }
+        return "[" + Hex::encode(s.bytes()) + "]";
+    }
+
+public:
+    // zweimal readLine und readAll, dann readAll eines zweiten Lesers
+    static void detect(string hex) {
+        TextReader r = TextReader::detect(new BytesReader(Hex::decode(hex)));
+        string text = Lines::show(r.readLine());
+        text += " " + Lines::show(r.readLine());
+        text += " " + Lines::show(r.readAll());
+        TextReader all = TextReader::detect(new BytesReader(Hex::decode(hex)));
+        print(text + ", " + Lines::show(all.readAll()));
+    }
+}
+
+i32 main(string[] args) {
+    Lines::detect("efbbbf");
+    Lines::detect("fffe");
+    Lines::detect("feff");
+    Lines::detect("efbbbf0a");
+    Lines::detect("fffe0a00");
+    Lines::detect("feff000a");
+    return 0;
+}

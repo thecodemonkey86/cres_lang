@@ -1,0 +1,102 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.45
+// Aussage: R-13.45/e
+// Erwartet: Ausgabe "exception exactly if it is still there: true\nlater: false\nown working directory: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Prozess hat ein Verzeichnis im Baum als Arbeitsverzeichnis; ob es sich dann entfernen lässt, sagt das System.
+// removeAll wirft genau dann, wenn das Verzeichnis danach noch da ist. Ebenso entfernt das übersetzte Programm, von sich
+// selbst gestartet, sein eigenes Arbeitsverzeichnis; in einem Interpreter entfällt das.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+}
+
+class Files {
+public:
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::get("R45_NESTED") != null) {
+        string here = Env::currentDir();
+        bool failed = false;
+        try {
+            Dir::removeAll(here);
+        } catch (IOException e) {
+            failed = true;
+        }
+        return failed == Dir::exists(here) ? 11 : 12;
+    }
+    Files::cleanDir("r45_busy");
+    Dir::create("r45_busy/a");
+    Child c = Process::start(Shell::program(), Shell::args("set /p x=", "read x"), "r45_busy/a");
+    ProcessWriter input = Ends::input(mut c);
+    bool thrown = false;
+    try {
+        Dir::removeAll("r45_busy");
+    } catch (IOException e) {
+        thrown = true;
+    }
+    print("exception exactly if it is still there: " + (thrown == Dir::exists("r45_busy")).toString());
+
+    discard input.writeLine("ende");
+    discard c.wait();
+    Files::cleanDir("r45_busy");
+    print("later: " + Dir::exists("r45_busy").toString());
+
+    i32 code = 11;
+    if (Self::compiled()) {
+        Dir::create("r45_busy");
+        Env::set("R45_NESTED", "1");
+        code = Process::run(Env::executablePath(), [], "", "r45_busy").exitCode;
+        Files::cleanDir("r45_busy");
+    }
+    print(code == 11 ? "own working directory: ok" : "own working directory: " + code.toString());
+    return 0;
+}

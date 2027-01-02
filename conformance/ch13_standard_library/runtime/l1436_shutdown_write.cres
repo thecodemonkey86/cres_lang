@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.75
+// Aussage: R-13.75/h, R-13.75/d
+// Erwartet: Ausgabe "frage\nnull\ntrue\ntrue\nantwort\nnoch da\nfalse\nnull"; Exit-Code 0
+// Höchstdauer: 60 s
+// Nach shutdownWrite liest s bis zum Ende, was vorher kam. Nur diese Richtung ist zu: s schreibt zweimal mit
+// true, und c liest es; eigenes Schreiben liefert false. Endet auch s, liest c das Ende.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    discard c.writeLine("frage");
+    c.shutdownWrite();
+    print(s.readLine() ?? "null");
+    print(s.readLine() ?? "null");
+    print(s.writeLine("antwort").toString());
+    print(s.writeLine("noch da").toString());
+    print(c.readLine() ?? "null");
+    print(c.readLine() ?? "null");
+    print(c.writeLine("zu spaet").toString());
+    s.shutdownWrite();
+    print(c.readLine() ?? "null");
+    return 0;
+}

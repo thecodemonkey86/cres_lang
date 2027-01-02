@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.76
+// Aussage: R-13.76/h, R-13.76/i, R-13.76/j
+// Erwartet: Ausgabe "true\nnull\nfalse\n<ab>\nnull\n<cd>\nnull\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// CR und LF kommen getrennt, und dazwischen läuft readLineWithin ab: Die Zeile "ab" geht nicht verloren, und
+// ihr CR entfällt. null heißt erst abgelaufen (atEnd false), am Schluss das Ende (atEnd true).
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.time.Duration;
+using cres.time.Instant;
+
+class Lines {
+public:
+    static void show(string? line) {
+        print(line == null ? "null" : "<" + line.replace("\r", "[CR]") + ">");
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    discard c.writeText("ab\r");
+    Instant start = Instant::now();
+    string? early = s.readLineWithin(Duration::ofMillis(200));
+    print((start.elapsed().millis() >= 200).toString());
+    Lines::show(early);
+    print(s.atEnd().toString());
+    discard c.writeText("\ncd");
+    Lines::show(s.readLine());
+    Lines::show(s.readLineWithin(Duration::ofMillis(100)));
+    c.shutdownWrite();
+    Lines::show(s.readLineWithin(Duration::ofSeconds(10)));
+    Lines::show(s.readLineWithin(Duration::ofSeconds(10)));
+    print(s.atEnd().toString());
+    return 0;
+}

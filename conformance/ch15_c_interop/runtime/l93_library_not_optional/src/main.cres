@@ -1,0 +1,12 @@
+using cres.native.NativeLibrary;
+
+extern("fest") class Fixed {
+public:
+    static i32 tl_number();
+}
+
+i32 main(string[] args) {
+    print(Fixed::tl_number().toString());
+    print(NativeLibrary::file("fest") ?? "null");
+    return 0;
+}

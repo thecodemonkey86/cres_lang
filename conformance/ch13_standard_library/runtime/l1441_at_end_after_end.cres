@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.76, R-13.129
+// Aussage: R-13.76/k
+// Erwartet: Ausgabe "0 true\n0 true\nnull true\nabc true\n4 true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jedes dieser Ergebnisse meldet das Ende, danach ist atEnd() sicher true: ein leerer Vektor aus read, 0 aus
+// readInto, null aus readLine, eine letzte Zeile ohne LF und das Ergebnis von readAll.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Open {
+public:
+    // eine Verbindung, deren Gegenseite text gesendet und dann ihre Schreibrichtung beendet hat
+    static (own TcpStream, own TcpStream) sent(string text) {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        discard client.writeText(text);
+        client.shutdownWrite();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c1, TcpStream s1) = Open::sent("");
+    i64 count = s1.read(5).length;
+    print(count.toString() + " " + s1.atEnd().toString());
+
+    (TcpStream c2, TcpStream s2) = Open::sent("");
+    byte[] buf = "...".bytes();
+    count = s2.readInto(mut buf);
+    print(count.toString() + " " + s2.atEnd().toString());
+
+    (TcpStream c3, TcpStream s3) = Open::sent("");
+    string line = s3.readLine() ?? "null";
+    print(line + " " + s3.atEnd().toString());
+
+    (TcpStream c4, TcpStream s4) = Open::sent("abc");
+    line = s4.readLine() ?? "null";
+    print(line + " " + s4.atEnd().toString());
+
+    (TcpStream c5, TcpStream s5) = Open::sent("abc\n");
+    count = s5.readAll().length;
+    print(count.toString() + " " + s5.atEnd().toString());
+    return 0;
+}

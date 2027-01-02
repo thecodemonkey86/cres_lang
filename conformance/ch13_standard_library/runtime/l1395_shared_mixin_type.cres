@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.70, R-13.137
+// Aussage: R-13.70/n
+// Erwartet: Ausgabe "97 98 99 100 null\n<xy>"; Exit-Code 0
+// Höchstdauer: 60 s
+// Hinter shared ByteReader und shared ByteWriter darf eine Verbindung stehen. Zwei Verweise lesen abwechselnd
+// aus derselben, und erst mit dem letzten Verweis endet sie: Die Gegenseite liest dann bis zum Ende.
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Show {
+public:
+    static string next(byte? b) {
+        return b == null ? "null" : b.toString();
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    shared ByteReader a = TcpStream::connect("127.0.0.1", port);
+    shared ByteReader b = a;
+    TcpStream s = l.accept();
+    discard s.writeText("abcd");
+    s.shutdownWrite();
+    string line = Show::next(a.readByte());
+    line += " " + Show::next(b.readByte());
+    line += " " + Show::next(a.readByte());
+    line += " " + Show::next(b.readByte());
+    line += " " + Show::next(a.readByte());
+    print(line);
+
+    {
+        shared ByteWriter w = TcpStream::connect("127.0.0.1", port);
+        {
+            shared ByteWriter v = w;
+            v.writeBytes("x".bytes());
+        }
+        w.writeBytes("y".bytes());
+    }
+    TcpStream t = l.accept();
+    print("<" + t.readAll() + ">");
+    return 0;
+}

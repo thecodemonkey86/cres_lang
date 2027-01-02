@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.135
+// Aussage: R-13.135/a, R-13.135/b
+// Erwartet: Ausgabe "3\nmissing\nabc-xyz\nabc-xyz\nnew"; Exit-Code 0
+// Ein SaveFile nimmt über ByteWriter und mit copyTo Bytes an. flush macht nichts sichtbar: Die neue Datei fehlt
+// bis commit, und die vorhandene behält bis dahin ihren Inhalt.
+using cres.io.ByteWriter;
+using cres.io.BytesReader;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Use {
+public:
+    static void fill(mut ByteWriter w) {
+        w.writeBytes("ab".bytes());
+        w.writeByte("c".byteAt(0));
+        w.flush();
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r135_save_file_as_writer.txt";
+    Files::drop(path);
+    SaveFile s = SaveFile::open(path);
+    Use::fill(mut s);
+    s.writeText("-");
+    BytesReader r = new BytesReader("xyz".bytes());
+    print(r.copyTo(mut s).toString());
+    s.flush();
+    print(File::exists(path) ? "visible" : "missing");
+    s.commit();
+    s.flush();                                  // tut auch nach commit nichts
+    print(File::readText(path));
+
+    SaveFile t = SaveFile::open(path);
+    t.writeBytes("new".bytes());
+    t.flush();
+    print(File::readText(path));
+    t.commit();
+    print(File::readText(path));
+    File::delete(path);
+    return 0;
+}

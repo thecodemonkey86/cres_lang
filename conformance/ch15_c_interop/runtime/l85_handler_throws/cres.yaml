@@ -1,0 +1,18 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95, R-15.28
+# Aussage: R-13.95/w
+# Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "NativeError"; Exit-Code 2
+# handler darf keine Exception werfen: Verlässt ihn eine, ist das ein Programmfehler, den kein catch um
+# callCb fängt. Ein interpretiertes Programm endet schon an libOpen mit demselben Fehler.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true

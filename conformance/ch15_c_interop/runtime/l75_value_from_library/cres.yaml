@@ -1,0 +1,16 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.94, R-15.18, R-15.14
+# Aussage: R-13.94/h
+# Erwartet: Ausgabe "7\n5 9"; Exit-Code 0
+# Das Programm ist kein Projekt mit native: true. Nennt es keinen Typ aus cres.native, darf es einen
+# Wert benutzen, den eine Bibliothek ihm liefert; zugelassen hat es sie mit allowNative.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: acme.par
+    path: par
+    allowNative: true

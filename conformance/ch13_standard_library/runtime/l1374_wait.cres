@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.67
+// Aussage: R-13.67/a, R-13.67/b
+// Erwartet: Ausgabe "first: ok\nagain: true\n9\n9\n9\n9"; Exit-Code 0
+// Höchstdauer: 60 s
+// wait liefert den Exit-Code wie run (unter Windows den ganzen i32, sonst 128 + 15 nach SIGTERM) und jedes Mal denselben.
+// Drei Threads warten zugleich auf einen Prozess, der erst nach einer Zeile Eingabe mit 9 endet.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.sync.Scope;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("exit 1000", "kill -15 $$");
+    i32 code = c.wait();
+    print(code == (Shell::windows() ? 1000 : 143) ? "first: ok" : "first: " + code.toString());
+    print("again: " + (c.wait() == code && (c.waitWithin(Duration::ofMillis(0)) ?? -1) == code).toString());
+
+    Child d = Shell::start("set /p x=& exit 9", "read x; exit 9");
+    ProcessWriter w = Ends::input(mut d);
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => print(d.wait().toString()));
+        s.spawn(() => print(d.wait().toString()));
+        s.spawn(() => print(d.wait().toString()));
+        Thread::sleep(300);
+        discard w.writeLine("los");
+    });
+    print(d.wait().toString());
+    return 0;
+}

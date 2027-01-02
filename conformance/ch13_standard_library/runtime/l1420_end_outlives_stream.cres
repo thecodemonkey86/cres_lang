@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.74
+// Aussage: R-13.74/f
+// Erwartet: Ausgabe "hin\nher\nnoch einmal"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der TcpStream endet mit dem inneren Block, seine beiden Enden leben weiter: Die Verbindung bleibt in
+// beiden Richtungen offen.
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    TcpReader? r = null;
+    TcpWriter? w = null;
+    {
+        TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        r = c.takeReader();
+        w = c.takeWriter();
+    }
+    TcpStream s = l.accept();
+    if (r == null || w == null) {
+        fail("kein Ende");
+    }
+    discard w.writeLine("hin");
+    print(s.readLine() ?? "null");
+    discard s.writeLine("her");
+    print(r.readLine() ?? "null");
+    discard w.writeLine("noch einmal");
+    print(s.readLine() ?? "null");
+    return 0;
+}

@@ -1,0 +1,79 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.45
+// Aussage: R-13.45/c, R-13.45/d
+// Erwartet: Ausgabe "linked: true\nlink as path: IOException\nlink with a separator: IOException\ntree: false\ntarget: inhalt"; Exit-Code 0
+// Höchstdauer: 60 s
+// Im Baum liegt ein Verweis auf ein Verzeichnis daneben (unter Windows eine Junction, sonst symbolische Links, einer ohne
+// Ziel). removeAll entfernt den Verweis, nicht das Ziel. Ist path selbst der Verweis, ändert es nichts.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+}
+
+class Files {
+public:
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string remove(string path) {
+        try {
+            Dir::removeAll(path);
+            return "entfernt";
+        } catch (IOException e) {
+            return e.path == path ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Files::cleanDir("r45_links");
+    Dir::create("r45_links/ziel");
+    Dir::create("r45_links/baum/tief");
+    File::writeText("r45_links/ziel/datei.txt", "inhalt");
+    discard Shell::run(
+        "mklink /J r45_links\\baum\\tief\\verweis r45_links\\ziel& mklink /J r45_links\\oben r45_links\\ziel",
+        "ln -s ../../ziel r45_links/baum/tief/verweis; ln -s ../ziel/datei.txt r45_links/baum/datei; "
+            + "ln -s nirgends r45_links/baum/leer; ln -s ziel r45_links/oben", "");
+    print("linked: " + (File::exists("r45_links/baum/tief/verweis/datei.txt") && File::exists("r45_links/oben/datei.txt")).toString());
+
+    print("link as path: " + Probe::remove("r45_links/oben"));
+    print("link with a separator: " + Probe::remove("r45_links/oben/"));
+    Dir::removeAll("r45_links/baum");
+    print("tree: " + Dir::exists("r45_links/baum").toString());
+    print("target: " + File::readText("r45_links/oben/datei.txt"));
+
+    Files::cleanDir("r45_links");
+    return 0;
+}

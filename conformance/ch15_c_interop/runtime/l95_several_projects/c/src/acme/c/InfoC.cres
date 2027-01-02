@@ -1,0 +1,23 @@
+package acme.c;
+
+extern("util") class L0 {
+public:
+    static i32 tl_number();
+}
+
+extern("mixed") class L1 {
+public:
+    static i32 tl_number();
+}
+
+extern("deep") class L2 {
+public:
+    static i32 tl_number();
+}
+
+export class InfoC {
+public:
+    static i32 number() {
+        return L0::tl_number();
+    }
+}

@@ -1,0 +1,88 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-13.73, R-13.76, R-13.77
+// Aussage: R-13.79/d
+// Erwartet: Ausgabe "null null null null\nnull null null null\nVerbindung\nx\nzeile\nda"; Exit-Code 0
+// Höchstdauer: 60 s
+// Mit Dauer null oder darunter liefern alle vier Methoden sofort null, wenn nichts da ist, und das Vorhandene,
+// sobald es da ist. Gefragt wird wiederholt, damit der Test nicht von der Zustellzeit abhängt.
+using cres.net.Datagram;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class Poll {
+public:
+    static string all(TcpListener l, TcpStream s, UdpSocket u, i64 millis) {
+        Duration time = Duration::ofMillis(millis);
+        string text = l.acceptWithin(time) == null ? "null" : "da";
+        text += s.readWithin(1, time) == null ? " null" : " da";
+        text += s.readLineWithin(time) == null ? " null" : " da";
+        text += u.receiveWithin(time) == null ? " null" : " da";
+        return text;
+    }
+
+    static string accept(TcpListener l) {
+        for (i32 i = 0; i < 1000; i++) {
+            TcpStream? s = l.acceptWithin(Duration::ofMillis(0));
+            if (s != null) {
+                return "Verbindung";
+            }
+            Thread::sleep(10);
+        }
+        return "null";
+    }
+
+    static string read(TcpStream s) {
+        for (i32 i = 0; i < 1000; i++) {
+            byte[]? data = s.readWithin(1, Duration::ofMillis(-5));
+            if (data != null) {
+                return string::fromUtf8(data);
+            }
+            Thread::sleep(10);
+        }
+        return "null";
+    }
+
+    static string readLine(TcpStream s) {
+        for (i32 i = 0; i < 1000; i++) {
+            string? line = s.readLineWithin(Duration::ofMillis(0));
+            if (line != null) {
+                return line;
+            }
+            Thread::sleep(10);
+        }
+        return "null";
+    }
+
+    static string receive(UdpSocket source, UdpSocket u) {
+        for (i32 i = 0; i < 1000; i++) {
+            source.sendTo(u.localAddress(), "da".bytes());
+            Datagram? d = u.receiveWithin(Duration::ofMillis(-5));
+            if (d != null) {
+                return string::fromUtf8(d.data);
+            }
+            Thread::sleep(10);
+        }
+        return "null";
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    TcpStream s = l.accept();
+    UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+    print(Poll::all(l, s, u, 0));
+    print(Poll::all(l, s, u, -5));
+
+    TcpStream next = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    print(Poll::accept(l));
+    discard c.writeText("xzeile\n");
+    print(Poll::read(s));
+    print(Poll::readLine(s));
+    UdpSocket source = UdpSocket::bind("127.0.0.1", 0);
+    print(Poll::receive(source, u));
+    return 0;
+}

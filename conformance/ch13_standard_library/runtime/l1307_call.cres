@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/ad, R-13.43/ae
+// Erwartet: Ausgabe "eins\nzwei drei\n3\n[hallo]\n0\n6"; Fehlerausgabe enthält "kindfehler"; Exit-Code 0
+// Höchstdauer: 60 s
+// Eingabe: "hallo\n"
+// Der Prozess schreibt auf die Ausgaben des Aufrufers und liest dessen Eingabe. Was print und ein ConsoleWriter ohne
+// flush() vorher geschrieben haben, steht davor. Zurück kommt nur der Exit-Code.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Console;
+using cres.io.ConsoleWriter;
+using cres.process.Process;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static i32 call(string win, string posix) {
+        return Process::call(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+i32 main(string[] args) {
+    print("eins");
+    ConsoleWriter console = Console::output();
+    console.writeBytes("zwei ".bytes());
+    // gibt drei ohne Zeilenende aus
+    i32 code = Shell::call("<nul set /p x=drei& exit 3", "printf drei; exit 3");
+    print("");
+    print(code.toString());
+
+    code = Shell::windows()
+        ? Process::call("cmd.exe", ["/v:on", "/c", "set /p x=& <nul set /p y=[!x!]& exit 0"], null)
+        : Process::call("sh", ["-c", "read x; printf '[%s]' \"$x\"; exit 0"], null);
+    print("");
+    print(code.toString());
+
+    print(Shell::call("echo kindfehler>&2& exit 6", "echo kindfehler >&2; exit 6").toString());
+    return 0;
+}

@@ -267,7 +267,7 @@ impl Interp {
         match name {
             "Process.start" => {
                 let program = args.first().map(to_text).unwrap_or_default();
-                let mut command = match self.process_command(args, 2)? {
+                let mut command = match self.process_command(args, 2, false)? {
                     Ok(command) => command,
                     Err(v) => return Ok(v),
                 };

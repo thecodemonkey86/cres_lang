@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.145, R-13.140, R-13.146
+// Erwartet: Ausgabe "pause [a] pause [62c3a9] pause pause [c] null\npause pause [a] pause [b] null\npause [c3a9] null\npause pause pause [a] null\npause [a] null\n[a] pause pause [bc<LF>d] null\npause [a] [b] null\npause [a] null"; Exit-Code 0
+// Wirft der Strom mitten in einer Zeile, zwischen CR und LF, in einem Zeichen oder in einer BOM, steht
+// der Leser wie vor dem Aufruf: Der nächste liefert die ganze Zeile oder den ganzen Rest. Das gilt für
+// TextReader::of mit und ohne Zeichensatz und für TextReader::detect.
+
+using cres.encoding.Charset;
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Lines {
+public:
+    static string show(string s) {
+        for (char c : s) {
+            if (c > '\u{7F}') { return "[" + Hex::encode(s.bytes()) + "]"; }
+        }
+        return "[" + s.replace("\n", "<LF>") + "]";
+    }
+
+    static string next(mut TextReader r) {
+        try {
+            string? line = r.readLine();
+            if (line == null) { return "null"; }
+            return Lines::show(line);
+        } catch (Exception e) {
+            return e.message;
+        }
+    }
+
+    static string rest(mut TextReader r) {
+        try {
+            return Lines::show(r.readAll());
+        } catch (Exception e) {
+            return e.message;
+        }
+    }
+
+    // alle Zeilen bis null, Ausnahmen dazwischen
+    static string all(mut TextReader r) {
+        string text = Lines::next(mut r);
+        string last = text;
+        while (last != "null") {
+            last = Lines::next(mut r);
+            text += " " + last;
+        }
+        return text;
+    }
+}
+
+i32 main(string[] args) {
+    TextReader plain = TextReader::of(new Pieces(["610d", "!", "0a62c3", "!", "a90a", "!", "!", "63"]));
+    print(Lines::all(mut plain));
+    TextReader wide = TextReader::of(new Pieces(["61000d", "!", "000a", "!", "0062", "!", "00"]), Charset::Utf16Le);
+    print(Lines::all(mut wide));
+    TextReader latin = TextReader::of(new Pieces(["e9", "!", "0a"]), Charset::Latin1);
+    print(Lines::all(mut latin));
+    TextReader marked = TextReader::detect(new Pieces(["ef", "!", "bb", "!", "bf61", "!", "0a"]));
+    print(Lines::all(mut marked));
+    TextReader big = TextReader::detect(new Pieces(["fe", "!", "ff0061", "000a"]));
+    print(Lines::all(mut big));
+
+    TextReader some = TextReader::of(new Pieces(["610a62", "!", "630a", "!", "64"]));
+    string text = Lines::next(mut some);
+    for (i64 i = 0; i < 3; i++) { text += " " + Lines::rest(mut some); }
+    print(text + " " + Lines::next(mut some));
+    TextReader mixed = TextReader::of(new Pieces(["610a", "!", "62"]));
+    text = Lines::rest(mut mixed);
+    print(text + " " + Lines::all(mut mixed));
+    TextReader small = TextReader::detect(new Pieces(["fffe", "!", "6100"]));
+    text = Lines::rest(mut small);
+    text += " " + Lines::rest(mut small);
+    print(text + " " + Lines::next(mut small));
+    return 0;
+}

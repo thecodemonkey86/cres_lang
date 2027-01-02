@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.35
+// Aussage: R-13.35/b, R-13.35/c, R-13.35/d, R-13.35/e, R-13.35/j
+// Erwartet: Ausgabe "Aufbau: 20 von 20\nVerboten: 15 von 15\nLeerraum: 12 von 12\nLiterale: 10 von 10"; Exit-Code 0
+// Jeder dieser Texte ist ein Syntaxfehler und wirft eine JsonParseException. Geprüft wird nur, dass
+// sie geworfen wird; ihre Stelle prüft r35_positions, wo der Text sie festlegt.
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+
+class Probe {
+public:
+    static bool rejected(string text) {
+        try {
+            Json v = Json::parse(text);
+            return false;
+        } catch (JsonParseException e) {
+            return true;
+        }
+    }
+
+    static void count(string name, string[] texts) {
+        i64 n = 0;
+        for (string t : texts) {
+            if (Probe::rejected(t)) {
+                n++;
+            } else {
+                print("angenommen: " + t);
+            }
+        }
+        print($"{name}: {n} von {texts.length}");
+    }
+}
+
+i32 main(string[] args) {
+    string[] structure = ["[1 2]", "[,1]", "[,]", "[1,,2]", "[1}", "{\"a\":1]", "]", "{,}",
+                          "{\"a\" 1}", "{\"a\":}", "{\"a\"}", "{a:1}", "{1:2}", "{null:1}",
+                          "{'a':1}", "{\"a\":1 \"b\":2}", "{\"a\"::1}", "{\"a\",1}", "[1:2]",
+                          "[\"a\":1]"];
+    Probe::count("Aufbau", structure);
+
+    // abschließendes Komma, doppelter Schlüssel, Kommentar, BOM, weiterer Text
+    string[] forbidden = ["[1,]", "{\"a\":1,}", "{\"a\":1,\"a\":2}", "{\"a\":1,\"\\u0061\":2}",
+                          "// x\n1", "/* x */ 1", "1 // x", "[1 /* x */]", "\u{FEFF}1",
+                          "1\u{FEFF}", "1 2", "[] []", "{} x", "null,", "[1]]"];
+    Probe::count("Verboten", forbidden);
+
+    // andere Leerzeichen und Leerraum mitten in einem Teil
+    string[] space = ["\u{A0}1", "1\u{A0}", "[1,\u{2028}2]", "\u{C}1", "\u{B}1", "\u{85}1",
+                      "\u{3000}1", "1\0", "- 1", "1 .5", "tr ue", "1 e5"];
+    Probe::count("Leerraum", space);
+
+    string[] literals = ["True", "TRUE", "False", "NULL", "Null", "nul", "nulll", "truefalse",
+                         "undefined", "nil"];
+    Probe::count("Literale", literals);
+    return 0;
+}

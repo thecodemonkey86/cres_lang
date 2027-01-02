@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.65, R-13.62
+// Aussage: R-13.65/c, R-13.62/e
+// Erwartet: Ausgabe "whole lines: 200\nmixed lines: 0"; Exit-Code 0
+// Höchstdauer: 60 s
+// Vier Threads schreiben je 50 Zeilen mit 3000 gleichen Buchstaben auf dasselbe Ende. Die Shell gibt jede Zeile wieder
+// aus: Bleibt der Text eines Aufrufs zusammen, besteht jede aus 3000-mal demselben Buchstaben.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.Scope;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.text.Text;
+
+class Script {
+public:
+    // Eine Shell, die die Zeilen ihrer Standardeingabe als Befehle ausführt
+    static own Child start() {
+        if (Env::os() == Os::Windows) {
+            return Process::start("cmd.exe", ["/q", "/d"], null);       // ohne Echo der Befehle, ohne AutoRun
+        }
+        return Process::start("sh", [], null);
+    }
+
+    // Ohne die Eingabeaufforderung, die cmd.exe auch mit /q vor jede Ausgabe schreibt
+    static string tail(string line) {
+        return line.substring((line.lastIndexOf(">") ?? -1) + 1, line.length);
+    }
+
+    static void lines(ProcessWriter w, string letter) {
+        string line = "echo " + Text::repeat(letter, 3000);
+        for (i64 i = 0; i < 50; i++) {
+            discard w.writeLine(line);
+        }
+    }
+
+    static void feed(own ProcessWriter w) {
+        Thread::scope((mut Scope s) => {
+            s.spawn(() => Script::lines(w, "a"));
+            s.spawn(() => Script::lines(w, "b"));
+            s.spawn(() => Script::lines(w, "c"));
+            s.spawn(() => Script::lines(w, "d"));
+        });
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Script::start();
+    ProcessReader r = Ends::output(mut c);
+    Task<(i64, i64)> counting = Thread::spawnWith(r, own (own ProcessReader x) => {
+        i64 whole = 0;
+        i64 mixed = 0;
+        string? line = x.readLine();
+        while (line != null) {
+            string text = Script::tail(line);
+            if (text.length == 3000 && text == Text::repeat(text.substring(0, 1), 3000)) {
+                whole++;
+            } else if (line.length > 200) {
+                mixed++;
+            }
+            line = x.readLine();
+        }
+        return (whole, mixed);
+    });
+    ProcessWriter? w = c.takeInput();
+    assert(w != null, "keine Eingabe");
+    Script::feed(w);
+    (i64 whole, i64 mixed) = counting.join();
+    print("whole lines: " + whole.toString());
+    print("mixed lines: " + mixed.toString());
+    return 0;
+}

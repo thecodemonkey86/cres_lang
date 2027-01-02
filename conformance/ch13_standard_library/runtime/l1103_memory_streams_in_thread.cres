@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.134, R-16.7
+// Aussage: R-13.134/h
+// Erwartet: Ausgabe "97\nbcde\none two"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein anderer Thread übernimmt den BytesReader an seiner Stelle (hinter a, 97) und den BytesWriter mit dem, was er
+// schon hält.
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+i32 main(string[] args) {
+    BytesReader r = new BytesReader("abcde".bytes());
+    print(Show::text(r.readByte()));
+    Task<string> rest = Thread::spawnWith(r, own (own BytesReader x) => string::fromUtf8(x.readToEnd()));
+    print(rest.join());
+
+    BytesWriter w = new BytesWriter();
+    w.writeBytes("one".bytes());
+    Task<string> all = Thread::spawnWith(w, own (own BytesWriter x) => {
+        x.writeBytes(" two".bytes());
+        return string::fromUtf8(x.take());
+    });
+    print(all.join());
+    return 0;
+}

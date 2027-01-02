@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-16.6
+// Aussage: R-13.79/c
+// Erwartet: Ausgabe "true\ntrue\ntrue"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Höchstdauer: 60 s
+// Nach dem Programmfehler warten drei Stellen noch auf das Netz: der Destruktor in main, der eines abgebrochenen
+// Threads und der finally-Block eines anderen. Dort liegt keine Abbruchstelle: Jedes Warten dauert seine 500 ms und
+// liefert null, erst dann endet das Programm.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.AtomicI64;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.time.Instant;
+
+class Waiter {
+    TcpListener l;
+
+public:
+    constructor(own TcpListener l) {
+        this.l = l;
+    }
+
+    destructor() {
+        Waiter::await(this.l);
+    }
+
+    static void await(TcpListener l) {
+        Instant start = Instant::now();
+        TcpStream? s = l.acceptWithin(Duration::ofMillis(500));
+        print((s == null && start.elapsed().millis() >= 500).toString());
+    }
+
+    static void inDestructor(AtomicI64 started) {
+        Waiter w = new Waiter(TcpListener::bind("127.0.0.1", 0));
+        discard started.add(1);
+        Thread::sleep(50000);
+        print("nicht abgebrochen");
+    }
+
+    static void inFinally(AtomicI64 started) {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        try {
+            discard started.add(1);
+            Thread::sleep(50000);
+            print("nicht abgebrochen");
+        } finally {
+            Waiter::await(l);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    AtomicI64 started = AtomicI64::open(0);
+    AtomicI64 first = started.clone();
+    AtomicI64 second = started.clone();
+    Thread a = Thread::spawn(own () => Waiter::inDestructor(first));
+    Thread b = Thread::spawn(own () => Waiter::inFinally(second));
+    Waiter w = new Waiter(TcpListener::bind("127.0.0.1", 0));
+    while (started.load() < 2) {
+        Thread::sleep(10);
+    }
+    fail("Ende");
+}

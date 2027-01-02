@@ -1,0 +1,71 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.84
+// Aussage: R-13.84/b, R-13.84/d
+// Erwartet: Ausgabe "geschrieben: true\ngleich: true\nLänge: 1048576"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Aufruf schreibt 1 MiB, also viele Datensätze (einer fasst höchstens 16 KiB). Der Server liest
+// bis zum Ende und schickt alles zurück; die Gegenrichtung ist nach shutdownWrite noch offen.
+using cres.net.TcpStream;
+using cres.sync.Thread;
+using cres.text.Text;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Servant {
+public:
+    static own TlsListener listen() {
+        TlsConfig config = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+        return TlsListener::bind("127.0.0.1", 0, config);
+    }
+
+    static own TcpStream next(TlsListener listener) {
+        TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+        if (c == null) { fail("niemand hat sich verbunden"); }
+        return c;
+    }
+}
+
+class Client {
+public:
+    static own TcpStream connect(i32 port) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(Pem::ROOT);
+        return Tls::connect("127.0.0.1", port, config);
+    }
+}
+
+class Echo {
+public:
+    static void serve(TlsListener listener) {
+        TcpStream c = Servant::next(listener);
+        string all = c.readAll();
+        discard c.writeText(all);
+    }
+}
+
+i32 main(string[] args) {
+    TlsListener listener = Servant::listen();
+    i32 port = listener.localAddress().port();
+    Thread server = Thread::spawn(own () => { Echo::serve(listener); });
+    TcpStream s = Client::connect(port);
+    string text = Text::repeat("0123456789abcdef", 65536);
+    print($"geschrieben: {s.writeText(text)}");
+    s.shutdownWrite();
+    string back = s.readAll();
+    print($"gleich: {back == text}");
+    print($"Länge: {back.length}");
+    server.join();
+    return 0;
+}

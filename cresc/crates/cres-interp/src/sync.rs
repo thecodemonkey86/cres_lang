@@ -313,7 +313,7 @@ impl Interp {
     }
 
     /// `ConsoleReader.readInto` (R-13.136)
-    pub(crate) fn read_some_threads(&mut self, max: usize) -> R<Vec<u8>> {
+    pub(crate) fn read_some_threads(&mut self, max: usize) -> R<std::io::Result<Vec<u8>>> {
         self.read_threads(|c| c.read_some(max))
     }
 

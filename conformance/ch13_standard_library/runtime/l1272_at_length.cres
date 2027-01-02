@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34, R-9.2
+// Aussage: R-13.34/n
+// Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// at(1) an einem Array mit einem Element: Die Indizes beginnen bei 0.
+// Ein ungültiger Index ist ein IndexError, also ein Programmfehler, den kein catch fängt.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json v = Json::newArray();
+    v.append(Json::newNull());
+    print("davor");
+    try {
+        discard v.at(1);
+        print("kein Fehler");
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    return 0;
+}

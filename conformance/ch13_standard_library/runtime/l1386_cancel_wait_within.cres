@@ -1,0 +1,81 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.69, R-16.6
+// Aussage: R-13.69/b, R-13.68/c
+// Erwartet: Ausgabe "process ended"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Höchstdauer: 60 s
+// Der Hauptthread wartet in waitWithin auf einen Prozess, der nicht von selbst endet, ein anderer Thread scheitert. Der
+// Hauptthread wird abgewickelt und beendet dabei den Prozess; liefe er weiter, schriebe er die Datei, sobald seine Eingabe
+// zu Ende ist.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Stop {
+public:
+    static void now() {
+        fail("abbruch");
+    }
+}
+
+class Watch {
+public:
+    destructor() {
+        // Liefe der Prozess noch, läse er jetzt das Ende seiner Eingabe und schriebe die Datei.
+        Thread::sleep(1000);
+        print(File::exists("r69_cancel_wait_within_done.txt") ? "process still running" : "process ended");
+        Files::clean("r69_cancel_wait_within_done.txt");
+    }
+}
+
+i32 main(string[] args) {
+    Files::clean("r69_cancel_wait_within_done.txt");
+    Watch watch = new Watch();
+    ProcessWriter? hold = null;
+    Child c = Shell::start("set /p x=& echo x>r69_cancel_wait_within_done.txt", "read x; echo x > r69_cancel_wait_within_done.txt");
+    hold = c.takeInput();
+    Thread other = Thread::spawn(own () => {
+        Thread::sleep(500);
+        Stop::now();
+    });
+    i32 code = c.waitWithin(Duration::ofMinutes(10)) ?? -1;
+    print("nicht erreicht " + code.toString());
+    return 0;
+}

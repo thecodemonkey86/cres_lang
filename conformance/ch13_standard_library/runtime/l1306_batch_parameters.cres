@@ -1,0 +1,99 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/o, R-13.43/q
+// Erwartet: Ausgabe "plain: ok\nquoted: ok\nquotation marks and backslashes: ok\noutside ASCII: ok\nCR: IOException IOException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jedes Argument ist genau ein Parameter der Batchdatei: Nach ihm zeigt sie als %2 das Argument ende. In
+// Anführungszeichen steht es nur, wenn es leer ist, auf \ endet oder in ASCII andere Zeichen als Buchstaben, Ziffern und
+// #$*+-./:?@\_ hat. Ein einzelnes CR lässt sich nicht übergeben. Batchdateien gibt es nur unter Windows.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Der Exit-Code als Text oder "IOException", wenn sie program als Pfad nennt.
+    static string attempt(string program, string[] a, string? dir) {
+        try {
+            ProcessResult r = Process::run(program, a, "", dir);
+            return r.exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    // Die Datei gibt ihre ersten beiden Parameter in eckigen Klammern aus.
+    static bool seen(string argument, string expected) {
+        if (!Shell::windows()) {
+            return true;
+        }
+        string output = Process::run("./r43_batch_show.cmd", [argument, "ende"], "", null).output;
+        return output == "[" + expected + "][ende]\r\n";
+    }
+
+    static bool all(string[] texts, string around) {
+        bool same = true;
+        for (string text : texts) {
+            same = Probe::seen(text, around + text + around) && same;
+        }
+        return same;
+    }
+}
+
+i32 main(string[] args) {
+    File::writeText("r43_batch_show.cmd", "@echo [%1][%2]\r\n");
+    File::writeText("r43_batch_compare.cmd", "@if [%1]==[%R43_BATCH%] exit 7\r\n");
+
+    print("plain: " + Probe::ok(Probe::all(["x", "a-b", "a@b", "a\\b", "a#$*+-./:?_b"], "")));
+    print("quoted: " + Probe::ok(Probe::all(["", "a b", "a,b", "a;b", "a=b", "a'b", "a~b", "[x]", "a{b}", "!x!", "(a)", "a\tb", "a\u{1}b"], "\"")));
+    print("quotation marks and backslashes: " + Probe::ok(Probe::seen("a\"b", "\"a\"\"b\"")
+        && Probe::seen("a\\\"b", "\"a\\\\\"\"b\"") && Probe::seen("c\\", "\"c\\\\\"") && Probe::seen("a b\\", "\"a b\\\\\"")));
+
+    // Im Text der Datei stünden diese Zeichen in einer Codeseite, deshalb vergleicht sie mit einer Variablen.
+    Env::set("R43_BATCH", "ä€");
+    print("outside ASCII: " + Probe::ok(!Shell::windows() || Probe::attempt("./r43_batch_compare.cmd", ["ä€"], null) == "7"));
+
+    string[] cr = ["IOException", "IOException"];
+    if (Shell::windows()) {
+        cr = [Probe::attempt("./r43_batch_show.cmd", ["a\rb"], null), Probe::attempt("./r43_batch_show.cmd", ["x", "\r"], null)];
+    }
+    print("CR: " + cr[0] + " " + cr[1]);
+    Files::clean("r43_batch_show.cmd");
+    Files::clean("r43_batch_compare.cmd");
+    return 0;
+}

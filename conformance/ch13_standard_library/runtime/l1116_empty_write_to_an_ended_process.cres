@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.65
+// Aussage: R-13.137/h, R-13.137/n
+// Erwartet: Ausgabe "7\nreturned\ntrue\ntrue\nfalse"; Exit-Code 0
+// Höchstdauer: 60 s
+// An einen Prozess, der geendet hat, ist ein Schreiben ohne Bytes gelungen: writeBytes kehrt zurück, und
+// write("") liefert true. Mit einem Byte wirft writeBytes, und write liefert false.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+
+class Attempt {
+public:
+    // "written" oder der path der Ausnahme
+    static string bytes(mut ProcessWriter w, string text) {
+        try {
+            w.writeBytes(text.bytes());
+        } catch (IOException e) {
+            return e.path;
+        }
+        return "written";
+    }
+}
+
+i32 main(string[] args) {
+    string program = "sh";
+    string[] options = [];
+    if (Env::os() == Os::Windows) {
+        program = "cmd.exe";
+        options.push("/d");
+        options.push("/q");
+    }
+    Child child = Process::start(program, options, null);
+    ProcessWriter? input = child.takeInput();
+    if (input != null) {
+        input.writeBytes("exit 7\n".bytes());
+        print(child.wait().toString());
+        byte[] none = [];
+        input.writeBytes(none);
+        print("returned");
+        print(input.write("").toString());
+        print((Attempt::bytes(mut input, "x\n") == program).toString());
+        print(input.write("x\n").toString());
+    }
+    return 0;
+}

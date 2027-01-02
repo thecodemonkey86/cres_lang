@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.132, R-13.19
+// Aussage: R-13.132/b
+// Erwartet: Ausgabe "99\n100\nnew\nef"; Exit-Code 0
+// Die offene Datei abcdef wird umbenannt und dann durch eine andere ersetzt: Der Leser liest in ihr weiter
+// (c ist 99, d ist 100), während unter dem Namen schon der neue Inhalt steht.
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.SaveFile;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+i32 main(string[] args) {
+    string first = "r132_reader_keeps_file_a.txt";
+    string second = "r132_reader_keeps_file_b.txt";
+    Files::drop(first);
+    Files::drop(second);
+    File::writeText(first, "abcdef");
+    {
+        FileReader r = File::openReader(first);
+        discard r.skip(2);
+        File::moveFile(first, second);
+        print(Show::text(r.readByte()));
+
+        SaveFile s = SaveFile::open(second);
+        s.writeText("new");
+        s.commit();                             // ersetzt die Datei, die r offen hat
+        print(Show::text(r.readByte()));
+        print(File::readText(second));
+        print(string::fromUtf8(r.readToEnd()));
+    }
+    File::delete(second);
+    return 0;
+}

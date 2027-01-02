@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.52, R-13.20, R-13.31
+// Aussage: R-13.52/f
+// Erwartet: Ausgabe "angelegt 0\nZiel später true, über den Verweis gleich true\nohne Ziel IOException true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Verweis zeigt auf ein Verzeichnis. Darin entstehen Einträge, bis dessen Änderungszeit später liegt
+// als das Anlegen des Verweises. Über den Verweis kommt diese Zeit heraus, nicht seine eigene. Ist das
+// Ziel entfernt, fehlt der Pfad. Angelegt wird der Verweis mit ln bzw. unter Windows mit mklink /J, das
+// keine besonderen Rechte braucht.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+using cres.sync.Thread;
+using cres.time.SystemTime;
+
+class Link {
+public:
+    // legt im Verzeichnis dir den Verweis "verweis" auf "ziel" an
+    static i32 make(string dir) {
+        if (Env::os() == Os::Windows) {
+            string[] words = ["/d", "/c", "mklink", "/J", "verweis", "ziel"];
+            return Process::run("cmd", words, "", dir).exitCode;
+        }
+        string[] names = ["-s", "ziel", "verweis"];
+        return Process::run("ln", names, "", dir).exitCode;
+    }
+}
+
+i32 main(string[] args) {
+    string root = "r52_modified_link_dir";
+    if (Dir::exists(root)) {
+        Dir::removeAll(root);
+    }
+    string target = root + "/ziel";
+    string link = root + "/verweis";
+    Dir::create(target);
+    print($"angelegt {Link::make(root)}");
+    SystemTime linked = SystemTime::now();
+
+    i64 n = 0;
+    while (File::modified(target) <= linked && n < 500) {
+        File::writeText($"{target}/{n}.txt", "");
+        Thread::sleep(20);
+        n++;
+    }
+    bool later = File::modified(target) > linked;
+    bool follows = File::modified(link) == File::modified(target);
+    print($"Ziel später {later}, über den Verweis gleich {follows}");
+
+    Dir::removeAll(target);
+    try {
+        SystemTime t = File::modified(link);
+        print($"ohne Ziel {t}");
+    } catch (IOException e) {
+        print($"ohne Ziel IOException {e.path == link}");
+    }
+    Dir::removeAll(root);
+    return 0;
+}

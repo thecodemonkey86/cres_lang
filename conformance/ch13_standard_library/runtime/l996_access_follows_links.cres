@@ -1,0 +1,92 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/r
+// Erwartet: Ausgabe "Verzeichnis: true false x.txt\ndarin: eins 4\nentries: r20_access_follows_links/l/x.txt\ncreate: kein Fehler\ncreate darunter: true\nLink auf eine Datei: ok\nins Leere: false false\nins Leere, list: r20_access_follows_links/tot"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Link auf ein Verzeichnis gilt beim Zugriff als Verzeichnis, einer ins Leere als fehlend.
+// Einen Link auf eine Datei gibt es hier nur unter Linux und macOS; unter Windows steht nur dieselbe Zeile.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.TextReader;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    // ein Link dir/name auf das Verzeichnis dir/target, unter Windows ein Verzeichnisverweis
+    static void dirLink(string dir, string name, string target) {
+        if (Env::os() == Os::Windows) {
+            string link = $"{dir}\\{name}";
+            string goal = $"{dir}\\" + target.replace("/", "\\");
+            ProcessResult r = Process::run("cmd.exe", ["/c", "mklink", "/J", link, goal], "", null);
+            assert(r.exitCode == 0, r.errorOutput);
+        } else {
+            i32 code = Process::call("sh", ["-c", $"ln -s {target} {dir}/{name}"], null);
+            assert(code == 0, name);
+        }
+    }
+
+    static string names(string path) {
+        return string::join(",", Dir::list(path));
+    }
+
+    static string firstLine(string path) {
+        TextReader r = File::openTextReader(path);
+        return r.readLine() ?? "null";
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r20_access_follows_links";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/d");
+    File::writeText($"{dir}/d/x.txt", "eins");
+    Probe::dirLink(dir, "l", "d");
+    string l = $"{dir}/l";
+    print($"Verzeichnis: {Dir::exists(l)} {File::exists(l)} {Probe::names(l)}");
+    print($"darin: {File::readText($"{l}/x.txt")} {File::size($"{l}/x.txt")}");
+    for (DirEntry e : Dir::entries(l)) {
+        print($"entries: {e.path}");
+    }
+    Probe::io("create", () => Dir::create(l));
+    Dir::create($"{l}/neu");
+    print($"create darunter: {Dir::exists($"{dir}/d/neu")}");
+    bool ok = true;
+    if (Env::os() != Os::Windows) {
+        i32 code = Process::call("sh", ["-c", $"ln -s d/x.txt {dir}/lf"], null);
+        assert(code == 0, "ln");
+        string lf = $"{dir}/lf";
+        ok = File::exists(lf) && !Dir::exists(lf) && File::size(lf) == 4 && File::readText(lf) == "eins" && Probe::firstLine(lf) == "eins";
+    }
+    print("Link auf eine Datei: " + (ok ? "ok" : "falsch"));
+    Dir::create($"{dir}/weg");
+    Probe::dirLink(dir, "tot", "weg");
+    Dir::remove($"{dir}/weg");
+    string dead = $"{dir}/tot";
+    print($"ins Leere: {File::exists(dead)} {Dir::exists(dead)}");
+    Probe::io("ins Leere, list", () => print(Probe::names(dead)));
+    Dir::removeAll(dir);
+    return 0;
+}

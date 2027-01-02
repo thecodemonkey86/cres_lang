@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49, R-4.14
+// Aussage: R-13.49/f
+// Erwartet (debug): Ausgabe "vorher"; Fehlerausgabe enthält "OverflowError"; Exit-Code 2
+// Erwartet (release): Ausgabe "vorher\n-9223372036709551616\n1677-09-21T00:12:43.290448384Z"; Exit-Code 0
+// Überlauf: eine Sekunde mehr, als der Bereich bis April 2262 hergibt.
+// Der Debugmodus bricht ab, der Releasemodus rechnet modulo 2 hoch 64.
+
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    print("vorher");
+    SystemTime t = SystemTime::ofEpochSeconds(9223372037);
+    print($"{t.epochNanos()}");
+    print(t.toString());
+    return 0;
+}

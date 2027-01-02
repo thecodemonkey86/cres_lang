@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.31
+// Aussage: R-13.31/ag
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// readLine verlangt mut; ein Parameter ohne mut ist nur lesbar.
+
+using cres.io.TextReader;
+
+class Lines {
+public:
+    static string first(TextReader r) {
+        return r.readLine() ?? ""; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

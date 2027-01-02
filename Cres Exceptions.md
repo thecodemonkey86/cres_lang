@@ -32,7 +32,7 @@ All decisions are final (see “Cres Design Decisions”, Sections 11 and 22). E
 | Destructor | an exception leaves a destructor (V-11) | both | `DestructorError` |
 | Abort | a call of `fail(text)` (R-9.19) | both | `FailError` |
 | Resources | stack overflow, lack of memory (Chapter 12, R-12.10) | both | `StackOverflowError`, `OutOfMemoryError` |
-| C interop | an argument, result or callback parameter that cannot be converted, a missing library or a missing symbol, an exception from a callback, a callback after `release` or on a foreign thread (Chapter 15), an unknown optional library (R-13.97), an empty `Parcel` (R-13.94) | both; if a library without `files` and without `optional: true` or one of its symbols is missing, this is a build error in release mode (R-12.5, R-15.12; made precise on 29.12.2026) | `NativeError` |
+| C interop | an argument, result or callback parameter that cannot be converted, a missing library or a missing symbol, an exception from a callback, a callback after `release` or on a foreign thread (Chapter 15), an unknown optional library (R-13.97), an empty `Parcel` (R-13.94), in an interpreted program a method of `Native` that only compiled programs offer (R-13.95) | both; if a library without `files` and without `optional: true` or one of its symbols is missing, this is a build error in release mode (R-12.5, R-15.12; made precise on 29.12.2026) | `NativeError` |
 | Output | the standard output cannot be written (`print`, `Console::write` and the end of the program, R-13.21; added on 24.12.2026) | both | `OutputError` |
 | Threads | a second `join` and every wait after it, a thread that waits for itself, an exception that nobody retrieved when a handle or pool is released, a deadlock, a channel capacity, a number of workers or a limit of a scope below 1, waiting for a pool or releasing it in one of its own tasks, a `Select` without a channel, requesting a lock again that is already held, a thread that cannot be started (Chapter 16: R-16.2 to R-16.4, R-16.14, R-16.19, R-16.25 to R-16.28, R-16.34, R-16.35, R-16.37, R-16.43) | both | `ThreadError` |
 
@@ -56,7 +56,7 @@ public:
 }
 ```
 
-User-defined exceptions inherit directly or indirectly from `Exception` and may have further fields. Because an exception can reach another thread through `join()`, every such class must be transferable (R-16.10): no field in its tree has a type with `weak` or with `shared` before a type that is not copyable.
+User-defined exceptions inherit directly or indirectly from `Exception` and may have further fields. Because an exception can reach another thread through `join()`, every such class must be transferable (R-16.10): no field in its tree has a type with `weak` or with `shared` before a type that is not copyable; the content of a `Parcel` does not count here (R-13.94).
 
 ## 3. throw
 

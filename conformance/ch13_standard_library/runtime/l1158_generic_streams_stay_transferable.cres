@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.141, R-16.7, R-16.8
+// Aussage: R-13.141/l
+// Erwartet: Ausgabe "0 1\nabc\ndef"; Exit-Code 0
+// Höchstdauer: 60 s
+// Counted nimmt dem Typ ByteReader im ganzen Programm die Übertragbarkeit. Generischen Code mit
+// R : ByteReader & Transferable betrifft das nicht, denn R ist BytesReader oder FileReader.
+
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.io.File;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.sync.Transferable;
+
+class Tally {
+public:
+    i64 calls = 0;
+}
+
+class Counted {
+    shared Tally tally;
+    import ByteReader;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        this.tally.calls++;
+        return 0;
+    }
+}
+
+class Remote {
+public:
+    static string read<R : ByteReader & Transferable>(own R source) {
+        Task<string> t = Thread::spawnWith(source, own (own R r) => string::fromUtf8(r.readToEnd()));
+        return t.join();
+    }
+}
+
+i32 main(string[] args) {
+    shared Tally tally = new Tally();
+    Counted counted = new Counted(tally);
+    byte[] one = Hex::decode("00");
+    i64 n = counted.readInto(mut one);
+    print($"{n} {tally.calls}");
+    print(Remote::read(new BytesReader("abc".bytes())));
+    string path = "r141_generic_streams_stay_transferable.tmp";
+    File::writeText(path, "def");
+    print(Remote::read(File::openReader(path)));
+    File::delete(path);
+    return 0;
+}

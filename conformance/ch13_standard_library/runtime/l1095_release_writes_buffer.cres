@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.133
+// Aussage: R-13.133/d
+// Erwartet: Ausgabe "200000\nsame\nstopped\nkept"; Exit-Code 0
+// 200.000 Bytes, ein Stück größer als der Puffer und viele kleine: Nach der Freigabe stehen alle in der Datei,
+// in der Reihenfolge der Aufrufe. Auch eine Ausnahme, die den Block verlässt, gibt den Schreiber frei.
+using cres.io.File;
+using cres.io.FileWriter;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Data {
+public:
+    static byte at(i64 i) { return cast<byte>(cast<ui8>(i % 251)); }
+
+    static void write(string path, i64 n) {
+        FileWriter w = File::openWriter(path);
+        byte[] large = [];
+        for (i64 k = 1; k <= 100007; k++) { large.push(Data::at(k)); }
+        w.writeByte(Data::at(0));
+        w.writeBytes(large);                    // größer als der Puffer, hinter einem Byte darin
+        i64 i = 100008;
+        while (i + 8 <= n) {
+            byte[] piece = [];
+            for (i64 k = 0; k < 7; k++) { piece.push(Data::at(i + k)); }
+            w.writeBytes(piece);
+            w.writeByte(Data::at(i + 7));
+            i += 8;
+        }
+    }
+
+    static bool same(Slice<byte> v) {
+        for (i64 i = 0; i < v.length; i++) {
+            if (v[i] != Data::at(i)) { return false; }
+        }
+        return true;
+    }
+
+    static void broken(string path) {
+        FileWriter w = File::openWriter(path);
+        w.writeBytes("kept".bytes());
+        throw new Exception("stopped");
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r133_release_writes_buffer.txt";
+    Files::drop(path);
+    Data::write(path, 200000);
+    byte[] all = File::readBytes(path);
+    print(all.length.toString());
+    print(Data::same(all) ? "same" : "different");
+
+    try { Data::broken(path); } catch (Exception e) { print(e.message); }
+    print(File::readText(path));
+    File::delete(path);
+    return 0;
+}

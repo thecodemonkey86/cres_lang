@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.51
+// Aussage: R-13.51/k
+// Erwartet: Ausgabe "1: FormatException\n2: FormatException\n3: FormatException\n4: FormatException\n5: FormatException\n6: FormatException\n7: FormatException\n8: FormatException\n9: FormatException\n10: 2026-01-01T00:00:00.5+01:00"; Exit-Code 0
+// Ziffern sind nur 0 bis 9. Arabisch-indische, Devanagari- und vollbreite Ziffern, eine mathematische
+// Null und eine hochgestellte Zwei an verschiedenen Stellen sind eine FormatException.
+
+using cres.time.DateTime;
+
+class Parse {
+public:
+    // der gelesene Wert oder der Name der Ausnahme
+    static string outcome(string text) {
+        try {
+            return DateTime::parse(text).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string[] texts = [
+        "\u{0662}\u{0660}\u{0662}\u{0666}-01-01T00:00:00Z",
+        "202\u{0666}-01-01T00:00:00Z",
+        "2026-0\u{0967}-01T00:00:00Z",
+        "2026-01-01T00:0\u{FF10}:00Z",
+        "2026-01-01T00:00:00.\u{0665}Z",
+        "2026-01-01T00:00:00.5\u{0665}Z",
+        "2026-01-01T00:00:00+0\u{0661}:00",
+        "2026-01-01T00:00:00+01:0\u{1D7D8}",
+        "2026-01-01T0\u{00B2}:00:00Z",
+        "2026-01-01T00:00:00.5+01:00"];
+    i64 i = 0;
+    for (string text : texts) {
+        i++;
+        print($"{i}: " + Parse::outcome(text));
+    }
+    return 0;
+}

@@ -1,0 +1,84 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.69, R-16.6
+// Aussage: R-13.69/c, R-13.68/c
+// Erwartet: Ausgabe "writer unwound\nmain unwound"; Fehlerausgabe enthält "FailError"; Exit-Code 2
+// Höchstdauer: 60 s
+// Wie r69_cancel_reader, nur schreibt der Thread 16 MiB an einen Prozess, der nichts liest. Endet der Prozess mit der
+// Freigabe des Child, kehrt write zurück, und der Thread wird dort abgewickelt.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+using cres.text.Text;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+}
+
+class Stop {
+public:
+    static void now() {
+        fail("abbruch");
+    }
+}
+
+class Note {
+    string text;
+public:
+    constructor(string text) {
+        this.text = text;
+    }
+
+    destructor() {
+        print(this.text);
+    }
+}
+
+i32 main(string[] args) {
+    Note note = new Note("main unwound");
+    Thread? writing = null;
+    Child c = Shell::start(
+        "for /l %i in (1,1,10000000) do @if exist r69_writer_go.txt (echo x>r69_writer_done.txt& exit)",
+        "i=0; while [ ! -f r69_writer_go.txt ] && [ $i -lt 100000000 ]; do i=$((i+1)); done; if [ -f r69_writer_go.txt ]; then echo x > r69_writer_done.txt; exit 0; fi");
+    ProcessWriter w = Ends::input(mut c);
+    writing = Thread::spawnWith(w, own (own ProcessWriter x) => {
+        Note inner = new Note("writer unwound");
+        bool ok = x.write(Text::repeat(Text::repeat("0123456789abcdef", 256), 4096));
+        print("nicht erreicht " + ok.toString());
+    });
+    Thread::sleep(500);
+    Stop::now();
+    return 0;
+}

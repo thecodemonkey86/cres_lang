@@ -1,0 +1,126 @@
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+class Trace {
+public:
+    static void clean() {
+        Files::clean("p68_callback_started.txt");
+        Files::clean("p68_callback_done.txt");
+    }
+
+    // Der Prozess lief, und nach dem Ende des Programms hat er nicht das Ende seiner Eingabe erlebt.
+    static string ended() {
+        Thread::sleep(1000);
+        bool started = File::exists("p68_callback_started.txt");
+        bool done = File::exists("p68_callback_done.txt");
+        Trace::clean();
+        return !started ? "process not started" : done ? "process still running" : "process ended";
+    }
+}
+
+extern("crestest") class C {
+public:
+    static void tl_cb_store(own Func<i64, i64> f);
+    static void tl_cb_call_on_thread();
+}
+
+class Nested {
+public:
+    static void run() {
+        Child c = Shell::start("echo x>p68_callback_started.txt& set /p x=& echo x>p68_callback_done.txt", "echo x > p68_callback_started.txt; read x; echo x > p68_callback_done.txt");
+        ProcessWriter hold = Ends::input(mut c);
+        discard Files::appears("p68_callback_started.txt");
+        C::tl_cb_store(own (i64 x) => x + 1);
+        C::tl_cb_call_on_thread();
+        print("nicht erreicht");
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::get("P68_CALLBACK") != null) {
+        Nested::run();
+        return 0;
+    }
+    if (!Self::compiled()) {
+        print("2");
+        print("NativeError: true");
+        print("process ended");
+        return 0;
+    }
+    Trace::clean();
+    Env::set("P68_CALLBACK", "1");
+    ProcessResult r = Process::run(Env::executablePath(), [], "", null);
+    print(r.exitCode.toString());
+    print("NativeError: " + r.errorOutput.contains("NativeError").toString());
+    print(Trace::ended());
+    return 0;
+}

@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.51
+// Aussage: R-13.51/g
+// Erwartet: Ausgabe "59 von 59 abgelehnt"; Exit-Code 0
+// Texte, die nicht genau die Form aus R-13.51 haben: fehlende oder anders geschriebene Teile, andere
+// Trennzeichen, ein leerer oder zehnstelliger Bruchteil, Zeichen davor und dahinter. Jeder ist eine
+// FormatException; gedruckt würde nur, was angenommen wird oder etwas anderes wirft.
+
+using cres.time.DateTime;
+
+class Parse {
+public:
+    // der gelesene Wert oder der Name der Ausnahme
+    static string outcome(string text) {
+        try {
+            return DateTime::parse(text).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string[] texts = [
+        "",
+        " ",
+        "Z",
+        "heute",
+        "2026-11-28T14:05Z",
+        "2026-11-28T14:05:09",
+        "2026-11-28T14:05:09.5",
+        "2026-11-28",
+        "14:05:09Z",
+        "2026-11-28t14:05:09Z",
+        "2026-11-28T14:05:09z",
+        "2026-11-28 14:05:09Z",
+        "2026-11-2814:05:09Z",
+        "20261128T140509Z",
+        "2026-11-28T140509Z",
+        "2026/11/28T14:05:09Z",
+        "2026-11-28T14.05.09Z",
+        "2026-W48-6T14:05:09Z",
+        "2026-332T14:05:09Z",
+        "2026-11-28T14:05:09.Z",
+        "2026-11-28T14:05:09,5Z",
+        "2026-11-28T14:05:09.1234567891Z",
+        "2026-11-28T14:05:09.0000000001Z",
+        "2026-11-28T14:05:09.5.5Z",
+        "2026-11-28T14:05:09.-5Z",
+        "2026-11-28T14:05:09.5 Z",
+        "2026-11-28T14:05:09+01",
+        "2026-11-28T14:05:09+0100",
+        "2026-11-28T14:05:09+1:00",
+        "2026-11-28T14:05:09+01:0",
+        "2026-11-28T14:05:09+01:00:00",
+        "2026-11-28T14:05:0901:00",
+        "2026-11-28T14:05:09 +01:00",
+        "2026-11-28T14:05:09Z+01:00",
+        "2026-11-28T14:05:09+01:00Z",
+        "2026-11-28T14:05:09+-1:00",
+        "2026-11-28T14:05:09UTC",
+        "2026-11-28T14:05:09\u{2212}01:00",
+        "02026-11-28T14:05:09Z",
+        "+2026-11-28T14:05:09Z",
+        "-2026-11-28T14:05:09Z",
+        "+002026-11-28T14:05:09Z",
+        "26-11-28T14:05:09Z",
+        "2026-1-28T14:05:09Z",
+        "2026-11-8T14:05:09Z",
+        "2026-11-28T4:05:09Z",
+        "2026-11-28T14:5:09Z",
+        "2026-11-28T14:05:9Z",
+        "2026-11-028T14:05:09Z",
+        "2026-11-28T14:05:+9Z",
+        "2026-11-28T14:05:0aZ",
+        "2026-11--8T14:05:09Z",
+        " 2026-11-28T14:05:09Z",
+        "2026-11-28T14:05:09Z ",
+        "2026-11-28T14:05:09Z\n",
+        "2026-11-28T14:05:09Z\0",
+        "2026-11-28T14:05:09ZZ",
+        "2026-11-28T14:05:09Zx",
+        "2026-11-28T14:05:09Z/PT1H"];
+    i64 rejected = 0;
+    for (i64 i = 0; i < texts.length; i++) {
+        string outcome = Parse::outcome(texts[i]);
+        if (outcome == "FormatException") {
+            rejected++;
+        } else {
+            print($"Text {i}: {outcome}");
+        }
+    }
+    print($"{rejected} von {texts.length} abgelehnt");
+    return 0;
+}

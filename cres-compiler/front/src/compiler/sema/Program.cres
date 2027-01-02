@@ -66,6 +66,9 @@ public:
     static const i64 PARTS = 500;
     // So viele solche Typen prüft sie, bevor sie es mit weniger Ebenen versucht (settled)
     static const i64 TYPES = 500;
+    // Nach so vielen Klassen oder geprüften Typen sucht sie nicht weiter nach dem Grund (reasonIn)
+    static const i64 REASONS = 50;
+    static const i64 WORK = 10000;
     // So viele Typ-Parameter merkt sich Unknown.like. Ohne Grenze gäbe es mit jeder Klasse, deren
     // Typ-Parameter eine andere Schranke hat, doppelt so viele Typen zu prüfen. Fehlt eine Schranke, lehnt
     // die Prüfung höchstens zu viel ab.
@@ -1325,6 +1328,10 @@ public:
             // R-16.1, R-16.39: Threads, Kanäle, Sperren und atomare Werte gibt es nur als own
             string n = defs[T.idOf(t)].name;
             error(file, line, col, "R-16.39", "The type " + n + " of cres.sync exists only as own, not as " + form);
+        } else if (form != "" && T.kind(t) == TK::Named && isOwnOnly(T.idOf(t))) {
+            string n = defs[T.idOf(t)].name;
+            string rule = syncClassRule(T.idOf(t));
+            error(file, line, col, rule, "The type " + n + " exists only as own, not as " + form);
         }
     }
 
@@ -2701,6 +2708,12 @@ public:
             || (defs[d].pkg == "cres.io" && (n == "FileReader" || n == "FileWriter" || n == "ConsoleReader" || n == "ConsoleWriter"));
     }
 
+    // Ende eines Prozesses, Socket oder offene Datei, die es nur als own-Wert gibt (R-13.62, R-13.70, R-13.80,
+    // R-13.132); für die Klassen aus cres.sync gilt R-16.39
+    bool isOwnOnly(i64 d) {
+        return isSyncClass(d) && defs[d].pkg != "cres.sync" && (defs[d].pkg != "cres.io" || defs[d].name == "FileReader");
+    }
+
     // Regel, die new, Ableiten und copy für eine Klasse nach isSyncClass verbietet
     string syncClassRule(i64 d) {
         if (defs[d].pkg == "cres.process") {
@@ -2738,18 +2751,102 @@ public:
 
     // R-16.7: Ist ein Typ nur wegen einer anderen Klasse nicht übertragbar, die ihn als Mixin
     // importiert oder von ihm abgeleitet ist, nennt der Zusatz der Meldung diese Klasse (von mehreren
-    // die im Alphabet erste); sonst "".
+    // die im Alphabet erste); sonst "". Liegt es an einem Feld, gilt das für den Typ des ersten solchen
+    // Felds (R-16.9).
     string transferReason(mut Types T, i64 ty) {
+        Set<i64> seen = new Set<i64>();
+        i64 work = 0;
+        return reasonIn(mut T, ty, mut seen, mut work);
+    }
+
+private:
+    // seen: Klassen, deren Felder schon an der Reihe sind; work: Zahl der Typen, die die Suche bisher geprüft
+    // hat. REASONS, WORK und PARTS begrenzen sie bei Typen, die ohne Ende wachsen.
+    string reasonIn(mut Types T, i64 ty, mut Set<i64> seen, mut i64 work) {
         i64 t = ty;
-        while (T.kind(t) == TK::Nullable || T.kind(t) == TK::Vector || T.kind(t) == TK::Array || T.kind(t) == TK::Slice) {
-            t = T.arg(t, 0);
+        while (true) {
+            if (T.kind(t) == TK::Weak) {
+                return "";
+            }
+            if (T.kind(t) == TK::Shared) {
+                i64 plain = T.arg(t, 0);
+                // Vor einem Objekt ist shared selbst der Grund
+                if (uncopyable(T, plain) > 0) {
+                    return "";
+                }
+                t = plain;
+            } else if (T.kind(t) == TK::Nullable || T.kind(t) == TK::Vector || T.kind(t) == TK::Array || T.kind(t) == TK::Slice) {
+                t = T.arg(t, 0);
+            } else {
+                break;
+            }
         }
-        if (T.kind(t) != TK::Named) {
-            return "";
+        i64[] parts = [];
+        if (T.kind(t) == TK::Tuple) {
+            parts = T.args(t);
+        } else if (T.kind(t) == TK::Named) {
+            string why = outerReason(mut T, t, mut work);
+            bool limit = seen.length() == REASONS || countParts(T, t, PARTS + 1) > PARTS;
+            if (why != "" || transferFixed(T.idOf(t)) != null || limit || seen.contains(t)) {
+                return why;
+            }
+            seen.add(t);
+            parts = partTypes(mut T, t);
         }
+        for (i64 part : parts) {
+            if (work > WORK) {
+                break;
+            }
+            if (counted(-1, mut work, (mut Reach reach) => transferableIn(mut T, part, mut reach))) {
+                continue;
+            }
+            string why = reasonIn(mut T, part, mut seen, mut work);
+            if (why != "") {
+                return why;
+            }
+        }
+        return "";
+    }
+
+    // Typen der Felder einer Klasse und ihrer Basisklassen oder der Varianten einer Aufzählung
+    i64[] partTypes(mut Types T, i64 t) {
+        i64[] out = [];
+        i64 cur = t;
+        while (cur >= 0 && T.kind(cur) == TK::Named) {
+            i64 d = T.idOf(cur);
+            i64[] args = T.args(cur);
+            Subst map = substMap(d, args);
+            if (holdsArguments(d)) {
+                for (i64 a : args) {
+                    out.push(a);
+                }
+            }
+            for (i64 i = 0; i < defs[d].fields.length; i++) {
+                if (!defs[d].fields[i].isStatic) {
+                    out.push(T.subst(defs[d].fields[i].ty, map));
+                }
+            }
+            for (i64 v = 0; v < defs[d].variants.length; v++) {
+                for (i64 i = 0; i < defs[d].variants[v].fields.length; i++) {
+                    out.push(T.subst(defs[d].variants[v].fields[i].ty, map));
+                }
+            }
+            i64 b = defs[d].baseType;
+            cur = b < 0 ? -1 : T.subst(b, map);
+        }
+        return out;
+    }
+
+    // Map und Set sind eingebaut: Ihre Werte stehen nicht in Feldern
+    bool holdsArguments(i64 d) {
+        return defs[d].pkg == "cres.collections" && (defs[d].name == "Map" || defs[d].name == "Set") && projStd[defs[d].project];
+    }
+
+    // Der Zusatz für die Klasse oder das Mixin t selbst, ohne ihre Felder
+    string outerReason(mut Types T, i64 t, mut i64 work) {
         i64 d = T.idOf(t);
         bool isMixin = defs[d].kind == DefKind::Mixin;
-        if (!isMixin && (defs[d].kind != DefKind::Class || !settled(t, (mut Reach reach) => fieldsTransferable(mut T, t, mut reach)))) {
+        if (!isMixin && (defs[d].kind != DefKind::Class || !counted(t, mut work, (mut Reach reach) => fieldsTransferable(mut T, t, mut reach)))) {
             return "";
         }
         string[] names = [];
@@ -2759,7 +2856,7 @@ public:
             }
             bool blocks = false;
             for (i64 st : typesUnder(mut T, k, t)) {
-                blocks = blocks || !settled(t, (mut Reach reach) =>
+                blocks = blocks || !counted(t, mut work, (mut Reach reach) =>
                     isMixin ? fieldsTransferable(mut T, st, mut reach) : ownFieldsTransferable(mut T, st, mut reach));
             }
             if (blocks) {
@@ -2773,6 +2870,7 @@ public:
         return ": " + names[0] + (isMixin ? " imports " : " is derived from ") + defs[d].name + " and is not transferable";
     }
 
+public:
     // R-16.7: Darf ein Wert dieses Typs in einen anderen Thread gelangen?
     bool transferable(mut Types T, i64 t) {
         return settled(-1, (mut Reach reach) => transferableIn(mut T, t, mut reach));
@@ -2782,12 +2880,19 @@ public:
     // Klassen, deren Typargumente ohne Ende wachsen, zu viele Typen, beginnt sie von vorn und kürzt diese
     // auf halb so viele Ebenen. So hängt das Ergebnis nicht von der Reihenfolge der Klassen ab.
     static bool settled(i64 seen, Func<mut Reach, bool> check) {
+        i64 work = 0;
+        return Program::counted(seen, mut work, check);
+    }
+
+    // settled; zählt in work, wie viele Typen die Prüfung erreicht
+    static bool counted(i64 seen, mut i64 work, Func<mut Reach, bool> check) {
         for (i64 levels = CUT; levels > 0; levels = levels / 2) {
             Reach reach = new Reach(levels);
             if (seen >= 0) {
                 reach.seen.add(seen);
             }
             bool ok = check(mut reach);
+            work += reach.seen.length();
             if (!reach.full()) {
                 return ok;
             }
@@ -3414,7 +3519,7 @@ public:
             return true;
         }
         i64 d = T.idOf(t);
-        if (defs[d].pkg == "cres.collections" && (defs[d].name == "Map" || defs[d].name == "Set") && projStd[defs[d].project]) {
+        if (holdsArguments(d)) {
             for (i64 a : T.args(t)) {
                 if (!transferableIn(mut T, a, mut reach)) {
                     return false;

@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.72, R-13.74
+// Aussage: R-13.72/i
+// Erwartet: Ausgabe "true true\ntrue true\ntrue true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Beide Enden sind herausgenommen und freigegeben, die Verbindung ist geschlossen. Solange es den TcpStream gibt,
+// nennt er trotzdem beide Adressen: an der verbundenen Seite, an der angenommenen und nach deren Ende.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Ends {
+public:
+    static void release(mut TcpStream s) {
+        discard s.takeReader();
+        discard s.takeWriter();
+    }
+
+    static string same(TcpStream s, string near, string far) {
+        bool a = s.localAddress().toString() == near;
+        bool b = s.peerAddress().toString() == far;
+        return a.toString() + " " + b.toString();
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    string client = c.localAddress().toString();
+    string server = "127.0.0.1:" + l.localAddress().port().toString();
+    {
+        TcpStream s = l.accept();
+        Ends::release(mut c);
+        print(Ends::same(c, client, server));
+        Ends::release(mut s);
+        print(Ends::same(s, server, client));
+    }
+    print(Ends::same(c, client, server));
+    return 0;
+}

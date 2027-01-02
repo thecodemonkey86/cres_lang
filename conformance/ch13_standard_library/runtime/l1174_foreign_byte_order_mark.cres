@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.144, R-13.143
+// Aussage: R-13.146/i
+// Erwartet: Ausgabe "[c3afc2bbc2bf41] null\n[c3afc2bbc2bf41] null\n[c3bfc3be41] null\nat 0 [41] null\nat 0 null\n[efbfbee48480] null\n[efbfbee48480] null"; Exit-Code 0
+// Die Bytes der BOM eines anderen Zeichensatzes bedeuten bei of, was sie im eigenen bedeuten: EF BB BF
+// sind in Latin1 und Windows1252 drei Zeichen, in Ascii ist EF ungültig, in Utf8 FF. In UTF-16 mit der
+// anderen Reihenfolge sind die zwei Bytes das Zeichen U+FFFE, und aus dem A dahinter wird U+4100.
+
+using cres.encoding.Charset;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.BytesReader;
+using cres.io.TextReader;
+
+class Lines {
+public:
+    static string line(mut TextReader r) {
+        try {
+            string? s = r.readLine();
+            if (s == null) { return "null"; }
+            return "[" + Hex::encode(s.bytes()) + "]";
+        } catch (EncodingException e) {
+            return $"at {e.position}";
+        }
+    }
+
+    static void show(Charset charset, string hex) {
+        TextReader r = TextReader::of(new BytesReader(Hex::decode(hex)), charset);
+        string last = Lines::line(mut r);
+        string text = last;
+        while (last != "null") {
+            last = Lines::line(mut r);
+            text += " " + last;
+        }
+        print(text);
+    }
+}
+
+i32 main(string[] args) {
+    Lines::show(Charset::Latin1, "efbbbf41");
+    Lines::show(Charset::Windows1252, "efbbbf41");
+    Lines::show(Charset::Latin1, "fffe41");
+    Lines::show(Charset::Ascii, "efbbbf0a41");
+    Lines::show(Charset::Utf8, "fffe41");
+    Lines::show(Charset::Utf16Be, "fffe4100");
+    Lines::show(Charset::Utf16Le, "feff0041");
+    return 0;
+}

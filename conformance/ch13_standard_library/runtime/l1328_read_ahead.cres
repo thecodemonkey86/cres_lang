@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-13.21
+// Aussage: R-13.43/af
+// Erwartet: Ausgabe "eins\nthe rest arrives once: true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Eingabe: "eins\nzwei\ndrei\n"
+// Der Aufrufer liest eine Zeile und ruft dann call. Was die Laufzeit dabei vorausgelesen hat, fehlt dem Prozess, und der
+// Aufrufer liest es danach selbst; wie viel das ist, bleibt offen. Beides zusammen ist die ganze übrige Eingabe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Console;
+using cres.io.File;
+using cres.process.Process;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static i32 call(string win, string posix) {
+        return Process::call(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Console::readLine() ?? "null");
+    // schreibt, was der Prozess von der Eingabe noch sieht, in eine Datei
+    discard Shell::call("findstr .*>r43_read_ahead.txt& exit 0", "cat > r43_read_ahead.txt");
+    string ahead = Console::read(1000);
+    string left = File::readText("r43_read_ahead.txt").replace("\r\n", "\n");
+    print("the rest arrives once: " + (ahead + left == "zwei\ndrei\n").toString());
+    Files::clean("r43_read_ahead.txt");
+    return 0;
+}

@@ -1,0 +1,24 @@
+name: acme.c
+version: 0.1.0
+type: library
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../../native/build
+nativeLibraries:
+  - name: util
+    optional: true
+    filesWindows: [crestest2.dll]
+    filesLinux: [libcrestest2.so]
+    filesMacos: [libcrestest2.dylib]
+  - name: mixed
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]
+  - name: deep
+    optional: true
+    filesWindows: [crestest2.dll]
+    filesLinux: [libcrestest2.so]
+    filesMacos: [libcrestest2.dylib]

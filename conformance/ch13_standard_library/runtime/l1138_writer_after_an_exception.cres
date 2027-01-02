@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138, R-13.139
+// Aussage: R-13.138/m, R-13.138/o, R-13.138/p
+// Erwartet: Ausgabe "throw\ncaught full\nflush\nwrite de\nflush\nrelease\n1\nthrow\ncaught full\nflush\nrelease\n2\nwrite a\nthrow\ncaught full\nrelease\n3\nwrite abc\nthrow\ncaught flush\nflush\nrelease\n4"; Exit-Code 0
+// Wirft der innere Strom beim Ausschreiben, kommt seine Ausnahme beim Aufrufer an, flush() des inneren
+// Stroms läuft nicht, und der Puffer ist leer: Weder flush() noch die Freigabe schreiben etwas doppelt,
+// und die Eingabe, die das Ausschreiben auslöste, ist nicht darin.
+
+using cres.io.BufferedWriter;
+using cres.io.ByteWriter;
+
+// wirft beim Schreiben Nummer failWrite und beim flush Nummer failFlush (0: nie)
+class Sink {
+    i64 failWrite;
+    i64 failFlush;
+    i64 writes = 0;
+    i64 flushes = 0;
+    import ByteWriter;
+public:
+    constructor(i64 failWrite, i64 failFlush) {
+        this.failWrite = failWrite;
+        this.failFlush = failFlush;
+    }
+
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length == 0) { return; }
+        this.writes++;
+        if (this.writes == this.failWrite) {
+            print("throw");
+            throw new Exception("full");
+        }
+        print("write " + string::fromUtf8(data));
+    }
+
+    override void flush() mut {
+        this.flushes++;
+        if (this.flushes == this.failFlush) {
+            print("throw");
+            throw new Exception("flush");
+        }
+        print("flush");
+    }
+
+    destructor() { print("release"); }
+}
+
+class Put {
+public:
+    static void text(mut ByteWriter w, string s) {
+        try {
+            w.writeBytes(s.bytes());
+        } catch (Exception e) {
+            print("caught " + e.message);
+        }
+    }
+
+    static void flush(mut ByteWriter w) {
+        try {
+            w.flush();
+        } catch (Exception e) {
+            print("caught " + e.message);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(1, 0), 8);
+        Put::text(mut w, "abc");
+        Put::flush(mut w);                 // scheitert
+        Put::flush(mut w);                 // nichts mehr zu schreiben
+        Put::text(mut w, "de");
+        Put::flush(mut w);
+    }
+    print("1");
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(1, 0), 4);
+        Put::text(mut w, "abc");
+        Put::text(mut w, "de");            // das Ausschreiben scheitert, de ist nicht im Puffer
+        Put::flush(mut w);
+    }
+    print("2");
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(2, 0), 2);
+        Put::text(mut w, "a");
+        Put::text(mut w, "bcd");           // a ist ausgeschrieben, bcd scheitert auf dem direkten Weg
+    }
+    print("3");
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(0, 1), 8);
+        Put::text(mut w, "abc");
+        Put::flush(mut w);                 // erst flush() des inneren Stroms scheitert
+        Put::flush(mut w);
+    }
+    print("4");
+    return 0;
+}

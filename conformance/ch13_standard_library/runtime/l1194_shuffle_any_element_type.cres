@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.25
+// Aussage: R-13.25/c, R-13.25/d
+// Erwartet: Ausgabe "b a e c d\neigen: 1 0 4 2 3, freigegeben 0\nnach clear freigegeben 5\ngeteilt: 1 0 4 2 3, dieselben Objekte true, freigegeben 0"; Exit-Code 0
+// Derselbe Startwert und dieselbe Länge ergeben für jeden Elementtyp dieselbe Reihenfolge. Die eigenen
+// Objekte zählen ihre Destruktoren: Nach shuffle sind es noch 0, nach clear() fünf. Die geteilten
+// Elemente sind danach dieselben Objekte wie vorher, nur an anderen Plätzen.
+
+using cres.random.Random;
+
+class Counter {
+public:
+    i64 n = 0;
+    void add() mut {
+        n++;
+    }
+}
+
+class Item {
+public:
+    i64 id;
+    shared Counter freed;
+    constructor(i64 number, shared Counter counter) {
+        id = number;
+        freed = counter;
+    }
+    destructor() {
+        shared Counter c = freed;
+        c.add();
+    }
+}
+
+i32 main(string[] args) {
+    string[] words = ["a", "b", "c", "d", "e"];
+    Random r = new Random(3);
+    r.shuffle(mut words);
+    print(string::join(" ", words));
+
+    shared Counter counter = new Counter();
+    Item[] items = [];
+    for (i64 i = 0; i < 5; i++) {
+        items.push(new Item(i, counter));
+    }
+    Random again = new Random(3);
+    again.shuffle(mut items);
+    string line = "eigen:";
+    for (Item item : items) {
+        line = line + $" {item.id}";
+    }
+    print(line + $", freigegeben {counter.n}");
+    items.clear();
+    print($"nach clear freigegeben {counter.n}");
+
+    shared Counter unused = new Counter();
+    shared Item[] before = [];
+    shared Item[] parts = [];
+    for (i64 i = 0; i < 5; i++) {
+        shared Item item = new Item(i, unused);
+        before.push(item);
+        parts.push(item);
+    }
+    Random third = new Random(3);
+    third.shuffle(mut parts);
+    string order = "geteilt:";
+    bool identical = true;
+    for (i64 k = 0; k < 5; k++) {
+        i64 id = parts[k].id;
+        order = order + $" {id}";
+        identical = identical && same(parts[k], before[id]);
+    }
+    print(order + $", dieselben Objekte {identical}, freigegeben {unused.n}");
+    return 0;
+}

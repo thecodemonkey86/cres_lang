@@ -1,0 +1,32 @@
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Path;
+using cres.native.NativeLibrary;
+
+extern("crestest") class Present {
+public:
+    static i32 tl_number();
+}
+
+extern("laufzeit") class Runtime {
+public:
+    static i32 abs(i32 x);
+}
+
+class Probe {
+public:
+    static string entry() {
+        if (Env::os() == Os::Windows) {
+            return "MSVCRT.dll";
+        }
+        return Env::os() == Os::MacOS ? "libSystem.B.dylib" : "libc.so.6";
+    }
+}
+
+i32 main(string[] args) {
+    string file = NativeLibrary::file("crestest") ?? "";
+    print((file == Path::absolute(file)).toString() + " " + (!file.contains("\\")).toString() + " "
+          + Path::fileName(Path::parent(file)));
+    print(((NativeLibrary::file("laufzeit") ?? "") == Probe::entry()).toString() + " " + Runtime::abs(-3).toString());
+    return 0;
+}

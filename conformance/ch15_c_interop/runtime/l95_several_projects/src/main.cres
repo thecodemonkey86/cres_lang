@@ -1,0 +1,67 @@
+using acme.a.InfoA;
+using acme.b.InfoB;
+using cres.io.Path;
+using cres.native.NativeLibrary;
+
+extern("util") class Util {
+public:
+    static i32 tl_number();
+}
+
+extern("part") class Part {
+public:
+    static i32 tl_missing_main();
+}
+
+extern("mixed") class Mixed {
+public:
+    static i32 tl_number();
+}
+
+extern("own") class Own {
+public:
+    static i32 tl_number();
+}
+
+class Probe {
+public:
+    // der Name der Datei ohne Vorsilbe und Endung
+    static string file(string name) {
+        string? path = NativeLibrary::file(name);
+        if (path == null) {
+            return "null";
+        }
+        return Path::fileName(path).contains("crestest2") ? "crestest2" : "crestest";
+    }
+
+    // welches der fehlenden Symbole die Meldung nennt
+    static string missing(string name) {
+        string problem = NativeLibrary::problem(name) ?? "null";
+        string r = "";
+        for (string s : ["tl_missing_a", "tl_missing_b", "tl_missing_main", "tl_missing_mixed"]) {
+            if (problem.contains(s)) {
+                r = r + s;
+            }
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    // jeder Aufruf geht an die Bibliothek des eigenen Projekts
+    print(Util::tl_number().toString() + " " + InfoB::number().toString() + " " + InfoA::number().toString() + " "
+          + InfoB::inner().toString());
+    // util: alle vier, zuerst acme.c
+    print(NativeLibrary::isAvailable("util").toString() + " " + Probe::file("util"));
+    // part: in acme.b, acme.a und im Programm fehlt je ein Symbol
+    print(NativeLibrary::isAvailable("part").toString() + " " + Probe::file("part") + " " + Probe::missing("part"));
+    // mixed: nur die von acme.a ist nicht verfügbar
+    print(NativeLibrary::isAvailable("mixed").toString() + " " + Probe::file("mixed") + " " + Probe::missing("mixed"));
+    // own: acme.a vor dem Programm
+    print(Probe::file("own"));
+    // order: acme.b vor acme.a
+    print(Probe::file("order"));
+    // deep: acme.c vor acme.b
+    print(Probe::file("deep"));
+    return 0;
+}

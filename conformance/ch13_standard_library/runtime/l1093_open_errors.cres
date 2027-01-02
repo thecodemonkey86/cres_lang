@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.133
+// Aussage: R-13.133/e
+// Erwartet: Ausgabe "[r133_open_errors_dir]\n[r133_open_errors_none/a.txt]\n[]\n[r133_open_errors_dir]\n[r133_open_errors_none/a.txt]\n[]"; Exit-Code 0
+// Verzeichnis, fehlendes Verzeichnis darüber und leerer Pfad, zuerst mit openWriter, dann mit openAppender:
+// path der IOException ist der übergebene Pfad.
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.FileWriter;
+
+class Try {
+public:
+    static string open(string path, bool append) {
+        try {
+            if (append) {
+                FileWriter a = File::openAppender(path);
+            } else {
+                FileWriter w = File::openWriter(path);
+            }
+            return "opened";
+        } catch (IOException e) {
+            return $"[{e.path}]";
+        }
+    }
+
+    static void all(string dir, bool append) {
+        print(Try::open(dir, append));
+        print(Try::open("r133_open_errors_none/a.txt", append));
+        print(Try::open("", append));
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r133_open_errors_dir";
+    Dir::create(dir);
+    Try::all(dir, false);
+    Try::all(dir, true);
+    Dir::remove(dir);
+    return 0;
+}

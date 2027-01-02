@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/ad
+// Erwartet: Ausgabe "//server/share\n//server/share/\n//server/share/\n/\n//server"; Exit-Code 0
+// Eine Freigabe ist mit beiden Teilen eine Wurzel und ihr eigener Elternpfad, mit und ohne Trenner am Ende.
+// //server allein ist keine: Dort zählt der Teil vor dem letzten Trenner, und / behält den seinen.
+
+using cres.io.Path;
+
+i32 main(string[] args) {
+    print(Path::parent("//server/share"));
+    print(Path::parent("//server/share/"));
+    print(Path::parent("//server/share/a"));
+    print(Path::parent("//server"));
+    print(Path::parent("//server/"));
+    return 0;
+}

@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.74
+// Aussage: R-13.74/a, R-13.74/b
+// Erwartet: Ausgabe "eins\ntrue\nzwei\ntrue\ndrei\ntrue\nfalse\nnull"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der zweite Aufruf liefert null. "zwei" kann beim Herausnehmen schon im Puffer stehen und geht mit dem
+// Leseende. s schreibt danach selbst weiter; nach shutdownWrite schreibt auch das Schreibende nicht mehr.
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    discard c.writeText("eins\nzwei\n");
+    print(s.readLine() ?? "null");
+    TcpReader? r = s.takeReader();
+    print((s.takeReader() == null).toString());
+    if (r == null) {
+        fail("kein Leseende");
+    }
+    print(r.readLine() ?? "null");
+    print(s.writeLine("drei").toString());
+    print(c.readLine() ?? "null");
+
+    s.shutdownWrite();
+    TcpWriter? w = s.takeWriter();
+    print((s.takeWriter() == null).toString());
+    if (w == null) {
+        fail("kein Schreibende");
+    }
+    print(w.writeLine("vier").toString());
+    print(c.readLine() ?? "null");
+    return 0;
+}

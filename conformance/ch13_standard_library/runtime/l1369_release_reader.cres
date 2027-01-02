@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.66
+// Aussage: R-13.66/g
+// Erwartet: Ausgabe "released\n5"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der ProcessReader wird freigegeben, während der Prozess noch läuft; das wartet nicht auf ihn. Unter Linux und macOS
+// scheitert danach sein Schreiben (sh überhört SIGPIPE und endet dann mit 5), unter Windows endet er selbst mit 5.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("set /p x=& exit 5", "trap '' PIPE; read x; echo a 2>/dev/null || exit 5; exit 6");
+    ProcessWriter w = Ends::input(mut c);
+    discard c.takeOutput();             // herausgenommen und sofort freigegeben
+    print("released");
+    discard w.writeLine("los");
+    print(c.wait().toString());
+    return 0;
+}

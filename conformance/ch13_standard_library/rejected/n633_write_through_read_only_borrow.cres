@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.130
+// Aussage: R-13.130/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Parameter ist nur lesend geliehen, writeBytes verlangt mut.
+using cres.io.ByteWriter;
+
+class Use {
+public:
+    static void put(ByteWriter w) {
+        w.writeBytes("a".bytes());     // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

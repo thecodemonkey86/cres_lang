@@ -413,6 +413,7 @@ fn cb_ctype(k: CbKind) -> ffi::CRet {
 struct CbData {
     /// der Thread, der den Rückruf übergeben hat (R-15.27)
     tid: i64,
+    world: &'static world::World,
     func: RefCell<Option<Rc<Closure>>>,
     params: Vec<CbKind>,
     ret: CbKind,
@@ -440,6 +441,7 @@ fn current_interp(data: &CbData, what: &str) -> *mut Interp {
     use std::io::Write;
     let _ = std::io::stdout().flush();
     eprintln!("NativeError: C {what} a callback on a thread that {wrong}");
+    data.world.st().procs.kill_all();
     std::process::exit(2);
 }
 
@@ -1910,7 +1912,7 @@ impl Interp {
                         }
                     }
                     let cif = ffi::callback_cif(&ctypes, cb_ctype(ret));
-                    let data = Box::into_raw(Box::new(CbData { tid: self.tid, func: RefCell::new(Some(c.clone())), params, ret, live: Cell::new(true), running: Cell::new(0) }));
+                    let data = Box::into_raw(Box::new(CbData { tid: self.tid, world: self.w, func: RefCell::new(Some(c.clone())), params, ret, live: Cell::new(true), running: Cell::new(0) }));
                     // SAFETY: Der Kontext lebt, bis er nach dem Aufruf freigegeben wird (geliehen),
                     // oder für immer (own; so fällt ein Aufruf nach release auf).
                     let closure = ffi::Closure::new(cif, cb_entry, unsafe { &*data });
@@ -6250,10 +6252,12 @@ fn compares(op: B) -> bool {
     matches!(op, B::Eq | B::Ne | B::Lt | B::Le | B::Gt | B::Ge)
 }
 
-/// Kann ein Wert dieses Typs ein shared-Verweis sein (auch als Typargument)?
+/// Hält eine Variable dieses Typs einen shared-Verweis, der zu sperren ist? Das entscheidet der
+/// statische Typ: Hinter einem Typ-Parameter ist nichts gesperrt (Kapitel 5, „Sperren für Pfade“),
+/// auch wenn er für `shared K` steht; equals, compareTo und hash sperren selbst.
 fn may_be_shared(t: &Ty) -> bool {
     match t {
-        Ty::Formed(TForm::Shared, _) | Ty::Param(_) | Ty::Error => true,
+        Ty::Formed(TForm::Shared, _) | Ty::Error => true,
         Ty::Nullable(x) => may_be_shared(x),
         _ => false,
     }

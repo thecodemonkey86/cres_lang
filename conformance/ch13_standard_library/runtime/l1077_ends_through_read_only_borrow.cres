@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.130, R-13.70, R-13.62
+// Aussage: R-13.130/i
+// Erwartet: Ausgabe "sent\na\nb\ncdef\n\nput\ngh\nfed"; Exit-Code 0
+// Höchstdauer: 60 s
+// Alle Parameter sind nur lesend geliehen: Die eigenen Methoden der Enden ohne mut gehen darüber, an einer
+// Verbindung, an ihren herausgenommenen Enden und an einem Prozess. Die leere Zeile ist das LF von readAll.
+using cres.env.Env;
+using cres.env.Os;
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+
+class Use {
+public:
+    static bool send(TcpStream s) {
+        bool a = s.write("ab\n".bytes());
+        bool b = s.writeText("cd");
+        bool c = s.writeLine("ef");
+        return a && b && c;
+    }
+
+    static void receive(TcpStream s) {
+        print(string::fromUtf8(s.read(1)));
+        print(s.readLine() ?? "end");
+        print(s.readAll());
+    }
+
+    static bool put(TcpWriter w, string text) { return w.writeText(text); }
+    static string line(TcpReader r) { return r.readLine() ?? "end"; }
+
+    static bool feed(ProcessWriter w) {
+        bool a = w.write("x");
+        bool b = w.writeLine("y");
+        return a && b;
+    }
+
+    static own Child reader() {                 // ein Prozess, der seine Eingabe bis zum Ende liest
+        if (Env::os() == Os::Windows) { return Process::start("cmd.exe", ["/c", "more"], null); }
+        return Process::start("sh", ["-c", "cat"], null);
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    TcpStream s = l.accept();
+    print(Use::send(c) ? "sent" : "not sent");
+    c.shutdownWrite();
+    Use::receive(s);
+
+    TcpWriter? w = s.takeWriter();
+    TcpReader? r = c.takeReader();
+    if (w != null && r != null) {
+        print(Use::put(w, "gh\n") ? "put" : "not put");
+        print(Use::line(r));
+    }
+
+    Child child = Use::reader();
+    {
+        ProcessWriter? p = child.takeInput();
+        if (p != null) { print(Use::feed(p) ? "fed" : "not fed"); }
+    }                                           // die Freigabe beendet die Eingabe des Prozesses
+    discard child.wait();
+    return 0;
+}

@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140, R-13.31, R-13.146
+// Aussage: R-13.140/f
+// Erwartet: Ausgabe "null [a] [b] null [c] null [d<LF>e] [] null\nnull [a] [b] null [c] null [d<LF>e] [] null\nnull [a] [b] null [c] null [d<LF>e] [] null"; Exit-Code 0
+// Auch ein TextReader aus File::openTextReader folgt einer Datei, die wächst: Nach null, schon über einer
+// leeren Datei, kommen die neuen Zeilen; "b" ohne LF ist schon geliefert und wird nicht fortgesetzt. Mit
+// of in einem Zeichensatz und mit detect gilt dasselbe.
+
+using cres.encoding.Charset;
+using cres.io.File;
+using cres.io.TextReader;
+
+class Follow {
+    static string show(string? s) {
+        if (s == null) { return "null"; }
+        return "[" + s.replace("\r", "<CR>").replace("\n", "<LF>") + "]";
+    }
+
+public:
+    // am Anfang ist die Datei leer
+    static void file(mut TextReader r, string path) {
+        string text = Follow::show(r.readLine());
+        File::appendText(path, "a\nb");
+        for (i64 i = 0; i < 3; i++) { text += " " + Follow::show(r.readLine()); }
+        File::appendText(path, "c\n");
+        for (i64 i = 0; i < 2; i++) { text += " " + Follow::show(r.readLine()); }
+        File::appendText(path, "d\ne");
+        for (i64 i = 0; i < 2; i++) { text += " " + Follow::show(r.readAll()); }
+        print(text + " " + Follow::show(r.readLine()));
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r140_open_text_reader_follows_a_growing_file.tmp";
+    File::writeText(path, "");
+    {
+        TextReader r = File::openTextReader(path);
+        Follow::file(mut r, path);
+    }
+    File::writeText(path, "");
+    {
+        TextReader r = TextReader::of(File::openReader(path), Charset::Utf8);
+        Follow::file(mut r, path);
+    }
+    File::writeText(path, "");
+    {
+        TextReader r = TextReader::detect(File::openReader(path));
+        Follow::file(mut r, path);
+    }
+    File::delete(path);
+    return 0;
+}

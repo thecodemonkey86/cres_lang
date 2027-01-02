@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.136
+// Aussage: R-13.136/a, R-13.136/c, R-13.136/d, R-13.136/h
+// Erwartet: Ausgabe "97\nb\n4: 99 100 13 10\nef\n103\nh\n195 164 null\nend"; Exit-Code 0
+// Eingabe: "ab\ncd\r\nefgh\nä"
+// Die Eingabe ist ab, cd mit CR LF, efgh und ein ä (195 164) ohne Zeilenende. Jeder liest dort weiter, wo der
+// vorige aufgehört hat; CR und LF kommen als Bytes an, und die Freigabe von two schließt nichts.
+using cres.io.Console;
+using cres.io.ConsoleReader;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+i32 main(string[] args) {
+    ConsoleReader one = Console::input();
+    print(Show::text(one.readByte()));
+    print(Console::readLine() ?? "end");        // der Rest der Zeile
+    {
+        ConsoleReader two = Console::input();
+        byte[] buf = "....".bytes();
+        i64 n = two.readFully(mut buf);
+        print($"{n}: {buf[0]} {buf[1]} {buf[2]} {buf[3]}");
+    }
+    print(Console::read(2));
+    print(Show::text(one.readByte()));
+    print(Console::readLine() ?? "end");
+    string a = Show::text(one.readByte());
+    string b = Show::text(one.readByte());
+    string c = Show::text(one.readByte());
+    print($"{a} {b} {c}");
+    print(Console::readLine() ?? "end");
+    return 0;
+}

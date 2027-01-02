@@ -1,0 +1,81 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.147, R-13.143
+// Aussage: R-13.147/e, R-13.147/f, R-13.147/g
+// Erwartet: Ausgabe "2\n0\n3\nwrite 6162e9e96364\nflush\n-\n3\n1\nwrite 7f0a\nflush\n-\n32\nwrite c3a9\nflush\n-\n70000\nwrite 6f6b\nflush"; Exit-Code 0
+// Ein Zeichen, das der Zeichensatz nicht darstellt, wirft eine EncodingException. position ist seine
+// Stelle im Text dieses Aufrufs, in Zeichen. Von dem Text kommt nichts an, bei writeLine auch kein LF;
+// was vorher im Puffer lag, bleibt darin. In Windows-1252 fehlen alle Zeichen von U+0080 bis U+009F.
+
+using cres.encoding.Charset;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+using cres.text.Text;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print("write " + Hex::encode(data)); }
+    }
+
+    override void flush() mut { print("flush"); }
+}
+
+class Place {
+public:
+    // Stelle des Zeichens oder -1
+    static i64 write(mut TextWriter w, string text) {
+        try {
+            w.write(text);
+        } catch (EncodingException e) {
+            return e.position;
+        }
+        return -1;
+    }
+
+    static i64 writeLine(mut TextWriter w, string line) {
+        try {
+            w.writeLine(line);
+        } catch (EncodingException e) {
+            return e.position;
+        }
+        return -1;
+    }
+}
+
+i32 main(string[] args) {
+    TextWriter latin = TextWriter::of(new Sink(), Charset::Latin1);
+    latin.write("ab\u{e9}\u{e9}");
+    print(Place::write(mut latin, "x\u{ff}\u{20ac}y").toString());
+    print(Place::writeLine(mut latin, "\u{100}").toString());
+    print(Place::writeLine(mut latin, "\u{e9}\u{e9}\u{e9}\u{1f600}").toString());
+    latin.write("cd");
+    latin.flush();
+    print("-");
+
+    TextWriter ascii = TextWriter::of(new Sink(), Charset::Ascii);
+    print(Place::write(mut ascii, "abc\u{80}").toString());
+    print(Place::writeLine(mut ascii, "a\u{e9}").toString());
+    ascii.writeLine("\u{7f}");
+    ascii.flush();
+    print("-");
+
+    TextWriter windows = TextWriter::of(new Sink(), Charset::Windows1252);
+    i64 missing = 0;
+    for (i32 v = 128; v < 160; v++) {
+        string text = "a" + cast<char>(v).toString();
+        if (Place::write(mut windows, text) == 1) { missing++; }
+    }
+    print(missing.toString());
+    windows.write("\u{c3}\u{a9}");
+    windows.flush();
+    print("-");
+
+    TextWriter long = TextWriter::of(new Sink(), Charset::Latin1);
+    print(Place::write(mut long, Text::repeat("a", 70000) + "\u{20ac}").toString());
+    long.write("ok");
+    long.flush();
+    return 0;
+}

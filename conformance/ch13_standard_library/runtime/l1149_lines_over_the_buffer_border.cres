@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140
+// Aussage: R-13.140/a, R-13.140/c
+// Erwartet: Ausgabe "65535 true\n65536 true\n65534 true\n200000 true"; Exit-Code 0
+// Zeilen um die Längen herum, mit denen ein Leser seinen Puffer füllt: CR und LF, zwei CR vor dem LF und
+// ein Zeichen aus zwei Bytes liegen jeweils über der Stelle 65.536 des Stroms, eine Zeile ist länger.
+
+using cres.io.BytesReader;
+using cres.io.TextReader;
+using cres.text.Text;
+
+class Border {
+public:
+    // Länge der ersten Zeile und ob sie gleich want ist und danach die Zeile "z" kommt
+    static string check(string stream, string want) {
+        TextReader r = TextReader::of(new BytesReader(stream.bytes()));
+        string line = r.readLine() ?? "";
+        bool same = line == want && (r.readLine() ?? "") == "z";
+        if (r.readLine() != null) { same = false; }
+        return $"{line.length} {same}";
+    }
+}
+
+i32 main(string[] args) {
+    string a = Text::repeat("a", 65535);
+    print(Border::check(a + "\r\nz\n", a));
+    print(Border::check(a + "\r\r\nz", a + "\r"));
+    string b = Text::repeat("a", 65533) + "b";
+    print(Border::check(b + "\r\nz", b));
+    string c = a + "\u{e9}" + Text::repeat("\u{20ac}", 134464);
+    print(Border::check(c + "\nz", c));
+    return 0;
+}

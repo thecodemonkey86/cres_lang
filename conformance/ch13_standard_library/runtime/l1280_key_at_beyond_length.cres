@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34, R-9.2
+// Aussage: R-13.34/n
+// Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "IndexError"; Exit-Code 2
+// keyAt(2) an einem Objekt mit einem Feld.
+// Ein ungültiger Index ist ein IndexError, also ein Programmfehler, den kein catch fängt.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json v = Json::newObject();
+    v.addMember("a", Json::newNull());
+    print("davor");
+    try {
+        string s = v.keyAt(2);
+        print("kein Fehler " + s);
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    return 0;
+}

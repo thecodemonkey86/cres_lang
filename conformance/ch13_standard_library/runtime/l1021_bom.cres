@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/g
+// Erwartet: Ausgabe "3 true\n3 false\nnull"; Exit-Code 0
+// Eingabe: "﻿äb\nabc\n"
+// Die Eingabe beginnt mit U+FEFF. Das Zeichen gehört zur ersten Zeile, die damit drei Zeichen hat; die zweite beginnt ohne.
+
+using cres.io.Console;
+
+i32 main(string[] args) {
+    for (i32 i = 0; i < 2; i++) {
+        string line = Console::readLine() ?? "null";
+        print($"{line.length} {line.startsWith("\uFEFF")}");
+    }
+    print(Console::readLine() ?? "null");
+    return 0;
+}

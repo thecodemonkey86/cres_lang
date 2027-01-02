@@ -1,0 +1,79 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138
+// Aussage: R-13.138/b, R-13.138/c, R-13.138/e
+// Erwartet: Ausgabe "reader 0 ArgumentException released true\nreader -1 ArgumentException released true\nreader -9223372036854775808 ArgumentException released true\nreader 1 ok released true\nreader 9223372036854775807 ok released true\nwriter 0 ArgumentException released true\nwriter -1 ArgumentException released true\nwriter -9223372036854775808 ArgumentException released true\nwriter 1 ok released true\nwriter 9223372036854775807 ok released true\n1 true\nabc"; Exit-Code 0
+// capacity unter 1 wirft eine ArgumentException, und der übergebene Strom ist dann freigegeben. capacity
+// ist eine Obergrenze: Mit i64::MAX beginnt der Puffer trotzdem mit höchstens 64 KiB.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+
+class Tally {
+public:
+    i64 length = 0;
+    bool released = false;
+}
+
+// Lese- und Schreibende zugleich; merkt sich buf.length und seine Freigabe
+class Ends {
+    shared Tally tally;
+    import ByteReader;
+    import ByteWriter;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        this.tally.length = buf.length;
+        return buf.length;
+    }
+
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print(string::fromUtf8(data)); }
+    }
+
+    destructor() { this.tally.released = true; }
+}
+
+class Try {
+public:
+    static string reader(i64 capacity) {
+        shared Tally t = new Tally();
+        string result = "ok";
+        try {
+            BufferedReader r = new BufferedReader(new Ends(t), capacity);
+        } catch (ArgumentException e) {
+            result = "ArgumentException";
+        }
+        return $"reader {capacity} {result} released {t.released}";
+    }
+
+    static string writer(i64 capacity) {
+        shared Tally t = new Tally();
+        string result = "ok";
+        try {
+            BufferedWriter w = new BufferedWriter(new Ends(t), capacity);
+        } catch (ArgumentException e) {
+            result = "ArgumentException";
+        }
+        return $"writer {capacity} {result} released {t.released}";
+    }
+}
+
+i32 main(string[] args) {
+    i64[] capacities = [0, -1, i64::MIN, 1, i64::MAX];
+    for (i64 c : capacities) { print(Try::reader(c)); }
+    for (i64 c : capacities) { print(Try::writer(c)); }
+    shared Tally t = new Tally();
+    BufferedReader r = new BufferedReader(new Ends(t), i64::MAX);
+    byte[] one = Hex::decode("00");
+    i64 n = r.readInto(mut one);
+    print($"{n} {t.length >= 1 && t.length <= 65536}");
+    BufferedWriter w = new BufferedWriter(new Ends(t), i64::MAX);
+    w.writeBytes("ab".bytes());
+    w.writeBytes("c".bytes());
+    w.flush();
+    return 0;
+}

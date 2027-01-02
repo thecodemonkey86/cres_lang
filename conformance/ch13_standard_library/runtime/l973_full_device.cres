@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19, R-13.133, R-13.139
+// Aussage: R-13.19/aa
+// Erwartet: Ausgabe "File meldet es selbst: ok\nFileWriter sammelt: ok\nflush meldet es: ok\nFreigabe meldet nichts: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// /dev/full nimmt unter Linux kein Byte an. Die Methoden von File werfen gleich, ein FileWriter erst bei flush, und ohne flush geht der Fehler verloren.
+// Auf anderen Systemen gibt es so ein Gerät nicht; dort stehen nur dieselben Zeilen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.process.Process;
+
+class Probe {
+public:
+    // wirft act eine IOException mit genau diesem Pfad?
+    static bool fails(string path, Func<void> act) {
+        try {
+            act();
+        } catch (IOException e) {
+            return e.path == path;
+        }
+        return false;
+    }
+}
+
+i32 main(string[] args) {
+    bool direct = true;
+    bool collected = true;
+    bool flushed = true;
+    bool lost = true;
+    if (Env::os() == Os::Linux && Process::call("sh", ["-c", "test -c /dev/full"], null) == 0) {
+        string full = "/dev/full";
+        byte[] data = "x".bytes();
+        direct = Probe::fails(full, () => File::writeText(full, "x")) && Probe::fails(full, () => File::writeBytes(full, data))
+            && Probe::fails(full, () => File::appendText(full, "x"));
+        FileWriter w = File::openWriter(full);
+        collected = !Probe::fails(full, () => w.writeBytes(data));
+        flushed = Probe::fails(full, () => w.flush());
+        lost = !Probe::fails(full, () => {
+            FileWriter other = File::openWriter(full);
+            other.writeBytes(data);
+        });
+    }
+    print("File meldet es selbst: " + (direct ? "ok" : "falsch"));
+    print("FileWriter sammelt: " + (collected ? "ok" : "falsch"));
+    print("flush meldet es: " + (flushed ? "ok" : "falsch"));
+    print("Freigabe meldet nichts: " + (lost ? "ok" : "falsch"));
+    return 0;
+}

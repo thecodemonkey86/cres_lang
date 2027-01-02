@@ -1,0 +1,45 @@
+using cres.native.Parcel;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Counter {
+public:
+    i64 n = 1;
+}
+
+class Probe {
+public:
+    static i64 add(shared Counter c) {
+        Thread t = Thread::spawnWith(Parcel<shared Counter>::wrap(c), own (own Parcel<shared Counter> p) => {
+            shared Counter inside = p.open();
+            inside.n = inside.n + 10;
+        });
+        t.join();
+        return c.n;
+    }
+
+    static string look(weak Counter w) {
+        Task<string> t = Thread::spawnWith(Parcel<weak Counter>::wrap(w), own (own Parcel<weak Counter> p) => {
+            weak Counter inside = p.open();
+            shared Counter? c = inside.lock();
+            return c == null ? "weg" : c.n.toString();
+        });
+        return t.join();
+    }
+}
+
+i32 main(string[] args) {
+    shared Counter? c = new Counter();
+    string alive = "";
+    weak Counter? w = null;
+    if (c != null) {
+        print(Probe::add(c).toString());
+        w = c;
+    }
+    if (w != null) {
+        alive = Probe::look(w);
+        c = null;
+        print(alive + " " + Probe::look(w));
+    }
+    return 0;
+}

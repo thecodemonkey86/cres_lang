@@ -1,0 +1,12 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.94, R-7.5
+# Aussage: R-13.94/g
+# Erwartet: Ausgabe "erzeugt"; Fehlerausgabe enthält "NativeError"; Exit-Code 2
+# new ergibt ein leeres Parcel; es zu öffnen ist ein Programmfehler.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

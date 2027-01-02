@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.51
+// Aussage: R-13.51/i
+// Erwartet: Ausgabe "+00:59: 2026-01-01T12:00:00+00:59\n-00:59: 2026-01-01T12:00:00-00:59\n+23:59: 2026-01-01T12:00:00+23:59\n-23:59: 2026-01-01T12:00:00-23:59\n+00:60: FormatException\n-00:60: FormatException\n+01:75: FormatException\n-00:99: FormatException\n+23:60: FormatException\n+24:00: FormatException\n-24:00: FormatException\n+24:59: FormatException"; Exit-Code 0
+// Im Versatz gehen die Stunden bis 23 und die Minuten bis 59. +01:75 ist eine FormatException, obwohl
+// 135 Minuten ein erlaubter Versatz wären.
+
+using cres.time.DateTime;
+
+class Parse {
+public:
+    // der gelesene Wert oder der Name der Ausnahme
+    static string outcome(string text) {
+        try {
+            return DateTime::parse(text).toString();
+        } catch (FormatException e) {
+            return "FormatException";
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string[] offsets = ["+00:59", "-00:59", "+23:59", "-23:59", "+00:60", "-00:60",
+        "+01:75", "-00:99", "+23:60", "+24:00", "-24:00", "+24:59"];
+    for (string offset : offsets) {
+        print($"{offset}: " + Parse::outcome("2026-01-01T12:00:00" + offset));
+    }
+    return 0;
+}

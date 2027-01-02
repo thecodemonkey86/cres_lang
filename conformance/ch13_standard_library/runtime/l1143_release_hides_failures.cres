@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.139, R-13.141
+// Aussage: R-13.139/c, R-13.139/d, R-13.139/h, R-13.141/e
+// Erwartet: Ausgabe "throw 2\nrelease\n1\nthrow 2\nrelease\n2\nthrow 2\nrelease\n3\nthrow 2\ncaught full\nrelease\n4"; Exit-Code 0
+// Scheitert das Ausschreiben bei der Freigabe, gehen die Bytes ohne Ausnahme verloren, und das Programm
+// läuft weiter; der innere Strom wird trotzdem freigegeben. Erst flush() davor zeigt den Fehler, und
+// danach schreibt die Freigabe nichts mehr.
+
+using cres.encoding.Charset;
+using cres.io.BufferedWriter;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+
+// nimmt nie etwas an
+class Broken {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length == 0) { return; }
+        print($"throw {data.length}");
+        throw new Exception("full");
+    }
+
+    destructor() { print("release"); }
+}
+
+i32 main(string[] args) {
+    {
+        BufferedWriter w = new BufferedWriter(new Broken());
+        w.writeBytes("ab".bytes());
+    }
+    print("1");
+    {
+        TextWriter w = TextWriter::of(new Broken());
+        w.write("cd");
+    }
+    print("2");
+    {
+        TextWriter w = TextWriter::of(new Broken(), Charset::Ascii);
+        w.write("ef");
+    }
+    print("3");
+    {
+        BufferedWriter w = new BufferedWriter(new Broken());
+        w.writeBytes("gh".bytes());
+        try {
+            w.flush();
+        } catch (Exception e) {
+            print("caught " + e.message);
+        }
+    }
+    print("4");
+    return 0;
+}

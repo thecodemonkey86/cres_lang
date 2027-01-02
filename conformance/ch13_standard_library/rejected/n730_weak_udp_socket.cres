@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.70
+// Aussage: R-13.70/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch in einem Vektor gibt es einen UdpSocket nur als own-Wert.
+using cres.net.UdpSocket;
+
+i32 main(string[] args) {
+    weak UdpSocket?[] known = [];    // FEHLER
+    return 0;
+}

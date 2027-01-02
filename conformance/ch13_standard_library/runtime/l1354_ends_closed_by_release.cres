@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.64, R-13.68
+// Aussage: R-13.64/c, R-13.68/a
+// Erwartet: Ausgabe "true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Freigabe des Child schließt die Eingabe, auf die der Prozess wartet, verwirft seine große Ausgabe und wartet, bis
+// er geendet hat: Die Datei, die er zuletzt anlegt, ist danach da.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Files::clean("r64_release_done.txt");
+    {
+        Child c = Shell::start("set /p x=& (for /l %i in (1,1,7000) do @echo abcdefghij)>&2& (for /l %i in (1,1,7000) do @echo abcdefghij)& echo x>r64_release_done.txt",
+            "read x; i=0; while [ $i -lt 7000 ]; do echo abcdefghij >&2; i=$((i+1)); done; i=0; while [ $i -lt 7000 ]; do echo abcdefghij; i=$((i+1)); done; echo x > r64_release_done.txt");
+    }
+    print(File::exists("r64_release_done.txt").toString());
+    Files::clean("r64_release_done.txt");
+    return 0;
+}

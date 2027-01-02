@@ -2445,8 +2445,6 @@ def in_excluded(c):
         return "mapNotNull verlangt ein nullbares Ergebnis"
     if p == "keep" and (v not in ("own", "lambda") or not IN_SHELLS[s][2]):
         return "der Parameter verlangt einen Funktionswert"
-    if v.startswith("void") and s == "blockresult":
-        return "return mit einem Aufruf ohne Ergebnis ist eine eigene Frage"
     if v == "slice" and "result" in s and p not in ("var", "id", "count", "fn", "fnblock", "called"):
         return "ein own-Lambda nimmt den Vektor mit, das geht in einer Schleife nur einmal"
     return None
@@ -2475,6 +2473,8 @@ def in_expected(c):
         return True, [], line               # R is the type of the lambda, and the parameter only borrows it
     if v.startswith("void") and s in ("result", "resultpair"):
         return True, [], line               # a function value without a result
+    if v.startswith("void") and (s == "blockresult" or alone and p in ("fnblock", "mapblock")):
+        return False, ["R-8.26"], line      # `return` in a lambda without a result takes no expression (M70)
     if v in ("slice", "optslice") and alone and p == "var":
         return True, [], line               # a local variable may hold a range
     if v == "lambda" and s == "cond" and p in ("id", "hold"):

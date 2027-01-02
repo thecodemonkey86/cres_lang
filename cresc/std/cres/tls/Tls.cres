@@ -83,8 +83,10 @@ public:
 
 class TlsText {
 public:
+    // ein Block reicht von BEGIN bis zum nächsten END (R-13.81)
     static bool hasBlock(string pem, string label) {
-        return pem.contains("-----BEGIN " + label + "-----") && pem.contains("-----END " + label + "-----");
+        i64? start = pem.indexOf("-----BEGIN " + label + "-----");
+        return start != null && pem.indexOf("-----END " + label + "-----", start) != null;
     }
 }
 

@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.70
+// Aussage: R-13.70/q
+// Erwartet: Ausgabe "geschlossen\ntrue"; Exit-Code 0
+// Höchstdauer: 60 s
+// Lauscher und UdpSocket sind am Ende der Methode freigegeben, ihre Sockets also geschlossen: Niemand nimmt am alten
+// Port an, und der UDP-Port lässt sich neu binden. Greift gerade ein anderes Programm nach dem Port, versucht es der
+// Test mit einem neuen.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+
+class Released {
+public:
+    static (i32, i32) ports() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+        return (l.localAddress().port(), u.localAddress().port());
+    }
+
+    static bool refuses(i32 port) {
+        try {
+            discard TcpStream::connect("127.0.0.1", port);
+            return false;
+        } catch (NetException e) {
+            return true;
+        }
+    }
+
+    static bool binds(i32 port) {
+        try {
+            UdpSocket u = UdpSocket::bind("127.0.0.1", port);
+            return u.localAddress().port() == port;
+        } catch (NetException e) {
+            return false;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    bool closed = false;
+    bool free = false;
+    for (i32 i = 0; i < 10 && !(closed && free); i++) {
+        (i32 tcp, i32 udp) = Released::ports();
+        closed = Released::refuses(tcp);
+        free = Released::binds(udp);
+    }
+    print(closed ? "geschlossen" : "offen");
+    print(free.toString());
+    return 0;
+}

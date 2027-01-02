@@ -1,0 +1,168 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.85
+// Aussage: R-13.85/e, R-13.85/i
+// Erwartet: Ausgabe "erst: eins\ndann: TlsException am Ziel"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Vermittler schickt zwei Datensätze in einem Stück weiter und ändert ein Byte des zweiten. read
+// liefert erst den Inhalt des ersten; der zweite lässt sich nicht prüfen und wirft.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.net.TcpWriter;
+using cres.sync.AtomicBool;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Wurzel
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBbjCCARSgAwIBAgICEAAwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAd\nMRswGQYDVQQDDBJDcmVzIHRlc3Qgcm9vdCBvbmUwWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAASlDAtVTSG8RFHhmAO65ujMmFOaYffcZA730LM0vj5YoPSSsAISaVrb\n0DT6RomuIQNhPjcsMnpwyct0vxgzqCXeo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4G\nA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU6XZRxJyz2xFd95aV31xmlRRa9gkwCgYI\nKoZIzj0EAwIDSAAwRQIhALK/IKHZfJZ9WRf+vzB1Hd//W0sXhapwSeOpVKVamv3m\nAiA3uIhGzcMn58Ia0FpTnD5InW5CjVZfiw88Bnol9xkiXg==\n-----END CERTIFICATE-----\n";
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+class Servant {
+public:
+    static own TlsListener listen() {
+        TlsConfig config = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+        return TlsListener::bind("127.0.0.1", 0, config);
+    }
+
+    static own TcpStream next(TlsListener listener) {
+        TcpStream? c = listener.acceptWithin(Duration::ofSeconds(30));
+        if (c == null) { fail("niemand hat sich verbunden"); }
+        return c;
+    }
+}
+
+class Client {
+public:
+    static own TcpStream connect(i32 port) {
+        TlsConfig config = TlsConfig::client();
+        config.trust(Pem::ROOT);
+        return Tls::connect("127.0.0.1", port, config);
+    }
+}
+
+// Steht zwischen Client und Server und gibt weiter, was er bekommt.
+class Relay {
+public:
+    static own TcpReader reader(mut TcpStream s) {
+        TcpReader? r = s.takeReader();
+        if (r == null) { fail("kein Leseende"); }
+        return r;
+    }
+
+    static own TcpWriter writer(mut TcpStream s) {
+        TcpWriter? w = s.takeWriter();
+        if (w == null) { fail("kein Schreibende"); }
+        return w;
+    }
+
+    static void pump(TcpReader source, TcpWriter target) {
+        while (true) {
+            byte[] part = source.read(16384);
+            if (part.isEmpty() || !target.write(part)) { return; }
+        }
+    }
+
+    static byte[] exactly(TcpReader source, i64 count) {
+        byte[] all = [];
+        while (all.length < count) {
+            byte[] part = source.read(count - all.length);
+            if (part.isEmpty()) { return all; }
+            all.append(part);
+        }
+        return all;
+    }
+
+    // Der nächste ganze TLS-Datensatz, leer am Ende: fünf Bytes Kopf, die letzten beiden nennen die
+    // Länge, dann der Inhalt.
+    static byte[] record(TcpReader source) {
+        byte[] all = Relay::exactly(source, 5);
+        if (all.length < 5) { return []; }
+        i64 size = cast<i64>(cast<ui8>(all[3])) * 256 + cast<i64>(cast<ui8>(all[4]));
+        all.append(Relay::exactly(source, size));
+        return all;
+    }
+
+    // Ist damage gesetzt, kommen die nächsten beiden Datensätze zusammen an, der zweite mit einem
+    // geänderten letzten Byte.
+    static void down(own TcpReader source, own TcpWriter target, AtomicBool damage) {
+        while (true) {
+            byte[] next = Relay::record(source);
+            if (next.isEmpty()) { return; }
+            if (damage.swap(false)) {
+                byte[] second = Relay::record(source);
+                i64 last = second.length - 1;
+                second[last] = ~second[last];
+                next.append(second);
+            }
+            discard target.write(next);
+        }
+    }
+
+    // Verbindet einen Client mit dem Server an back. Hin geht alles unverändert, zurück über down.
+    static void run(TcpListener front, i32 back, AtomicBool damage) {
+        TcpStream client = front.accept();
+        TcpStream server = TcpStream::connect("127.0.0.1", back);
+        TcpReader fromClient = Relay::reader(mut client);
+        TcpWriter toServer = Relay::writer(mut server);
+        Thread up = Thread::spawn(own () => { Relay::pump(fromClient, toServer); });
+        Relay::down(Relay::reader(mut server), Relay::writer(mut client), damage);
+        up.join();
+    }
+}
+
+class Talk {
+public:
+    static void serve(TlsListener listener) {
+        TcpStream c = Servant::next(listener);
+        discard c.writeLine("bereit");
+        string? unused1 = c.readLine();
+        discard c.writeText("eins");
+        discard c.writeText("zwei");
+    }
+
+    static string next(TcpStream s, string target) {
+        try {
+            return string::fromUtf8(s.read(100));
+        } catch (TlsException e) {
+            return e.path == target ? "TlsException am Ziel" : "TlsException an " + e.path;
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static void read(i32 port, AtomicBool damage) {
+        TcpStream s = Client::connect(port);
+        string? unused2 = s.readLine();      // alles bis hierher ist durch den Vermittler
+        damage.store(true);
+        discard s.writeLine("weiter");
+        string target = $"127.0.0.1:{port}";
+        print("erst: " + Talk::next(s, target));
+        print("dann: " + Talk::next(s, target));
+    }
+}
+
+i32 main(string[] args) {
+    TlsListener listener = Servant::listen();
+    i32 port = listener.localAddress().port();
+    TcpListener front = TcpListener::bind("127.0.0.1", 0);
+    i32 frontPort = front.localAddress().port();
+    AtomicBool damage = AtomicBool::open(false);
+    AtomicBool seen = damage.clone();
+    Thread server = Thread::spawn(own () => { Talk::serve(listener); });
+    Thread relay = Thread::spawn(own () => { Relay::run(front, port, seen); });
+    Talk::read(frontPort, damage);
+    server.join();
+    relay.join();
+    return 0;
+}

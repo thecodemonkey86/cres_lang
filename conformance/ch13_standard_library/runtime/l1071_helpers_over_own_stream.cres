@@ -1,0 +1,130 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.129
+// Aussage: R-13.129/a, R-13.129/b, R-13.129/e, R-13.129/f, R-13.129/g, R-13.129/h
+// Erwartet: Ausgabe "97 98 null null\n0 255 null\n4 abcd\n4 efgh\n2 ijgh\n0 ijgh\n0 0\n4 101\n4 abcd\n0\n3 abcd\nabcdefghij\n0\n4 101\n0 0 0 102\n4 0\n3\n3\n97 9 bcdefghij\n0 bcdefghij\nnot flushed"; Exit-Code 0
+// Der Strom des Programms liefert höchstens drei Bytes je Aufruf; die Hilfen lesen weiter, bis der Puffer
+// voll, n erreicht oder der Strom zu Ende ist. Alle Bytes sind a, b, c, … (97, 98, 99, …).
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+
+class Steps {                                   // eigener Strom: höchstens step Bytes je Aufruf
+    import ByteReader;
+    byte[] data;
+    i64 step;
+public:
+    i64 at = 0;                                 // Stelle des nächsten Bytes
+    i64 calls = 0;
+    i64 askedAtEnd = 0;                         // Aufrufe, die nichts mehr vorfanden
+    i64 largest = 0;                            // größter Puffer, der ankam
+
+    constructor(own byte[] data, i64 step) {
+        this.data = data;
+        this.step = step;
+    }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        calls++;
+        if (buf.length > largest) { largest = buf.length; }
+        if (at == data.length) { askedAtEnd++; }
+        i64 n = 0;
+        while (n < step && n < buf.length && at < data.length) {
+            buf[n] = data[at];
+            n++;
+            at++;
+        }
+        return n;
+    }
+}
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Sink {
+    import ByteWriter;
+public:
+    byte[] all = [];
+    bool flushed = false;
+    void writeBytes(Slice<byte> data) mut { all.addAll(data); }
+    override void flush() mut { flushed = true; }
+}
+
+class Run {
+public:
+    static void fully(mut ByteReader r, mut byte[] buf) {
+        i64 n = r.readFully(mut buf);
+        string text = string::fromUtf8(buf);
+        print($"{n} {text}");
+    }
+}
+
+i32 main(string[] args) {
+    Steps two = new Steps("ab".bytes(), 3);
+    string a = Show::text(two.readByte());
+    string b = Show::text(two.readByte());
+    string c = Show::text(two.readByte());
+    string d = Show::text(two.readByte());
+    print($"{a} {b} {c} {d}");
+
+    byte zero = cast<byte>(cast<ui8>(0));       // 0 ist ein Byte und nicht das Ende
+    byte top = cast<byte>(cast<ui8>(255));
+    Steps z = new Steps([zero, top], 3);
+    string e = Show::text(z.readByte());
+    string f = Show::text(z.readByte());
+    string g = Show::text(z.readByte());
+    print($"{e} {f} {g}");
+
+    Steps r = new Steps("abcdefghij".bytes(), 3);
+    byte[] buf = "....".bytes();
+    Run::fully(mut r, mut buf);
+    Run::fully(mut r, mut buf);
+    Run::fully(mut r, mut buf);                 // nur noch zwei Bytes, der Rest von buf bleibt
+    Run::fully(mut r, mut buf);
+    byte[] none = [];
+    Steps q = new Steps("abcdef".bytes(), 3);
+    i64 nothing = q.readFully(mut none);        // schon voll: kein Aufruf von readInto
+    print($"{nothing} {q.calls}");
+    i64 four = q.readFully(mut buf);            // nimmt nicht mehr, als buf fasst
+    string next = Show::text(q.readByte());
+    print($"{four} {next}");
+
+    Steps y = new Steps("abcd".bytes(), 3);
+    Run::fully(mut y, mut buf);                 // voll: fragt nicht nach dem Ende
+    print(y.askedAtEnd.toString());
+    Steps one = new Steps("abc".bytes(), 1);
+    Run::fully(mut one, mut buf);
+
+    Steps s = new Steps("abcdefghij".bytes(), 3);
+    print(string::fromUtf8(s.readToEnd()));
+    print(s.readToEnd().length.toString());
+
+    Steps k = new Steps("abcdefghij".bytes(), 3);
+    i64 skipped = k.skip(4);
+    next = Show::text(k.readByte());
+    print($"{skipped} {next}");
+    i64 n0 = k.skip(0);
+    i64 n1 = k.skip(-5);
+    i64 n2 = k.skip(i64::MIN);
+    next = Show::text(k.readByte());
+    print($"{n0} {n1} {n2} {next}");
+    i64 exact = k.skip(4);                      // genau der Rest
+    i64 past = k.skip(1);
+    print($"{exact} {past}");
+    Steps m = new Steps("abc".bytes(), 2);
+    print(m.skip(4).toString());                // einer mehr als der Rest
+    Steps x = new Steps("abc".bytes(), 2);
+    print(x.skip(i64::MAX).toString());
+
+    Steps p = new Steps("abcdefghij".bytes(), 3);
+    Sink sink = new Sink();
+    next = Show::text(p.readByte());
+    i64 copied = p.copyTo(mut sink);            // ab der Stelle des Stroms
+    string text = string::fromUtf8(sink.all);
+    print($"{next} {copied} {text}");
+    copied = p.copyTo(mut sink);
+    text = string::fromUtf8(sink.all);
+    print($"{copied} {text}");
+    print(sink.flushed ? "flushed" : "not flushed");
+    return 0;
+}

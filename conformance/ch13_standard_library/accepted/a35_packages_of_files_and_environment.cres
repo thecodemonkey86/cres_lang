@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.19, R-13.22, R-11.7
+// Aussage: R-13.19/ad
+// Erwartet: keine Fehler
+// Jeder Typ wird aus seinem Paket eingebunden und benutzt.
+
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
+using cres.env.ElapsedTimer;
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.io.Console;
+using cres.io.ConsoleReader;
+using cres.io.ConsoleWriter;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileType;
+using cres.io.FileWriter;
+using cres.io.Path;
+using cres.io.SaveFile;
+using cres.io.Seekable;
+using cres.io.TextReader;
+using cres.io.TextWriter;
+
+class Uses {
+public:
+    static void files(File a, SaveFile b, DirEntry c, FileType d, Path e, TextReader f) {
+    }
+
+    static void streams(ByteReader a, ByteWriter b, Seekable c, FileReader d, FileWriter e, ConsoleReader f, ConsoleWriter g) {
+    }
+
+    static void wrappers(BytesReader a, BytesWriter b, BufferedReader c, BufferedWriter d, TextWriter e) {
+    }
+
+    static void environment(Os a, CommandLineParser b, CommandLineResult c, ElapsedTimer d) {
+    }
+}
+
+i32 main(string[] args) {
+    if (Dir::exists(".")) {
+        Console::write(Env::currentDir());
+    }
+    return 0;
+}

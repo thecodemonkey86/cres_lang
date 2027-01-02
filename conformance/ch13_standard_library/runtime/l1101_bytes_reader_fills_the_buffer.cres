@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.134, R-13.128
+// Aussage: R-13.134/f
+// Erwartet: Ausgabe "3 abc\n2 dec\n0 dec\n150000 50000 0"; Exit-Code 0
+// readInto liefert so viel, wie buf fasst und der Strom noch hat: 3 und 2 von abcde, 150.000 und 50.000 von
+// 200.000 Bytes.
+using cres.io.BytesReader;
+
+class Make {
+public:
+    static byte[] bytes(i64 n) {
+        byte x = cast<byte>(cast<ui8>(120));
+        byte[] v = [];
+        for (i64 i = 0; i < n; i++) { v.push(x); }
+        return v;
+    }
+}
+
+i32 main(string[] args) {
+    BytesReader r = new BytesReader("abcde".bytes());
+    byte[] buf = "...".bytes();
+    for (i32 i = 0; i < 3; i++) {
+        i64 n = r.readInto(mut buf);
+        string text = string::fromUtf8(buf);
+        print($"{n} {text}");
+    }
+
+    BytesReader big = new BytesReader(Make::bytes(200000));
+    byte[] large = Make::bytes(150000);
+    i64 a = big.readInto(mut large);
+    i64 b = big.readInto(mut large);
+    i64 c = big.readInto(mut large);
+    print($"{a} {b} {c}");
+    return 0;
+}

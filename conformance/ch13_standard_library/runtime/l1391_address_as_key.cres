@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.70, R-13.71
+// Aussage: R-13.70/b, R-13.71/f
+// Erwartet: Ausgabe "true\nfalse\ntrue\nfalse\n2\n2 1\nfalse\ntrue\nfalse"; Exit-Code 0
+// Gleich sind Adressen mit gleicher Familie und gleichen Bytes, gleich wie sie geschrieben waren; die
+// eingebettete IPv4-Adresse gehört zu IPv6. Gleiche Adressen sind in der Map ein Schlüssel.
+using cres.collections.Map;
+using cres.net.IpAddress;
+using cres.net.SocketAddress;
+
+class Make {
+public:
+    static own IpAddress ip(string text) {
+        IpAddress? a = IpAddress::parse(text);
+        if (a == null) {
+            fail("keine Adresse");
+        }
+        return a;
+    }
+}
+
+i32 main(string[] args) {
+    print((Make::ip("::1") == Make::ip("0:0:0:0:0:0:0:1")).toString());
+    print((Make::ip("1.2.3.4") == Make::ip("::ffff:1.2.3.4")).toString());
+    print((Make::ip("ABCD::") == Make::ip("abcd::")).toString());
+    print((Make::ip("1.2.3.4") == Make::ip("1.2.3.5")).toString());
+
+    Map<IpAddress, i64> seen = new Map<IpAddress, i64>();
+    seen.put(Make::ip("::1"), 1);
+    seen.put(Make::ip("1.2.3.4"), 1);
+    seen.put(Make::ip("0:0::0:1"), 2);               // derselbe Schlüssel wie "::1"
+    print(seen.length().toString());
+    i64 first = seen.get(Make::ip("::1")) ?? 0;
+    i64 second = seen.get(Make::ip("1.2.3.4")) ?? 0;
+    print(first.toString() + " " + second.toString());
+    print(seen.contains(Make::ip("::ffff:1.2.3.4")).toString());
+
+    SocketAddress a = SocketAddress::of(Make::ip("::1"), 80);
+    print((a == SocketAddress::of(Make::ip("0::1"), 80)).toString());
+    print((a == SocketAddress::of(Make::ip("::2"), 80)).toString());
+    return 0;
+}

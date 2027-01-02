@@ -1,0 +1,117 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.69, R-16.19
+// Aussage: R-13.69/a
+// Erwartet: Ausgabe "wait: 3\nwaitWithin: 3\nrun: 3\nreadLine: fertig\nwrite: true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Jedes Mal wartet main in join() auf einen Thread, der selbst auf einen rechnenden Prozess wartet. Kein Thread kann
+// weitermachen, aber das Warten auf einen Prozess zählt nicht als Verklemmung: Kein ThreadError, und das Ergebnis kommt.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessResult;
+using cres.process.ProcessWriter;
+using cres.sync.Task;
+using cres.sync.Thread;
+using cres.text.Text;
+using cres.time.Duration;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own ProcessResult run(string win, string posix, string input) {
+        return Process::run(Shell::program(), Shell::args(win, posix), input, null);
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Work {
+public:
+    static own Child start() {
+        return Shell::start("(for /l %i in (1,1,20000) do @set y=%i)& echo fertig& exit 3", "i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done; echo fertig; exit 3");
+    }
+}
+
+i32 main(string[] args) {
+    Task<i32> waiting = Thread::spawn(own () => {
+        Child c = Work::start();
+        return c.wait();
+    });
+    print("wait: " + waiting.join().toString());
+
+    Task<i32> within = Thread::spawn(own () => {
+        Child c = Work::start();
+        return c.waitWithin(Duration::ofMinutes(10)) ?? -1;
+    });
+    print("waitWithin: " + within.join().toString());
+
+    Task<i32> running = Thread::spawn(own () => {
+        return Shell::run("(for /l %i in (1,1,20000) do @set y=%i)& exit 3", "i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done; exit 3", "").exitCode;
+    });
+    print("run: " + running.join().toString());
+
+    Task<string> reading = Thread::spawn(own () => {
+        Child c = Work::start();
+        ProcessReader r = Ends::output(mut c);
+        return r.readLine() ?? "null";
+    });
+    print("readLine: " + reading.join());
+
+    // Der Prozess liest erst, wenn er gerechnet hat; 128 KiB passen gewöhnlich nicht in die Pipe.
+    Task<bool> writing = Thread::spawn(own () => {
+        string[] plain = [];
+        if (Shell::windows()) {
+            plain = ["/q", "/d"];       // ohne Echo der Befehle, ohne AutoRun
+        }
+        Child c = Process::start(Shell::program(), plain, null);
+        ProcessReader output = Ends::output(mut c);
+        ProcessWriter w = Ends::input(mut c);
+        string first = Shell::windows() ? "for /l %i in (1,1,20000) do @set y=%i\n" : "i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done\n";
+        string comment = (Shell::windows() ? "rem " : "# ") + Text::repeat("x", 60) + "\n";
+        Task<string> rest = Thread::spawnWith(output, own (own ProcessReader x) => {
+            return x.readAll();
+        });
+        bool ok = w.write(first + Text::repeat(comment, 2048));
+        ok = w.writeLine("exit 0") && ok;
+        discard rest.join();
+        return ok;
+    });
+    print("write: " + writing.join().toString());
+    return 0;
+}

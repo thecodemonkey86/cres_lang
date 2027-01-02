@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49
+// Aussage: R-13.49/m
+// Erwartet: Ausgabe "2026-01-01T00:00:00Z\n2026-01-01T00:01:00+00:01\n2025-12-31T23:59:00-00:01\n2026-01-01T01:00:00+01:00\n2025-12-31T20:30:00-03:30\n2026-01-01T05:45:00+05:45\n2026-01-01T23:59:00+23:59\n2025-12-31T00:01:00-23:59\nArgumentException\nArgumentException\nArgumentException\nArgumentException\n2262-04-12T23:46:16.854775807+23:59\n1677-09-20T00:13:43.145224192-23:59\n2262-04-10T23:48:16.854775807-23:59\n1677-09-22T00:11:43.145224192+23:59\n1767225600000000000 1767225600000000000 3 365"; Exit-Code 0
+// Derselbe Zeitpunkt mit verschiedenem Versatz; −1439 und 1439 sind gerade noch erlaubt, ±1440 und die
+// Ränder von i32 nicht. Am Rand des Bereichs liegt nur die Ortszeit außerhalb, nicht der Zeitpunkt.
+
+using cres.time.DateTime;
+using cres.time.SystemTime;
+
+class Offsets {
+public:
+    static string at(SystemTime t, i32 offset) {
+        try {
+            return t.atOffset(offset).toString();
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    SystemTime t = SystemTime::parse("2026-01-01T00:00:00Z");
+    i32[] offsets = [0, 1, -1, 60, -210, 345, 1439, -1439, 1440, -1440, i32::MAX, i32::MIN];
+    for (i32 offset : offsets) {
+        print(Offsets::at(t, offset));
+    }
+    SystemTime last = SystemTime::ofEpochNanos(i64::MAX);
+    SystemTime first = SystemTime::ofEpochNanos(i64::MIN);
+    print(Offsets::at(last, 1439));
+    print(Offsets::at(first, -1439));
+    print(Offsets::at(last, -1439));
+    print(Offsets::at(first, 1439));
+
+    DateTime evening = t.atOffset(-60);
+    DateTime morning = t.atOffset(60);
+    i64 a = evening.toSystemTime().epochNanos();
+    i64 b = morning.toSystemTime().epochNanos();
+    print($"{a} {b} {evening.dayOfWeek()} {evening.dayOfYear()}");
+    return 0;
+}

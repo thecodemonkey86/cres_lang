@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140
+// Aussage: R-13.140/k, R-13.140/l
+// Erwartet: Ausgabe "error\nerror\n[eins]\nerror\n[drei]\nnull\nerror\n70000\nerror\nnull"; Exit-Code 0
+// Höchstdauer: 60 s
+// Über einer FIFO lässt sich nicht zurückspringen. Auch dort hat readAll von File::openTextReader nach
+// ungültigen Bytes nichts verbraucht: Es wirft wieder, und readLine liefert die Zeilen davor und danach,
+// auch eine lange. Windows hat keine FIFO im Dateisystem; dort steht nur die Ausgabe da.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.TextReader;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Pipe {
+public:
+    static string all(mut TextReader r) {
+        try {
+            return "[" + r.readAll() + "]";
+        } catch (FormatException e) {
+            return "error";
+        }
+    }
+
+    static string line(mut TextReader r) {
+        try {
+            string? s = r.readLine();
+            if (s == null) { return "null"; }
+            return s.length > 100 ? s.length.toString() : "[" + s + "]";
+        } catch (FormatException e) {
+            return "error";
+        }
+    }
+
+    // script schreibt in die FIFO, sobald jemand sie zum Lesen öffnet
+    static own Child write(string script, string path) {
+        return Process::start("sh", ["-c", "{ " + script + "; } > " + path], null);
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::os() == Os::Windows) {
+        print("error\nerror\n[eins]\nerror\n[drei]\nnull\nerror\n70000\nerror\nnull");
+        return 0;
+    }
+    string path = "r140_read_all_over_a_pipe.tmp";
+    ProcessResult made = Process::run("mkfifo", [path], "", null);
+    if (made.exitCode != 0) { print("keine FIFO"); }
+    {
+        Child writer = Pipe::write("printf 'eins\\n\\377\\ndrei\\n'", path);
+        TextReader r = File::openTextReader(path);
+        for (i64 i = 0; i < 2; i++) { print(Pipe::all(mut r)); }
+        for (i64 i = 0; i < 4; i++) { print(Pipe::line(mut r)); }
+        discard writer.wait();
+    }
+    {
+        Child writer = Pipe::write("head -c 70000 /dev/zero | tr '\\0' a; printf '\\n\\377'", path);
+        TextReader r = File::openTextReader(path);
+        print(Pipe::all(mut r));
+        for (i64 i = 0; i < 3; i++) { print(Pipe::line(mut r)); }
+        discard writer.wait();
+    }
+    File::delete(path);
+    return 0;
+}

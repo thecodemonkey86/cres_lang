@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49
+// Aussage: R-13.49/h, R-13.49/g
+// Erwartet: Ausgabe "-PT5S PT5S PT0S\n-9223372036854775808\n9223372036854775807 -9223372036854775807"; Exit-Code 0
+// since rechnet this − earlier und verlangt nicht, dass das Argument früher liegt: Liegt es später,
+// ist die Dauer negativ. Beide Ränder von Duration kommen so heraus.
+
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    SystemTime a = SystemTime::ofEpochSeconds(0);
+    SystemTime b = SystemTime::ofEpochSeconds(5);
+    print($"{a.since(b)} {b.since(a)} {a.since(a)}");
+    SystemTime first = SystemTime::ofEpochNanos(i64::MIN);
+    SystemTime before = SystemTime::ofEpochNanos(-1);
+    print($"{first.since(a).nanos()}");
+    print($"{before.since(first).nanos()} {first.since(before).nanos()}");
+    return 0;
+}

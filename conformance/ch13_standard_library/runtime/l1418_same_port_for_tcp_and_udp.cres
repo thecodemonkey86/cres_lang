@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.73, R-13.77
+// Aussage: R-13.73/i
+// Erwartet: Ausgabe "true\nhallo"; Exit-Code 0
+// Höchstdauer: 60 s
+// Belegt ist ein Port nur für Sockets derselben Art: Ein UdpSocket bindet sich an den Port eines TcpListener. Hält
+// ein anderes Programm den UDP-Port gerade, versucht es der Test mit einem neuen Port. Windows vergibt die Ports der
+// Reihe nach und kann Hunderte aufeinanderfolgende für UDP gesperrt haben (Hyper-V), daher die vielen Versuche.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+
+i32 main(string[] args) {
+    bool both = false;
+    string line = "";
+    for (i32 i = 0; i < 2000 && !both; i++) {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        i32 port = l.localAddress().port();
+        try {
+            UdpSocket u = UdpSocket::bind("127.0.0.1", port);
+            both = u.localAddress() == l.localAddress();
+            TcpStream c = TcpStream::connect("127.0.0.1", port);
+            TcpStream s = l.accept();
+            discard c.writeLine("hallo");
+            line = s.readLine() ?? "null";
+        } catch (NetException e) {
+            continue;
+        }
+    }
+    print(both.toString());
+    print(line);
+    return 0;
+}

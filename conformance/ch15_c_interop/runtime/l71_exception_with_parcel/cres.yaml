@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.94, R-9.4, R-16.10
+# Aussage: R-13.94/d
+# Erwartet: Ausgabe "aus dem Thread 7\nleer"; Exit-Code 0
+# Höchstdauer: 60 s
+# Jede Exception-Klasse muss übertragbar sein, ein Feld mit shared ist dort verboten. Der Inhalt eines
+# Parcel zählt dabei nicht: Das Feld ist erlaubt, und join bringt den shared-Verweis herüber.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

@@ -1,0 +1,23 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.97, R-15.4, R-13.20
+# Aussage: R-13.97/h
+# Erwartet: Ausgabe "true true build\ntrue 3"; Exit-Code 0
+# Aus einem Ordner in nativePaths nennt file den absoluten Pfad mit / als Trenner. Eine Datei, die das
+# System findet, heißt so wie im Eintrag, mit dessen Groß- und Kleinschreibung.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true
+  - name: laufzeit
+    optional: true
+    filesWindows: [MSVCRT.dll]
+    filesLinux: [libc.so.6]
+    filesMacos: [libSystem.B.dylib]

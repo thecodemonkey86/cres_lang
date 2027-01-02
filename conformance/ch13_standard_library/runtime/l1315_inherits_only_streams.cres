@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/v
+// Erwartet: Ausgabe "open files: ok\nsignals: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Unter Linux und macOS zeigt /dev/fd der Shell, welche Dateien sie offen hat: Es sind nicht mehr, wenn das Programm
+// Dateien und Enden eines anderen Prozesses offen hat. Auch SIGPIPE beendet sie wie gewöhnlich (128 + 13), gleich was
+// das Programm für sich eingestellt hat. Unter Windows prüft r63_pipes_are_not_inherited dasselbe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessResult;
+using cres.process.ProcessWriter;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Die Zahl der offenen Dateien der Shell außer den drei Strömen
+    static string openFiles() {
+        ProcessResult r = Process::run("sh", ["-c", "i=3; n=0; while [ $i -lt 64 ]; do "
+            + "if [ -e /dev/fd/$i ]; then n=$((n+1)); fi; i=$((i+1)); done; echo $n"], "", null);
+        return r.output.trim();
+    }
+
+    static bool files() {
+        if (Shell::windows()) {
+            return true;
+        }
+        string before = Probe::openFiles();
+        FileWriter writer = File::openWriter("r43_inherits.txt");
+        FileReader reader = File::openReader("r43_inherits.txt");
+        Child other = Shell::start("exit 0", "read x");
+        ProcessWriter? input = other.takeInput();
+        ProcessReader? output = other.takeOutput();
+        bool same = Probe::openFiles() == before;
+        writer.writeBytes("x".bytes());
+        return same && reader.size() >= 0 && input != null && output != null;
+    }
+
+    static bool signals() {
+        return Shell::windows() || Process::run("sh", ["-c", "kill -s PIPE $$; exit 0"], "", null).exitCode == 141;
+    }
+}
+
+i32 main(string[] args) {
+    print("open files: " + Probe::ok(Probe::files()));
+    print("signals: " + Probe::ok(Probe::signals()));
+    Files::clean("r43_inherits.txt");
+    return 0;
+}

@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34, R-13.35
+// Aussage: R-13.34/q
+// Erwartet: Ausgabe "1:2 1:3 1:2\n1:1 1:1 1:1 1:1 1:1\n1:2 1:2 1:3\n1:3 1:4 1:4 1:3\n1:2 1:6 1:2 1:2\n1:1 1:2 1:3"; Exit-Code 0
+// Die Stelle ist das erste Zeichen, mit dem der gelesene Text nicht mehr der Anfang einer Zahl sein
+// kann: die zweite Ziffer hinter einer führenden Null, das Pluszeichen, der Leerraum hinter der
+// Zahl. Fehlt am Ende etwas, liegt sie hinter dem letzten Zeichen.
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+
+class Probe {
+public:
+    static string at(string text) {
+        try {
+            Json v = Json::fromNumber(text);
+            return "angenommen";
+        } catch (JsonParseException e) {
+            return $"{e.line}:{e.column}";
+        }
+    }
+
+    static void line(string[] texts) {
+        string r = "";
+        for (string t : texts) {
+            if (r != "") {
+                r = r + " ";
+            }
+            r = r + Probe::at(t);
+        }
+        print(r);
+    }
+}
+
+i32 main(string[] args) {
+    // führende Null
+    string[] zeros = ["01", "-01", "00.5"];
+    Probe::line(zeros);
+    // schon das erste Zeichen passt nicht
+    string[] first = ["+1", ".5", " 1", "\n1", "abc"];
+    Probe::line(first);
+    // hinter dem Minuszeichen und hinter dem Punkt
+    string[] signs = ["-a", "--1", "1.a"];
+    Probe::line(signs);
+    // doppelte Zeichen in der Zahl und ein falsches im Exponenten
+    string[] parts = ["1..2", "1.5.2", "1e+x", "1ee"];
+    Probe::line(parts);
+    // hinter der fertigen Zahl
+    string[] after = ["1 ", "12345\n", "0x1", "1\u{1F600}"];
+    Probe::line(after);
+    // zu früh zu Ende
+    string[] ended = ["", "-", "1."];
+    Probe::line(ended);
+    return 0;
+}

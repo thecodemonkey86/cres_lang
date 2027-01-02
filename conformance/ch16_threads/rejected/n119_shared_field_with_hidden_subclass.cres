@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7, R-16.9
+// Aussage: R-16.7/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (es liegt an shared vor Up; die Meldung nennt deshalb keine Unterklasse von Up).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Up {
+public:
+    i32 n = 0;
+}
+
+class Down : Up {
+public:
+    weak Box? box;
+}
+
+class Holder {
+public:
+    shared Up? up;
+}
+
+i32 main(string[] args) {
+    Check::test(new Holder()); // FEHLER
+    return 0;
+}

@@ -11,7 +11,6 @@
 use super::*;
 use files::slash;
 use std::cmp::Ordering;
-use std::io::{BufRead, BufReader};
 
 /// Klassen und Methoden, die eingebaut sind.
 const NATIVE_CLASSES: &[(&str, &str)] = &[
@@ -177,8 +176,9 @@ impl Interp {
         o
     }
 
-    /// Programm und Argumente eines Prozesses, vor dem Start geprüft (R-13.43)
-    pub(crate) fn process_command(&mut self, args: &[Value], work_index: usize) -> R<Result<std::process::Command, Value>> {
+    /// Programm und Argumente eines Prozesses, vor dem Start geprüft (R-13.43); mit `bind` endet er mit
+    /// dem Aufrufer
+    pub(crate) fn process_command(&mut self, args: &[Value], work_index: usize, bind: bool) -> R<Result<std::process::Command, Value>> {
         let program = args.first().map(to_text).unwrap_or_default();
         let list: Vec<String> = match args.get(1) {
             Some(Value::Obj(v, _)) => v.slots.borrow().iter().map(to_text).collect(),
@@ -204,11 +204,14 @@ impl Interp {
         let Some(exe) = exe.filter(|_| fault.is_empty()) else {
             return self.io_error(format!("{program}: {fault}"), &program).map(Err);
         };
-        let mut command = std::process::Command::new(exe);
-        command.args(&list);
+        let mut command = files::launch(&exe, &list);
         if let Some(dir) = work {
             command.current_dir(dir);
         }
+        if bind {
+            bind_to_caller::before_spawn(&mut command);
+        }
+        files::exec_itself(&mut command);
         Ok(Ok(command))
     }
 
@@ -232,11 +235,10 @@ impl Interp {
     /// `Process::call(program, args, workDir)` (R-13.43): erbt die Standardströme, liefert den Exit-Code.
     fn process_call(&mut self, args: &[Value]) -> R<Value> {
         let program = args.first().map(to_text).unwrap_or_default();
-        let mut command = match self.process_command(args, 2)? {
+        let mut command = match self.process_command(args, 2, true)? {
             Ok(command) => command,
             Err(v) => return Ok(v),
         };
-        bind_to_caller::before_spawn(&mut command);
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(e) => return self.io_error(format!("{program}: {e}"), &program),
@@ -255,7 +257,7 @@ impl Interp {
         use std::io::{Seek, Write};
         let program = args.first().map(to_text).unwrap_or_default();
         let input = args.get(2).map(to_text).unwrap_or_default();
-        let mut command = match self.process_command(args, 3)? {
+        let mut command = match self.process_command(args, 3, false)? {
             Ok(command) => command,
             Err(v) => return Ok(v),
         };
@@ -521,12 +523,17 @@ impl Interp {
                     return self.io_error(format!("File not found: {path}"), &path);
                 }
                 // R-13.19: Ob sich die Datei zum Lesen öffnen lässt, zeigt sich schon bei open.
-                if let Err(e) = std::fs::File::open(&path) {
-                    return self.io_error(format!("{path}: {e}"), &path);
-                }
-                let d = m.owner;
-                let f = self.raw_object(d, vec![str_value(&path)]);
-                Ok(Value::Obj(f, Form::Own))
+                let file = match std::fs::File::open(&path) {
+                    Ok(file) => file,
+                    Err(e) => return self.io_error(format!("{path}: {e}"), &path),
+                };
+                let object = self.raw_object(m.owner, vec![str_value(&path)]);
+                self.w.st().files.insert(Rc::as_ptr(&object), file);
+                Ok(Value::Obj(object, Form::Own))
+            }
+            "cres.io.File.close" => {
+                self.w.st().files.remove(&Rc::as_ptr(&o.unwrap()));
+                Ok(Value::Void)
             }
             "cres.io.FileLines.open" => {
                 let path = text(args, 0);
@@ -536,7 +543,7 @@ impl Interp {
                 };
                 let Some(class) = self.p.std_def("cres.io.FileLines") else { return Err(self.internal("FileLines is missing")) };
                 let object = self.raw_object(class, vec![str_value(&path)]);
-                self.w.st().text_readers.insert(Rc::as_ptr(&object), BufReader::new(file));
+                self.w.st().text_readers.insert(Rc::as_ptr(&object), files::LineFile::new(file));
                 Ok(Value::Obj(object, Form::Own))
             }
             "cres.io.FileLines.close" => {
@@ -544,24 +551,22 @@ impl Interp {
                 Ok(Value::Void)
             }
             "cres.io.FileLines.readRest" => {
-                use std::io::{Read, Seek, SeekFrom};
                 let object = o.unwrap();
                 let Some(reader) = self.w.st().text_readers.get_mut(&Rc::as_ptr(&object)) else {
                     return Err(self.internal("TextReader without a file"));
                 };
-                let start = reader.stream_position().ok();
-                let mut rest = Vec::new();
-                if let Err(e) = reader.read_to_end(&mut rest) {
-                    let path = Self::sb_text(&object);
-                    return self.io_error(format!("{path}: {e}"), &path);
-                }
+                let rest = match reader.read_rest() {
+                    Ok(rest) => rest,
+                    Err(e) => {
+                        let path = Self::sb_text(&object);
+                        return self.io_error(format!("{path}: {e}"), &path);
+                    }
+                };
                 match String::from_utf8(rest) {
                     Ok(s) => Ok(str_value(s)),
-                    Err(_) => {
+                    Err(e) => {
                         // R-13.140: readAll verbraucht dann nichts, readLine liefert danach Zeile für Zeile
-                        if let Some(start) = start {
-                            let _ = reader.seek(SeekFrom::Start(start));
-                        }
+                        reader.unread(e.into_bytes());
                         self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: Invalid UTF-8", Self::sb_text(&object)))])
                     }
                 }
@@ -571,15 +576,14 @@ impl Interp {
                 let Some(reader) = self.w.st().text_readers.get_mut(&Rc::as_ptr(&object)) else {
                     return Err(self.internal("TextReader without a file"));
                 };
-                let mut line = Vec::new();
-                match reader.read_until(b'\n', &mut line) {
-                    Ok(0) => return Ok(Value::Null),
-                    Ok(_) => {}
+                let mut line = match reader.read_line() {
+                    Ok(line) if line.is_empty() => return Ok(Value::Null),
+                    Ok(line) => line,
                     Err(e) => {
                         let path = Self::sb_text(&object);
                         return self.io_error(format!("{path}: {e}"), &path);
                     }
-                }
+                };
                 if line.last() == Some(&b'\n') {
                     line.pop();
                     if line.last() == Some(&b'\r') { line.pop(); }
@@ -701,7 +705,10 @@ impl Interp {
                 if room == 0 {
                     return Ok(Value::I64(0));
                 }
-                let bytes = self.read_some_threads(room)?;
+                let bytes = match self.read_some_threads(room)? {
+                    Ok(bytes) => bytes,
+                    Err(e) => return self.io_error(format!("stdin: {e}"), "stdin"),
+                };
                 Self::put_bytes(&args[0], &bytes);
                 Ok(Value::I64(bytes.len() as i64))
             }
@@ -729,8 +736,10 @@ impl Interp {
                 Ok(Value::Obj(self.raw_object(class, vec![Value::Bool(name.ends_with("errorOutput"))]), Form::Own))
             }
             "cres.io.File.readAllText" | "cres.io.File.readAllBytes" => {
-                let path = o.as_ref().map(Self::sb_text).unwrap_or_default();
-                let bytes = match std::fs::read(&path) {
+                let object = o.unwrap();
+                let path = Self::sb_text(&object);
+                let Some(file) = self.w.st().files.get(&Rc::as_ptr(&object)) else { return Err(self.internal("File without a file")) };
+                let bytes = match files::read_whole(file) {
                     Ok(b) => b,
                     Err(e) => return self.io_error(format!("{path}: {e}"), &path),
                 };

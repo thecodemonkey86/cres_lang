@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.50
+// Aussage: R-13.50/f, R-13.50/g
+// Erwartet: Ausgabe "2026-12-31T22:30:00Z 4 365\n2027-01-01T00:30:00+02:00 5 1\n2027-01-01T00:30:00+02:00 5 1\n2025-01-01T03:00:00Z 3 1\n2024-12-31T22:00:00-05:00 2 366\n2024-12-31T22:00:00-05:00 2 366"; Exit-Code 0
+// Zwei Zeitpunkte um den Jahreswechsel. Wochentag und Tag im Jahr gehören zum Datum des Werts, nicht zu
+// dem in UTC: In der Ortszeit ist schon oder noch ein anderes Jahr, 2024 mit 366 Tagen.
+
+using cres.time.DateTime;
+using cres.time.SystemTime;
+
+class Calendar {
+public:
+    static void show(DateTime d) {
+        print($"{d} {d.dayOfWeek()} {d.dayOfYear()}");
+    }
+}
+
+i32 main(string[] args) {
+    SystemTime evening = SystemTime::parse("2026-12-31T22:30:00Z");
+    Calendar::show(evening.toUtc());
+    Calendar::show(evening.atOffset(120));
+    Calendar::show(DateTime::of(2027, 1, 1, 0, 30, 0, 0, 120));
+    SystemTime morning = SystemTime::parse("2025-01-01T03:00:00Z");
+    Calendar::show(morning.toUtc());
+    Calendar::show(morning.atOffset(-300));
+    Calendar::show(DateTime::parse("2024-12-31T22:00:00-05:00"));
+    return 0;
+}

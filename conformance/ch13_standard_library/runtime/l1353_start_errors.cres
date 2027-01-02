@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.63
+// Aussage: R-13.63/a
+// Erwartet: Ausgabe "missing: IOException\nworkDir missing: IOException\nNUL: IOException\nnot in PATH: IOException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Misslingt der Start, wirft start wie run eine IOException mit dem Text program als Pfad; gesucht wird nur in PATH.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Probe {
+public:
+    static string start(string program, string[] a, string? dir) {
+        try {
+            Child c = Process::start(program, a, dir);
+            return c.wait().toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print("missing: " + Probe::start("./r63_errors_missing", [], null));
+    print("workDir missing: " + Probe::start(Shell::program(), Shell::args("exit 0", "exit 0"), "r63_errors_missing"));
+    print("NUL: " + Probe::start(Shell::program(), ["a\0b"], null));
+    Dir::create("r63_errors_empty");
+    string empty = Path::absolute("r63_errors_empty");
+    Env::set("PATH", Shell::windows() ? empty.replace("/", "\\") : empty);
+    print("not in PATH: " + Probe::start(Shell::program(), [], null));
+    Dir::remove("r63_errors_empty");
+    return 0;
+}

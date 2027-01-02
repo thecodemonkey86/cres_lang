@@ -1,0 +1,92 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140, R-13.145, R-13.146
+// Aussage: R-13.140/n
+// Erwartet: Ausgabe "pause invalid invalid null; pause invalid [62] null; invalid pause [62] null\npause invalid invalid null; pause invalid [62] null; invalid pause [62] null\npause invalid invalid null; pause invalid [62] null; invalid pause [62] null"; Exit-Code 0
+// Der Strom liefert ein ungültiges Byte und wirft danach. Brauchen readAll und readLine noch mehr, kommt
+// zuerst seine Ausnahme und der Fehler im Text beim nächsten Aufruf. Ist die ungültige Zeile schon ganz
+// da, kommt ihr Fehler, ohne dass der Strom gefragt wird. Zeile 1 ist of, 2 of mit Utf8, 3 detect.
+
+using cres.encoding.Charset;
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Order {
+public:
+    static own TextReader open(i32 kind, own string[] parts) {
+        Pieces source = new Pieces(parts);
+        if (kind == 0) { return TextReader::of(source); }
+        if (kind == 1) { return TextReader::of(source, Charset::Utf8); }
+        return TextReader::detect(source);
+    }
+
+    static string all(mut TextReader r) {
+        try {
+            return "[" + Hex::encode(r.readAll().bytes()) + "]";
+        } catch (FormatException e) {
+            return "invalid";
+        } catch (Exception e) {
+            return e.message;
+        }
+    }
+
+    static string line(mut TextReader r) {
+        try {
+            string? s = r.readLine();
+            if (s == null) { return "null"; }
+            return "[" + Hex::encode(s.bytes()) + "]";
+        } catch (FormatException e) {
+            return "invalid";
+        } catch (Exception e) {
+            return e.message;
+        }
+    }
+
+    static string lines(mut TextReader r) {
+        string text = Order::line(mut r);
+        for (i64 i = 0; i < 3; i++) { text += " " + Order::line(mut r); }
+        return text;
+    }
+}
+
+i32 main(string[] args) {
+    for (i32 kind = 0; kind < 3; kind++) {
+        TextReader rest = Order::open(kind, ["ff", "!", "0a"]);
+        string text = Order::all(mut rest);
+        text += " " + Order::all(mut rest);
+        text += " " + Order::line(mut rest);
+        text += " " + Order::line(mut rest);
+        TextReader open = Order::open(kind, ["ff", "!", "0a62"]);
+        text += "; " + Order::lines(mut open);
+        TextReader whole = Order::open(kind, ["ff0a", "!", "62"]);
+        print(text + "; " + Order::lines(mut whole));
+    }
+    return 0;
+}

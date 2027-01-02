@@ -1,0 +1,12 @@
+using cres.native.NativeLibrary;
+
+extern("crestest") class Present {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+i32 main(string[] args) {
+    print(NativeLibrary::isAvailable("crestest").toString());
+    print(NativeLibrary::isAvailable("crestest2").toString());
+    return 0;
+}

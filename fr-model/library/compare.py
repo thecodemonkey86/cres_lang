@@ -38,16 +38,20 @@ CHARSET_NUMBER = {c: str(i) for i, c in enumerate(model.CHARSETS)}
 # kinds of arguments: how the program reads them from its line
 READ = {"f64": "f64::parse({0})", "f32": "f32::parse({0})", "text": "Value::text({0})", "char": "Value::text({0})[0]",
         "bytes": "Hex::decode({0})", "units": "Value::units({0})", "flag": '({0} == "true")',
-        "charset": "Value::charset({0})", "radix": "i32::parse({0})", "places": "i32::parse({0})"}
+        "charset": "Value::charset({0})", "radix": "i32::parse({0})", "places": "i32::parse({0})",
+        "ui64": "ui64::parse({0})", "words": "Value::words({0})", "sizes": "Value::sizes({0})"}
 KINDS = {"letter": "char", "assigned": "char", "char": "char", "f64": "f64", "f32": "f32", "flag": "flag",
          "charset": "charset", "units": "units", "radix": "radix", "places": "places",
-         "blob": "bytes", "utf8": "bytes", "utf16": "bytes", "charset_bytes": "bytes", "head": "bytes"}
-NUMBERS = {"small": "i64", "position": "i64", "exponent": "i64", "base": "i64"}
+         "blob": "bytes", "utf8": "bytes", "utf16": "bytes", "charset_bytes": "bytes", "head": "bytes",
+         "text_bytes": "bytes", "bom_bytes": "bytes", "words": "words", "sizes": "sizes", "write_sizes": "sizes"}
+NUMBERS = {"small": "i64", "position": "i64", "exponent": "i64", "base": "i64", "seed": "ui64", "bound": "i64",
+           "count": "i64", "span": "i64", "factor": "i64", "moment": "i64", "zone": "i32", "year": "i32", "calendar": "i32",
+           "lines_first": "i64", "capacity": "i64", "length": "i64", "port": "i32"}
 # results: how the program writes them
 WRITE = {"int": "({0}).toString()", "f64": "({0}).toString()", "f32": "({0}).toString()", "bool": "({0}).toString()",
          "text": "Value::hex({0})", "bytes": "Hex::encode({0})", "units": "Value::unitsHex({0})",
          "texts": "Value::list({0})", "texts?": "Value::listOrNull({0})", "charset?": "Value::charsetText({0})",
-         "int?": "({0})?.toString() ?? \"null\"", "f64?": "({0})?.toString() ?? \"null\"",
+         "text?": "Value::hexOrNull({0})", "int?": "({0})?.toString() ?? \"null\"", "f64?": "({0})?.toString() ?? \"null\"",
          "f32?": "({0})?.toString() ?? \"null\""}
 
 HEAD = """// written by fr-model/library/compare.py
@@ -57,12 +61,48 @@ using cres.encoding.Charsets;
 using cres.encoding.EncodingException;
 using cres.encoding.Hex;
 using cres.encoding.Utf16;
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
 using cres.fmt.Fmt;
+using cres.hash.Sha256;
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.io.ByteWriter;
 using cres.io.Console;
+using cres.io.Path;
+using cres.io.TextReader;
+using cres.io.TextWriter;
+using cres.json.Json;
+using cres.json.JsonParseException;
 using cres.math.Math;
+using cres.net.IpAddress;
+using cres.net.SocketAddress;
+using cres.random.Random;
 using cres.text.StringBuilder;
 using cres.text.StringView;
 using cres.text.Text;
+using cres.time.DateTime;
+using cres.time.Duration;
+using cres.time.SystemTime;
+
+// what arrives at the stream below a buffer
+class Pieces {
+public:
+    string[] sizes = [];
+}
+
+class Sink {
+    import ByteWriter;
+private:
+    shared Pieces pieces;
+public:
+    constructor(shared Pieces pieces) { this.pieces = pieces; }
+    void writeBytes(Slice<byte> data) mut { pieces.sizes.push(data.length.toString()); }
+    override void flush() mut { pieces.sizes.push("flush"); }
+}
 
 class Value {
 public:
@@ -142,6 +182,182 @@ public:
         if (c == null) { return "null"; }
         return cast<i32>(c).toString();
     }
+
+    static string hexOrNull(string? s) { return s == null ? "null" : Value::hex(s); }
+
+    static string[] words(string hex) {
+        string[] out = [];
+        if (hex == "") { return out; }
+        for (string w : hex.split(",")) { out.push(Value::text(w.substring(1, w.length))); }
+        return out;
+    }
+
+    static i64[] sizes(string text) {
+        i64[] out = [];
+        if (text == "") { return out; }
+        for (string n : text.split(",")) { out.push(i64::parse(n)); }
+        return out;
+    }
+
+    static string[] commandLine(string[] args) {
+        CommandLineParser p = new CommandLineParser("tool", "a tool");
+        p.addFlag("-v", "more output");
+        p.addPositional("first");
+        p.addFlag("--all", "everything");
+        p.addPositional("second");
+        CommandLineResult r = p.parse(args);
+        if (r.helpRequested) { return [r.error == null ? "help" : "help with an error"]; }
+        if (r.error != null) { return ["error"]; }
+        string[] out = ["ok"];
+        for (string a : r.positional) { out.push(a); }
+        for (string f : ["-v", "--all"]) {
+            if (r.isSet(f)) { out.push(f); }
+        }
+        return out;
+    }
+
+    static string flagName(string name) {
+        CommandLineParser p = new CommandLineParser("tool", "a tool");
+        p.addFlag(name, "help");
+        return p.parse([name]).isSet(name) ? name : "not set";
+    }
+
+    static string[] randomNumbers(ui64 seed, i64 n) {
+        Random r = new Random(seed);
+        string[] out = [];
+        for (i64 i = 0; i < n; i++) { out.push(r.nextUi64().toString()); }
+        return out;
+    }
+
+    static string[] randomBelow(ui64 seed, i64 bound) {
+        Random r = new Random(seed);
+        string[] out = [];
+        for (i64 i = 0; i < 5; i++) { out.push(r.nextInt(bound).toString()); }
+        return out;
+    }
+
+    static string[] randomMixed(ui64 seed) {
+        Random r = new Random(seed);
+        string a = r.nextFloat().toString();
+        string b = r.nextBool().toString();
+        return [a, b, r.nextUi64().toString()];
+    }
+
+    static string[] randomShuffle(ui64 seed, i64 n) {
+        string[] v = [];
+        for (i64 i = 0; i < n; i++) { v.push(i.toString()); }
+        Random r = new Random(seed);
+        r.shuffle(mut v);
+        return v;
+    }
+
+    static string hashParts(Slice<byte> data, string text, i64 n) {
+        Sha256 h = new Sha256();
+        for (i64 i = 0; i < n; i++) {
+            h.update(data);
+            h.updateText(text);
+        }
+        return h.finishHex();
+    }
+
+    static string[] dateTime(DateTime t) {
+        return [t.toString(), t.dayOfWeek().toString(), t.dayOfYear().toString(), t.toSystemTime().epochNanos().toString()];
+    }
+
+    static string[] dateText(DateTime t) { return [t.toString(), t.toSystemTime().epochNanos().toString()]; }
+
+    // one reading of a text reader: the text, null or the exception
+    static string observed(mut TextReader r, bool all) {
+        try {
+            if (all) { return "=" + r.readAll(); }
+            string? line = r.readLine();
+            return line == null ? "null" : "=" + line;
+        } catch (EncodingException e) {
+            return "!EncodingException " + e.position.toString();
+        } catch (FormatException e) {
+            return "!FormatException";
+        }
+    }
+
+    static string[] follow(own TextReader reader, i64 first) {
+        TextReader r = reader;
+        string[] out = [];
+        for (i64 i = 0; i < first; i++) { out.push(Value::observed(mut r, false)); }
+        for (i64 i = 0; i < 2; i++) { out.push(Value::observed(mut r, true)); }
+        while (true) {
+            string s = Value::observed(mut r, false);
+            out.push(s);
+            if (s == "null") { return out; }
+        }
+    }
+
+    static byte[] writeText(Charset c, string text) {
+        shared Kept kept = new Kept();
+        {
+            TextWriter w = TextWriter::of(new Keeper(kept), c);
+            w.writeLine(text);
+            w.write(text);
+        }
+        return copy(kept.data);
+    }
+
+    static byte[] filled(i64 n) {
+        byte[] out = [];
+        for (i64 i = 0; i < n; i++) { out.push(cast<byte>(cast<ui8>(7))); }
+        return out;
+    }
+
+    static string[] bufferedWrites(i64 capacity, i64[] sizes) {
+        shared Pieces pieces = new Pieces();
+        {
+            BufferedWriter w = new BufferedWriter(new Sink(pieces), capacity);
+            byte[] data = Value::filled(64);
+            for (i64 n : sizes) {
+                if (n < 0) {
+                    w.flush();
+                } else {
+                    w.writeBytes(data[0..n]);
+                }
+            }
+        }
+        return copy(pieces.sizes);
+    }
+
+    static string[] bufferedReads(i64 capacity, i64 length, i64[] sizes) {
+        BufferedReader r = new BufferedReader(new BytesReader(Value::filled(length)), capacity);
+        byte[] buf = Value::filled(64);
+        string[] out = [];
+        for (i64 n : sizes) { out.push(r.readInto(mut buf[0..n]).toString()); }
+        return out;
+    }
+
+    static string[]? address(string text) {
+        IpAddress? a = IpAddress::parse(text);
+        if (a == null) { return null; }
+        return [a.toString(), a.isV4() ? "v4" : "v6", a.isLoopback() ? "loop" : "-"];
+    }
+
+    static own IpAddress loopback() {
+        own IpAddress? a = IpAddress::parse("::1");
+        if (a == null) { fail("no address"); }
+        return a;
+    }
+}
+
+class Kept {
+public:
+    byte[] data = [];
+}
+
+class Keeper {
+    import ByteWriter;
+private:
+    shared Kept kept;
+public:
+    constructor(shared Kept kept) { this.kept = kept; }
+    void writeBytes(Slice<byte> data) mut {
+        for (byte b : data) { kept.data.push(b); }
+    }
 }
 """
 
@@ -155,6 +371,8 @@ i32 main(string[] args) {
             print(Cases::run(i32::parse(a[0]), a));
         } catch (EncodingException e) {
             print("!EncodingException " + e.position.toString());
+        } catch (JsonParseException e) {
+            print("!JsonParseException " + e.line.toString() + ":" + e.column.toString());
         } catch (FormatException e) {
             print("!FormatException");
         } catch (ArgumentException e) {
@@ -192,8 +410,15 @@ def program(rows):
     return "\n".join(out) + TAIL
 
 
-def written(v):
-    """an argument as the program reads it"""
+def written(v, kind):
+    """an argument of this kind as the program reads it"""
+    name = kind.partition(":")[0]
+    if name == "charset":
+        return CHARSET_NUMBER[v]
+    if name == "words":
+        return ",".join("-" + w.encode("utf-8").hex() for w in v)
+    if name in ("sizes", "write_sizes"):
+        return ",".join(map(str, v))
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
@@ -207,7 +432,7 @@ def written(v):
         return v.hex()
     if isinstance(v, list):
         return "".join(f"{u:04x}" for u in v)
-    return CHARSET_NUMBER.get(v) or v.encode("utf-8").hex()
+    return v.encode("utf-8").hex()
 
 
 def shown(result, v):
@@ -245,9 +470,7 @@ def cases(rows, count, first):
                 debug = release = f"!{e.name}" + ("" if e.position is None else f" {e.position}")
             except model.Failed as e:
                 debug, release = e, shown(r[3], e.release) if e.debug else e
-            charset = r[2].startswith("charset")
-            line = "\t".join([str(i)] + [written(a) if not (isinstance(a, str) and (j or not charset))
-                                         else a.encode("utf-8").hex() for j, a in enumerate(args)])
+            line = "\t".join([str(i)] + [written(a, kind) for a, kind in zip(args, r[2].split())])
             out.append(Case(r, args, line, debug, release))
     return out
 
@@ -307,6 +530,9 @@ def main():
             f.write(text)
         r = subprocess.run(command, input=text.encode("utf-8"), capture_output=True, env=env)
         lines = r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").split("\n")[:-1]
+        if r.returncode == 1 and b"Error [" in r.stdout + r.stderr:
+            print(f"{impl}: the program is rejected\n{(r.stdout + r.stderr).decode('utf-8', 'replace')[:3000]}")
+            return 2
         if r.returncode or len(lines) != len(plain):
             at = plain[len(lines)] if len(lines) < len(plain) else None
             print(f"{impl}: exit code {r.returncode} after {len(lines)} of {len(plain)} cases"

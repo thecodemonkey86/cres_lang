@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.133
+// Aussage: R-13.133/o
+// Erwartet: Ausgabe "ABC\nnewD\nnewDE"; Exit-Code 0
+// Zwei Anhänger derselben Datei schreiben abwechselnd und überschreiben einander nicht. Hat ein anderer den Inhalt
+// ersetzt, hängt jeder an das neue Ende an.
+using cres.io.File;
+using cres.io.FileWriter;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Use {
+public:
+    static void put(mut FileWriter w, string text) {
+        w.writeBytes(text.bytes());
+        w.flush();
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r133_appenders_meet.txt";
+    Files::drop(path);
+    {
+        FileWriter x = File::openAppender(path);
+        FileWriter y = File::openAppender(path);
+        Use::put(mut x, "A");
+        Use::put(mut y, "B");
+        Use::put(mut x, "C");
+        print(File::readText(path));
+
+        File::writeText(path, "new");
+        Use::put(mut x, "D");
+        print(File::readText(path));
+        Use::put(mut y, "E");
+        print(File::readText(path));
+    }
+    File::delete(path);
+    return 0;
+}

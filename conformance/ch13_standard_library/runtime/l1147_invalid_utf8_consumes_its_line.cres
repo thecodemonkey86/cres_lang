@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140
+// Aussage: R-13.140/a, R-13.140/d
+// Erwartet: Ausgabe "[a]\nFormatException\n[d]\nFormatException\n[e]\nFormatException\nFormatException\n[f]\nFormatException\nnull\nnull"; Exit-Code 0
+// Ungültiges UTF-8 wirft beim Lesen seiner Zeile, und der nächste Aufruf liefert die folgende: das Byte
+// FF, eine unvollständige Folge direkt vor LF, ein überlanges NUL, ein Surrogat und eine unvollständige
+// Folge am Ende des Stroms.
+
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Lines {
+public:
+    static string next(mut TextReader r) {
+        try {
+            string? line = r.readLine();
+            if (line == null) { return "null"; }
+            return "[" + line + "]";
+        } catch (FormatException e) {
+            return "FormatException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TextReader r = TextReader::of(new Pieces(
+        ["610a62ff", "630a640ac3", "0a650a", "c0800a", "eda0800a660a", "67e282"]));
+    for (i64 i = 0; i < 11; i++) { print(Lines::next(mut r)); }
+    return 0;
+}

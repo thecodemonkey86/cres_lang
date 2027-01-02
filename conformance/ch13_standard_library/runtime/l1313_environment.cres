@@ -1,0 +1,89 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/t, R-13.43/u
+// Erwartet: Ausgabe "null: 5\nrelative: 5\nabsolute: 5\nvariable: 5\nafter unset: 5"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Prozess endet mit 5, wenn er die Datei seines Verzeichnisses sieht bzw. die Variable genau den Wert hat, den
+// Env::set gesetzt hat, auch mit Zeichen außerhalb der Codeseite; nach Env::unset fehlt sie ihm.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    // Der Exit-Code als Text oder "IOException", wenn sie program als Pfad nennt.
+    static string attempt(string program, string[] a, string? dir) {
+        try {
+            ProcessResult r = Process::run(program, a, "", dir);
+            return r.exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    // 5, wenn es die Datei im Arbeitsverzeichnis des Prozesses gibt
+    static string sees(string name, string? dir) {
+        return Probe::attempt(Shell::program(), Shell::args("if exist " + name + " (exit 5) else exit 4",
+            "if [ -f " + name + " ]; then exit 5; else exit 4; fi"), dir);
+    }
+}
+
+i32 main(string[] args) {
+    Files::cleanDir("r43_env_dir");
+    Dir::create("r43_env_dir");
+    File::writeText("r43_env_outer.txt", "x");
+    File::writeText("r43_env_dir/r43_env_inner.txt", "x");
+    print("null: " + Probe::sees("r43_env_outer.txt", null));
+    print("relative: " + Probe::sees("r43_env_inner.txt", "r43_env_dir"));
+    print("absolute: " + Probe::sees("r43_env_inner.txt", Path::absolute("r43_env_dir")));
+
+    Env::set("R43_ENV", "é€\u{1D11E}");
+    print("variable: " + Probe::attempt(Shell::program(), Shell::args("if %R43_ENV%==é€\u{1D11E} (exit 5) else exit 4",
+        "if [ \"$R43_ENV\" = 'é€\u{1D11E}' ]; then exit 5; else exit 4; fi"), null));
+    Env::unset("R43_ENV");
+    print("after unset: " + Probe::attempt(Shell::program(), Shell::args("if defined R43_ENV (exit 4) else exit 5",
+        "if [ -z \"${R43_ENV+x}\" ]; then exit 5; else exit 4; fi"), null));
+
+    Files::clean("r43_env_outer.txt");
+    Files::cleanDir("r43_env_dir");
+    return 0;
+}

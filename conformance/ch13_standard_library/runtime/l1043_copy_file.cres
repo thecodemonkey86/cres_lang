@@ -1,0 +1,74 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/c, R-13.31/f, R-13.31/h
+// Erwartet: Ausgabe "kopiert: 5\n0;255;13;10;65;\nersetzt: 5\n0;255;13;10;65;\nleer: 0 0\nQuelle bleibt: 5\nfrom fehlt: r31_copy_file/fehlt\nfrom ist Verzeichnis: r31_copy_file/d\nZiel bleibt: alt\nVerzeichnis fehlt: r31_copy_file/x/b\nto ist Verzeichnis: r31_copy_file/d\nd bleibt: true"; Exit-Code 0
+// Kopiert wird Byte für Byte, auch CR LF. Ein längeres Ziel wird ganz ersetzt.
+// Liegt der Fehler bei from, trägt die IOException from und das Ziel bleibt, sonst trägt sie to.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+
+    static byte b(ui8 n) {
+        return cast<byte>(n);
+    }
+
+    static string show(Slice<byte> data) {
+        string s = "";
+        for (byte x : data) {
+            s = $"{s}{x};";
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_copy_file";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/d");
+    byte[] data = [Probe::b(0), Probe::b(255), Probe::b(13), Probe::b(10), Probe::b(65)];
+    string a = $"{dir}/a";
+    string b = $"{dir}/b";
+    string old = $"{dir}/alt";
+    File::writeBytes(a, data);
+    print($"kopiert: {File::copyFile(a, b)}");
+    print(Probe::show(File::readBytes(b)));
+    string c = $"{dir}/c";
+    File::writeText(c, "ein längerer Inhalt");
+    print($"ersetzt: {File::copyFile(a, c)}");
+    print(Probe::show(File::readBytes(c)));
+    string empty = $"{dir}/leer";
+    File::writeText(empty, "");
+    i64 copied = File::copyFile(empty, c);
+    print($"leer: {copied} {File::size(c)}");
+    print($"Quelle bleibt: {File::size(a)}");
+
+    File::writeText(old, "alt");
+    Probe::io("from fehlt", () => print(File::copyFile($"{dir}/fehlt", old).toString()));
+    Probe::io("from ist Verzeichnis", () => print(File::copyFile($"{dir}/d", old).toString()));
+    print($"Ziel bleibt: {File::readText(old)}");
+    Probe::io("Verzeichnis fehlt", () => print(File::copyFile(a, $"{dir}/x/b").toString()));
+    Probe::io("to ist Verzeichnis", () => print(File::copyFile(a, $"{dir}/d").toString()));
+    print($"d bleibt: {Dir::exists($"{dir}/d")}");
+    Dir::removeAll(dir);
+    return 0;
+}

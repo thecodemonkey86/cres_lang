@@ -1,0 +1,114 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/w
+// Erwartet: Ausgabe "Antwort: ServerHello mit TLS 1.2\nSitzungskarte: keine"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Client, von Hand gebaut, bietet TLS 1.2 an und fragt mit der Erweiterung 35 nach einer
+// Sitzungskarte. Ein Server, der eine ausgeben will, nennt die Erweiterung in seiner Antwort auch
+// (RFC 5077, Abschnitt 3.2).
+using cres.encoding.Hex;
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+}
+
+// Liest und schickt Nachrichten von TLS (RFC 8446, Abschnitte 4.1 und 5.1; RFC 5246, Abschnitt 7.4.1).
+class Message {
+public:
+    i64 kind;          // Art des Datensatzes: 22 Handshake, 21 Fehlermeldung, -1 Ende der Verbindung
+    byte[] data;       // Art (1 Byte), Länge (3), Fassung (2), Zufall (32), Sitzung, …
+
+    constructor(i64 kind, own byte[] data) {
+        this.kind = kind;
+        this.data = data;
+    }
+
+    static byte[] exactly(TcpStream source, i64 count) {
+        byte[] all = [];
+        while (all.length < count) {
+            byte[] part = source.read(count - all.length);
+            if (part.isEmpty()) { return all; }
+            all.append(part);
+        }
+        return all;
+    }
+
+    static own Message read(TcpStream source) {
+        Message head = new Message(-1, Message::exactly(source, 5));
+        if (head.data.length < 5) { return new Message(-1, []); }
+        return new Message(head.number(0, 1), Message::exactly(source, head.number(3, 2)));
+    }
+
+    i64 number(i64 at, i64 count) {
+        i64 value = 0;
+        for (i64 i = at; i < at + count; i++) {
+            value = value * 256 + cast<i64>(cast<ui8>(data[i]));
+        }
+        return value;
+    }
+
+    // Inhalt einer Erweiterung als Zahl, -1, wenn es sie nicht gibt. Hinter der Sitzung stehen beim
+    // Server Verfahren (2), Kompression (1) und die Länge der Erweiterungen (2).
+    i64 extension(i64 kind) {
+        i64 at = 39 + number(38, 1) + 5;
+        while (at + 4 <= 4 + number(1, 3)) {
+            i64 size = number(at + 2, 2);
+            if (number(at, 2) == kind) { return number(at + 4, size); }
+            at += 4 + size;
+        }
+        return -1;
+    }
+
+    // Schickt die erste Nachricht eines Clients und liefert die Antwort des Servers.
+    static own Message answer(i32 port, string hello) {
+        TcpStream s = TcpStream::connect("127.0.0.1", port);
+        discard s.write(Hex::decode(hello));
+        return Message::read(s);
+    }
+}
+
+class Hello {
+public:
+    // höchstens TLS 1.2, mit der leeren Erweiterung 35
+    static const string TICKET =
+        "16030100610100005d0303070707070707070707070707070707070707070707070707070707070707070700000e13011302"
+        + "c02bc02cc009c00a00ff01000026000a00060004001d0017000b00020100000d000a00080403050308040401001700000023"
+        + "0000";
+}
+
+class Servant {
+public:
+    // Nimmt an, bis stop gesetzt ist. Fertig wird hier kein Handshake.
+    static void serve(TlsListener listener, AtomicBool stop) {
+        while (!stop.load()) {
+            TcpStream? c = listener.acceptWithin(Duration::ofMillis(100));
+            if (c != null) { print("fertig?"); }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TlsConfig config = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+    TlsListener listener = TlsListener::bind("127.0.0.1", 0, config);
+    i32 port = listener.localAddress().port();
+    AtomicBool stop = AtomicBool::open(false);
+    AtomicBool seen = stop.clone();
+    Thread server = Thread::spawn(own () => { Servant::serve(listener, seen); });
+    Message m = Message::answer(port, Hello::TICKET);
+    bool good = m.kind == 22 && m.number(0, 1) == 2 && m.number(4, 2) == 0x0303;
+    print("Antwort: " + (good ? "ServerHello mit TLS 1.2" : "etwas anderes"));
+    print("Sitzungskarte: " + (good && m.extension(35) == -1 ? "keine" : "angekündigt"));
+    stop.store(true);
+    server.join();
+    return 0;
+}

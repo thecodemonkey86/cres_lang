@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31
+// Aussage: R-13.31/y, R-13.31/z
+// Erwartet: Ausgabe "Verzeichnis: r31_text_reader_of_directory\nTrenner am Ende: r31_text_reader_of_directory/a/\nfehlt: r31_text_reader_of_directory/fehlt"; Exit-Code 0
+// Die IOException kommt schon von openTextReader; gelesen wird hier nichts.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.TextReader;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // gibt den Pfad der IOException aus
+    static void io(string label, Func<void> act) {
+        try {
+            act();
+            print($"{label}: kein Fehler");
+        } catch (IOException e) {
+            print($"{label}: {e.path}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_text_reader_of_directory";
+    Probe::fresh(dir);
+    File::writeText($"{dir}/a", "x");
+    Probe::io("Verzeichnis", () => { TextReader r = File::openTextReader(dir); });
+    Probe::io("Trenner am Ende", () => { TextReader r = File::openTextReader($"{dir}/a/"); });
+    Probe::io("fehlt", () => { TextReader r = File::openTextReader($"{dir}/fehlt"); });
+    Dir::removeAll(dir);
+    return 0;
+}

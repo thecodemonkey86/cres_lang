@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
+// Aussage: R-13.22/n
+// Erwartet: Ausgabe "Schalter danach: true false [a] false\nSchalter davor: true false [a] true\ngleich am Anfang: true false [] false\nzu wenig: true false [a] true\nein Wert zu viel: true false [a|b] false\nHilfe: false true [] false\nHilfe neben Fehler: false true [] false"; Exit-Code 0
+// Nach einem Fehler nennt das Ergebnis die Wörter davor: --u ist nicht deklariert, der dritte Wert ist einer zu viel, und zu wenige fallen erst am Ende auf.
+// Nach -h und --help ist das Ergebnis leer, auch wenn davor Werte und Schalter standen.
+
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
+
+class Probe {
+public:
+    // error ist gesetzt, helpRequested, die Werte und der Schalter -v
+    static void run(string label, string[] words) {
+        CommandLineParser p = new CommandLineParser("k", "b");
+        p.addPositional("x");
+        p.addPositional("y");
+        p.addFlag("-v", "ein Schalter");
+        CommandLineResult r = p.parse(words);
+        print($"{label}: {r.error != null} {r.helpRequested} [{string::join("|", r.positional)}] {r.isSet("-v")}");
+    }
+}
+
+i32 main(string[] args) {
+    Probe::run("Schalter danach", ["a", "--u", "-v"]);
+    Probe::run("Schalter davor", ["-v", "a", "--u", "b"]);
+    Probe::run("gleich am Anfang", ["--u", "a", "-v"]);
+    Probe::run("zu wenig", ["a", "-v"]);
+    Probe::run("ein Wert zu viel", ["a", "b", "c", "-v"]);
+    Probe::run("Hilfe", ["a", "-v", "--help"]);
+    Probe::run("Hilfe neben Fehler", ["a", "-v", "--u", "-h"]);
+    return 0;
+}

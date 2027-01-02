@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/am, R-13.20/ao
+// Erwartet: Ausgabe "a/b\na/b\na/b\na/b\na/c\n.\n../../a\n../b\n..\n..\n.\n.\n.\n/b\n/a\n/a/b\na.b/..c/...\nWurzeln: ok"; Exit-Code 0
+// Überzählige Trenner und . entfallen, .. wird als Text aufgelöst, führende .. bleiben bei relativen Pfaden und führen nicht über eine Wurzel.
+// ..c und ... sind gewöhnliche Namen. Laufwerk und Freigabe sind nur unter Windows Wurzeln.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Path;
+
+i32 main(string[] args) {
+    string[] texts = ["a/b", "a//b", "a\\b", "./a/./b", "a/b/../c", "a/..", "../../a", "a/../../b", "a/../..", "..", "", ".", "./.",
+                      "/a/../b", "/../a", "/a//b", "a.b/..c/..."];
+    for (string text : texts) {
+        // "" steht für ".", ebenso new Path()
+        Path p = text == "" ? new Path() : new Path(text);
+        print(p.toString());
+    }
+    bool ok = new Path("").toString() == ".";
+    if (Env::os() == Os::Windows) {
+        ok = ok && new Path("C:\\a\\..\\..\\b").toString() == "C:/b"
+            && new Path("//server/share/../x").toString() == "//server/share/x"
+            && new Path("\\\\server\\share").toString() == "//server/share/";
+    } else {
+        ok = ok && new Path("//server/share/../x").toString() == "/server/x";
+    }
+    print("Wurzeln: " + (ok ? "ok" : "falsch"));
+    return 0;
+}

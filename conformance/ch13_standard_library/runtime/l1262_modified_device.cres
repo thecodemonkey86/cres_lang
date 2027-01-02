@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.52
+// Aussage: R-13.52/g
+// Erwartet: Ausgabe "true"; Exit-Code 0
+// Unter Linux und macOS ist das Gerät /dev/null ein Eintrag des Dateisystems und hat eine Änderungszeit.
+// Unter Windows ist NUL kein Eintrag, der Aufruf also eine IOException.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.time.SystemTime;
+
+class Device {
+public:
+    static bool hasTime(string path) {
+        try {
+            SystemTime t = File::modified(path);
+            return t >= SystemTime::ofEpochNanos(i64::MIN);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    bool good = Env::os() == Os::Windows ? !Device::hasTime("NUL") : Device::hasTime("/dev/null");
+    print($"{good}");
+    return 0;
+}

@@ -769,11 +769,10 @@ model.cres:89:31  this.value = value  (simple)
    2  place    this.value                          (may be determined earlier)
    3  write    this.value                         := #1
 
-model.cres:93:16  Make::read(x, Make::num())
-   1  value    x                                  borrowed
-   2  hold     x                                  lock for reading until after 4
-   3  value    Make::num()                        view, i64
-   4  call     #1, #3
+model.cres:93:16  Make::read(x, Make::num())  (simple)
+   1  value    x                                  view
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
 
 model.cres:93:30  Make::num()  (simple)
    1  call
@@ -816,11 +815,10 @@ model.cres:99:8  for (T e : all)  (simple)
    1  value    all                                view
    2  write    e                                  := #1
 
-model.cres:99:34  Make::read(e, 1)
-   1  value    e                                  borrowed
-   2  hold     e                                  lock for reading until after 4
-   3  value    1                                  view, i64
-   4  call     #1, #3
+model.cres:99:34  Make::read(e, 1)  (simple)
+   1  value    e                                  view
+   2  value    1                                  view, i64
+   3  call     #1, #2
 
 model.cres:100:8  ref T r = value  (simple)
    1  value    value                              view

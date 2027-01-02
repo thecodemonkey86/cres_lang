@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.76
+// Aussage: R-13.137/c, R-13.137/d, R-13.137/e
+// Erwartet: Ausgabe "[efbfbd41]\nff\n[62]\n63\n[efbfbd]\nff\n[42]\n80\nnull"; Exit-Code 0
+// Höchstdauer: 60 s
+// readLineWithin macht wie readLine Text aus den Bytes und ersetzt ungültiges UTF-8 durch U+FFFD
+// (EF BF BD); readInto und readWithin liefern dieselben Bytes unverändert. Alle nehmen aus demselben
+// Puffer, an TcpStream und TcpReader.
+
+using cres.encoding.Hex;
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.time.Duration;
+
+class Show {
+public:
+    static string line(string? s) {
+        if (s == null) { return "null"; }
+        return "[" + Hex::encode(s.bytes()) + "]";
+    }
+
+    static string bytes(byte[]? b) {
+        if (b == null) { return "null"; }
+        return Hex::encode(b);
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    TcpStream near = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+    TcpStream far = listener.accept();
+    near.writeBytes(Hex::decode("ff410aff620a63ff0aff420a80"));
+    near.shutdownWrite();
+    Duration limit = Duration::ofSeconds(30);
+    byte[] one = Hex::decode("00");
+    print(Show::line(far.readLineWithin(limit)));
+    i64 n = far.readInto(mut one);
+    print(Hex::encode(one[0..n]));
+    print(Show::line(far.readLineWithin(limit)));
+    print(Show::bytes(far.readWithin(1, limit)));
+    print(Show::line(far.readLine()));
+    TcpReader? reader = far.takeReader();
+    if (reader != null) {
+        n = reader.readInto(mut one);
+        print(Hex::encode(one[0..n]));
+        print(Show::line(reader.readLineWithin(limit)));
+        print(Show::bytes(reader.readWithin(1, limit)));
+        print(Show::line(reader.readLineWithin(limit)));
+    }
+    return 0;
+}

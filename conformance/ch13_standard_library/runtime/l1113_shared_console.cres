@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.136
+// Aussage: R-13.136/l
+// Erwartet: Ausgabe "a\nb\n120 121"; Exit-Code 0
+// Eingabe: "xy\n"
+// ConsoleWriter und ConsoleReader dürfen geteilt sein; beide Halter benutzen denselben Strom, erst x (120), dann y
+// (121).
+using cres.io.Console;
+using cres.io.ConsoleReader;
+using cres.io.ConsoleWriter;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+i32 main(string[] args) {
+    shared ConsoleWriter w = Console::output();
+    shared ConsoleWriter v = w;
+    w.writeBytes("a\n".bytes());
+    v.writeBytes("b\n".bytes());
+
+    shared ConsoleReader r = Console::input();
+    shared ConsoleReader q = r;
+    string first = Show::text(r.readByte());
+    string second = Show::text(q.readByte());
+    print($"{first} {second}");
+    return 0;
+}

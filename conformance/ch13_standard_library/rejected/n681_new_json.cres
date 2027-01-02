@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.5, R-13.34
+// Aussage: R-13.34/t
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein Knoten entsteht nur mit den statischen Methoden; mit new lässt er sich nicht erzeugen.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json v = new Json();   // FEHLER
+    print(v.length().toString());
+    return 0;
+}

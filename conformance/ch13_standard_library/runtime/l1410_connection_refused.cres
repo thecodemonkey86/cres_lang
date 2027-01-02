@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.72, R-13.78
+// Aussage: R-13.72/b, R-13.72/c, R-13.78/a
+// Erwartet: Ausgabe "NetException\nNetException\nNetException\nNetException"; Exit-Code 0
+// Höchstdauer: 60 s
+// Am Port des freigegebenen Lauschers nimmt niemand an: connect und connectWithin werfen, nicht null,
+// denn die Zeit (30 s) läuft nicht ab. Port 0 liegt im Bereich, eine Verbindung dorthin gibt es nicht. Hat gerade ein
+// anderes Programm den Port übernommen, versucht es der Test mit einem neuen.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.time.Duration;
+
+class Attempt {
+public:
+    static i32 unusedPort() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        return l.localAddress().port();
+    }
+
+    static string connect(i32 port) {
+        try {
+            discard TcpStream::connect("127.0.0.1", port);
+            return "verbunden";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static string connectWithin(i32 port) {
+        try {
+            TcpStream? c = TcpStream::connectWithin("127.0.0.1", port, Duration::ofSeconds(30));
+            return c == null ? "null" : "verbunden";
+        } catch (NetException e) {
+            return "NetException";
+        }
+    }
+
+    static string unused(bool within) {
+        string result = "verbunden";
+        for (i32 i = 0; i < 10 && result == "verbunden"; i++) {
+            i32 port = Attempt::unusedPort();
+            result = within ? Attempt::connectWithin(port) : Attempt::connect(port);
+        }
+        return result;
+    }
+}
+
+i32 main(string[] args) {
+    print(Attempt::unused(false));
+    print(Attempt::unused(true));
+    print(Attempt::connect(0));
+    print(Attempt::connectWithin(0));
+    return 0;
+}

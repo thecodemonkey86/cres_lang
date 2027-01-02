@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.75, R-13.78
+// Aussage: R-13.137/f, R-13.137/i
+// Erwartet: Ausgabe "written\ntrue\nfalse\nfalse\nfalse\ntrue\ntrue\nfalse\n[ab]"; Exit-Code 0
+// Höchstdauer: 60 s
+// Nach shutdownWrite() wirft writeBytes eine NetException mit dem Ziel als path: host:port an der
+// Seite, die verbunden hat, die Adresse der Gegenseite an einer angenommenen Verbindung. write,
+// writeText und writeLine liefern dort false.
+
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Attempt {
+public:
+    // "written" oder der path der Ausnahme
+    static string bytes(mut TcpStream s, string text) {
+        try {
+            s.writeBytes(text.bytes());
+        } catch (NetException e) {
+            return e.path;
+        }
+        return "written";
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    i32 port = listener.localAddress().port();
+    TcpStream near = TcpStream::connect("127.0.0.1", port);
+    TcpStream far = listener.accept();
+    print(Attempt::bytes(mut near, "ab"));
+    near.shutdownWrite();
+    print((Attempt::bytes(mut near, "c") == "127.0.0.1:" + port.toString()).toString());
+    print(near.write("c".bytes()).toString());
+    print(near.writeText("c").toString());
+    print(near.writeLine("c").toString());
+    far.shutdownWrite();
+    string path = Attempt::bytes(mut far, "c");
+    print((path == far.peerAddress().toString()).toString());
+    print((path == near.localAddress().toString()).toString());
+    print(far.write("c".bytes()).toString());
+    print("[" + far.readAll() + "]");              // von den gescheiterten Versuchen kam nichts an
+    return 0;
+}

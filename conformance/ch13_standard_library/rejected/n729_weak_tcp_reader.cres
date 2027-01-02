@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.70
+// Aussage: R-13.70/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein TcpReader ist nie shared, ein weak-Verweis auf ihn also auch ein Fehler.
+using cres.net.TcpReader;
+
+class Keep {
+public:
+    static void read(weak TcpReader r) { }    // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

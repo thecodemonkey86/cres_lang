@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.132, R-7.11
+// Aussage: R-13.132/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// FileReader hat kein copy, wie alle Klassen der Standardbibliothek.
+using cres.io.File;
+using cres.io.FileReader;
+
+i32 main(string[] args) {
+    FileReader a = File::openReader("a");
+    FileReader b = copy(a);     // FEHLER
+    return 0;
+}

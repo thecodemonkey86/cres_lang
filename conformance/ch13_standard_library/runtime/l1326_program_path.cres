@@ -1,0 +1,117 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/h, R-13.43/i
+// Erwartet: Ausgabe "with workDir: 5\nwithout workDir: 4\nseparator at the end: IOException\nbackslash: ok\nextension: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das Programm liegt im Arbeitsverzeichnis des Aufrufers und endet mit 5, wenn es in workDir läuft (dort liegt die
+// Datei), sonst mit 4. Der Rückstrich trennt nur unter Windows. Dort darf .exe fehlen; bei einem Punkt im Namen gilt
+// zuerst der Name selbst (die Batchdatei, nicht die .exe daneben).
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+class Tool {
+public:
+    // Legt ein Programm an: unter Windows eine Batchdatei, sonst ein Skript. Das Recht zum Ausführen
+    // kommt von /bin/sh: copyFile übernimmt es (R-13.31), und SaveFile lässt es der Datei (R-13.19).
+    static void make(string path, string win, string posix) {
+        if (Env::os() == Os::Windows) {
+            File::writeText(path, "@echo off\r\n" + win + "\r\n");
+            return;
+        }
+        discard File::copyFile("/bin/sh", path);
+        SaveFile file = SaveFile::open(path);
+        file.writeText(posix);
+        file.commit();
+    }
+}
+
+class Probe {
+public:
+    static string ok(bool b) {
+        return b ? "ok" : "falsch";
+    }
+
+    // Der Exit-Code als Text oder "IOException", wenn sie program als Pfad nennt.
+    static string attempt(string program, string[] a, string? dir) {
+        try {
+            ProcessResult r = Process::run(program, a, "", dir);
+            return r.exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static bool extension() {
+        if (!Shell::windows()) {
+            return true;
+        }
+        string cmd = Env::get("ComSpec") ?? "C:/Windows/System32/cmd.exe";
+        discard File::copyFile(cmd, "r43_path_dot.v1.exe");
+        discard File::copyFile(cmd, "r43_path_tool.cmd.exe");
+        bool missing = Probe::attempt("cmd", ["/c", "exit 3"], null) == "3";
+        bool dot = Probe::attempt("./r43_path_dot.v1", ["/c", "exit 8"], null) == "8";
+        bool first = Probe::attempt("./r43_path_tool.cmd", [], null) == "4";
+        Files::clean("r43_path_dot.v1.exe");
+        Files::clean("r43_path_tool.cmd.exe");
+        return missing && dot && first;
+    }
+}
+
+i32 main(string[] args) {
+    string tool = Shell::windows() ? "r43_path_tool.cmd" : "r43_path_tool";
+    Tool::make(tool, "if exist r43_path_marker.txt (exit 5) else exit 4",
+               "#!/bin/sh\nif [ -f r43_path_marker.txt ]; then exit 5; else exit 4; fi\n");
+    Files::cleanDir("r43_path_dir");
+    Dir::create("r43_path_dir");
+    File::writeText("r43_path_dir/r43_path_marker.txt", "x");
+
+    print("with workDir: " + Probe::attempt("./" + tool, [], "r43_path_dir"));
+    print("without workDir: " + Probe::attempt("./" + tool, [], null));
+    print("separator at the end: " + Probe::attempt("./" + tool + "/", [], null));
+    print("backslash: " + Probe::ok(Probe::attempt(".\\" + tool, [], null) == (Shell::windows() ? "4" : "IOException")));
+    print("extension: " + Probe::ok(Probe::extension()));
+
+    Files::clean(tool);
+    Files::cleanDir("r43_path_dir");
+    return 0;
+}

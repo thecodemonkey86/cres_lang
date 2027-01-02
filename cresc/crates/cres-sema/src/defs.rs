@@ -773,6 +773,11 @@ impl Program {
                 let f = form.unwrap_or_default();
                 self.error(file, span, "R-16.39", format!("The type {name} of cres.sync exists only as own, not as {f}"));
             }
+            Ty::Named(d, _) if form.is_some() && self.is_own_only(*d) => {
+                let (rule, name) = (self.sync_class_rule(*d), self.defs[*d].name.clone());
+                let f = form.unwrap_or_default();
+                self.error(file, span, rule, format!("The type {name} exists only as own, not as {f}"));
+            }
             _ => {}
         }
     }
@@ -1752,6 +1757,13 @@ impl Program {
                 || def.package == "cres.tls" && def.name == "TlsListener")
     }
 
+    /// Ende eines Prozesses, Socket oder offene Datei, die es nur als `own`-Wert gibt (R-13.62, R-13.70, R-13.80,
+    /// R-13.132); für die Klassen aus cres.sync gilt R-16.39
+    fn is_own_only(&self, d: DefId) -> bool {
+        let def = &self.defs[d];
+        self.is_sync_class(d) && def.package != "cres.sync" && (def.package != "cres.io" || def.name == "FileReader")
+    }
+
     /// Regel, die `new`, Ableiten und `copy` für eine Klasse nach `is_sync_class` verbietet
     pub fn sync_class_rule(&self, d: DefId) -> &'static str {
         match (self.defs[d].package.as_str(), self.defs[d].name.as_str()) {
@@ -1777,24 +1789,83 @@ impl Program {
 
     /// R-16.7: Ist ein Typ nur wegen einer anderen Klasse nicht übertragbar, die ihn als Mixin
     /// importiert oder von ihm abgeleitet ist, nennt der Zusatz der Meldung diese Klasse (von mehreren
-    /// die im Alphabet erste); sonst leer.
+    /// die im Alphabet erste); sonst leer. Liegt es an einem Feld, gilt das für den Typ des ersten
+    /// solchen Felds (R-16.9).
     pub fn transfer_reason(&self, ty: &Ty) -> String {
+        self.reason_in(ty, &mut HashSet::new(), &mut 0)
+    }
+
+    /// `seen`: Klassen, deren Felder schon an der Reihe sind; `work`: Zahl der Typen, die die Suche bisher
+    /// geprüft hat. `REASONS`, `WORK` und `PARTS` begrenzen sie bei Typen, die ohne Ende wachsen.
+    fn reason_in(&self, ty: &Ty, seen: &mut HashSet<Ty>, work: &mut usize) -> String {
         let mut t = ty;
-        while let Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x) = t {
-            t = x;
+        loop {
+            t = match t {
+                Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x) => x,
+                // Vor einem Objekt ist `shared` selbst der Grund
+                Ty::Formed(Form::Shared, x) if self.uncopyable(x) > 0 => return String::new(),
+                Ty::Formed(Form::Weak, _) => return String::new(),
+                Ty::Formed(_, x) => x,
+                _ => break,
+            };
         }
-        let Ty::Named(d, _) = t else { return String::new() };
-        let mixin = self.defs[*d].kind == DefKind::Mixin;
-        if !mixin && (self.defs[*d].kind != DefKind::Class || !Self::settled(Some(t), |reach| self.fields_transferable(t, reach))) {
+        let parts = match t {
+            Ty::Tuple(xs) => xs.clone(),
+            Ty::Named(d, _) => {
+                let why = self.outer_reason(t, *d, work);
+                let limit = seen.len() == Self::REASONS || Self::count_parts(t, usize::MAX) > Self::PARTS;
+                if !why.is_empty() || self.transfer_fixed(*d).is_some() || limit || !seen.insert(t.clone()) {
+                    return why;
+                }
+                self.part_types(t)
+            }
+            _ => return String::new(),
+        };
+        for part in &parts {
+            if *work > Self::WORK {
+                break;
+            }
+            if Self::counted(None, work, |reach| self.transferable_in(part, reach)) {
+                continue;
+            }
+            let why = self.reason_in(part, seen, work);
+            if !why.is_empty() {
+                return why;
+            }
+        }
+        String::new()
+    }
+
+    /// Typen der Felder einer Klasse und ihrer Basisklassen oder der Varianten einer Aufzählung
+    fn part_types(&self, t: &Ty) -> Vec<Ty> {
+        let mut out = Vec::new();
+        let mut cur = Some(t.clone());
+        while let Some(Ty::Named(d, args)) = cur {
+            let map = self.subst_map(d, &args);
+            let def = &self.defs[d];
+            if self.holds_arguments(d) {
+                out.extend(args.iter().cloned());
+            }
+            out.extend(def.fields.iter().filter(|f| !f.is_static).map(|f| f.ty.subst(&map)));
+            out.extend(def.variants.iter().flat_map(|v| v.fields.iter().map(|f| f.ty.subst(&map))));
+            cur = def.base.as_ref().map(|b| b.subst(&map));
+        }
+        out
+    }
+
+    /// Der Zusatz für die Klasse oder das Mixin `t` selbst, ohne ihre Felder
+    fn outer_reason(&self, t: &Ty, d: DefId, work: &mut usize) -> String {
+        let mixin = self.defs[d].kind == DefKind::Mixin;
+        if !mixin && (self.defs[d].kind != DefKind::Class || !Self::counted(Some(t), work, |reach| self.fields_transferable(t, reach))) {
             return String::new();
         }
         let mut first: Option<&str> = None;
         for k in 0..self.defs.len() {
-            if self.defs[k].kind != DefKind::Class || k == *d {
+            if self.defs[k].kind != DefKind::Class || k == d {
                 continue;
             }
             let blocks = self.types_under(k, t).iter().any(|st| {
-                !Self::settled(Some(t), |reach| if mixin { self.fields_transferable(st, reach) } else { self.own_fields_transferable(st, reach) })
+                !Self::counted(Some(t), work, |reach| if mixin { self.fields_transferable(st, reach) } else { self.own_fields_transferable(st, reach) })
             });
             let name = self.defs[k].name.as_str();
             if blocks && first.is_none_or(|f| name < f) {
@@ -1802,7 +1873,7 @@ impl Program {
             }
         }
         match first {
-            Some(name) => format!(": {name} {} {} and is not transferable", if mixin { "imports" } else { "is derived from" }, self.defs[*d].name),
+            Some(name) => format!(": {name} {} {} and is not transferable", if mixin { "imports" } else { "is derived from" }, self.defs[d].name),
             None => String::new(),
         }
     }
@@ -1816,10 +1887,16 @@ impl Program {
     /// Typargumente ohne Ende wachsen, zu viele Typen, beginnt sie von vorn und kürzt diese auf halb so viele
     /// Ebenen. So hängt das Ergebnis nicht von der Reihenfolge der Klassen ab.
     fn settled(seen: Option<&Ty>, check: impl Fn(&mut Reach) -> bool) -> bool {
+        Self::counted(seen, &mut 0, check)
+    }
+
+    /// `settled`; zählt in `work`, wie viele Typen die Prüfung erreicht
+    fn counted(seen: Option<&Ty>, work: &mut usize, check: impl Fn(&mut Reach) -> bool) -> bool {
         let mut levels = Self::CUT;
         while levels > 0 {
             let mut reach = Reach { seen: seen.into_iter().cloned().collect(), levels, ..Default::default() };
             let ok = check(&mut reach);
+            *work += reach.seen.len();
             if !reach.full() {
                 return ok;
             }
@@ -2031,15 +2108,19 @@ impl Program {
     const PARTS: usize = 500;
     /// So viele solche Typen prüft sie, bevor sie es mit weniger Ebenen versucht (`settled`)
     const TYPES: usize = 500;
+    /// Nach so vielen Klassen oder geprüften Typen sucht sie nicht weiter nach dem Grund (`reason_in`)
+    const REASONS: usize = 50;
+    const WORK: usize = 10000;
 
     /// Wie viele Ebenen von `t` passen in diese Grenzen?
     fn room(t: &Ty, levels: usize) -> usize {
-        // Zahl der Teile bis zur Tiefe `n`; über `PARTS` genügt „mehr“
-        fn parts(t: &Ty, n: usize) -> usize {
-            let deeper = if n == 0 { Vec::new() } else { t.parts() };
-            deeper.iter().fold(0, |sum, x| if sum > Program::PARTS { sum } else { sum + 1 + parts(x, n - 1) })
-        }
-        (2..=levels).rev().find(|&n| parts(t, n) <= Self::PARTS).unwrap_or(1)
+        (2..=levels).rev().find(|&n| Self::count_parts(t, n) <= Self::PARTS).unwrap_or(1)
+    }
+
+    /// Zahl der Teile von `t` bis zur Tiefe `n`; über `PARTS` genügt „mehr“
+    fn count_parts(t: &Ty, n: usize) -> usize {
+        let deeper = if n == 0 { Vec::new() } else { t.parts() };
+        deeper.iter().fold(0, |sum, x| if sum > Self::PARTS { sum } else { sum + 1 + Self::count_parts(x, n - 1) })
     }
 
     /// Ist `t` mehr als `n`-fach geschachtelt?
@@ -2233,20 +2314,21 @@ impl Program {
         }
     }
 
+    /// `Map` und `Set` sind eingebaut: Ihre Werte stehen nicht in Feldern
+    fn holds_arguments(&self, d: DefId) -> bool {
+        let def = &self.defs[d];
+        def.package == "cres.collections" && matches!(def.name.as_str(), "Map" | "Set") && self.ws.projects[def.project].is_std
+    }
+
     /// Felder der Klasse selbst (mit eingesetzten Typargumenten). `Map` und `Set` sind eingebaut
     /// und haben kein Feld für ihre Einträge; ihre Typargumente zählen wie Feldtypen.
     fn own_fields_transferable(&self, t: &Ty, reach: &mut Reach) -> bool {
         let Ty::Named(d, args) = t else { return true };
-        let def = &self.defs[*d];
-        if def.package == "cres.collections"
-            && matches!(def.name.as_str(), "Map" | "Set")
-            && self.ws.projects[def.project].is_std
-            && !args.iter().all(|a| self.transferable_in(a, reach))
-        {
+        if self.holds_arguments(*d) && !args.iter().all(|a| self.transferable_in(a, reach)) {
             return false;
         }
         let map = self.subst_map(*d, args);
-        def.fields.iter().filter(|f| !f.is_static).all(|f| self.transferable_in(&f.ty.subst(&map), reach))
+        self.defs[*d].fields.iter().filter(|f| !f.is_static).all(|f| self.transferable_in(&f.ty.subst(&map), reach))
     }
 
     /// Felder der Klasse und ihrer Basisklassen

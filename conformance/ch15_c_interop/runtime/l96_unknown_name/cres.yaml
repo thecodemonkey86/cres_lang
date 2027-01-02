@@ -1,0 +1,18 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.97
+# Aussage: R-13.97/a
+# Erwartet: Ausgabe "true"; Fehlerausgabe enthält "NativeError"; Exit-Code 2
+# Ein Name, den das Programm nirgends nennt, ist ein Programmfehler, auch wenn die Datei im Ordner aus
+# nativePaths liegt.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true

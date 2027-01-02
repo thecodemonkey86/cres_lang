@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/ac
+// Erwartet: Ausgabe "gelöscht, TextReader: false neu alt\ngelöscht, FileReader: false true alt\ngelöscht, FileWriter: false neu\numbenannt, FileReader: false neu alt"; Exit-Code 0
+// Je Zeile: ob es den Namen nach dem Löschen oder Umbenennen noch gibt, was dort neu entstanden ist und was der alte Leser liefert.
+// Neu entstehen unter dem freien Namen eine Datei, ein Verzeichnis und eine verschobene Datei.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.TextReader;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // am Ende sind alle Dateien freigegeben
+    static void run(string dir) {
+        string a = $"{dir}/a";
+        File::writeText(a, "alt");
+        TextReader r1 = File::openTextReader(a);
+        File::delete(a);
+        bool there1 = File::exists(a);
+        File::writeText(a, "neu");
+        print($"gelöscht, TextReader: {there1} {File::readText(a)} {r1.readLine() ?? "null"}");
+
+        string b = $"{dir}/b";
+        File::writeText(b, "alt");
+        FileReader r2 = File::openReader(b);
+        File::delete(b);
+        bool there2 = File::exists(b);
+        bool made = Dir::createNew(b);
+        print($"gelöscht, FileReader: {there2} {made} {string::fromUtf8(r2.readToEnd())}");
+
+        string c = $"{dir}/c";
+        FileWriter w = File::openWriter(c);
+        File::delete(c);
+        bool there3 = File::exists(c);
+        File::writeText(c, "neu");
+        print($"gelöscht, FileWriter: {there3} {File::readText(c)}");
+
+        string d = $"{dir}/d";
+        string next = $"{dir}/next";
+        File::writeText(d, "alt");
+        File::writeText(next, "neu");
+        FileReader r4 = File::openReader(d);
+        File::moveFile(d, $"{dir}/d2");
+        bool there4 = File::exists(d);
+        File::moveFile(next, d);
+        print($"umbenannt, FileReader: {there4} {File::readText(d)} {string::fromUtf8(r4.readToEnd())}");
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_name_is_free_at_once";
+    Probe::fresh(dir);
+    Probe::run(dir);
+    Dir::removeAll(dir);
+    return 0;
+}

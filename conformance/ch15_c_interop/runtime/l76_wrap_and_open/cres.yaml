@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.94, R-7.9
+# Aussage: R-13.94/b
+# Erwartet: Ausgabe "gepackt\nfrei a\ngeöffnet b\nfrei b\nnull 5 x true"; Exit-Code 0
+# Ein Parcel, das niemand öffnet, gibt seinen Inhalt mit sich frei. open gibt den Wert heraus; danach
+# gehört er dem Aufrufer, und die Freigabe des Parcels gibt nichts mehr frei. Hinein passt jeder
+# Wert, auch null.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

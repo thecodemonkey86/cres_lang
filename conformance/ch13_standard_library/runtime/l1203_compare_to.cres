@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.47, R-13.7
+// Aussage: R-13.47/m
+// Erwartet: Ausgabe "1 -1 0\n-1 1\n1 -1"; Exit-Code 0
+// compareTo liefert genau −1, 0 oder 1, nicht die Differenz, auch zwischen den beiden Rändern.
+
+using cres.time.Duration;
+
+class Compared {
+public:
+    static i32 nanos(i64 a, i64 b) {
+        return Duration::ofNanos(a).compareTo(Duration::ofNanos(b));
+    }
+}
+
+i32 main(string[] args) {
+    print($"{Compared::nanos(9, 2)} {Compared::nanos(2, 9)} {Compared::nanos(9, 9)}");
+    print($"{Compared::nanos(-9, 2)} {Compared::nanos(-2, -9)}");
+    print($"{Compared::nanos(i64::MAX, i64::MIN)} {Compared::nanos(i64::MIN, i64::MAX)}");
+    return 0;
+}

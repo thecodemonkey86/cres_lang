@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.77, R-13.79
+// Aussage: R-13.77/g, R-13.79/d
+// Erwartet: Ausgabe "true\ntrue\nda"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ohne Datagramm liefert receiveWithin nach Ablauf null, nie vor den 100 ms. receive wartet, bis der andere
+// Thread sendet; er wiederholt das, bis eines angekommen ist.
+using cres.net.Datagram;
+using cres.net.SocketAddress;
+using cres.net.UdpSocket;
+using cres.sync.AtomicBool;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.time.Instant;
+
+class Source {
+public:
+    static void repeat(UdpSocket source, SocketAddress target, AtomicBool done) {
+        Thread::sleep(200);
+        while (!done.load()) {
+            source.sendTo(target, "da".bytes());
+            Thread::sleep(50);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+    Instant start = Instant::now();
+    Datagram? early = u.receiveWithin(Duration::ofMillis(100));
+    print((start.elapsed().millis() >= 100).toString());
+    print((early == null).toString());
+
+    UdpSocket source = UdpSocket::bind("127.0.0.1", 0);
+    SocketAddress target = u.localAddress();
+    AtomicBool done = AtomicBool::open(false);
+    AtomicBool seen = done.clone();
+    Thread t = Thread::spawn(own () => Source::repeat(source, target, seen));
+    Datagram d = u.receive();
+    done.store(true);
+    print(string::fromUtf8(d.data));
+    t.join();
+    return 0;
+}

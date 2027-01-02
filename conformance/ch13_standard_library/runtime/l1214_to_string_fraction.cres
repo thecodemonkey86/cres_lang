@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.47
+// Aussage: R-13.47/i
+// Erwartet: Ausgabe "PT0.000000001S\n-PT0.000000001S\nPT0.5S\n-PT0.5S\nPT0.1S\nPT0.12S\nPT0.999999999S\nPT0.001S\nPT0.00000001S\nPT1.05S\nPT10.01S\nPT59.999999999S\nPT1M0.000000001S\nPT1M30.12S\nPT1H0.5S\n-PT1H0.000000001S\nPT1H1M1.00000001S\nPT100H0.25S\nPT2S\nPT2562047H47M16.854775807S\n-PT2562047H47M16.854775808S"; Exit-Code 0
+// Nanosekunden unter einer Sekunde stehen hinter einem Punkt, höchstens neun Ziffern, ohne Nullen am
+// Ende. Davor stehen die ganzen Sekunden, auch wenn sie 0 sind und vor ihnen Stunden oder Minuten
+// stehen. Ohne Rest gibt es keinen Punkt.
+
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    i64[] values = [1, -1, 500000000, -500000000, 100000000, 120000000, 999999999, 1000000, 10,
+        1050000000, 10010000000, 59999999999, 60000000001, 90120000000, 3600500000000,
+        -3600000000001, 3661000000010, 360000250000000, 2000000000, i64::MAX, i64::MIN];
+    for (i64 nanos : values) {
+        print(Duration::ofNanos(nanos).toString());
+    }
+    return 0;
+}

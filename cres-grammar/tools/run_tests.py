@@ -335,7 +335,8 @@ def statement_coverage():
                 need.add(w)
         statements[sid] = need
     have = {sid: set() for sid in statements}
-    for path in CONFORMANCE.rglob("*.cres"):
+    # der Kopf eines Projekts steht in seiner cres.yaml (R-14.1)
+    for path in (*CONFORMANCE.rglob("*.cres"), *CONFORMANCE.rglob("cres.yaml")):
         kind = next((p.name for p in path.parents if p.name in ("accepted", "rejected", "runtime")), None)
         head = path.read_text(encoding="utf-8").splitlines()[:10]
         for line in head:

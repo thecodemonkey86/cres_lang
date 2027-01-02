@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.23
+// Aussage: R-13.23/f
+// Erwartet: Ausgabe "gleich 500, anders 500"; Exit-Code 0
+// Zwei Generatoren mit demselben Startwert liefern dieselbe Folge, auch wenn dazwischen ein dritter
+// zieht. Die dritte Folge hat einen anderen Startwert und weicht schon bei der ersten Zahl ab.
+
+using cres.random.Random;
+
+i32 main(string[] args) {
+    Random first = new Random(7);
+    Random second = new Random(7);
+    Random other = new Random(8);
+    i64 equal = 0;
+    i64 different = 0;
+    for (i64 i = 0; i < 500; i++) {
+        ui64 a = first.nextUi64();
+        ui64 c = other.nextUi64();
+        ui64 b = second.nextUi64();
+        if (a == b) {
+            equal++;
+        }
+        if (a != c) {
+            different++;
+        }
+    }
+    print($"gleich {equal}, anders {different}");
+    return 0;
+}

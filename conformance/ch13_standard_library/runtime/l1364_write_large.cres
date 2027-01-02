@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.65
+// Aussage: R-13.65/b, R-13.65/e
+// Erwartet: Ausgabe "true\n[5000]"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein einziger Aufruf schreibt 5000 Zeilen, zusammen über 300 KB, und damit mehr, als eine Pipe gewöhnlich fasst. Die
+// Shell zählt sie; kommen alle an, ist die Zahl 5000. Ein Thread liest mit, denn cmd.exe schreibt zu jeder Zeile seine
+// Eingabeaufforderung und hielte sonst mit voller Ausgabe an.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.text.Text;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Script {
+public:
+    // Eine Shell, die die Zeilen ihrer Standardeingabe als Befehle ausführt
+    static own Child start() {
+        if (Env::os() == Os::Windows) {
+            return Process::start("cmd.exe", ["/q", "/d"], null);       // ohne Echo der Befehle, ohne AutoRun
+        }
+        return Process::start("sh", [], null);
+    }
+
+    // Ohne die Eingabeaufforderung, die cmd.exe auch mit /q vor jede Ausgabe schreibt
+    static string tail(string line) {
+        return line.substring((line.lastIndexOf(">") ?? -1) + 1, line.length);
+    }
+
+    // Eine Zeile, die n um 1 erhöht, mit einem langen Kommentar
+    static string count() {
+        string rest = Text::repeat("x", 50) + "\n";
+        return Env::os() == Os::Windows ? "set /a n+=1 >nul& rem " + rest : "n=$((n+1)) # " + rest;
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Feed {
+public:
+    static bool all(own ProcessWriter w) {
+        bool ok = w.writeLine(Env::os() == Os::Windows ? "set n=0" : "n=0");
+        ok = w.write(Text::repeat(Script::count(), 5000)) && ok;
+        return w.writeLine(Env::os() == Os::Windows ? "echo [%n%]" : "echo \"[$n]\"") && ok;
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Script::start();
+    ProcessReader r = Ends::output(mut c);
+    ProcessWriter? w = c.takeInput();
+    assert(w != null, "keine Eingabe");
+    Task<string> reading = Thread::spawnWith(r, own (own ProcessReader x) => {
+        string found = "";
+        string? line = x.readLine();
+        while (line != null) {
+            string text = Script::tail(line);
+            if (text.startsWith("[")) {
+                found += text;
+            }
+            line = x.readLine();
+        }
+        return found;
+    });
+    print(Feed::all(w).toString());
+    print(reading.join());
+    discard c.wait();
+    return 0;
+}

@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/q
+// Erwartet: Ausgabe "cancel: false\nFreigabe: false\ncancel mit Ziel: alt\nFreigabe mit Ziel: alt\nAbbruch: alt\nim Verzeichnis: ziel.txt"; Exit-Code 0
+// Verworfen wird mit cancel (auch zweimal), am Ende des Blocks und wenn eine Exception ihn verlässt.
+// Das Ziel fehlt danach weiter oder behält seinen Inhalt, und es bleibt keine andere Datei.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static void abort(string path) {
+        SaveFile s = SaveFile::open(path);
+        s.writeText("neu");
+        throw new Exception("Abbruch");
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_save_file_cancel";
+    Probe::fresh(dir);
+    string path = $"{dir}/ziel.txt";
+    SaveFile a = SaveFile::open(path);
+    a.writeText("neu");
+    a.cancel();
+    a.cancel();
+    print($"cancel: {File::exists(path)}");
+    {
+        SaveFile b = SaveFile::open(path);
+        b.writeText("neu");
+    }
+    print($"Freigabe: {File::exists(path)}");
+
+    File::writeText(path, "alt");
+    SaveFile c = SaveFile::open(path);
+    c.writeText("neu");
+    c.cancel();
+    print($"cancel mit Ziel: {File::readText(path)}");
+    {
+        SaveFile d = SaveFile::open(path);
+        d.writeText("neu");
+    }
+    print($"Freigabe mit Ziel: {File::readText(path)}");
+    try {
+        Probe::abort(path);
+    } catch (Exception e) {
+        print($"{e.message}: {File::readText(path)}");
+    }
+    string[] names = Dir::list(dir);
+    print("im Verzeichnis: " + string::join(",", names));
+    Dir::removeAll(dir);
+    return 0;
+}

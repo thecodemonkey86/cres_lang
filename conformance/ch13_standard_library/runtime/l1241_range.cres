@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49
+// Aussage: R-13.49/f
+// Erwartet: Ausgabe "1677-09-21T00:12:43.145224192Z\n2262-04-11T23:47:16.854775807Z\n2262-04-11T23:47:16Z\n1677-09-21T00:12:44Z\n2262-04-11T23:47:16.854Z\n1677-09-21T00:12:43.146Z\n2262-04-11T23:47:16.854775806Z\n9223372036854775807\n-9223372036854775808"; Exit-Code 0
+// Die Ränder und die äußersten Werte, die ofEpochSeconds und ofEpochMillis noch liefern. Es zählt nur
+// das Ergebnis, nicht der Weg: −1 ns nach 1970 minus i64::MIN ns ist genau der späteste Zeitpunkt.
+
+using cres.time.Duration;
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    SystemTime first = SystemTime::ofEpochNanos(i64::MIN);
+    SystemTime last = SystemTime::ofEpochNanos(i64::MAX);
+    print(first.toString());
+    print(last.toString());
+    print(SystemTime::ofEpochSeconds(9223372036).toString());
+    print(SystemTime::ofEpochSeconds(-9223372036).toString());
+    print(SystemTime::ofEpochMillis(9223372036854).toString());
+    print(SystemTime::ofEpochMillis(-9223372036854).toString());
+    Duration most = Duration::ofNanos(i64::MAX);
+    print(first.plus(most).plus(most).toString());
+    SystemTime before = SystemTime::ofEpochNanos(-1);
+    Duration least = Duration::ofNanos(i64::MIN);
+    print($"{before.minus(least).epochNanos()}");
+    print($"{SystemTime::ofEpochNanos(0).plus(least).epochNanos()}");
+    return 0;
+}

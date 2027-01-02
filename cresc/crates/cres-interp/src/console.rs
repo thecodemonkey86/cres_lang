@@ -43,20 +43,20 @@ impl Console {
         String::from_utf8_lossy(&bytes).into_owned()
     }
 
-    /// At least one byte and at most `max`, empty at the end of the input (R-13.136).
-    /// Shares the buffer of `read_line`.
-    pub(crate) fn read_some(&mut self, max: usize) -> Vec<u8> {
+    /// At least one byte and at most `max`, empty at the end of the input (R-13.136); an error is
+    /// not the end (R-13.128). Shares the buffer of `read_line`.
+    pub(crate) fn read_some(&mut self, max: usize) -> io::Result<Vec<u8>> {
         let mut reader = io::stdin().lock();
         loop {
             let available = match reader.fill_buf() {
                 Ok(available) => available,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(_) => return Vec::new(),
+                Err(e) => return Err(e),
             };
             let take = available.len().min(max);
             let out = available[..take].to_vec();
             reader.consume(take);
-            return out;
+            return Ok(out);
         }
     }
 

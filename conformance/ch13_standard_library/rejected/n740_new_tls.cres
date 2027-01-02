@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.80, R-13.1
+// Aussage: R-13.80/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Tls hat nur statische Member; Objekte davon gibt es nicht.
+using cres.tls.Tls;
+
+i32 main(string[] args) {
+    Tls t = new Tls(); // FEHLER
+    return 0;
+}

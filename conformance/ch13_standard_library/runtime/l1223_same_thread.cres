@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.48
+// Aussage: R-13.48/a, R-13.48/b, R-13.48/g
+// Erwartet: Ausgabe "nie zurück true\nelapsed dazwischen true\nverschachtelt true"; Exit-Code 0
+// Gedruckt wird nur, was für jeden Stand der Uhr gilt. Zehntausend Aufrufe von now() gehen nie zurück.
+// elapsed() liegt zwischen zwei now() davor und danach. ElapsedTimer misst mit derselben Uhr: Eine
+// Messung, die eine andere umschließt, ist nicht kürzer (bis auf 1 ms, weil er ganze zählt).
+
+using cres.env.ElapsedTimer;
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    Instant last = Instant::now();
+    bool forward = true;
+    for (i64 i = 0; i < 10000; i++) {
+        Instant next = Instant::now();
+        if (next.since(last).isNegative()) {
+            forward = false;
+        }
+        last = next;
+    }
+    print($"nie zurück {forward}");
+
+    Instant start = Instant::now();
+    Instant before = Instant::now();
+    i64 measured = start.elapsed().nanos();
+    Instant after = Instant::now();
+    bool between = before.since(start).nanos() <= measured && measured <= after.since(start).nanos();
+    print($"elapsed dazwischen {between}");
+
+    ElapsedTimer outer = new ElapsedTimer();
+    Instant middle = Instant::now();
+    ElapsedTimer inner = new ElapsedTimer();
+    while (inner.elapsed() < 30) {
+        // warten, bis die innere Messung 30 ms zählt
+    }
+    i64 innerMillis = inner.elapsed();
+    i64 middleMillis = middle.elapsed().millis();
+    i64 outerMillis = outer.elapsed();
+    bool nested = innerMillis <= middleMillis + 1 && middleMillis <= outerMillis + 1;
+    print($"verschachtelt {nested}");
+    return 0;
+}

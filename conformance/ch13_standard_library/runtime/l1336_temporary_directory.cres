@@ -1,0 +1,102 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-13.103
+// Aussage: R-13.43/al
+// Erwartet: Ausgabe "run: IOException\ncall: 3\nstart: 3\nrun: 3"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das Verzeichnis für temporäre Dateien (Env::tempDir) fehlt: run kann dort nichts anlegen und wirft eine IOException mit
+// dem Programm. call und start brauchen es nicht, und danach läuft auch run wieder.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+}
+
+class Probe {
+public:
+    static string run(string program, string[] a, string? dir) {
+        try {
+            return Process::run(program, a, "", dir).exitCode.toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static string call(string program, string[] a, string? dir) {
+        try {
+            return Process::call(program, a, dir).toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+
+    static string start(string program, string[] a, string? dir) {
+        try {
+            Child c = Process::start(program, a, dir);
+            return c.wait().toString();
+        } catch (IOException e) {
+            return e.path == program ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+}
+
+class Variable {
+    string name;
+    string? before;
+public:
+    constructor(string name) {
+        this.name = name;
+        this.before = Env::get(name);
+    }
+
+    void set(string value) {
+        Env::set(this.name, value);
+    }
+
+    void restore() {
+        string? value = this.before;
+        if (value == null) {
+            Env::unset(this.name);
+        } else {
+            Env::set(this.name, value);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string[] quit = Shell::args("exit 3", "exit 3");
+    string missing = Path::absolute("r43_temporary_missing");
+    if (Shell::windows()) {
+        missing = missing.replace("/", "\\");
+    }
+    Variable first = new Variable(Shell::windows() ? "TEMP" : "TMPDIR");
+    Variable second = new Variable("TMP");
+    first.set(missing);
+    second.set(missing);
+    print("run: " + Probe::run(Shell::program(), quit, null));
+    print("call: " + Probe::call(Shell::program(), quit, null));
+    print("start: " + Probe::start(Shell::program(), quit, null));
+    first.restore();
+    second.restore();
+    print("run: " + Probe::run(Shell::program(), quit, null));
+    return 0;
+}

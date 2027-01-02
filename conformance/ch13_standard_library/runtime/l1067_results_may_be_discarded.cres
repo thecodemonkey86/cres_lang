@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128
+// Aussage: R-13.128/e
+// Erwartet: Ausgabe "101"; Exit-Code 0
+// skip, readFully und copyTo erlauben discard. Nach skip(2) und zwei Bytes von readFully ist e das
+// nächste Byte (101); copyTo nimmt danach den Rest.
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+i32 main(string[] args) {
+    BytesReader r = new BytesReader("abcdefg".bytes());
+    byte[] buf = "..".bytes();
+    discard r.skip(2);
+    discard r.readFully(mut buf);
+    print(Show::text(r.readByte()));
+    BytesWriter w = new BytesWriter();
+    discard r.copyTo(mut w);
+    return 0;
+}

@@ -1,0 +1,93 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146
+// Erwartet: Ausgabe "[41] pause [42] null\n[] pause null\npause [62] null\nat 0 pause [43] null\npause [44] null\n-\nnull []\n[61]\n[62] null"; Exit-Code 0
+// detect liest für die BOM nur nach, solange die Bytes noch ihr Anfang sein können: Eine Zeile, die
+// schon da ist, kommt ohne weiteres Lesen, das hier eine Ausnahme wäre (pause). Solange ein Strom kein
+// Byte geliefert hat, steht nichts fest: Die BOM einer Datei, die erst später wächst, zählt noch.
+
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.io.TextReader;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Lines {
+public:
+    static string next(mut TextReader r) {
+        try {
+            string? line = r.readLine();
+            return line == null ? "null" : "[" + Hex::encode(line.bytes()) + "]";
+        } catch (EncodingException e) {
+            return $"at {e.position}";
+        } catch (Exception e) {
+            return e.message;
+        }
+    }
+
+    static void show(own string[] parts) {
+        TextReader r = TextReader::detect(new Pieces(parts));
+        string text = Lines::next(mut r);
+        string last = text;
+        while (last != "null") {
+            last = Lines::next(mut r);
+            text += " " + last;
+        }
+        print(text);
+    }
+
+    static void append(string path, string hex) {
+        FileWriter w = File::openAppender(path);
+        w.writeBytes(Hex::decode(hex));
+    }
+}
+
+i32 main(string[] args) {
+    Lines::show(["410a", "!", "42"]);
+    Lines::show(["0a", "!"]);
+    Lines::show(["ef", "!", "bbbf620a"]);
+    Lines::show(["fe", "410a", "!", "43"]);          // FE 41 ist kein Anfang einer BOM mehr
+    Lines::show(["44", "!", "0a"]);                  // die Zeile selbst braucht mehr
+    print("-");
+    string path = "r146_detect_reads_no_further.tmp";
+    File::writeText(path, "");
+    {
+        TextReader r = TextReader::detect(File::openReader(path));
+        string first = Lines::next(mut r);
+        print(first + " [" + r.readAll() + "]");
+        Lines::append(path, "fffe61000a00");
+        print(Lines::next(mut r));
+        Lines::append(path, "6200");
+        first = Lines::next(mut r);
+        print(first + " " + Lines::next(mut r));
+    }
+    File::delete(path);
+    return 0;
+}

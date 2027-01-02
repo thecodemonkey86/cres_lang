@@ -59,7 +59,7 @@ BOUNDS = {
 FIELDS = {
     "none":     "none",
     "shared":   "`shared Box?`",
-    "both":     "`shared Box?`, and Base itself has such a field: then the message names no class",
+    "both":     "`shared Box?`, and Base itself has a field `shared W<i32?>?`: then the message names no class, not even Hidden",
     "weak":     "`weak Box?`",
     "value":    "`U?`",
     "sharedu":  "`shared U?`",
@@ -88,6 +88,7 @@ FITS = {"same": "the head with X for U and `i32` for V", "plain": "`Base<X>`; `B
 USE_TEXT = {"bound": "a type argument for `T : Transferable`", "spawn": "captured by the lambda of `Thread::spawn`",
             "with": "the input of `Thread::spawnWith`", "channel": "the element type of a channel",
             "inside": "in a vector of arrays of `X?`, as a type argument like `bound`: the message names the class all the same",
+            "field": "the field of another class `Hull`, whose objects are values of a `Map`: the message names the class behind both",
             "exception": "a field of an exception class"}
 
 DIMENSIONS = [("relation", RELATIONS), ("header", HEADERS), ("bound", BOUNDS), ("field", FIELDS), ("arg", ARGS),
@@ -204,7 +205,7 @@ def add_family(p, k, cases):
     mixin = c["relation"] in ("imp", "self")
     n = len(HEADERS[c["header"]][1]) if HEADERS[c["header"]][1] is not None else 1
     letters = [("A", []), ("B", [])][:n]
-    p.add(f"Base{k}", "mixin" if mixin else "class", params=letters, fields=[shared(BOX)] * (c["field"] == "both"))
+    p.add(f"Base{k}", "mixin" if mixin else "class", params=letters, fields=[shared(cls("W", nullable(I32)))] * (c["field"] == "both"))
     item = cls(f"Item{k}")
     head, _ = checked(c, k, item)
     above = head

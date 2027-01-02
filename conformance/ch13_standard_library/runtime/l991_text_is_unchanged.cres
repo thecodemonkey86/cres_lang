@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/e
+// Erwartet: Ausgabe "LF: 195;164;10; gleich 2\nCR LF: 120;13;10;121; gleich 4\nCR und LF: 97;13;98;10;10; gleich 5\nSteuerzeichen: 120;26;0;121; gleich 4\nBOM: 239;187;191;97; gleich 2\nüber U+FFFF: 240;159;152;128; gleich 1\nBOM aus Bytes: 2 true"; Exit-Code 0
+// Je Zeile: die Bytes, die writeText geschrieben hat, und ob readAllText denselben Text liefert, mit seiner Länge in Zeichen.
+// Kein System übersetzt ein Zeilenende, und weder 0x1A noch NUL beendet den Text. Die BOM ist ein Zeichen wie jedes andere.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static byte b(ui8 n) {
+        return cast<byte>(n);
+    }
+
+    static string show(Slice<byte> data) {
+        string s = "";
+        for (byte x : data) {
+            s = $"{s}{x};";
+        }
+        return s;
+    }
+
+    static string read(string path) {
+        File f = File::open(path);
+        return f.readAllText();
+    }
+
+    static void text(string label, string path, string content) {
+        File::writeText(path, content);
+        string back = Probe::read(path);
+        print($"{label}: {Probe::show(File::readBytes(path))} {(back == content ? "gleich" : "anders")} {back.length}");
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_text_is_unchanged";
+    Probe::fresh(dir);
+    string path = $"{dir}/a.txt";
+    Probe::text("LF", path, "ä\n");
+    Probe::text("CR LF", path, "x\r\ny");
+    Probe::text("CR und LF", path, "a\rb\n\n");
+    Probe::text("Steuerzeichen", path, "x\u001A\0y");
+    Probe::text("BOM", path, "\uFEFFa");
+    Probe::text("über U+FFFF", path, "😀");
+    byte[] bom = [Probe::b(239), Probe::b(187), Probe::b(191), Probe::b(97)];
+    File::writeBytes(path, bom);
+    string back = Probe::read(path);
+    print($"BOM aus Bytes: {back.length} {back == "\uFEFFa"}");
+    Dir::removeAll(dir);
+    return 0;
+}

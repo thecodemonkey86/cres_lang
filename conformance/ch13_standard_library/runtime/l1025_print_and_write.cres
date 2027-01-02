@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21
+// Aussage: R-13.21/a, R-13.21/c
+// Erwartet: Ausgabe "a\nbc\n\nd\ne\nx\ry\nf"; Exit-Code 0; Fehlerausgabe enthält "nur in der Fehlerausgabe"
+// print beendet die Zeile, Console::write nicht; ein leerer Text schreibt bei write nichts und bei print eine Leerzeile.
+// Der Text von Console::error steht nur in der Fehlerausgabe.
+
+using cres.io.Console;
+
+i32 main(string[] args) {
+    print("a");
+    Console::write("b");
+    Console::write("");
+    Console::write("c\n");
+    Console::error("nur in der Fehlerausgabe");
+    print("");
+    print("d\ne");
+    print("x\ry");
+    Console::write("f");
+    return 0;
+}

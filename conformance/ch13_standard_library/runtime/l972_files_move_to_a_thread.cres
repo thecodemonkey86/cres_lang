@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19, R-16.7
+// Aussage: R-13.19/af
+// Erwartet: Ausgabe "File: gelesen\nSaveFile: eins zwei"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Thread übernimmt das File und liest, ein anderer setzt den begonnenen Schreibvorgang fort und schließt ihn ab.
+
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static void run(string dir) {
+        string source = $"{dir}/a.txt";
+        string target = $"{dir}/b.txt";
+        File::writeText(source, "gelesen");
+        File f = File::open(source);
+        Task<string> reader = Thread::spawnWith(f, own (own File g) => g.readAllText());
+        print($"File: {reader.join()}");
+        SaveFile s = SaveFile::open(target);
+        s.writeText("eins ");
+        Thread writer = Thread::spawnWith(s, own (own SaveFile g) => {
+            g.writeText("zwei");
+            g.commit();
+        });
+        writer.join();
+        print($"SaveFile: {File::readText(target)}");
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_files_move_to_a_thread";
+    Probe::fresh(dir);
+    Probe::run(dir);
+    Dir::removeAll(dir);
+    return 0;
+}

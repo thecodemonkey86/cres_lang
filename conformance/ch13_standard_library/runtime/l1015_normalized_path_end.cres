@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/an
+// Erwartet: Ausgabe "a\na\na\na\na\n.\n..\n/a\n/\nLaufwerk: ok"; Exit-Code 0
+// Der Trenner am Ende entfällt, auch ein Rückstrich und mehrere; nur eine Wurzel behält ihren.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Path;
+
+i32 main(string[] args) {
+    string[] texts = ["a/", "a//", "a\\", "a/./", "a/b/..", "./", "../", "/a/", "/"];
+    for (string text : texts) {
+        print(new Path(text).toString());
+    }
+    bool ok = true;
+    if (Env::os() == Os::Windows) {
+        ok = new Path("C:/").toString() == "C:/" && new Path("C:/a/").toString() == "C:/a" && new Path("C:\\").toString() == "C:/";
+    }
+    print("Laufwerk: " + (ok ? "ok" : "falsch"));
+    return 0;
+}

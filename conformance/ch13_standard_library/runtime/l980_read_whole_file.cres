@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/a, R-13.19/h
+// Erwartet: Ausgabe "grün €\n103;114;195;188;110;32;226;130;172;\n0;255;65;\n255;65;\n[] 0\ntrue 0"; Exit-Code 0
+// Ein neuer File liest den ganzen Inhalt, als Text und als Bytes; geschrieben wird UTF-8 (ü = 195 188, € = 226 130 172).
+// writeBytes nimmt auch einen Ausschnitt. Ein leerer Text und ein leerer Ausschnitt legen eine leere Datei an.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static byte b(ui8 n) {
+        return cast<byte>(n);
+    }
+
+    static string show(Slice<byte> data) {
+        string s = "";
+        for (byte x : data) {
+            s = $"{s}{x};";
+        }
+        return s;
+    }
+
+    static string text(string path) {
+        File f = File::open(path);
+        return f.readAllText();
+    }
+
+    static byte[] bytes(string path) {
+        File f = File::open(path);
+        return f.readAllBytes();
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_read_whole_file";
+    Probe::fresh(dir);
+    string text = $"{dir}/text.txt";
+    File::writeText(text, "grün €");
+    print(Probe::text(text));
+    print(Probe::show(Probe::bytes(text)));
+
+    byte[] data = [Probe::b(0), Probe::b(255), Probe::b(65)];
+    string raw = $"{dir}/raw.bin";
+    File::writeBytes(raw, data);
+    print(Probe::show(Probe::bytes(raw)));
+    string part = $"{dir}/part.bin";
+    File::writeBytes(part, data[1..3]);
+    print(Probe::show(Probe::bytes(part)));
+
+    string empty = $"{dir}/empty.txt";
+    File::writeText(empty, "");
+    print($"[{Probe::text(empty)}] {Probe::bytes(empty).length}");
+    byte[] nothing = [];
+    string none = $"{dir}/none.bin";
+    File::writeBytes(none, nothing);
+    print($"{File::exists(none)} {File::size(none)}");
+    Dir::removeAll(dir);
+    return 0;
+}

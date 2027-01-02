@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95, R-16.7
+# Aussage: R-13.95/ab
+# Erwartet: Ausgabe "3 zwei\n4"; Exit-Code 0
+# Höchstdauer: 60 s
+# Ein Dyn ist übertragbar: Ein own-Lambda darf es erfassen, und ein Thread darf es zurückgeben.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

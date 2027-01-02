@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.75, R-13.137, R-13.78
+// Aussage: R-13.75/j
+// Erwartet: Ausgabe "gesendet\ngesendet\nNetException true\nNetException true\nNetException true\n<abc>\nNetException true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Wo write false liefert, werfen writeBytes und writeByte eine NetException mit dem Ziel der Verbindung: nach
+// shutdownWrite, auch ohne Bytes, und sobald das System meldet, dass die Gegenseite geschlossen hat.
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Thread;
+
+class Send {
+public:
+    static string bytes(mut TcpStream c, string text) {
+        try {
+            c.writeBytes(text.bytes());
+            return "gesendet";
+        } catch (NetException e) {
+            return "NetException " + (e.path == c.peerAddress().toString()).toString();
+        }
+    }
+
+    static string one(mut TcpStream c, string text) {
+        try {
+            c.writeByte(text.bytes()[0]);
+            return "gesendet";
+        } catch (NetException e) {
+            return "NetException " + (e.path == c.peerAddress().toString()).toString();
+        }
+    }
+
+    static void release(own TcpStream x) { }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    print(Send::bytes(mut c, "ab"));
+    print(Send::one(mut c, "c"));
+    c.shutdownWrite();
+    print(Send::bytes(mut c, "x"));
+    print(Send::bytes(mut c, ""));
+    print(Send::one(mut c, "x"));
+    print("<" + s.readAll() + ">");
+
+    (TcpStream d, TcpStream t) = Pair::open();
+    Send::release(t);
+    string result = "gesendet";
+    for (i32 i = 0; i < 2000 && result == "gesendet"; i++) {
+        result = Send::bytes(mut d, "x");
+        Thread::sleep(10);
+    }
+    print(result);
+    return 0;
+}

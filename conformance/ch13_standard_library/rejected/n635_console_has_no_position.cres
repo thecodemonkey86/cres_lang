@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.131
+// Aussage: R-13.131/g
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// ConsoleReader importiert Seekable nicht und hat kein position.
+using cres.io.Console;
+using cres.io.ConsoleReader;
+
+i32 main(string[] args) {
+    ConsoleReader input = Console::input();
+    print(input.position().toString());     // FEHLER
+    return 0;
+}

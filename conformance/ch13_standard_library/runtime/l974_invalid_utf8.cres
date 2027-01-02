@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Aussage: R-13.19/d
+// Erwartet: Ausgabe "einzelnes FF: FormatException 97;255;98;\nhalbes Zeichen: FormatException 97;195;\nSurrogat: FormatException 237;160;128;\nzu lang: FormatException 192;128;\ngültig: äb 195;164;98;"; Exit-Code 0
+// Ungültig sind ein Byte, das in UTF-8 nie vorkommt, ein abgeschnittenes Zeichen, ein Surrogat und eine zu lange Form.
+// readAllBytes liefert dieselbe Datei unverändert.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    static byte b(ui8 n) {
+        return cast<byte>(n);
+    }
+
+    static string show(Slice<byte> data) {
+        string s = "";
+        for (byte x : data) {
+            s = $"{s}{x};";
+        }
+        return s;
+    }
+
+    static string text(string path) {
+        File f = File::open(path);
+        return f.readAllText();
+    }
+
+    static byte[] bytes(string path) {
+        File f = File::open(path);
+        return f.readAllBytes();
+    }
+
+    static void check(string label, string path, Slice<byte> data) {
+        File::writeBytes(path, data);
+        string text = "";
+        try {
+            text = Probe::text(path);
+        } catch (FormatException e) {
+            text = "FormatException";
+        }
+        print($"{label}: {text} {Probe::show(Probe::bytes(path))}");
+        File::delete(path);
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r19_invalid_utf8";
+    Probe::fresh(dir);
+    byte[] single = [Probe::b(97), Probe::b(255), Probe::b(98)];
+    byte[] half = [Probe::b(97), Probe::b(195)];
+    byte[] surrogate = [Probe::b(237), Probe::b(160), Probe::b(128)];
+    byte[] overlong = [Probe::b(192), Probe::b(128)];
+    byte[] valid = [Probe::b(195), Probe::b(164), Probe::b(98)];
+    string path = $"{dir}/a.txt";
+    Probe::check("einzelnes FF", path, single);
+    Probe::check("halbes Zeichen", path, half);
+    Probe::check("Surrogat", path, surrogate);
+    Probe::check("zu lang", path, overlong);
+    Probe::check("gültig", path, valid);
+    Dir::removeAll(dir);
+    return 0;
+}

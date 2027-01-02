@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.141, R-16.7
+// Aussage: R-13.141/i
+// Erwartet: Ausgabe "0 1\nabc\nabcd\nbc\n6566\nconsole\n0"; Exit-Code 0
+// Höchstdauer: 60 s
+// Counted importiert alle drei Mixins und hat ein Feld mit shared. Die Klassen, die keinen Strom in einem
+// Feld halten, bleiben übertragbar: FileWriter, FileReader, BytesReader, BytesWriter und die der Konsole.
+
+using cres.encoding.Hex;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.io.Console;
+using cres.io.ConsoleReader;
+using cres.io.ConsoleWriter;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.Seekable;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Tally {
+public:
+    i64 calls = 0;
+}
+
+class Counted {
+    shared Tally tally;
+    import ByteReader;
+    import ByteWriter;
+    import Seekable;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        this.tally.calls++;
+        return 0;
+    }
+
+    void writeBytes(Slice<byte> data) mut { this.tally.calls++; }
+
+    nodiscard i64 position() { return 0; }
+
+    void seek(i64 pos) mut { this.tally.calls++; }
+
+    nodiscard i64 size() { return 0; }
+}
+
+i32 main(string[] args) {
+    shared Tally tally = new Tally();
+    Counted counted = new Counted(tally);
+    i64 n = counted.skip(1);
+    print($"{n} {tally.calls}");
+
+    string path = "r141_other_stream_classes_stay_transferable.tmp";
+    FileWriter out = File::openWriter(path);
+    Thread t1 = Thread::spawnWith(out, own (own FileWriter w) => { w.writeBytes("abc".bytes()); });
+    t1.join();
+    FileReader file = File::openReader(path);
+    Task<string> t2 = Thread::spawnWith(file, own (own FileReader r) => string::fromUtf8(r.readToEnd()));
+    print(t2.join());
+    FileWriter more = File::openAppender(path);
+    Thread t3 = Thread::spawnWith(more, own (own FileWriter w) => { w.writeBytes("d".bytes()); });
+    t3.join();
+    print(File::readText(path));
+    File::delete(path);
+
+    BytesReader memory = new BytesReader("abc".bytes());
+    memory.seek(1);
+    Task<string> t4 = Thread::spawnWith(memory, own (own BytesReader r) => string::fromUtf8(r.readToEnd()));
+    print(t4.join());
+    BytesWriter kept = new BytesWriter();
+    Task<string> t5 = Thread::spawnWith(kept, own (own BytesWriter w) => {
+        w.writeBytes("ef".bytes());
+        return Hex::encode(w.toBytes());
+    });
+    print(t5.join());
+
+    ConsoleWriter console = Console::output();
+    Thread t6 = Thread::spawnWith(console, own (own ConsoleWriter w) => {
+        w.writeBytes("console\n".bytes());
+        w.flush();
+    });
+    t6.join();
+    ConsoleReader input = Console::input();
+    Task<i64> t7 = Thread::spawnWith(input, own (own ConsoleReader r) => r.skip(0));
+    print(t7.join().toString());
+    return 0;
+}

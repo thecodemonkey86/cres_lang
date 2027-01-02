@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.130
+// Aussage: R-13.130/b, R-13.130/e, R-13.130/f
+// Erwartet: Ausgabe "a-bc-!\nevery byte\na-bc-!\na-bc-!"; Exit-Code 0
+// Dieselben Aufrufe über ByteWriter an einem Strom im Speicher, einer Datei und einem Puffer vor einer Datei;
+// nach flush steht alles in der Reihenfolge der Aufrufe am Ziel, noch vor der Freigabe. writeByte nimmt
+// jedes Byte von 0 bis 255.
+using cres.io.BufferedWriter;
+using cres.io.ByteWriter;
+using cres.io.BytesWriter;
+using cres.io.File;
+using cres.io.FileWriter;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Use {
+public:
+    static void fill(mut ByteWriter w) {
+        byte dash = cast<byte>(cast<ui8>(45));
+        w.writeBytes("a".bytes());
+        w.writeByte(dash);
+        byte[] none = [];
+        w.writeBytes(none);
+        w.writeBytes("bc".bytes());
+        w.writeByte(dash);
+        w.writeBytes("!".bytes());
+        w.flush();
+        w.flush();
+    }
+}
+
+i32 main(string[] args) {
+    BytesWriter m = new BytesWriter();
+    Use::fill(mut m);
+    print(string::fromUtf8(m.toBytes()));
+
+    BytesWriter every = new BytesWriter();      // jedes Byte von 0 bis 255
+    for (i64 i = 0; i < 256; i++) { every.writeByte(cast<byte>(cast<ui8>(i))); }
+    byte[] all = every.take();
+    bool same = all.length == 256;
+    for (i64 i = 0; i < all.length; i++) {
+        if (all[i] != cast<byte>(cast<ui8>(i))) { same = false; }
+    }
+    print(same ? "every byte" : "different");
+
+    string path = "r130_library_writers.txt";
+    Files::drop(path);
+    {
+        FileWriter f = File::openWriter(path);
+        Use::fill(mut f);
+        print(File::readText(path));
+    }
+    {
+        BufferedWriter b = new BufferedWriter(File::openWriter(path));
+        Use::fill(mut b);
+        print(File::readText(path));
+    }
+    File::delete(path);
+    return 0;
+}

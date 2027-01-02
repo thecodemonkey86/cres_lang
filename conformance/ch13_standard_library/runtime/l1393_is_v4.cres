@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.70, R-13.71
+// Aussage: R-13.70/c
+// Erwartet: Ausgabe "true true true\nfalse false false false false"; Exit-Code 0
+// Es zählt die Familie: Eine IPv6-Adresse mit eingebetteter IPv4-Adresse gehört zu IPv6, auch wenn sie mit
+// Punkten geschrieben war.
+using cres.net.IpAddress;
+
+class Make {
+public:
+    static own IpAddress ip(string text) {
+        IpAddress? a = IpAddress::parse(text);
+        if (a == null) {
+            fail("keine Adresse: " + text);
+        }
+        return a;
+    }
+}
+
+i32 main(string[] args) {
+    string[] four = ["1.2.3.4", "0.0.0.0", "127.0.0.1"];
+    string[] six = ["::ffff:1.2.3.4", "::ffff:127.0.0.1", "::1.2.3.4", "::", "::1"];
+    string line = "";
+    for (string text : four) {
+        line += (line.length > 0 ? " " : "") + Make::ip(text).isV4().toString();
+    }
+    print(line);
+    line = "";
+    for (string text : six) {
+        line += (line.length > 0 ? " " : "") + Make::ip(text).isV4().toString();
+    }
+    print(line);
+    return 0;
+}

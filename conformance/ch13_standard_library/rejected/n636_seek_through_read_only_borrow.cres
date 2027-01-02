@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.131
+// Aussage: R-13.131/e
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// position und size gehen über einen lesenden Borrow, seek verlangt mut.
+using cres.io.Seekable;
+
+class Use {
+public:
+    static i64 rewind(Seekable s) {
+        i64 before = s.position();
+        s.seek(0);     // FEHLER
+        return before;
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

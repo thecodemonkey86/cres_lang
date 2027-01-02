@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.34, R-16.5, R-16.10
+// Aussage: R-13.34/d
+// Erwartet: Ausgabe "2:1"; Exit-Code 0
+// Höchstdauer: 60 s
+// JsonParseException hat außer den Feldern von Exception nur zwei i64 und ist deshalb übertragbar:
+// join() wirft sie im wartenden Thread mit ihrer Klasse und ihren Werten erneut. Hinter dem
+// Zeilenende beginnt Zeile 2, Spalte 1 (R-13.35).
+
+using cres.json.Json;
+using cres.json.JsonParseException;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    Task<i64> t = Thread::spawn(own () => {
+        Json v = Json::parse("[1,\n");
+        return v.length();
+    });
+    try {
+        i64 n = t.join();
+        print($"angenommen {n}");
+    } catch (JsonParseException e) {
+        print($"{e.line}:{e.column}");
+    }
+    return 0;
+}

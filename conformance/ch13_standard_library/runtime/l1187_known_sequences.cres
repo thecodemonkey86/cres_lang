@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.23
+// Aussage: R-13.23/a, R-13.23/b, R-13.23/d, R-13.23/e, R-13.23/h
+// Erwartet: Ausgabe "0: 11091344671253066420 13793997310169335082 1900383378846508768\nXOR 7961720633002289338\n1: 12966619160104079557 9600361134598540522 10590380919521690900\nXOR 17277683158681869051\n42: 1546998764402558742 6990951692964543102 12544586762248559009\nXOR 8112667886221777527\n18446744073709551615: 10328197420357168392 14156678507024973869 9357971779955476126\nXOR 9506415833917165348"; Exit-Code 0
+// Die ersten drei Zahlen und das XOR der ersten tausend für vier Startwerte, nachgerechnet mit
+// SplitMix64 (der Zähler wächst nur um die Konstante) und dem Schritt von xoshiro256**. Beim
+// größten Startwert läuft schon der Zähler über; im Debugmodus darf das kein Fehler sein.
+
+using cres.random.Random;
+
+class Sequence {
+public:
+    static void show(ui64 seed) {
+        Random r = new Random(seed);
+        string line = $"{seed}:";
+        ui64 all = 0;
+        for (i64 i = 0; i < 1000; i++) {
+            ui64 x = r.nextUi64();
+            all = all ^ x;
+            if (i < 3) {
+                line = line + $" {x}";
+            }
+        }
+        print(line);
+        print($"XOR {all}");
+    }
+}
+
+i32 main(string[] args) {
+    Sequence::show(0);
+    Sequence::show(1);
+    Sequence::show(42);
+    Sequence::show(ui64::MAX);
+    return 0;
+}

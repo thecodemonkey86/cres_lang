@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.80
+// Aussage: R-13.80/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Einen TlsListener gibt es nur als own-Wert.
+using cres.tls.TlsListener;
+
+class Probe {
+public:
+    static void keep(own TlsListener listener) {
+        shared TlsListener other = listener; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

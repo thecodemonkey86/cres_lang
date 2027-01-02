@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.85
+// Aussage: R-13.85/j
+// Erwartet: Ausgabe "Verbinden: true\nBinden: [::1]:0"; Exit-Code 0
+// Höchstdauer: 60 s
+// Enthält host ein :, steht er im Pfad in eckigen Klammern (R-13.78). Der Client vertraut der Stelle
+// nicht; beim Binden gehört der Schlüssel nicht zum Zertifikat.
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+    static const string LEAF2_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgIGvXLWUv/t6yDdSX\nMLAzO2UmPwf1KHqY3bzxkUMPDyqhRANCAATZUomutbdusJlX5ctE0EMY8ZfqUkqT\nev0D/SHN2sq7gCCSe/R558ZPNAjld4cVfaFP7lFxk0QwZ2N8IGYAECj3\n-----END PRIVATE KEY-----\n";
+}
+
+class Probe {
+public:
+    static void serve(TlsListener listener, AtomicBool stop) {
+        while (!stop.load()) {
+            TcpStream? c = listener.acceptWithin(Duration::ofMillis(100));
+        }
+    }
+
+    static string connect() {
+        TlsConfig serverConfig = TlsConfig::server(Pem::LEAF, Pem::LEAF_KEY);
+        TlsListener listener = TlsListener::bind("::1", 0, serverConfig);
+        i32 port = listener.localAddress().port();
+        AtomicBool stop = AtomicBool::open(false);
+        AtomicBool seen = stop.clone();
+        Thread server = Thread::spawn(own () => { Probe::serve(listener, seen); });
+        TlsConfig config = TlsConfig::client();
+        string target = $"[::1]:{port}";
+        string result = "verbunden";
+        try {
+            TcpStream s = Tls::connect("::1", port, config);
+        } catch (TlsException e) {
+            result = $"{e.path == target}";
+        }
+        stop.store(true);
+        server.join();
+        return result;
+    }
+
+    static string bind() {
+        TlsConfig mixed = TlsConfig::server(Pem::LEAF, Pem::LEAF2_KEY);
+        try {
+            TlsListener listener = TlsListener::bind("::1", 0, mixed);
+            return "lauscht";
+        } catch (TlsException e) {
+            return e.path;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print("Verbinden: " + Probe::connect());
+    print("Binden: " + Probe::bind());
+    return 0;
+}

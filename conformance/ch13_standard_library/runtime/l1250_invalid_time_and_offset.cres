@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.50
+// Aussage: R-13.50/c, R-13.50/d
+// Erwartet: Ausgabe "2026-06-30T23:59:59.999999999Z\n2026-06-30T00:00:00Z\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\nArgumentException\n2026-06-30T12:00:00+23:59\n2026-06-30T12:00:00-23:59\nArgumentException\nArgumentException\nArgumentException\nArgumentException"; Exit-Code 0
+// Die Ränder von Stunde, Minute, Sekunde, Nanosekunde und Versatz. Eine Sekunde 60 gibt es auch am
+// 31. Dezember 2016 nicht, als UTC eine Schaltsekunde hatte. Jeder Verstoß ist eine ArgumentException.
+
+using cres.time.DateTime;
+
+class Parts {
+public:
+    // der Text des Werts oder der Name der Ausnahme
+    static void show(i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 nano,
+            i32 offset) {
+        try {
+            print(DateTime::of(year, month, day, hour, minute, second, nano, offset).toString());
+        } catch (ArgumentException e) {
+            print("ArgumentException");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Parts::show(2026, 6, 30, 23, 59, 59, 999999999, 0);
+    Parts::show(2026, 6, 30, 0, 0, 0, 0, 0);
+    Parts::show(2026, 6, 30, 24, 0, 0, 0, 0);
+    Parts::show(2026, 6, 30, -1, 0, 0, 0, 0);
+    Parts::show(2026, 6, 30, 0, 60, 0, 0, 0);
+    Parts::show(2026, 6, 30, 0, -1, 0, 0, 0);
+    Parts::show(2026, 6, 30, 0, 0, 60, 0, 0);
+    Parts::show(2026, 6, 30, 0, 0, -1, 0, 0);
+    Parts::show(2026, 6, 30, 0, 0, 0, 1000000000, 0);
+    Parts::show(2026, 6, 30, 0, 0, 0, -1, 0);
+    Parts::show(2026, 6, 30, i32::MAX, 0, 0, 0, 0);
+    Parts::show(2026, 6, 30, 0, i32::MIN, 0, 0, 0);
+    Parts::show(2016, 12, 31, 23, 59, 60, 0, 0);
+    Parts::show(2026, 6, 30, 12, 0, 0, 0, 1439);
+    Parts::show(2026, 6, 30, 12, 0, 0, 0, -1439);
+    Parts::show(2026, 6, 30, 12, 0, 0, 0, 1440);
+    Parts::show(2026, 6, 30, 12, 0, 0, 0, -1440);
+    Parts::show(2026, 6, 30, 12, 0, 0, 0, i32::MAX);
+    Parts::show(2026, 6, 30, 12, 0, 0, 0, i32::MIN);
+    return 0;
+}

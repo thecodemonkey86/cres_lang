@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.103
+// Aussage: R-13.20/x
+// Erwartet: Ausgabe "Trenner am Ende: ok\nviele Trenner: ok\nwie new Path: ok\nWurzel und doppelte Trenner: ok\nC:/x: ok\nnur die Wurzel: ok"; Exit-Code 0
+// Ein relativer Pfad steht normalisiert hinter dem Arbeitsverzeichnis. Unter Windows bekommt /x dessen Laufwerk, und C:/x bleibt; sonst bleibt /x, und C:/x ist relativ.
+// Liegt das Arbeitsverzeichnis unter Windows auf einer Freigabe, entfallen die Fälle mit dem Laufwerk.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Path;
+
+class Probe {
+public:
+    static void check(string label, string found, string expected) {
+        if (found == expected) {
+            print($"{label}: ok");
+        } else {
+            print($"{label}: {found} statt {expected}");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string here = Env::currentDir();
+    bool windows = Env::os() == Os::Windows;
+    bool drive = windows && !here.startsWith("//");
+    string root = drive ? here.substring(0, 2) : "";
+    Probe::check("Trenner am Ende", Path::absolute("a/"), Path::join(here, "a"));
+    Probe::check("viele Trenner", Path::absolute("a//b///"), Path::join(here, "a/b"));
+    string text = "./a//b/../c/./";
+    Probe::check("wie new Path", Path::absolute(text), Path::join(here, new Path(text).toString()));
+    if (drive || !windows) {
+        Probe::check("Wurzel und doppelte Trenner", Path::absolute("/x//y/"), $"{root}/x/y");
+        Probe::check("C:/x", Path::absolute("C:/x"), windows ? "C:/x" : Path::join(here, "C:/x"));
+        Probe::check("nur die Wurzel", Path::absolute("/"), $"{root}/");
+    } else {
+        print("Wurzel und doppelte Trenner: ok");
+        print("C:/x: ok");
+        print("nur die Wurzel: ok");
+    }
+    return 0;
+}

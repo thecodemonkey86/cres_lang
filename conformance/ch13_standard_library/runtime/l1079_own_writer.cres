@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.130
+// Aussage: R-13.130/b, R-13.130/e, R-13.130/f, R-13.130/g
+// Erwartet: Ausgabe "abc\nz -\nz\nz\nlouder\nhi"; Exit-Code 0
+// Plain liefert nur writeBytes: writeByte schreibt ein Byte, ein leeres data und flush nichts. Loud hält Bytes,
+// bis flush sie weitergibt; über ByteWriter läuft die Fassung der tatsächlichen Klasse.
+using cres.io.ByteWriter;
+
+class Plain {
+    import ByteWriter;
+public:
+    byte[] all = [];
+    void writeBytes(Slice<byte> data) mut { all.addAll(data); }
+}
+
+class Loud {
+    import ByteWriter;
+public:
+    byte[] held = [];
+    byte[] passed = [];
+    void writeBytes(Slice<byte> data) mut { held.addAll(data); }
+    override void flush() mut {
+        passed.addAll(held);
+        held.clear();
+    }
+}
+
+class Louder : Loud {
+public:
+    override void flush() mut {
+        base.flush();
+        print("louder");
+    }
+}
+
+class Use {
+public:
+    static void finish(mut ByteWriter w) { w.flush(); }
+    static string text(Slice<byte> data) { return data.length == 0 ? "-" : string::fromUtf8(data); }
+}
+
+i32 main(string[] args) {
+    Plain p = new Plain();
+    p.writeBytes("ab".bytes());
+    p.writeByte(cast<byte>(cast<ui8>(99)));     // c
+    byte[] none = [];
+    p.writeBytes(none);
+    p.flush();
+    print(Use::text(p.all));
+
+    Loud l = new Loud();
+    l.writeBytes("z".bytes());
+    string held = Use::text(l.held);
+    string passed = Use::text(l.passed);
+    print($"{held} {passed}");
+    Use::finish(mut l);
+    print(Use::text(l.passed));
+    Use::finish(mut l);                         // nichts mehr zu übergeben
+    print(Use::text(l.passed));
+
+    Louder m = new Louder();
+    m.writeBytes("hi".bytes());
+    Use::finish(mut m);
+    print(Use::text(m.passed));
+    return 0;
+}

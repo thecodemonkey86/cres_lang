@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.62
+// Aussage: R-13.62/a
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Von ProcessReader lässt sich nicht ableiten.
+
+using cres.process.ProcessReader;
+
+class Mine : ProcessReader {    // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

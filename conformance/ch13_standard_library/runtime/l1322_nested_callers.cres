@@ -1,0 +1,124 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Aussage: R-13.43/ah
+// Erwartet: Ausgabe "process it waits for: ended\nits other process: still runs"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das übersetzte Programm startet sich zweimal: Die zweite Instanz wartet in call auf die dritte, und diese hat einen
+// Prozess mit start gestartet und wartet in call auf einen anderen. Wird die zweite von außen beendet, enden unter Windows
+// und Linux die dritte und der Prozess, auf den sie wartet; ihr anderer läuft weiter und legt nach go seine Datei an. In
+// einem Interpreter und unter macOS entfällt die Probe.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static i32 call(string win, string posix) {
+        return Process::call(Shell::program(), Shell::args(win, posix), null);
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+
+    // Wartet höchstens 30 s, bis es die Datei gibt.
+    static bool appears(string path) {
+        for (i64 i = 0; i < 600; i++) {
+            if (File::exists(path)) {
+                return true;
+            }
+            Thread::sleep(50);
+        }
+        return false;
+    }
+}
+
+class Self {
+public:
+    // Ein Interpreter heißt cresc, crescc oder cresi; sonst ist es das übersetzte Programm selbst (R-13.44).
+    static bool compiled() {
+        string name = Path::fileName(Env::executablePath());
+        return !name.startsWith("cresc") && !name.startsWith("cresi");
+    }
+}
+
+class Levels {
+public:
+    static i32 second() {
+        Env::set("R43_NESTED", "3");
+        return Process::call(Env::executablePath(), [], null);
+    }
+
+    static i32 third() {
+        Child other = Shell::start(
+            "echo x>r43_nested_callers_other_runs.txt& for /l %i in (1,1,10000000) do @if exist r43_nested_callers_go.txt (echo x>r43_nested_callers_other.txt& exit)",
+            "echo x > r43_nested_callers_other_runs.txt; i=0; while [ ! -f r43_nested_callers_go.txt ] && [ $i -lt 100000000 ]; do i=$((i+1)); done; if [ -f r43_nested_callers_go.txt ]; then echo x > r43_nested_callers_other.txt; exit 0; fi");
+        return Shell::call(
+            "echo x>r43_nested_callers_called_runs.txt& for /l %i in (1,1,10000000) do @if exist r43_nested_callers_go.txt (echo x>r43_nested_callers_called.txt& exit)",
+            "echo x > r43_nested_callers_called_runs.txt; i=0; while [ ! -f r43_nested_callers_go.txt ] && [ $i -lt 100000000 ]; do i=$((i+1)); done; if [ -f r43_nested_callers_go.txt ]; then echo x > r43_nested_callers_called.txt; exit 0; fi");
+    }
+
+    static void clean() {
+        for (string file : ["r43_nested_callers_called_runs.txt", "r43_nested_callers_other_runs.txt", "r43_nested_callers_go.txt", "r43_nested_callers_called.txt", "r43_nested_callers_other.txt"]) {
+            Files::clean(file);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string? level = Env::get("R43_NESTED");
+    if (level != null) {
+        return level == "2" ? Levels::second() : Levels::third();
+    }
+    if (!Self::compiled() || Env::os() == Os::MacOS) {
+        print("process it waits for: ended");
+        print("its other process: still runs");
+        return 0;
+    }
+    Levels::clean();
+    Env::set("R43_NESTED", "2");
+    Child caller = Process::start(Env::executablePath(), [], null);
+    ProcessWriter? input = caller.takeInput();
+    bool started = input != null && Files::appears("r43_nested_callers_called_runs.txt") && Files::appears("r43_nested_callers_other_runs.txt");
+    caller.kill();
+    discard caller.wait();
+    Thread::sleep(1000);
+    File::writeText("r43_nested_callers_go.txt", "x");
+    bool other = Files::appears("r43_nested_callers_other.txt");
+    Thread::sleep(1000);
+    print("process it waits for: " + (started && !File::exists("r43_nested_callers_called.txt") ? "ended" : "still runs"));
+    print("its other process: " + (started && other ? "still runs" : "ended"));
+    Levels::clean();
+    return 0;
+}

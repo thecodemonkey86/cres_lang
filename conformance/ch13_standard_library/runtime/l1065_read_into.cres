@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128
+// Aussage: R-13.128/h, R-13.128/i, R-13.128/k, R-13.128/l, R-13.128/m
+// Erwartet: Ausgabe "memory: empty buffer 0\ncount ok\nstart filled, rest kept\nmiddle 0\nend 0 0 0\nafter seek 1 ..b.\nfile: empty buffer 0\ncount ok\nstart filled, rest kept\nmiddle 0\nend 0 0 0\nafter seek 1 ..b."; Exit-Code 0
+// Der Strom ist abc, der Puffer hat sechs Plätze: 1 bis 3 Bytes stehen am Anfang, der Rest bleibt.
+// Ein leerer Puffer liefert überall 0, am Ende liefert jeder Aufruf 0, und nach seek(1) kommt b.
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.Seekable;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Check {
+public:
+    static void run<R : ByteReader & Seekable>(string name, mut R r) {
+        byte[] none = [];
+        i64 first = r.readInto(mut none);
+        print($"{name}: empty buffer {first}");
+
+        byte[] buf = "......".bytes();
+        i64 n = r.readInto(mut buf);
+        print(n >= 1 && n <= 3 ? "count ok" : $"count {n}");
+        string seen = string::fromUtf8(buf);
+        string wanted = "abc".substring(0, n) + "......".substring(0, 6 - n);
+        print(seen == wanted ? "start filled, rest kept" : seen);
+
+        r.seek(1);                              // mitten im Strom
+        i64 middle = r.readInto(mut none);
+        print($"middle {middle}");
+
+        discard r.skip(10);
+        i64 end = r.readInto(mut buf);
+        i64 again = r.readInto(mut buf);
+        i64 empty = r.readInto(mut none);
+        print($"end {end} {again} {empty}");
+
+        r.seek(1);
+        byte[] part = "....".bytes();
+        i64 one = r.readInto(mut part[2..3]);   // ein Bereich mit einem Platz
+        string text = string::fromUtf8(part);
+        print($"after seek {one} {text}");
+    }
+}
+
+i32 main(string[] args) {
+    BytesReader m = new BytesReader("abc".bytes());
+    Check::run("memory", mut m);
+
+    string path = "r128_read_into.txt";
+    Files::drop(path);
+    File::writeText(path, "abc");
+    {
+        FileReader f = File::openReader(path);
+        Check::run("file", mut f);
+    }
+    File::delete(path);
+    return 0;
+}

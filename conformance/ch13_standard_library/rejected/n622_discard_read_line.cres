@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.15, R-13.31
+// Aussage: R-13.31/af
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// readLine ist nodiscard; sein Ergebnis darf auch mit discard nicht verworfen werden.
+
+using cres.io.File;
+using cres.io.TextReader;
+
+i32 main(string[] args) {
+    TextReader r = File::openTextReader("a.txt");
+    discard r.readLine(); // FEHLER
+    return 0;
+}

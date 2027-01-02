@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.47
+// Aussage: R-13.47/d, R-13.47/e, R-13.47/f
+// Erwartet: Ausgabe "-3 17 -21 -7\n7 10\n9223372036854775807\n-1\n-9223372036854775808\n-9223372036854775808\n-9223372036854775807\n0 0 0\nfalse false true true false"; Exit-Code 0
+// Rechnen liefert eine neue Dauer, die beiden Operanden bleiben 7 und 10. Bei −1 ns minus i64::MIN ns
+// passt das Ergebnis (i64::MAX), obwohl i64::MIN kein Gegenstück hat; auch die übrigen Ränder passen,
+// also gibt es in keinem Modus einen Überlauf. Eine Dauer von null ist nicht negativ.
+
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    Duration a = Duration::ofNanos(7);
+    Duration b = Duration::ofNanos(10);
+    Duration difference = a.minus(b);
+    Duration sum = a.plus(b);
+    Duration multiple = a.times(-3);
+    Duration opposite = a.negated();
+    print($"{difference.nanos()} {sum.nanos()} {multiple.nanos()} {opposite.nanos()}");
+    print($"{a.nanos()} {b.nanos()}");
+
+    Duration smallest = Duration::ofNanos(i64::MIN);
+    Duration largest = Duration::ofNanos(i64::MAX);
+    Duration minusOne = Duration::ofNanos(-1);
+    print($"{minusOne.minus(smallest).nanos()}");
+    print($"{smallest.plus(largest).nanos()}");
+    print($"{Duration::ofNanos(i64::MIN + 1).plus(minusOne).nanos()}");
+    print($"{Duration::ofNanos(-4611686018427387904).times(2).nanos()}");
+    print($"{largest.negated().nanos()}");
+    Duration zero = Duration::ofNanos(0);
+    print($"{zero.negated().nanos()} {smallest.times(0).nanos()} {smallest.minus(smallest).nanos()}");
+    bool zeroNegative = zero.isNegative();
+    bool largestNegative = largest.isNegative();
+    bool minusOneNegative = minusOne.isNegative();
+    bool smallestNegative = smallest.isNegative();
+    bool oppositeZero = zero.negated().isNegative();
+    print($"{zeroNegative} {largestNegative} {minusOneNegative} {smallestNegative} {oppositeZero}");
+    return 0;
+}

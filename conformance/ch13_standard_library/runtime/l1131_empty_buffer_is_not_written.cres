@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138, R-13.139, R-13.141
+// Aussage: R-13.138/n, R-13.138/o
+// Erwartet: Ausgabe "flush\nwrite 5\nflush\nwrite 2\nflush\n-\nrelease\nflush\nwrite 1\nflush\n-\nrelease"; Exit-Code 0
+// Ein leerer Puffer wird nicht ausgeschrieben: Kein writeBytes mit null Bytes kommt beim inneren Strom
+// an, weder vor einer großen Eingabe noch bei flush() noch bei der Freigabe. flush() des inneren Stroms
+// läuft trotzdem.
+
+using cres.io.BufferedWriter;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut { print($"write {data.length}"); }
+
+    override void flush() mut { print("flush"); }
+
+    destructor() { print("release"); }
+}
+
+i32 main(string[] args) {
+    byte[] none = [];
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(), 4);
+        w.writeBytes(none);
+        w.flush();
+        w.writeBytes("abcde".bytes());
+        w.flush();
+        w.writeBytes("ab".bytes());
+        w.flush();
+        w.writeBytes(none);
+        print("-");
+    }
+    {
+        TextWriter w = TextWriter::of(new Sink());
+        w.write("");
+        w.flush();
+        w.write("c");
+        w.flush();
+        print("-");
+    }
+    return 0;
+}

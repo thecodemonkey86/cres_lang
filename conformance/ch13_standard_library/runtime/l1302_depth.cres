@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.36, R-13.35
+// Aussage: R-13.36/h
+// Erwartet: Ausgabe "256\n257\nArgumentException\n256\nArgumentException"; Exit-Code 0
+// 128 Ebenen sind erlaubt, ein Skalar in der innersten zählt nicht mit; bei 129 wirft stringify.
+// append selbst prüft die Tiefe nicht, und gezählt wird ab dem übergebenen Knoten: Das Kind des
+// Baums mit 129 Ebenen hat 128. Ausgegeben wird die Länge des Texts.
+
+using cres.json.Json;
+
+class Probe {
+public:
+    // depth ineinander liegende Arrays, innen mit einer Zahl, wenn scalar gilt
+    static Json nest(i64 depth, bool scalar) {
+        Json v = Json::newArray();
+        if (scalar) {
+            v.append(Json::fromNumber("1"));
+        }
+        for (i64 i = 1; i < depth; i++) {
+            Json outer = Json::newArray();
+            outer.append(v);
+            v = outer;
+        }
+        return v;
+    }
+
+    static string size(Json v) {
+        try {
+            return Json::stringify(v).length.toString();
+        } catch (ArgumentException e) {
+            return "ArgumentException";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(Probe::size(Probe::nest(128, false)));
+    print(Probe::size(Probe::nest(128, true)));
+    Json deep = Probe::nest(129, false);
+    print(Probe::size(deep));
+    print(Probe::size(deep.at(0)));
+
+    // dieselbe Grenze mit einem Objekt als äußerem Container
+    Json object = Json::newObject();
+    object.addMember("a", Probe::nest(128, false));
+    print(Probe::size(object));
+    return 0;
+}

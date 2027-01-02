@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.63
+// Aussage: R-13.63/a, R-13.63/b, R-13.63/c
+// Erwartet: Ausgabe "still running: true\nexit code: 6\naus\nfehler\nended at once: true true true 3\nworkDir and variable: 5"; Exit-Code 0
+// Höchstdauer: 60 s
+// start kehrt zurück, während der Prozess noch auf Eingabe wartet. Standard- und Fehlerausgabe sind getrennte Ströme, und
+// auch an einem Prozess, der längst geendet hat, lassen sich alle drei Enden herausnehmen.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+// Startet Befehle in cmd.exe (Windows) bzw. sh (sonst).
+class Shell {
+public:
+    static bool windows() {
+        return Env::os() == Os::Windows;
+    }
+
+    static string program() {
+        return Shell::windows() ? "cmd.exe" : "sh";
+    }
+
+    static string[] args(string win, string posix) {
+        if (Shell::windows()) {
+            return ["/c", win];
+        }
+        return ["-c", posix];
+    }
+
+    static own Child start(string win, string posix) {
+        return Process::start(Shell::program(), Shell::args(win, posix), null);
+    }
+}
+
+// Nimmt ein Ende heraus, das noch da sein muss.
+class Ends {
+public:
+    static own ProcessWriter input(mut Child c) {
+        ProcessWriter? w = c.takeInput();
+        assert(w != null, "Eingabe schon herausgenommen");
+        return w;
+    }
+
+    static own ProcessReader output(mut Child c) {
+        ProcessReader? r = c.takeOutput();
+        assert(r != null, "Ausgabe schon herausgenommen");
+        return r;
+    }
+
+    static own ProcessReader error(mut Child c) {
+        ProcessReader? r = c.takeErrorOutput();
+        assert(r != null, "Fehlerausgabe schon herausgenommen");
+        return r;
+    }
+}
+
+class Files {
+public:
+    static void cleanDir(string path) {
+        if (Dir::exists(path)) {
+            Dir::removeAll(path);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Child c = Shell::start("set /p x=& exit 6", "read x; exit 6");
+    ProcessWriter w = Ends::input(mut c);
+    print("still running: " + (c.waitWithin(Duration::ofMillis(0)) == null).toString());
+    discard w.writeLine("los");
+    print("exit code: " + c.wait().toString());
+
+    Child two = Shell::start("echo aus& echo fehler>&2", "echo aus; echo fehler >&2");
+    ProcessReader output = Ends::output(mut two);
+    ProcessReader error = Ends::error(mut two);
+    print(error.readAll().trim() == "fehler" ? output.readAll().trim() : "fehler fehlt");
+    print("fehler");
+
+    Child quick = Shell::start("exit 3", "exit 3");
+    Thread::sleep(500);
+    string taken = (quick.takeInput() != null).toString() + " " + (quick.takeOutput() != null).toString() + " "
+        + (quick.takeErrorOutput() != null).toString();
+    print("ended at once: " + taken + " " + quick.wait().toString());
+
+    Files::cleanDir("r63_start_dir");
+    Dir::create("r63_start_dir");
+    File::writeText("r63_start_dir/r63_start_marker.txt", "x");
+    Env::set("R63_START", "wert");
+    Child there = Process::start(Shell::program(), Shell::args(
+        "if exist r63_start_marker.txt if %R63_START%==wert exit 5",
+        "if [ -f r63_start_marker.txt ] && [ \"$R63_START\" = wert ]; then exit 5; fi"), "r63_start_dir");
+    print("workDir and variable: " + there.wait().toString());
+    Files::cleanDir("r63_start_dir");
+    return 0;
+}

@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.83, R-13.85
+// Aussage: R-13.83/d, R-13.83/e, R-13.85/i
+// Erwartet: Ausgabe "Einstellungen da\nfremder Schlüssel: TlsException an 127.0.0.1:0\nunlesbares Zertifikat: TlsException an 127.0.0.1:0\nabgelaufen: lauscht"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ob Zertifikat und Schlüssel taugen, entscheidet erst bind. Der Pfad nennt host und port, wie das
+// Programm sie übergibt; dass ein Zertifikat abgelaufen ist, hindert bind nicht.
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// Zertifikate und Schlüssel nur für diese Prüfungen, erzeugt mit openssl.
+class Pem {
+public:
+    // Server unter ROOT: localhost, 127.0.0.1, ::1
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXWgAwIBAgICEAMwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMCAXDTAwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAb\nMRkwFwYDVQQDDBBDcmVzIHRlc3Qgc2VydmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0D\nAQcDQgAEKo/JGKkFmJaD2w2etDkPf8hV7DqulRqhy/OkGJSFKgvOqZPH3JpLIZbg\nw1UkSdiOuRPh6KkS7iUL+mFEytkTo6OBpDCBoTAMBgNVHRMBAf8EAjAAMA4GA1Ud\nDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNVHQ4EFgQUYDhVhoiU\n7lg+BX8w93BGZ9Lf8VowHwYDVR0jBBgwFoAU6XZRxJyz2xFd95aV31xmlRRa9gkw\nLAYDVR0RBCUwI4IJbG9jYWxob3N0hwR/AAABhxAAAAAAAAAAAAAAAAAAAAABMAoG\nCCqGSM49BAMCA0gAMEUCIDPBUBHSQataf4sCzvhoMjfrQGSi8rNmn9n/AZXKmYym\nAiEA7pyARk6MqWv5NIn7J36PqFutVV7IT4QFyHmUaaGT3hg=\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5ApgpEZMhXJr4Atn\nVSLGCbu2eH5DdldyIKuvaMpfYUOhRANCAAQqj8kYqQWYloPbDZ60OQ9/yFXsOq6V\nGqHL86QYlIUqC86pk8fcmkshluDDVSRJ2I65E+HoqRLuJQv6YUTK2ROj\n-----END PRIVATE KEY-----\n";
+    static const string LEAF2_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgIGvXLWUv/t6yDdSX\nMLAzO2UmPwf1KHqY3bzxkUMPDyqhRANCAATZUomutbdusJlX5ctE0EMY8ZfqUkqT\nev0D/SHN2sq7gCCSe/R558ZPNAjld4cVfaFP7lFxk0QwZ2N8IGYAECj3\n-----END PRIVATE KEY-----\n";
+    // wie LEAF, gültig nur im Jahr 2000
+    static const string EXPIRED = "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXSgAwIBAgICEAcwCgYIKoZIzj0EAwIwHTEbMBkGA1UEAwwSQ3JlcyB0\nZXN0IHJvb3Qgb25lMB4XDTAwMDEwMTAwMDAwMFoXDTAxMDEwMTAwMDAwMFowHDEa\nMBgGA1UEAwwRQ3JlcyB0ZXN0IGV4cGlyZWQwWTATBgcqhkjOPQIBBggqhkjOPQMB\nBwNCAARp6Zr/nUllpenU77a8vmTgz3Ej+q1RvWg0Gcfyc+htlgV9naAI5fnmothA\nN3zdYp/cSi0aE6GhXsc2jX1czs1xo4GkMIGhMAwGA1UdEwEB/wQCMAAwDgYDVR0P\nAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB0GA1UdDgQWBBTh4JVU1ZHG\nsxgIgBNuWAUlciGSqTAfBgNVHSMEGDAWgBTpdlHEnLPbEV33lpXfXGaVFFr2CTAs\nBgNVHREEJTAjgglsb2NhbGhvc3SHBH8AAAGHEAAAAAAAAAAAAAAAAAAAAAEwCgYI\nKoZIzj0EAwIDSQAwRgIhAOK4B/AmXSBsPnQjNJFKgOl3eOQwAwHTJkrqhWQA2udz\nAiEAiD0j9rIiXx9DP69YrAM/kdQiQBnX8LD6uP3UBsedIk0=\n-----END CERTIFICATE-----\n";
+    static const string EXPIRED_KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5MaC+RUfqGACNBxb\nbPisU75ZNcwx1WY9EdxNEHC6pOmhRANCAARp6Zr/nUllpenU77a8vmTgz3Ej+q1R\nvWg0Gcfyc+htlgV9naAI5fnmothAN3zdYp/cSi0aE6GhXsc2jX1czs1x\n-----END PRIVATE KEY-----\n";
+}
+
+class Probe {
+public:
+    static string bind(TlsConfig config) {
+        try {
+            TlsListener listener = TlsListener::bind("127.0.0.1", 0, config);
+            return "lauscht";
+        } catch (TlsException e) {
+            return "TlsException an " + e.path;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string broken = "-----BEGIN CERTIFICATE-----\nQ3JlcyB0ZXN0\n-----END CERTIFICATE-----\n";
+    TlsConfig mixed = TlsConfig::server(Pem::LEAF, Pem::LEAF2_KEY);
+    TlsConfig unreadable = TlsConfig::server(broken, Pem::LEAF_KEY);
+    TlsConfig expired = TlsConfig::server(Pem::EXPIRED, Pem::EXPIRED_KEY);
+    print("Einstellungen da");
+    print("fremder Schlüssel: " + Probe::bind(mixed));
+    print("unlesbares Zertifikat: " + Probe::bind(unreadable));
+    print("abgelaufen: " + Probe::bind(expired));
+    return 0;
+}

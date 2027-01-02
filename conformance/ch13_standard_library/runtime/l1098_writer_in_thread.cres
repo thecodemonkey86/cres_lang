@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.133
+// Aussage: R-13.133/j
+// Erwartet: Ausgabe "one two"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der andere Thread übernimmt den Schreiber mit dem, was er schon hält; seine Freigabe dort schreibt alles aus.
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.sync.Thread;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r133_writer_in_thread.txt";
+    Files::drop(path);
+    FileWriter w = File::openWriter(path);
+    w.writeBytes("one".bytes());
+    Thread t = Thread::spawnWith(w, own (own FileWriter x) => { x.writeBytes(" two".bytes()); });
+    t.join();
+    print(File::readText(path));
+    File::delete(path);
+    return 0;
+}

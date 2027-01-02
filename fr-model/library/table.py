@@ -13,6 +13,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from library import data as d  # noqa: E402
 from library import model as m  # noqa: E402
 
 LETTERS = "abcXYZ019"
@@ -263,6 +264,209 @@ class Draw:
         b = self.r.choice([*m.BOMS.values(), b"\xff", b"\xef\xbb", b"\xfe", b"\xff\xfe\x00\x00", b""])
         return b + self.blob() if self.r.random() < 0.5 else b
 
+    # paths, words of a command line
+    def path(self):
+        r = self.r
+        if r.random() < 0.04:
+            return r.choice(["", ".", "..", "/", "\\", "//", "a/", "C:", "C:a", "C:/", "c:\\", "//a", "//a/", "//a/b", "//a/b/", "/.."])
+        start = r.choice(["", "", "", "./", "../", "/", "\\", "C:/", "c:\\", "D:/", "//srv/share/", "\\\\srv\\share\\"])
+        names = [r.choice(["a", "b", "c", "a.tar.gz", ".bashrc", "x.", "..", "..", ".", "", "\u00e4 b", "...", "A"])
+                 for _ in range(r.randint(0, 5))]
+        return start + "".join(n + r.choice("///\\") for n in names[:-1]) + "".join(names[-1:]) + r.choice(["", "", "/"])
+
+    def below(self):
+        """a path below the first one, or beside it"""
+        base, r = self.done[0], self.r
+        k = r.random()
+        if k < 0.6:
+            return d.path_join(base, r.choice(["a", "a/b", "..", "../a", ".", "", "b//c/./d", "a/../b"]))
+        return base.swapcase() if k < 0.75 else self.path()
+
+    def words(self):
+        return [self.r.choice(["a", "b c", "", "-", "--", "-v", "--all", "--all", "--x", "-5", "-h", "--help", "-va", "--all=1"]
+                              if self.r.random() < 0.6 else ["a", "x", "-v", "--all"]) for _ in range(self.r.randint(0, 5))]
+
+    def flag_word(self):
+        return self.r.choice(["-v", "--all", "-", "--", "", "-h", "--help", "x", "---", "-\u00e4", "all", "-5", "--h", "-H"])
+
+    # random numbers
+    def seed(self):
+        return self.r.choice([0, 1, 2**63, 2**64 - 1, 42]) if self.r.random() < 0.3 else self.r.getrandbits(64)
+
+    def bound(self):
+        r = self.r
+        return r.choice([1, 2, 2**62, 2**62 + 1, 2**63 - 1, 3, 0, -1]) if r.random() < 0.4 else r.randint(1, 2**r.randint(1, 63) - 1)
+
+    def count(self):
+        return self.r.randint(0, 12)
+
+    # JSON
+    def json_ws(self):
+        return "".join(self.r.choice(" \t\n\r") for _ in range(self.r.randint(1, 3))) if self.r.random() < 0.2 else ""
+
+    def json_number(self):
+        r = self.r
+        s = "-" * (r.random() < 0.3) + r.choice(["0", "1", "10", "907", "12345678901234567890123", str(r.randint(1, 10**6))])
+        s += "." + r.choice(["0", "5", "00", "125"]) if r.random() < 0.4 else ""
+        s += r.choice("eE") + r.choice(["", "+", "-"]) + r.choice(["0", "5", "05", "400"]) if r.random() < 0.3 else ""
+        return self.spoil_json(s) if r.random() < 0.3 else s
+
+    def json_text(self):
+        r = self.r
+        return '"' + "".join(r.choice(["a", "b", "\u00e4", "\U0001f600", "\x7f", "\\\"", "\\\\", "\\/", "\\b", "\\f", "\\n",
+                                       "\\r", "\\t", "\\u0041", "\\u00e4", "\\u00E4", "\\ud83d\\ude00", "\\u0000", "\\uffff"])
+                             for _ in range(r.randint(0, 4))) + '"'
+
+    def json_value(self, depth=0):
+        r, k = self.r, self.r.random()
+        w = self.json_ws
+        if depth < 3 and k < 0.25:
+            return "[" + w() + ",".join(w() + self.json_value(depth + 1) + w() for _ in range(r.randint(0, 3))) + "]"
+        if depth < 3 and k < 0.5:
+            return "{" + w() + ",".join(w() + r.choice(['"a"', '"b"', '"\\u0061"', self.json_text()]) + w() + ":" + w()
+                                        + self.json_value(depth + 1) + w() for _ in range(r.randint(0, 3))) + "}"
+        return self.json_number() if k < 0.7 else self.json_text() if k < 0.9 else r.choice(["null", "true", "false"])
+
+    def spoil_json(self, s):
+        i, k = self.r.randint(0, len(s)), self.r.random()
+        c = self.r.choice("+-.0eE,:[]{}\"\\utnf \n\r\x00\x1f/'\ufeff\u00a0\u0663aD8")
+        return s[:i] + c + s[i:] if k < 0.5 else s[:i] + s[i + 1:] if k < 0.7 else s[:i] + c + s[i + 1:] if k < 0.9 else s[:i]
+
+    def json(self):
+        r = self.r
+        if r.random() < 0.04:
+            n = r.choice([127, 128, 129, 130])
+            return r.choice(["[" * n + "]" * n, '{"a":' * n + "1" + "}" * n, "[" * n])
+        if r.random() < 0.08:                 # escapes of surrogates
+            return '"' + "".join(r.choice(["\\ud800", "\\udc00", "\\udbff", "\\udfff", "\\uD83D", "\\uDE00", "x", "\\n", "\\u0041"])
+                                 for _ in range(r.randint(1, 3))) + '"'
+        s = self.json_ws() + self.json_value() + self.json_ws()
+        return self.spoil_json(s) if r.random() < 0.35 else s
+
+    # time
+    def span(self):
+        """nanoseconds near the units of a duration"""
+        r = self.r
+        if r.random() < 0.2:
+            return self.integer("i64")
+        v = r.choice([0, 1, 59, 60, 3600, 3599, 86400, r.randint(0, 10**7)]) * d.SECOND
+        v += r.choice([0, 0, 1, -1, 5 * 10**8, 10**6, 120, r.randint(0, d.SECOND)])
+        return min(d.HI, max(d.LO, -v if r.random() < 0.5 else v))
+
+    def factor(self):
+        return self.integer("i64") if self.r.random() < 0.2 else self.r.randint(-1000, 1000)
+
+    def moment(self):
+        """nanoseconds since 1970: near the ends of the range, of a year, of a month"""
+        r = self.r
+        if r.random() < 0.3:
+            return self.integer("i64")
+        y, mo = r.choice([1677, 1678, 1900, 1969, 1970, 2000, 2024, 2100, 2262, r.randint(1678, 2261)]), r.randint(1, 12)
+        t = d.date_time(y, mo, r.choice([1, 28, d.month_days(y, mo)]), 0, 0, 0, 0, 0)
+        t = (t or 0) + r.choice([0, -1, 1, r.randint(0, 86400 * d.SECOND), r.randint(-10**9, 10**9) * 1000])
+        return min(d.HI, max(d.LO, t))
+
+    def zone(self):
+        r = self.r
+        return r.choice([0, 0, 60, -60, 330, 1439, -1439, 1440, -1440, 1, -1]) if r.random() < 0.7 else r.randint(-1500, 1500)
+
+    def year(self):
+        return self.r.choice([1677, 1678, 1900, 1970, 2000, 2024, 2100, 2262, 2263, 0, -1, 9999, 10000, 4]) \
+            if self.r.random() < 0.5 else self.r.randint(1678, 2261)
+
+    def calendar(self, kind):
+        """a part of a date or time; now and then just outside of its range"""
+        lo, hi = {"month": (1, 12), "day": (1, 31), "hour": (0, 23), "minute": (0, 59), "nano": (0, d.SECOND - 1)}[kind]
+        r = self.r
+        if r.random() < 0.05:
+            return r.choice([lo - 1, hi + 1])
+        return r.choice([lo, hi, 28, 29]) if r.random() < 0.4 and kind != "month" else r.randint(lo, hi)
+
+    def iso(self):
+        r = self.r
+        s = d.date_time_text(self.moment(), r.choice([0, 0, 60, -330, 1439, -1]))
+        k = r.random()
+        if k < 0.3:
+            return s
+        if k < 0.5:                       # other parts of the same width
+            i = r.choice([i for i, c in enumerate(s) if c.isdigit()])
+            return s[:i] + r.choice("0123456789") + s[i + 1:]
+        if k < 0.7:
+            body, z = (s[:-1], "Z") if s.endswith("Z") else (s[:-6], s[-6:])
+            z = r.choice([z, "Z", "z", "+00:00", "-00:00", "", "+24:00", "+23:59", "-23:60", "+1:00", "+0100", "+01"])
+            return body.split(".")[0] + r.choice(["", ".", ".5", ".500", ".123456789", ".1234567890", ",5", ".0", ".000000000"]) + z
+        if k < 0.8:
+            return r.choice([s.lower(), s.replace("T", " "), s[:10], s[:16] + "Z", s[2:], "+" + s, " " + s, s + " ",
+                             s.replace("-", ""), "1-" + s])
+        return self.spoil(s)
+
+    # streams in memory
+    def text_bytes(self, charset=""):
+        """lines in a character set, now and then broken; the charset is the one drawn before"""
+        r, c = self.r, charset or self.done[0]
+        text = "".join(r.choice(["a", "b", "\u00e4", "\n", "\r\n", "\r", "\n", "\u0a0d", "\u0d0a", "\U0001f600"]) for _ in range(r.randint(0, 9)))
+        if c not in ("Utf8", "Utf16Le", "Utf16Be"):
+            text = text.replace("\u0a0d", "").replace("\u0d0a", "").replace("\U0001f600", "")
+        b = text.encode({"Utf8": "utf-8", "Utf16Le": "utf-16-le", "Utf16Be": "utf-16-be"}.get(c, "latin-1"))
+        if r.random() < 0.3:
+            i = r.randint(0, len(b))
+            b = b[:i] + r.choice([b"\xff", b"\x81", b"\xd8", b"\x00", b"\xe2\x82", b"\n"]) + b[i:]
+        return b
+
+    def bom_bytes(self):
+        c = self.r.choice(["Utf8", "Utf16Le", "Utf16Be"])
+        bom = m.BOMS[c]
+        k = self.r.random()
+        return (bom if k < 0.6 else bom[:1] if k < 0.7 else b"") + self.text_bytes(c)
+
+    def lines_first(self):
+        return self.r.randint(0, 3)
+
+    def capacity(self):
+        return self.r.choice([0, -1, 1, 2, 3, 8, 8, 8, 16, 65536])
+
+    def sizes(self):
+        return [self.r.choice([0, 1, 2, 3, 7, 8, 9, 16, 17, 30]) for _ in range(self.r.randint(0, 6))]
+
+    def write_sizes(self):
+        return [-1 if self.r.random() < 0.15 else n for n in self.sizes()]
+
+    def length(self):
+        return self.r.randint(0, 60)
+
+    # addresses
+    def address(self):
+        r, k = self.r, self.r.random()
+        if k < 0.35:
+            s = ".".join(r.choice(["0", "1", "9", "10", "127", "255", "192"] + ["256", "01", "00", ""] * (r.random() < 0.2)) for _ in range(4))
+        else:
+            g = [r.choice(["0", "0", "0", "1", "ab", "0DB8", "ffff", "00", "2001"]) for _ in range(8)]
+            if r.random() < 0.3:
+                g[6:] = [r.choice(["1.2.3.4", "0.0.0.1", "1.2.3", "1.2.3.256"])]
+            if r.random() < 0.6:
+                i = r.randint(0, len(g))
+                n = r.randint(0, len(g) - i)
+                a, b = ":".join(g[:i]), ":".join(g[i + n:])
+                s = a + "::" + b
+            else:
+                s = ":".join(g)
+        if r.random() < 0.1:
+            s = r.choice(["::", "::1", "::1%eth0", "[::1]", "127.0.0.1 ", "1.2.3.4.5", ":::", "1:2:3:4:5:6:7::", "::2:3:4:5:6:7:8",
+                          "1::2:3:4:5:6:7:8", ":1:2:3:4:5:6:7", "::ffff:1.2.3.4", "1.2.3.4::", "12345::"])
+        if r.random() < 0.15:
+            i = r.randint(0, len(s))
+            s = s[:i] + r.choice(":.0fg 1%") + s[i + r.randint(0, 1):]
+        return s
+
+    def address_port(self):
+        r, a = self.r, self.address()
+        p = r.choice(["0", "1", "80", "65535", "65536", "080", "-1", "", "+5", "99999", " 1", "00"]) if r.random() < 0.5 else str(r.randint(0, 65535))
+        k = r.random()
+        return f"[{a}]:{p}" if (":" in a) == (k < 0.9) else f"{a}:{p}"
+
+    def port(self):
+        return self.r.choice([0, 1, 80, 65535, 65536, -1, -2**31, 2**31 - 1])
+
     def args(self, kinds):
         self.done = []
         for k in kinds.split():
@@ -450,3 +654,78 @@ row("Charsets::decode", "R-13.143", "charset charset_bytes", "text", "Charsets::
 row("Charsets::encode", "R-13.143", "charset charset_text", "bytes", "Charsets::encode($0, $1)", m.charset_encode)
 row("Charsets::detect", "R-13.144", "head", "charset?", "Charsets::detect($0)", m.charset_detect)
 row("Charsets::bom", "R-13.144", "charset", "bytes", "Charsets::bom($0)", lambda c: m.BOMS.get(c, b""))
+
+row("Path::join", "R-13.20", "path path", "text", "Path::join($0, $1)", d.path_join)
+row("Path::fileName", "R-13.20", "path", "text", "Path::fileName($0)", d.path_file_name)
+row("Path::extension", "R-13.20", "path", "text", "Path::extension($0)", d.path_extension)
+row("Path::parent", "R-13.20", "path", "text", "Path::parent($0)", d.path_parent)
+row("Path.toString", "R-13.20", "path", "text", "new Path($0).toString()", d.path_text)
+row("Path.relativeTo", "R-13.20", "path below", "text?", "new Path($1).relativeTo(new Path($0))?.toString()",
+    lambda base, p: d.path_relative(p, base))
+
+row("CommandLineParser.parse", "R-13.22", "words", "texts", "Value::commandLine($0)",
+    lambda a: d.command_line(["-v", "--all"], ["first", "second"], a))
+row("CommandLineParser.addFlag", "R-13.22", "flag_word", "text", "Value::flagName($0)", d.flag_name)
+
+row("Random.nextUi64", "R-13.23", "seed count", "texts", "Value::randomNumbers($0, $1)", d.random_numbers)
+row("Random.nextInt", "R-13.24", "seed bound", "texts", "Value::randomBelow($0, $1)", d.random_below)
+row("Random.nextFloat", "R-13.24", "seed", "texts", "Value::randomMixed($0)", d.random_mixed)
+row("Random.shuffle", "R-13.25", "seed count", "texts", "Value::randomShuffle($0, $1)", d.random_shuffle)
+
+row("Json::parse", "R-13.35, R-13.36", "json", "text", "Json::stringify(Json::parse($0))", d.json_round)
+row("Json::fromNumber", "R-13.34", "json_number", "text", "Json::fromNumber($0).asNumberText()", d.json_number)
+row("Json::fromString", "R-13.36", "text", "text", "Json::stringify(Json::fromString($0))", d.json_string)
+
+row("Sha256::hex", "R-13.46", "blob", "text", "Sha256::hex($0)", d.sha256)
+row("Sha256::hexText", "R-13.46", "text", "text", "Sha256::hexText($0)", d.sha256)
+row("Sha256.update", "R-13.46", "blob text count", "text", "Value::hashParts($0, $1, $2)",
+    lambda b, t, n: d.sha256(*[b, t] * n))
+
+row("Duration.toString", "R-13.47", "span", "text", "Duration::ofNanos($0).toString()", d.duration_text)
+row("Duration.millis", "R-13.47", "span", "int", "Duration::ofNanos($0).millis()", lambda a: d.cut(a, 10**6))
+row("Duration.seconds", "R-13.47", "span", "int", "Duration::ofNanos($0).seconds()", lambda a: d.cut(a, d.SECOND))
+for name, unit in (("ofMillis", 10**6), ("ofSeconds", d.SECOND), ("ofMinutes", 60 * d.SECOND), ("ofHours", 3600 * d.SECOND)):
+    row(f"Duration::{name}", "R-13.47", "factor", "int", f"Duration::{name}($0).nanos()", lambda a, unit=unit: d.of_unit(a, unit))
+row("Duration.plus", "R-13.47", "span span", "int", "Duration::ofNanos($0).plus(Duration::ofNanos($1)).nanos()",
+    lambda a, b: d.nanos(a + b))
+row("Duration.minus", "R-13.47", "span span", "int", "Duration::ofNanos($0).minus(Duration::ofNanos($1)).nanos()",
+    lambda a, b: d.nanos(a - b))
+row("Duration.times", "R-13.47", "span factor", "int", "Duration::ofNanos($0).times($1).nanos()", lambda a, k: d.nanos(a * k))
+row("Duration.negated", "R-13.47", "span", "int", "Duration::ofNanos($0).negated().nanos()", lambda a: d.nanos(-a))
+row("Duration.compareTo", "R-13.47", "span span", "int", "Duration::ofNanos($0).compareTo(Duration::ofNanos($1)).sign()",
+    lambda a, b: (a > b) - (a < b))
+
+row("SystemTime.toString", "R-13.49", "moment", "text", "SystemTime::ofEpochNanos($0).toString()", lambda t: d.date_time_text(t, 0))
+row("SystemTime.epochMillis", "R-13.49", "moment", "int", "SystemTime::ofEpochNanos($0).epochMillis()", lambda t: t // 10**6)
+row("SystemTime.epochSeconds", "R-13.49", "moment", "int", "SystemTime::ofEpochNanos($0).epochSeconds()", lambda t: t // d.SECOND)
+row("SystemTime::ofEpochMillis", "R-13.49", "factor", "int", "SystemTime::ofEpochMillis($0).epochNanos()",
+    lambda a: d.of_unit(a, 10**6))
+row("SystemTime::ofEpochSeconds", "R-13.49", "factor", "int", "SystemTime::ofEpochSeconds($0).epochNanos()",
+    lambda a: d.of_unit(a, d.SECOND))
+row("SystemTime.atOffset", "R-13.49", "moment zone", "text", "SystemTime::ofEpochNanos($0).atOffset($1).toString()", d.date_time_text)
+row("SystemTime.plus", "R-13.49", "moment span", "int", "SystemTime::ofEpochNanos($0).plus(Duration::ofNanos($1)).epochNanos()",
+    lambda a, b: d.nanos(a + b))
+row("SystemTime.minus", "R-13.49", "moment span", "int", "SystemTime::ofEpochNanos($0).minus(Duration::ofNanos($1)).epochNanos()",
+    lambda a, b: d.nanos(a - b))
+row("SystemTime.since", "R-13.49", "moment moment", "int", "SystemTime::ofEpochNanos($0).since(SystemTime::ofEpochNanos($1)).nanos()",
+    lambda a, b: d.nanos(a - b))
+row("SystemTime::parse", "R-13.49, R-13.51", "iso", "int", "SystemTime::parse($0).epochNanos()", lambda s: int(d.date_time_parse(s)[1]))
+
+row("DateTime::of", "R-13.50", "year calendar:month calendar:day calendar:hour calendar:minute calendar:minute calendar:nano zone",
+    "texts", "Value::dateTime(DateTime::of($0, $1, $2, $3, $4, $5, $6, $7))", d.date_time_of)
+row("DateTime::parse", "R-13.51", "iso", "texts", "Value::dateText(DateTime::parse($0))", d.date_time_parse)
+
+row("TextReader::of", "R-13.140", "text_bytes:Utf8 lines_first", "texts", "Value::follow(TextReader::of(new BytesReader($0)), $1)",
+    lambda b, n: d.text_lines(b, None, n))
+row("TextReader::of(charset)", "R-13.146", "charset text_bytes lines_first", "texts",
+    "Value::follow(TextReader::of(new BytesReader($1), $0), $2)", lambda c, b, n: d.text_lines(b, c, n))
+row("TextReader::detect", "R-13.146", "bom_bytes lines_first", "texts", "Value::follow(TextReader::detect(new BytesReader($0)), $1)",
+    d.text_detect)
+row("TextWriter::of(charset)", "R-13.147", "charset charset_text", "bytes", "Value::writeText($0, $1)",
+    lambda c, s: m.charset_encode(c, s + "\n") + m.charset_encode(c, s))
+row("BufferedWriter", "R-13.138, R-13.139", "capacity write_sizes", "texts", "Value::bufferedWrites($0, $1)", d.buffered_writes)
+row("BufferedReader", "R-13.138", "capacity length sizes", "texts", "Value::bufferedReads($0, $1, $2)", d.buffered_reads)
+
+row("IpAddress::parse", "R-13.71", "address", "texts?", "Value::address($0)", d.ip)
+row("SocketAddress::parse", "R-13.71", "address_port", "text?", "SocketAddress::parse($0)?.toString()", d.socket_address)
+row("SocketAddress::of", "R-13.71", "port", "text", 'SocketAddress::of(Value::loopback(), $0).toString()', d.socket_port)

@@ -1,0 +1,19 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.95, R-15.26
+# Aussage: R-13.95/ac
+# Erwartet: Ausgabe "davor"; Fehlerausgabe enthält "NativeError"; Exit-Code 2
+# C speichert einen Rückruf während eines callCb und ruft ihn in einem späteren callC: ein
+# Programmfehler, denn dort gibt es keinen handler. Ein interpretiertes Programm endet schon an libOpen
+# mit demselben Fehler.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true

@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.133
+// Aussage: R-13.133/a, R-13.133/b, R-13.133/c, R-13.133/g
+// Erwartet: Ausgabe "0\nhello\nhello world\n0\nnew\nnew\nnew end\nnew end!\n0\nx"; Exit-Code 0
+// openWriter legt an und leert schon beim Öffnen, openAppender legt an und hängt an. Nach flush steht der
+// Inhalt in der Datei, während der Schreiber offen ist, nach der Freigabe auch der Rest.
+using cres.io.File;
+using cres.io.FileWriter;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r133_open_writer.txt";
+    Files::drop(path);
+    { FileWriter w = File::openWriter(path); }          // nichts geschrieben: angelegt und leer
+    print(File::size(path).toString());
+    {
+        FileWriter w = File::openWriter(path);
+        w.writeBytes("hello".bytes());
+        w.flush();
+        print(File::readText(path));
+        w.writeBytes(" world".bytes());
+    }
+    print(File::readText(path));
+    {
+        FileWriter w = File::openWriter(path);
+        print(File::size(path).toString());             // schon beim Öffnen ersetzt
+        w.writeBytes("new".bytes());
+    }
+    print(File::readText(path));
+    {
+        FileWriter a = File::openAppender(path);
+        print(File::readText(path));                    // der alte Inhalt bleibt
+        a.writeBytes(" end".bytes());
+        a.flush();
+        print(File::readText(path));
+        a.writeByte(cast<byte>(cast<ui8>(33)));         // !
+    }
+    print(File::readText(path));
+
+    File::delete(path);
+    { FileWriter a = File::openAppender(path); }
+    print(File::size(path).toString());
+    {
+        FileWriter a = File::openAppender(path);
+        a.writeBytes("x".bytes());
+    }
+    print(File::readText(path));
+    File::delete(path);
+    return 0;
+}

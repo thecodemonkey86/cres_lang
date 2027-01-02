@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-13.75
+// Aussage: R-13.79/k
+// Erwartet: Ausgabe "echo frage\nfertig"; Exit-Code 0
+// Höchstdauer: 60 s
+// Ein Thread wartet in readLine, main schreibt währenddessen über dieselbe geliehene Verbindung. Die Gegenseite
+// antwortet erst auf die Frage: Hielte das Lesen das Schreiben auf, käme keine Zeile an.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+class Talk {
+public:
+    static void answer(TcpStream c) {
+        print(c.readLine() ?? "null");
+    }
+}
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    Thread echo = Thread::spawnWith(s, own (own TcpStream x) => {
+        string line = x.readLine() ?? "null";
+        discard x.writeLine("echo " + line);
+    });
+    Thread::scope((mut Scope threads) => {
+        threads.spawn(() => Talk::answer(c));
+        Thread::sleep(300);
+        if (!c.writeLine("frage")) {
+            print("nicht gesendet");
+        }
+    });
+    echo.join();
+    print("fertig");
+    return 0;
+}

@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-16.19
+// Aussage: R-13.79/a
+// Erwartet: Ausgabe "zeile\nda"; Exit-Code 0
+// Höchstdauer: 60 s
+// main steht in join(), ein Thread im receive() eines Kanals, und der dritte wartet erst in accept, dann beim
+// Lesen. Erst nach Pausen kommt etwas aus dem Netz; bis dahin ist das keine Verklemmung.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Client {
+public:
+    static void slowly(i32 port) {
+        Thread::sleep(200);
+        TcpStream c = TcpStream::connect("127.0.0.1", port);
+        Thread::sleep(200);
+        discard c.writeLine("zeile");
+    }
+
+    static string serve(TcpListener l) {
+        TcpStream s = l.accept();
+        return s.readLine() ?? "null";
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    (Sender<string> tx, Receiver<string> rx) = Channel<string>::open(1);
+    Task<string> channel = Thread::spawnWith(rx, own (own Receiver<string> x) => {
+        return x.receive() ?? "null";
+    });
+    Task<string> network = Thread::spawn(own () => {
+        string line = Client::serve(l);
+        discard tx.send("da");
+        return line;
+    });
+    Thread client = Thread::spawn(own () => Client::slowly(port));
+    print(network.join());
+    print(channel.join());
+    client.join();
+    return 0;
+}

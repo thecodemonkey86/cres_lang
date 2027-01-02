@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.141, R-16.7, R-16.9
+// Aussage: R-13.141/j, R-13.141/k
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Counted importiert ByteWriter und hat ein Feld mit shared. Ein BufferedWriter hält seinen
+// Strom in einem Feld vom Typ ByteWriter und ist deshalb im ganzen Programm nicht übertragbar; die
+// Meldung nennt Counted.
+
+using cres.io.BufferedWriter;
+using cres.io.ByteWriter;
+using cres.io.BytesWriter;
+using cres.sync.Thread;
+
+class Tally {
+public:
+    i64 calls = 0;
+}
+
+class Counted {
+    shared Tally tally;
+    import ByteWriter;
+public:
+    constructor(shared Tally tally) { this.tally = tally; }
+
+    void writeBytes(Slice<byte> data) mut { this.tally.calls++; }
+}
+
+i32 main(string[] args) {
+    BufferedWriter stream = new BufferedWriter(new BytesWriter());
+    Thread t = Thread::spawnWith(stream, own (own BufferedWriter s) => { print("started"); });   // FEHLER
+    t.join();
+    return 0;
+}

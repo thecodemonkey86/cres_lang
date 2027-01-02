@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.48, R-13.7, R-13.8
+// Aussage: R-13.48/j
+// Erwartet: Ausgabe "gleich true false true\nHashwert true\nspäter true true false false\nfrüher false false true true\nselbst false true false true"; Exit-Code 0
+// Zwei Punkte sind gleich, wenn die Uhr dort denselben Stand hat, auch wenn sie auf verschiedenen Wegen
+// entstanden sind; der spätere ist größer. Gleiche Punkte haben denselben Hashwert (R-13.8).
+
+using cres.time.Duration;
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    Instant a = Instant::now();
+    Instant same = a.plus(Duration::ofSeconds(1)).plus(Duration::ofMillis(-1000));
+    Instant later = a.plus(Duration::ofNanos(1));
+    print($"gleich {a == same} {a == later} {a != later}");
+    print($"Hashwert {a.hash() == same.hash()}");
+    print($"später {a < later} {a <= later} {a > later} {a >= later}");
+    print($"früher {later < a} {later <= a} {later > a} {later >= a}");
+    print($"selbst {a < same} {a <= same} {a > same} {a >= same}");
+    return 0;
+}

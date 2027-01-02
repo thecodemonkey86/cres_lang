@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.45, R-13.20
+// Aussage: R-13.45/d
+// Erwartet: Ausgabe "missing: IOException\nfile: IOException\nfile with a separator: IOException\nempty: IOException\nNUL: IOException\ninhalt"; Exit-Code 0
+// Ist path kein Verzeichnis, wirft removeAll eine IOException mit genau diesem Pfad; die Datei bleibt, wie sie war.
+
+using cres.io.Dir;
+using cres.io.File;
+
+class Files {
+public:
+    static void clean(string path) {
+        if (File::exists(path)) {
+            File::delete(path);
+        }
+    }
+}
+
+class Probe {
+public:
+    static string remove(string path) {
+        try {
+            Dir::removeAll(path);
+            return "entfernt";
+        } catch (IOException e) {
+            return e.path == path ? "IOException" : "IOException mit anderem Pfad";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    File::writeText("r45_not_a_directory.txt", "inhalt");
+    print("missing: " + Probe::remove("r45_not_a_directory_missing"));
+    print("file: " + Probe::remove("r45_not_a_directory.txt"));
+    print("file with a separator: " + Probe::remove("r45_not_a_directory.txt/"));
+    print("empty: " + Probe::remove(""));
+    print("NUL: " + Probe::remove("r45_not\0x"));
+    print(File::readText("r45_not_a_directory.txt"));
+    Files::clean("r45_not_a_directory.txt");
+    return 0;
+}

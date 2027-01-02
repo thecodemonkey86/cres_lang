@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Aussage: R-13.20/v, R-13.20/y, R-13.20/aa, R-13.20/ae
+// Erwartet: Ausgabe "a/b\na/b\nb\na//b\na/\na/\n[]\n/x\nC:/b\na/../b/./c\nb.txt\n[]\na\nb\n[]\n[]\n..\nb.\n3"; Exit-Code 0
+// join setzt ein / nur, wo a nicht leer ist und nicht mit / endet; b wird immer unverändert angehängt.
+// fileName ist der Teil hinter dem letzten Trenner. Nichts wird vereinfacht, und auch ein NUL-Zeichen ist erlaubt.
+
+using cres.io.Path;
+
+i32 main(string[] args) {
+    print(Path::join("a", "b"));
+    print(Path::join("a/", "b"));
+    print(Path::join("", "b"));
+    print(Path::join("a", "/b"));
+    print(Path::join("a", ""));
+    print(Path::join("a/", ""));
+    print($"[{Path::join("", "")}]");
+    print(Path::join("/", "x"));
+    print(Path::join("C:", "b"));
+    print(Path::join("a/../b", "./c"));
+
+    print(Path::fileName("a/b.txt"));
+    print($"[{Path::fileName("a/b/")}]");
+    print(Path::fileName("a"));
+    print(Path::fileName("a\\b"));
+    print($"[{Path::fileName("")}]");
+    print($"[{Path::fileName("a\\")}]");
+    print(Path::fileName("a/.."));
+    print(Path::fileName("a//b."));
+    print(Path::fileName("x/a\0b").length.toString());
+    return 0;
+}

@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.134
+// Aussage: R-13.134/a
+// Erwartet: Ausgabe "97 0 255 null\n2 b!\nab!\n0/0 null 0"; Exit-Code 0
+// Die Bytes kommen in der Reihenfolge des Vektors, auch 0 und 255; als ByteReader und als Seekable. Ein leerer
+// Vektor ist sofort zu Ende.
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.io.Seekable;
+
+class Show {
+public:
+    static string text(byte? b) { return b == null ? "null" : b.toString(); }
+}
+
+class Use {
+public:
+    static string place(Seekable s) { return $"{s.position()}/{s.size()}"; }
+    static string rest(mut ByteReader r) { return string::fromUtf8(r.readToEnd()); }
+}
+
+i32 main(string[] args) {
+    byte zero = cast<byte>(cast<ui8>(0));
+    byte top = cast<byte>(cast<ui8>(255));
+    BytesReader r = new BytesReader(["a".byteAt(0), zero, top]);
+    string a = Show::text(r.readByte());
+    string b = Show::text(r.readByte());
+    string c = Show::text(r.readByte());
+    string d = Show::text(r.readByte());
+    print($"{a} {b} {c} {d}");
+
+    BytesReader s = new BytesReader("ab!".bytes());
+    s.seek(1);
+    i64 left = s.size() - s.position();
+    string text = Use::rest(mut s);
+    print($"{left} {text}");
+    s.seek(0);
+    print(Use::rest(mut s));                    // alle Bytes noch einmal
+
+    BytesReader e = new BytesReader([]);
+    string p = Use::place(e);
+    string n = Show::text(e.readByte());
+    print($"{p} {n} {e.readToEnd().length}");
+    return 0;
+}

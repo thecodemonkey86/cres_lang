@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.49
+// Aussage: R-13.49/e, R-13.49/g
+// Erwartet: Ausgabe "1700000090000000000\n1699999910000000000\n1699999910000000000\n1700000090000000000\n1700000000000000000\n90000000000\n0\n9223372036854775807\n-9223372036854775808\n9223372036854775806"; Exit-Code 0
+// plus und minus verschieben um die Dauer, eine negative in die andere Richtung, und lassen den
+// Zeitpunkt selbst stehen. Die Ränder werden genau erreicht, ohne Überlauf. since ist die Differenz.
+
+using cres.time.Duration;
+using cres.time.SystemTime;
+
+i32 main(string[] args) {
+    SystemTime t = SystemTime::ofEpochSeconds(1700000000);
+    Duration d = Duration::ofSeconds(90);
+    Duration back = Duration::ofSeconds(-90);
+    SystemTime later = t.plus(d);
+    print($"{later.epochNanos()}");
+    print($"{t.minus(d).epochNanos()}");
+    print($"{t.plus(back).epochNanos()}");
+    print($"{t.minus(back).epochNanos()}");
+    print($"{t.epochNanos()}");
+    print($"{later.since(t).nanos()}");
+    print($"{t.since(t).nanos()}");
+
+    SystemTime zero = SystemTime::ofEpochNanos(0);
+    print($"{zero.plus(Duration::ofNanos(i64::MAX)).epochNanos()}");
+    print($"{zero.plus(Duration::ofNanos(i64::MIN)).epochNanos()}");
+    SystemTime last = SystemTime::ofEpochNanos(i64::MAX);
+    print($"{last.since(SystemTime::ofEpochNanos(1)).nanos()}");
+    return 0;
+}

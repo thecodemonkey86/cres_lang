@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.70
+// Aussage: R-13.70/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// TcpListener lässt sich nicht mit new erzeugen.
+using cres.net.TcpListener;
+
+i32 main(string[] args) {
+    TcpListener s = new TcpListener();    // FEHLER
+    return 0;
+}

@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.74
+// Aussage: R-13.74/b
+// Erwartet: Ausgabe "frage\nantwort"; Exit-Code 0
+// Höchstdauer: 60 s
+// Das Leseende wartet in einem eigenen Thread auf die Antwort, während main auf derselben Verbindung die
+// Frage schreibt. Hielte das Lesen das Schreiben auf, käme keine von beiden an.
+using cres.net.TcpListener;
+using cres.net.TcpReader;
+using cres.net.TcpStream;
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class Pair {
+public:
+    // Client und angenommene Verbindung: Sie wartet in der Warteschlange, bis accept sie nimmt.
+    static (own TcpStream, own TcpStream) open() {
+        TcpListener l = TcpListener::bind("127.0.0.1", 0);
+        TcpStream client = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream server = l.accept();
+        return (client, server);
+    }
+}
+
+i32 main(string[] args) {
+    (TcpStream c, TcpStream s) = Pair::open();
+    TcpReader? r = c.takeReader();
+    if (r == null) {
+        fail("kein Leseende");
+    }
+    Task<string> answer = Thread::spawnWith(r, own (own TcpReader x) => {
+        return x.readLine() ?? "null";
+    });
+    Thread::sleep(200);
+    discard c.writeLine("frage");
+    print(s.readLine() ?? "null");
+    discard s.writeLine("antwort");
+    print(answer.join());
+    return 0;
+}

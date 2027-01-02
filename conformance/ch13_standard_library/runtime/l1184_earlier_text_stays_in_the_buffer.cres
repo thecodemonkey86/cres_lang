@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.147, R-13.138, R-13.139
+// Aussage: R-13.147/e, R-13.147/g
+// Erwartet: Ausgabe "1\n0\nkept\nwrite 65536\nflush\n70000\nkept\nwrite 4\nflush\n0\nwrite 1\nend"; Exit-Code 0
+// Wirft write oder writeLine eine EncodingException, bleibt im Puffer, was frühere Aufrufe geschrieben
+// haben: Es wird nicht ausgeschrieben, auch wenn der neue Text nicht mehr dazu gepasst hätte, und kommt
+// mit dem nächsten flush() oder der Freigabe an.
+
+using cres.encoding.Charset;
+using cres.encoding.EncodingException;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+using cres.text.Text;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print($"write {data.length}"); }
+    }
+
+    override void flush() mut { print("flush"); }
+}
+
+class Place {
+public:
+    // Stelle des Zeichens oder -1
+    static i64 write(mut TextWriter w, string text, bool line) {
+        try {
+            if (line) { w.writeLine(text); } else { w.write(text); }
+        } catch (EncodingException e) {
+            return e.position;
+        }
+        return -1;
+    }
+}
+
+i32 main(string[] args) {
+    TextWriter full = TextWriter::of(new Sink(), Charset::Latin1);
+    full.write(Text::repeat("a", 65536));             // der Puffer ist genau voll
+    print(Place::write(mut full, "b\u{20ac}", false).toString());
+    print(Place::write(mut full, "\u{20ac}", true).toString());
+    print("kept");
+    full.flush();
+
+    TextWriter some = TextWriter::of(new Sink(), Charset::Latin1);
+    some.write("abc");
+    print(Place::write(mut some, Text::repeat("d", 70000) + "\u{20ac}", false).toString());
+    print("kept");
+    some.write("e");
+    some.flush();
+    {
+        TextWriter last = TextWriter::of(new Sink(), Charset::Latin1);
+        last.write("f");
+        print(Place::write(mut last, "\u{20ac}", false).toString());
+    }
+    print("end");
+    return 0;
+}

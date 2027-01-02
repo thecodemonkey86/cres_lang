@@ -1,0 +1,83 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.20
+// Aussage: R-13.31/r
+// Erwartet: Ausgabe "umbenannt: fehlt Symlink i.txt\nersetzt eine Datei: Symlink fehlt\nvon einer Datei ersetzt: File neu\nZiel bleibt: i.txt\nLink auf eine Datei: ok"; Exit-Code 0
+// Höchstdauer: 60 s
+// l zeigt auf das Verzeichnis d und zählt für moveFile trotzdem als Datei. d selbst bleibt bei allen Schritten, wie es ist.
+// Einen Link auf eine Datei gibt es hier nur unter Linux und macOS; unter Windows steht nur dieselbe Zeile.
+
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.FileType;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Probe {
+public:
+    // leeres Verzeichnis, auch nach einem abgebrochenen Lauf
+    static void fresh(string dir) {
+        if (Dir::exists(dir)) {
+            Dir::removeAll(dir);
+        }
+        Dir::create(dir);
+    }
+
+    // ein Link dir/name auf das Verzeichnis dir/target, unter Windows ein Verzeichnisverweis
+    static void dirLink(string dir, string name, string target) {
+        if (Env::os() == Os::Windows) {
+            string link = $"{dir}\\{name}";
+            string goal = $"{dir}\\" + target.replace("/", "\\");
+            ProcessResult r = Process::run("cmd.exe", ["/c", "mklink", "/J", link, goal], "", null);
+            assert(r.exitCode == 0, r.errorOutput);
+        } else {
+            i32 code = Process::call("sh", ["-c", $"ln -s {target} {dir}/{name}"], null);
+            assert(code == 0, name);
+        }
+    }
+
+    static string kind(string dir, string name) {
+        for (DirEntry e : Dir::entries(dir)) {
+            if (e.name == name) {
+                return e.kind == FileType::File ? "File" : e.kind == FileType::Directory ? "Directory" : e.kind == FileType::Symlink ? "Symlink" : "Other";
+            }
+        }
+        return "fehlt";
+    }
+
+    static string names(string path) {
+        return string::join(",", Dir::list(path));
+    }
+}
+
+i32 main(string[] args) {
+    string dir = "r31_move_link";
+    Probe::fresh(dir);
+    Dir::create($"{dir}/d");
+    File::writeText($"{dir}/d/i.txt", "x");
+    Probe::dirLink(dir, "l", "d");
+    File::moveFile($"{dir}/l", $"{dir}/l2");
+    print($"umbenannt: {Probe::kind(dir, "l")} {Probe::kind(dir, "l2")} {Probe::names($"{dir}/l2")}");
+    File::writeText($"{dir}/a", "alt");
+    File::moveFile($"{dir}/l2", $"{dir}/a");
+    print($"ersetzt eine Datei: {Probe::kind(dir, "a")} {Probe::kind(dir, "l2")}");
+    File::writeText($"{dir}/b", "neu");
+    File::moveFile($"{dir}/b", $"{dir}/a");
+    print($"von einer Datei ersetzt: {Probe::kind(dir, "a")} {File::readText($"{dir}/a")}");
+    print($"Ziel bleibt: {Probe::names($"{dir}/d")}");
+    bool ok = true;
+    if (Env::os() != Os::Windows) {
+        i32 code = Process::call("sh", ["-c", $"ln -s a {dir}/lf"], null);
+        assert(code == 0, "ln");
+        File::moveFile($"{dir}/lf", $"{dir}/lg");
+        ok = Probe::kind(dir, "lg") == "Symlink" && Probe::kind(dir, "lf") == "fehlt" && Probe::kind(dir, "a") == "File";
+        File::writeText($"{dir}/b", "b");
+        File::moveFile($"{dir}/b", $"{dir}/lg");
+        ok = ok && Probe::kind(dir, "lg") == "File" && File::readText($"{dir}/lg") == "b" && File::readText($"{dir}/a") == "neu";
+    }
+    print("Link auf eine Datei: " + (ok ? "ok" : "falsch"));
+    Dir::removeAll(dir);
+    return 0;
+}

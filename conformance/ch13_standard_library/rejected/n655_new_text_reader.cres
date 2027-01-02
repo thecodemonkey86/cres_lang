@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.5, R-13.140
+// Aussage: R-13.140/o
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Ein TextReader entsteht nur über File::openTextReader, TextReader::of und TextReader::detect.
+
+using cres.io.TextReader;
+
+i32 main(string[] args) {
+    TextReader r = new TextReader();   // FEHLER
+    print(r.readLine() ?? "");
+    return 0;
+}

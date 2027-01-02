@@ -1,0 +1,20 @@
+using cres.io.Path;
+using cres.native.NativeLibrary;
+
+extern("fest") class Fixed {
+public:
+    static i32 tl_number();
+}
+
+extern("wahl") class Choice {
+public:
+    static i32 tl_number();
+}
+
+i32 main(string[] args) {
+    print(Fixed::tl_number().toString());
+    string file = NativeLibrary::file("wahl") ?? "null";
+    print(Choice::tl_number().toString() + " " + NativeLibrary::isAvailable("wahl").toString() + " "
+          + Path::fileName(Path::parent(file)));
+    return 0;
+}

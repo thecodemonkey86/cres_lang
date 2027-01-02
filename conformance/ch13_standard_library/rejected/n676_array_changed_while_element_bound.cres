@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.24, R-13.34
+// Aussage: R-13.34/h
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Der Borrow aus at leiht das Array bis zum Ende des Blocks; append verlangt es veränderbar.
+
+using cres.json.Json;
+
+i32 main(string[] args) {
+    Json list = Json::newArray();
+    list.append(Json::fromNumber("1"));
+    ref Json first = list.at(0);
+    list.append(Json::newNull());   // FEHLER
+    print(first.asNumberText());
+    return 0;
+}

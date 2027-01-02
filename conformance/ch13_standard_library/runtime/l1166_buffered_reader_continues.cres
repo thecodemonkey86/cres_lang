@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.145, R-13.138
+// Erwartet: Ausgabe "ab!cd!!e\nab!cd!!e\nab!cd!!e\nab!cd!!e\nab!cd!!e"; Exit-Code 0
+// Wirft der innere Strom zwischendurch, liefert der BufferedReader danach jedes Byte genau einmal und in
+// seiner Reihenfolge, gleich wie groß sein Puffer und out sind; ! steht für eine Ausnahme.
+
+using cres.encoding.Hex;
+using cres.io.BufferedReader;
+using cres.io.ByteReader;
+using cres.text.Text;
+
+// liefert die Stücke nacheinander, je Aufruf höchstens eines; "!" wirft einmal
+class Pieces {
+    string[] parts;        // Hex-Text
+    i64 next = 0;
+    byte[] rest = [];
+    i64 used = 0;
+    import ByteReader;
+public:
+    constructor(own string[] parts) { this.parts = parts; }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) { return 0; }
+        if (this.used == this.rest.length) {
+            if (this.next == this.parts.length) { return 0; }
+            string part = this.parts[this.next];
+            this.next++;
+            if (part == "!") { throw new Exception("pause"); }
+            this.rest = Hex::decode(part);
+            this.used = 0;
+        }
+        i64 n = buf.length.min(this.rest.length - this.used);
+        for (i64 i = 0; i < n; i++) { buf[i] = this.rest[this.used + i]; }
+        this.used += n;
+        return n;
+    }
+}
+
+class Copy {
+public:
+    static string all(i64 capacity, i64 length) {
+        string[] parts = ["6162", "!", "6364", "!", "!", "65"];
+        BufferedReader r = new BufferedReader(new Pieces(parts), capacity);
+        byte[] out = Hex::decode(Text::repeat("00", length));
+        string text = "";
+        bool more = true;
+        while (more) {
+            try {
+                i64 n = r.readInto(mut out);
+                text += string::fromUtf8(out[0..n]);
+                more = n > 0;
+            } catch (Exception e) {
+                text += "!";
+            }
+        }
+        return text;
+    }
+}
+
+i32 main(string[] args) {
+    print(Copy::all(1, 1));
+    print(Copy::all(3, 1));
+    print(Copy::all(3, 2));
+    print(Copy::all(3, 5));
+    print(Copy::all(65536, 2));
+    return 0;
+}

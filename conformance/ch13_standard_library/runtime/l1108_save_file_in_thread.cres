@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19, R-13.135, R-16.7
+// Aussage: R-13.135/f
+// Erwartet: Ausgabe "missing\none two"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der andere Thread übernimmt den offenen Vorgang, schreibt weiter und macht den Inhalt mit commit sichtbar.
+using cres.io.File;
+using cres.io.SaveFile;
+using cres.sync.Thread;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r135_save_file_in_thread.txt";
+    Files::drop(path);
+    SaveFile s = SaveFile::open(path);
+    s.writeBytes("one".bytes());
+    print(File::exists(path) ? "visible" : "missing");
+    Thread t = Thread::spawnWith(s, own (own SaveFile x) => {
+        x.writeBytes(" two".bytes());
+        x.commit();
+    });
+    t.join();
+    print(File::readText(path));
+    File::delete(path);
+    return 0;
+}

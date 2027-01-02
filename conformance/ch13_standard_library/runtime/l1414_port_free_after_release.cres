@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.73
+// Aussage: R-13.73/k
+// Erwartet: Ausgabe "true\nneu\nalt\nalt\ntrue\nneu"; Exit-Code 0
+// Höchstdauer: 60 s
+// Der Lauscher ist freigegeben, die Verbindung aus ihm noch offen: Sein Port lässt sich sofort neu binden, und die
+// alte Verbindung geht weiter. Ebenso, nachdem die angenommene Seite zuerst geschlossen hat.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+
+class Serve {
+public:
+    // nimmt eine Verbindung an und gibt den Lauscher frei
+    static (own TcpStream, own TcpStream) once(own TcpListener l) {
+        TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        TcpStream s = l.accept();
+        return (c, s);
+    }
+
+    static void release(own TcpStream s) { }
+
+    static void talk(TcpStream a, TcpStream b, string line) {
+        discard a.writeLine(line);
+        print(b.readLine() ?? "null");
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener first = TcpListener::bind("127.0.0.1", 0);
+    i32 port = first.localAddress().port();
+    (TcpStream c, TcpStream s) = Serve::once(first);
+
+    TcpListener second = TcpListener::bind("127.0.0.1", port);
+    print((second.localAddress().port() == port).toString());
+    (TcpStream d, TcpStream t) = Serve::once(second);
+    Serve::talk(d, t, "neu");
+    Serve::talk(c, s, "alt");
+    Serve::talk(s, c, "alt");
+
+    Serve::release(s);
+    Serve::release(c);
+    Serve::release(t);
+    Serve::release(d);
+    TcpListener third = TcpListener::bind("127.0.0.1", port);
+    print((third.localAddress().port() == port).toString());
+    (TcpStream e, TcpStream u) = Serve::once(third);
+    Serve::talk(e, u, "neu");
+    return 0;
+}

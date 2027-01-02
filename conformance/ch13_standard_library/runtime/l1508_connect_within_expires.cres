@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.82
+// Aussage: R-13.82/s
+// Erwartet: Ausgabe "200 ms: null\nnicht zu früh: true\n0 ms: null\n-5 ms: null"; Exit-Code 0
+// Höchstdauer: 60 s
+// Die Gegenseite nimmt die TCP-Verbindung in ihrer Warteschlange an und schweigt, der Handshake
+// wird also nie fertig. Die Dauer wird nur nach unten geprüft.
+using cres.env.ElapsedTimer;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+
+class Client {
+public:
+    static string within(i32 port, Duration timeout) {
+        TlsConfig config = TlsConfig::client();
+        TcpStream? s = Tls::connectWithin("127.0.0.1", port, config, timeout);
+        return s == null ? "null" : "verbunden";
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener silent = TcpListener::bind("127.0.0.1", 0);
+    i32 port = silent.localAddress().port();
+    ElapsedTimer timer = new ElapsedTimer();
+    print("200 ms: " + Client::within(port, Duration::ofMillis(200)));
+    print($"nicht zu früh: {timer.elapsed() >= 200}");
+    print("0 ms: " + Client::within(port, Duration::ofMillis(0)));
+    print("-5 ms: " + Client::within(port, Duration::ofMillis(-5)));
+    return 0;
+}

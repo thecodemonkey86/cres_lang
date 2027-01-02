@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.17, R-13.7, R-13.50
+// Aussage: R-13.50/j
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// DateTime importiert nur Equatable; für < verlangt V-13.7 Comparable.
+
+using cres.time.DateTime;
+
+i32 main(string[] args) {
+    DateTime a = DateTime::of(2026, 1, 1, 0, 0, 0, 0, 0);
+    DateTime b = DateTime::of(2027, 1, 1, 0, 0, 0, 0, 0);
+    bool less = a < b;  // FEHLER
+    print($"{less}");
+    return 0;
+}

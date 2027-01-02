@@ -1,0 +1,22 @@
+# Konformitätstest Kapitel 13 – Laufzeit.
+# Regel: R-13.97, R-15.21, R-15.4
+# Aussage: R-13.97/l
+# Erwartet: Ausgabe "true true build 5"; Exit-Code 0
+# Im ersten Ordner aus nativePaths liegt eine Datei mit dem Namen aus files, die keine Bibliothek ist.
+# Geladen wird die aus dem zweiten, und file nennt diese.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - broken
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]

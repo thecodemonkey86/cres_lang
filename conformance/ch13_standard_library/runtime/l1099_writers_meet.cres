@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.133
+// Aussage: R-13.133/p
+// Erwartet: Ausgabe "3\n0\n4: 0 0 0 68\n4: 69 0 0 68"; Exit-Code 0
+// first steht hinter abc, als second den Inhalt ersetzt: Sein D (68) kommt an die Stelle 3, davor stehen Nullbytes.
+// second schreibt sein E (69) an seine eigene Stelle 0.
+using cres.io.File;
+using cres.io.FileWriter;
+
+class Files {
+public:
+    static void drop(string path) {             // Rest eines früheren Laufs
+        if (File::exists(path)) { File::delete(path); }
+    }
+}
+
+class Use {
+public:
+    static void put(mut FileWriter w, string text) {
+        w.writeBytes(text.bytes());
+        w.flush();
+    }
+
+    static string content(string path) {
+        byte[] all = File::readBytes(path);
+        string line = $"{all.length}:";
+        for (i64 i = 0; i < all.length; i++) { line += $" {all[i]}"; }
+        return line;
+    }
+}
+
+i32 main(string[] args) {
+    string path = "r133_writers_meet.txt";
+    Files::drop(path);
+    {
+        FileWriter first = File::openWriter(path);
+        Use::put(mut first, "abc");
+        print(File::size(path).toString());
+        FileWriter second = File::openWriter(path);
+        print(File::size(path).toString());
+        Use::put(mut first, "D");
+        print(Use::content(path));
+        Use::put(mut second, "E");
+        print(Use::content(path));
+    }
+    File::delete(path);
+    return 0;
+}

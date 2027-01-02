@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.141, R-13.138, R-13.147
+// Aussage: R-13.141/f
+// Erwartet: Ausgabe "-\nwrite 65536\nflush\nwrite 65536\n-\nwrite 1\nflush\nwrite 65537\n-\nwrite 1\nflush\nwrite 65536\n-\nwrite 2\nflush"; Exit-Code 0
+// writeLine gibt die Zeile und das LF nacheinander in den Puffer von 64 KiB: Passen beide hinein, bleiben
+// sie darin. Füllt die Zeile ihn genau, schreibt ihn das LF aus; eine längere geht ohne Umweg weiter, und
+// das LF bleibt im Puffer. In UTF-16 sind es zwei Bytes.
+
+using cres.encoding.Charset;
+using cres.io.ByteWriter;
+using cres.io.TextWriter;
+using cres.text.Text;
+
+class Sink {
+    import ByteWriter;
+public:
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > 0) { print($"write {data.length}"); }
+    }
+
+    override void flush() mut { print("flush"); }
+}
+
+i32 main(string[] args) {
+    TextWriter w = TextWriter::of(new Sink());
+    for (i64 n = 65535; n <= 65537; n++) {
+        w.writeLine(Text::repeat("a", n));
+        print("-");
+        w.flush();
+    }
+    TextWriter wide = TextWriter::of(new Sink(), Charset::Utf16Le);
+    wide.writeLine(Text::repeat("a", 32768));
+    print("-");
+    wide.flush();
+    return 0;
+}

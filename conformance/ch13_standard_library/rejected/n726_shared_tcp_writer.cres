@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.70
+// Aussage: R-13.70/m
+// Erwartet: genau ein Fehler in der mit FEHLER markierten Zeile
+// Auch als Feld gibt es einen TcpWriter nur als own-Wert.
+using cres.net.TcpWriter;
+
+class Log {
+    shared TcpWriter? out;    // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}
