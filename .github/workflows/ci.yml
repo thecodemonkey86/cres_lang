@@ -113,12 +113,13 @@ jobs:
     if: github.event_name != 'schedule'
     name: Self-hosted compiler (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
-    # All steps together take more than 120 minutes. The job runs in parts with their own bootstrap:
-    # native (the conformance tests in native programs), interpreter (the same in cresi, and the
-    # short checks), tools (debugger, formatter, language server, threads, stack, debug information)
-    # and cache (build cache; on Windows in three parts). A step without a condition runs in every
-    # part. Up to M70 native and interpreter were one part, on Ubuntu also tools and cache: 104
-    # and 101 minutes with 3,270 tests.
+    # All steps together take several hours. The job runs in parts with their own bootstrap:
+    # native (the conformance tests in native programs; on Windows in two halves), interpreter (the
+    # same in cresi, and the short checks), parens (in cresi with more parentheses), tools (debugger,
+    # formatter, language server, stack, debug information), jobs (number of threads) and cache
+    # (build cache; on Windows in three parts). A step without a condition runs in every part.
+    # Since 2.1.2027, with 5,128 tests: before, native and tools reached 120 minutes on Windows and
+    # interpreter 109 on Ubuntu. The same step takes up to half as long again on a slow runner.
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -126,11 +127,16 @@ jobs:
         include:
           - { os: ubuntu-24.04, part: native }
           - { os: ubuntu-24.04, part: interpreter }
+          - { os: ubuntu-24.04, part: parens }
           - { os: ubuntu-24.04, part: tools }
+          - { os: ubuntu-24.04, part: jobs }
           - { os: ubuntu-24.04, part: cache }
-          - { os: windows-2025, part: native }
+          - { os: windows-2025, part: native-1, half: 1/2 }
+          - { os: windows-2025, part: native-2, half: 2/2 }
           - { os: windows-2025, part: interpreter }
+          - { os: windows-2025, part: parens }
           - { os: windows-2025, part: tools }
+          - { os: windows-2025, part: jobs }
           - { os: windows-2025, part: cache-1, options: --part 1 }
           - { os: windows-2025, part: cache-2, options: --part 2 }
           - { os: windows-2025, part: cache-3, options: --part 3 }
@@ -151,9 +157,11 @@ jobs:
           python -m pip install antlr4-python3-runtime==4.13.2
           python -X utf8 cres-grammar/tools/run_tests.py
       - name: Run the conformance tests with grouping parentheses around subexpressions in cresi
-        if: matrix.part == 'interpreter'
+        if: matrix.part == 'parens'
         shell: pwsh
         run: |
+          python -m pip install antlr4-python3-runtime==4.13.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 cres-grammar/tools/variants.py parens
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($IsWindows) {
@@ -176,12 +184,14 @@ jobs:
           python .github/scripts/check.py native
           exit $LASTEXITCODE
       - name: Run the conformance tests natively in debug and release mode
-        if: matrix.part == 'native'
+        if: startsWith(matrix.part, 'native')
         shell: pwsh
         run: |
           if ($IsWindows) {
             & ./.github/scripts/enter-msvc.ps1
-            & ./cres-compiler/build/crescc.exe test
+            python -X utf8 .github/scripts/suite_part.py ${{ matrix.half }} cres-compiler/build/part
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & ./cres-compiler/build/crescc.exe test cres-compiler/build/part
           } else {
             & ./cres-compiler/build/crescc test
           }
@@ -226,7 +236,7 @@ jobs:
         if: matrix.part == 'tools'
         run: python .github/scripts/check.py lsp
       - name: Check that results do not depend on the number of threads (CRES_JOBS)
-        if: matrix.part == 'tools'
+        if: matrix.part == 'jobs'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -269,8 +279,9 @@ jobs:
     if: github.event_name != 'schedule'
     name: Sanitizers (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    # the runners differ: the same bootstrap takes between 5 and 9 minutes
-    timeout-minutes: 60
+    # the runners differ: the same bootstrap takes between 5 and 9 minutes, chapter 13 in cresi
+    # between 40 and 56 (interp-3)
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -360,9 +371,9 @@ jobs:
           - { part: operands, limit: 60 }
           - { part: steps, limit: 75 }
           # the variants of the suite took up to 31 minutes before M70 added 30 % more tests
-          - { part: variants-cresi-rename, limit: 60 }
-          - { part: variants-cresi-order, limit: 60 }
-          - { part: variants-cresi-fmt, limit: 60 }
+          - { part: variants-cresi-rename, limit: 90 }
+          - { part: variants-cresi-order, limit: 90 }
+          - { part: variants-cresi-fmt, limit: 90 }
           - { part: variants-cresc-rename, limit: 60 }
           - { part: variants-cresc-order, limit: 60 }
           - { part: variants-cresc-fmt, limit: 60 }
